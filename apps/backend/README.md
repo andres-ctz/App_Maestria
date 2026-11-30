@@ -32,6 +32,22 @@ La API escucha en http://localhost:3001 y utiliza DATABASE_URL del .env de la ra
 - GET /api/v1/health/live: confirma que el proceso está activo; no necesita consultar PostgreSQL.
 - GET /api/v1/health/ready: comprueba la conexión con PostgreSQL y devuelve HTTP 503 si no está disponible.
 
+## Autenticación
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /api/v1/auth/inicio-sesion` | Recibe `{ correo, contrasena }`. Si son correctos, crea la sesión, envía la cookie `am_sesion` y devuelve `{ usuario }` |
+| `GET /api/v1/auth/sesion` | Devuelve la cuenta de la sesión actual o 401 |
+| `POST /api/v1/auth/cierre-sesion` | Revoca la sesión y borra la cookie (204) |
+
+- Contraseñas con Argon2id (D-005). La API nunca devuelve el hash ni el token.
+- La cookie es `HttpOnly` y `SameSite=Lax`, y en producción también `Secure`. El token es aleatorio (32 bytes) y en la base solo se guarda su hash SHA-256.
+- La sesión caduca tras 30 minutos sin actividad (D-005). También deja de valer si la cuenta se desactiva.
+- Errores: `credenciales` (401, el mismo mensaje si el correo no existe o la contraseña es incorrecta), `desactivada` y `correo-no-verificado` (403, solo si la contraseña es correcta), `sesion-no-valida` y `sesion-expirada` (401).
+- Máximo 10 intentos de inicio de sesión por minuto y dirección IP (429).
+
+Para probarlo en local, define `SEED_CONTRASENA_DEMO` en `apps/backend/.env` (ver `.env.example`) y ejecuta `pnpm prisma:seed`: todas las cuentas ficticias reciben esa contraseña.
+
 ## Comandos
 
 ```bash
@@ -75,4 +91,4 @@ Si el puerto 5432 está ocupado por otro PostgreSQL, cambia `POSTGRES_PORT` y el
 - Validación global de DTOs con whitelist, transform y rechazo de propiedades no declaradas.
 - La comprobación de disponibilidad no expone errores internos ni credenciales.
 
-La autenticación, la autorización y la auditoría todavía no están implementadas.
+Todavía faltan la autorización por rol y asignación, el registro público, la verificación de correo, la recuperación de contraseña y la auditoría.

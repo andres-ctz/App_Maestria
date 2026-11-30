@@ -29,4 +29,15 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 
 **Propuestas que conviene validar:** campos de `contactos_emergencia` (nombre, parentesco, teléfono y correo; el v0.3 no los detalla) y tipos de identificación (cédula y pasaporte, tomados del frontend).
 
-**Pendiente:** autenticación (login, Argon2id, cookie de sesión), verificación de correo, autorización por rol y asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), auditoría y los módulos de negocio.
+### Inicio de sesión — 30/11/2026
+- Rutas `POST /auth/inicio-sesion`, `GET /auth/sesion` y `POST /auth/cierre-sesion` (bajo `/api/v1`).
+- Argon2id con `@node-rs/argon2`, que trae binarios ya compilados y no necesita scripts de instalación.
+- Cookie `am_sesion` HttpOnly y SameSite=Lax; el token es opaco y en la base solo se guarda su hash.
+- Caducidad tras 30 minutos de inactividad (D-005). Una cuenta desactivada no entra y sus sesiones dejan de valer (§2.10). Se exige el correo verificado (§2.6).
+- No revela si un correo existe: el mensaje y el tiempo de respuesta son iguales.
+- Límite de 10 intentos por minuto y dirección IP.
+- El seed asigna la contraseña de `SEED_CONTRASENA_DEMO`, que está en el `.env` local y no se versiona.
+- Verificado: 24 pruebas con Jest, `tsc`, `pnpm build` y el flujo completo con curl contra PostgreSQL (login, sesión, cierre, cuenta desactivada, datos inválidos y límite de intentos).
+- Pendiente de revisar al conectar el frontend: protección CSRF. Hoy se apoya en SameSite=Lax y en CORS restringido; además, NestJS acepta formularios urlencoded por defecto.
+
+**Pendiente:** registro público, verificación de correo, recuperación de contraseña, autorización por rol y asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), auditoría y los módulos de negocio.

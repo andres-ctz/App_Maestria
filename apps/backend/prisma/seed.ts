@@ -3,7 +3,9 @@
  * demostración del frontend (`apps/frontend/lib/mock-data.ts`).
  *
  * - Cédulas 99########, teléfonos +593 y correos con dominio .example.
- * - Sin contraseñas: el inicio de sesión real y su hash Argon2id llegan en el siguiente paso.
+ * - Contraseña: si existe SEED_CONTRASENA_DEMO en el .env local (no versionado), todas las cuentas
+ *   ficticias la reciben con hash Argon2id. Si no existe, quedan sin contraseña y no pueden iniciar sesión.
+ *   Nunca se escribe una contraseña en el repositorio.
  * - Idempotente: se puede ejecutar varias veces sin duplicar registros.
  *
  * Uso: `pnpm prisma:seed` (desde apps/backend, con la base levantada y migrada).
@@ -11,6 +13,7 @@
 import dotenv from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type Rol, type EstadoUsuario } from '../src/generated/prisma/client.js';
+import { cumplePoliticaContrasena, hashContrasena } from '../src/auth/credenciales.js';
 
 dotenv.config({ path: '../../.env' });
 dotenv.config({ path: '.env', override: true });
@@ -50,6 +53,12 @@ const usuarios: UsuarioFicticio[] = [
 ];
 
 async function main(): Promise<void> {
+  const contrasenaDemo = process.env.SEED_CONTRASENA_DEMO?.trim();
+  if (contrasenaDemo && !cumplePoliticaContrasena(contrasenaDemo)) {
+    throw new Error('SEED_CONTRASENA_DEMO no cumple la política: 8 caracteres, mayúsculas, minúsculas y números.');
+  }
+  const contrasenaHash = contrasenaDemo ? await hashContrasena(contrasenaDemo) : null;
+
   for (const u of usuarios) {
     const datos = {
       tipoIdentificacion: 'cedula' as const,
@@ -61,6 +70,7 @@ async function main(): Promise<void> {
       protegida: u.protegida ?? false,
       // Las cuentas del seed se consideran verificadas para poder probar el inicio de sesión.
       correoVerificadoEn: new Date(),
+      contrasenaHash,
     };
 
     const usuario = await prisma.usuario.upsert({
@@ -76,7 +86,9 @@ async function main(): Promise<void> {
   }
 
   const total = await prisma.usuario.count();
-  console.log(`Seed completado: ${total} usuarios ficticios.`);
+  console.log(
+    `Seed completado: ${total} usuarios ficticios ${contrasenaHash ? 'con' : 'sin'} contraseña de demostración.`,
+  );
 }
 
 main()
