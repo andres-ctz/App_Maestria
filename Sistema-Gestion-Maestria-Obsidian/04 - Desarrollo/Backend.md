@@ -91,4 +91,32 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
   - curl con Mailpit: alta, duplicados, intento de crear una cuenta protegida, bloqueo del login sin contraseña, enlace de un solo uso, recuperación con cierre de sesiones y cuenta protegida sin correo;
   - el flujo completo en Chromium.
 
-**Pendiente:** autorización por asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.
+### Facultades, programas, períodos y coordinadores — 30/11/2026
+- **Migración `facultades_programas_periodos`** con restricciones en SQL:
+  - código único sin espacios y nombre no vacío;
+  - fechas de período coherentes;
+  - duración vacía, o número positivo con su unidad (D-044);
+  - **solo una asignación vigente por coordinador y programa** (índice único parcial);
+  - una asignación finalizada siempre tiene fecha de fin.
+- **Facultades (§4.1, solo el administrador):** el código se guarda en mayúsculas. No se eliminan y no se desactivan si tienen programas activos.
+- **Programas (§4.2, D-023, D-024):**
+  - solo el administrador los crea, edita, activa y desactiva;
+  - modalidad fija;
+  - el cambio de código queda auditado como `programa.codigo_cambiado`, con el valor anterior;
+  - activarlo exige que la facultad esté activa;
+  - pendiente: bloquear la desactivación si hay convocatorias vigentes (D-029), cuando exista ese módulo.
+- **Períodos (§4.3):** fechas coherentes y fechas reales (rechaza el 30/02). Desactivarlos exige motivo, en cualquier momento (D-043). Pendiente: validar los cambios de fechas contra convocatorias y cursos.
+- **Relación programa–período (§4.4):** solo se asocian períodos activos.
+- **Asignaciones coordinador→programa (§2.4):**
+  - solo a cuentas activas con el rol de coordinador;
+  - estados activa → suspendida ↔ activa, y finalizada (fin, sin vuelta atrás);
+  - siempre con motivo, auditado y con historial.
+- **Alcance del coordinador:**
+  - ve solo los programas con asignación **activa** (una suspendida no da acceso);
+  - ve los períodos activos de esos programas;
+  - un programa ajeno responde 404;
+  - por ahora no edita (pendiente en «Decisiones pendientes», sección E).
+- **Seed:** 4 facultades, 4 programas (los del frontend), los períodos 2026-I y 2026-II, y asignaciones de ejemplo.
+- **Verificado:** 66 pruebas con Jest; curl con 21 escenarios (permisos, duplicados, fechas, reglas de estado, asignaciones, alcance del coordinador y auditoría).
+
+**Pendiente:** autorización por asignación de tutores, asignaciones de tutores (requieren cursos y asignaturas), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.

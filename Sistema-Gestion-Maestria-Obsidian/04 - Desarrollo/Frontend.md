@@ -55,6 +55,24 @@ Si existe `AUTH_BACKEND_URL` (por ejemplo `http://localhost:3001/api/v1`, en `.e
   - el cierre de sesión revoca la sesión en la base;
   - la postulante con matrícula entra en `/estudiante`.
 
+## Facultades, programas y períodos — 30/11/2026
+- **`/facultades` (administrador):** tabla con búsqueda y filtro por estado, alta y edición, y activar o desactivar con motivo opcional. Si tiene programas activos, el backend lo impide y se muestra su mensaje.
+- **`/programas` (administrador y coordinador):**
+  - tabla con búsqueda y filtros por estado y por facultad;
+  - diálogo de alta y edición con facultad, modalidad y duración (número y unidad);
+  - panel lateral con los períodos (asociar o quitar) y la coordinación (asignar; suspender, reactivar o finalizar con motivo obligatorio; historial).
+- **`/periodos` (administrador y coordinador):** fechas en DD/MM/AAAA; alta y edición con selector de fecha; desactivar exige motivo (D-043).
+- **El coordinador** solo ve sus programas y los períodos activos de esos programas, sin acciones. `/periodos` pasó a estar disponible para él, como dice la Matriz de permisos.
+- **Organización del código:**
+  - `lib/api/servidor.ts`: la llamada común a la API con la sesión;
+  - `lib/institucional/tipos.ts`: tipos y etiquetas que pueden usarse en el cliente, porque los componentes de cliente no pueden importar módulos que usan `next/headers`;
+  - `lib/institucional/api.ts` y `lib/institucional/actions.ts`.
+- **Verificado en Chromium:**
+  - alta de facultad y rechazo al desactivar una con programas activos;
+  - alta y desactivación de un período con motivo;
+  - alta de un programa, asociación de un período, asignación y suspensión;
+  - vista de lectura de la coordinadora y «sin acceso» a facultades.
+
 ## Cuentas institucionales y contraseñas — 30/11/2026
 - **`/usuarios`:**
   - botón «Nueva cuenta» con un diálogo: datos de §2.7 y casillas de roles;

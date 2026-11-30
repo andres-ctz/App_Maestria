@@ -38,6 +38,11 @@ Detectadas al comparar ambos documentos. «No lo menciona» significa que el v0.
 - **Nivel de riesgo para el estudiante:** el v0.3 no dice si lo ve. *(Módulo 13)*
 - **Cierre y publicación de calificaciones:** §12 solo menciona al administrador; falta definir el papel del coordinador. *(Módulo 12)*
 
+## E. Detectadas durante la Fase 2 (backend)
+| Tema | Qué se encontró | Qué se hizo | Acción | Se resuelve en |
+|---|---|---|---|---|
+| Edición de programas por el coordinador | La Matriz de permisos dice «Sus programas» y §4.2 solo reserva al administrador el código, la creación y la activación (D-024). No queda claro si el coordinador puede editar el nombre, la descripción, la información académica o la duración de sus programas | El coordinador solo consulta sus programas (asignación activa) | Decidir qué campos puede editar el coordinador | Módulo 3 |
+
 ## D. Detectadas durante la Fase 1 (frontend)
 Surgieron al construir la navegación y las pantallas. No se resolvieron: el frontend las dejó pendientes o marcadas como ejemplo.
 

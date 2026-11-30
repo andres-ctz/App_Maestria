@@ -3,7 +3,7 @@
 > [!info] Regla de control (v0.3 §25)
 > Cualquier cambio funcional posterior debe documentarse, justificarse y reflejarse en los documentos complementarios. Las herramientas de asistencia no pueden modificar decisiones funcionales por cuenta propia.
 
-Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Maestria]] v0.3; el equipo las aprobó el 24/11/2026. Las decisiones D-009 a D-012 las definió el equipo el 14/11/2026. Las decisiones D-013 a D-019 las confirmó el equipo el 15/11/2026 y ya están incorporadas en el Documento Maestro (v0.3.1). Las decisiones D-020 a D-037 las tomó el equipo el 24/11/2026. Las decisiones D-022 a D-037 están incorporadas al Documento Maestro v0.3.2. Las decisiones D-038 a D-040 las aprobó el equipo el 30/11/2026 durante la Fase 2 y aún no están incorporadas al Documento Maestro.
+Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Maestria]] v0.3; el equipo las aprobó el 24/11/2026. Las decisiones D-009 a D-012 las definió el equipo el 14/11/2026. Las decisiones D-013 a D-019 las confirmó el equipo el 15/11/2026 y ya están incorporadas en el Documento Maestro (v0.3.1). Las decisiones D-020 a D-037 las tomó el equipo el 24/11/2026. Las decisiones D-022 a D-037 están incorporadas al Documento Maestro v0.3.2. Las decisiones D-038 a D-044 las aprobó el equipo el 30/11/2026 durante la Fase 2 y aún no están incorporadas al Documento Maestro.
 
 | ID | Fecha | Decisión | Fuente | Aprobada por | Estado |
 |---|---|---|---|---|---|
@@ -47,5 +47,9 @@ Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Ma
 | D-038 | 30/11/2026 | Las dos cuentas administrativas protegidas conservan siempre el rol de administrador: no se les puede quitar. El administrador tampoco puede quitarse su propio rol de administrador ni desactivar su propia cuenta | Propuesta al implementar la gestión de usuarios; concreta v0.3 §2.9 | Equipo | Definida |
 | D-039 | 30/11/2026 | El enlace de verificación del correo del registro público vence a las 24 horas. Pedir un enlace nuevo invalida los anteriores | Propuesta al implementar el registro (v0.3 §2.6 no fija la vigencia) | Equipo | Definida |
 | D-040 | 30/11/2026 | En el registro público, si el correo ya tiene cuenta, la pantalla muestra el mismo mensaje que en un registro nuevo y se avisa al dueño por correo. Si la identificación ya está registrada con otro correo, la pantalla sí lo indica | Propuesta al implementar el registro | Equipo | Definida |
+| D-041 | 30/11/2026 | El enlace de activación de una cuenta institucional (para crear su primera contraseña) vence a las 72 horas. El administrador puede reenviarlo; el nuevo invalida el anterior | Propuesta al implementar el alta institucional (v0.3 §2.6, §2.8) | Equipo | Definida |
+| D-042 | 30/11/2026 | El enlace de recuperación de contraseña vence a la hora y solo sirve una vez. Cambiar la contraseña cierra todas las sesiones abiertas. Las cuentas protegidas no usan este mecanismo (§2.9) | Propuesta al implementar la recuperación (v0.3 §2.8) | Equipo | Definida |
+| D-043 | 30/11/2026 | El administrador puede desactivar un período académico en cualquier momento (no solo los vencidos), indicando siempre un motivo que queda en la auditoría. Se puede reactivar | Aclaración de v0.3 §4.3 («los períodos vencidos podrán desactivarse») | Equipo | Definida |
+| D-044 | 30/11/2026 | La duración estimada del programa es opcional y se guarda como un número entero y una unidad: meses o períodos | Aclaración de v0.3 §4.2 | Equipo | Definida |
 
 Las discrepancias con el v0.2 que siguen abiertas están en [[Decisiones pendientes]].
