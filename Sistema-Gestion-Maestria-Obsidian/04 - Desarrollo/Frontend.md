@@ -55,6 +55,20 @@ Si existe `AUTH_BACKEND_URL` (por ejemplo `http://localhost:3001/api/v1`, en `.e
   - el cierre de sesión revoca la sesión en la base;
   - la postulante con matrícula entra en `/estudiante`.
 
+## Convocatorias y catálogo público — 30/11/2026
+- **`/convocatorias` (administrador y coordinador):**
+  - tabla con búsqueda y filtros por estado y por programa;
+  - diálogo de alta y edición: programa y período (solo los períodos activos asociados al programa), fechas de postulación y del curso (limitadas al período), cupos, días de revisión, descripción interna e información pública;
+  - los campos que el estado ya no permite cambiar aparecen bloqueados;
+  - panel lateral con los datos, los botones de estado según el rol (el coordinador no ve suspender ni cancelar) y los requisitos (agregar, marcar como obligatorio o con varios archivos, y quitar).
+- **`/tipos-documento` (administrador):** catálogo con alta, edición y activar o desactivar. Ruta nueva registrada en `lib/modules.ts` y en la navegación.
+- **`/catalogo` (público):** tarjetas con búsqueda y filtros por facultad, modalidad y estado; diálogo con los documentos que se piden. «Postular» lleva al registro hasta que exista el módulo de postulaciones.
+- **Código:** `lib/convocatorias/{tipos,api,actions}.ts` y `components/convocatorias/`.
+- **Verificado en Chromium:**
+  - el catálogo sin sesión;
+  - como administrador: editar fechas, agregar un requisito y programar (pasó sola a Abierta porque la apertura ya había llegado);
+  - como coordinadora: solo sus convocatorias, sin suspender ni cancelar, «sin acceso» a tipos de documento, y edición de su programa.
+
 ## Facultades, programas y períodos — 30/11/2026
 - **`/facultades` (administrador):** tabla con búsqueda y filtro por estado, alta y edición, y activar o desactivar con motivo opcional. Si tiene programas activos, el backend lo impide y se muestra su mensaje.
 - **`/programas` (administrador y coordinador):**
@@ -62,7 +76,7 @@ Si existe `AUTH_BACKEND_URL` (por ejemplo `http://localhost:3001/api/v1`, en `.e
   - diálogo de alta y edición con facultad, modalidad y duración (número y unidad);
   - panel lateral con los períodos (asociar o quitar) y la coordinación (asignar; suspender, reactivar o finalizar con motivo obligatorio; historial).
 - **`/periodos` (administrador y coordinador):** fechas en DD/MM/AAAA; alta y edición con selector de fecha; desactivar exige motivo (D-043).
-- **El coordinador** solo ve sus programas y los períodos activos de esos programas, sin acciones. `/periodos` pasó a estar disponible para él, como dice la Matriz de permisos.
+- **El coordinador** solo ve sus programas y los períodos activos de esos programas. Puede editar los datos de sus programas, con el código y la facultad bloqueados (D-045). `/periodos` pasó a estar disponible para él, como dice la Matriz de permisos.
 - **Organización del código:**
   - `lib/api/servidor.ts`: la llamada común a la API con la sesión;
   - `lib/institucional/tipos.ts`: tipos y etiquetas que pueden usarse en el cliente, porque los componentes de cliente no pueden importar módulos que usan `next/headers`;

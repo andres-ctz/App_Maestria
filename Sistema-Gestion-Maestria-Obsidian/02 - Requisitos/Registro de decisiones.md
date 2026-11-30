@@ -3,7 +3,7 @@
 > [!info] Regla de control (v0.3 §25)
 > Cualquier cambio funcional posterior debe documentarse, justificarse y reflejarse en los documentos complementarios. Las herramientas de asistencia no pueden modificar decisiones funcionales por cuenta propia.
 
-Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Maestria]] v0.3; el equipo las aprobó el 24/11/2026. Las decisiones D-009 a D-012 las definió el equipo el 14/11/2026. Las decisiones D-013 a D-019 las confirmó el equipo el 15/11/2026 y ya están incorporadas en el Documento Maestro (v0.3.1). Las decisiones D-020 a D-037 las tomó el equipo el 24/11/2026. Las decisiones D-022 a D-037 están incorporadas al Documento Maestro v0.3.2. Las decisiones D-038 a D-044 las aprobó el equipo el 30/11/2026 durante la Fase 2 y aún no están incorporadas al Documento Maestro.
+Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Maestria]] v0.3; el equipo las aprobó el 24/11/2026. Las decisiones D-009 a D-012 las definió el equipo el 14/11/2026. Las decisiones D-013 a D-019 las confirmó el equipo el 15/11/2026 y ya están incorporadas en el Documento Maestro (v0.3.1). Las decisiones D-020 a D-037 las tomó el equipo el 24/11/2026. Las decisiones D-022 a D-037 están incorporadas al Documento Maestro v0.3.2. Las decisiones D-038 a D-045 las aprobó el equipo el 30/11/2026 durante la Fase 2 y aún no están incorporadas al Documento Maestro.
 
 | ID | Fecha | Decisión | Fuente | Aprobada por | Estado |
 |---|---|---|---|---|---|
@@ -51,5 +51,6 @@ Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Ma
 | D-042 | 30/11/2026 | El enlace de recuperación de contraseña vence a la hora y solo sirve una vez. Cambiar la contraseña cierra todas las sesiones abiertas. Las cuentas protegidas no usan este mecanismo (§2.9) | Propuesta al implementar la recuperación (v0.3 §2.8) | Equipo | Definida |
 | D-043 | 30/11/2026 | El administrador puede desactivar un período académico en cualquier momento (no solo los vencidos), indicando siempre un motivo que queda en la auditoría. Se puede reactivar | Aclaración de v0.3 §4.3 («los períodos vencidos podrán desactivarse») | Equipo | Definida |
 | D-044 | 30/11/2026 | La duración estimada del programa es opcional y se guarda como un número entero y una unidad: meses o períodos | Aclaración de v0.3 §4.2 | Equipo | Definida |
+| D-045 | 30/11/2026 | El coordinador puede editar los datos de sus programas (nombre, modalidad, duración, descripción e información académica). No puede crearlos, activarlos, desactivarlos ni cambiar su código o su facultad, que siguen siendo del administrador (D-024) | Pendiente de la sección E (Matriz de permisos: «Sus programas») | Equipo | Definida |
 
 Las discrepancias con el v0.2 que siguen abiertas están en [[Decisiones pendientes]].

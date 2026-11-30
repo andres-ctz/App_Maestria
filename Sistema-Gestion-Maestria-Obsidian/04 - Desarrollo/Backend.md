@@ -104,9 +104,9 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
   - modalidad fija;
   - el cambio de código queda auditado como `programa.codigo_cambiado`, con el valor anterior;
   - activarlo exige que la facultad esté activa;
-  - pendiente: bloquear la desactivación si hay convocatorias vigentes (D-029), cuando exista ese módulo.
-- **Períodos (§4.3):** fechas coherentes y fechas reales (rechaza el 30/02). Desactivarlos exige motivo, en cualquier momento (D-043). Pendiente: validar los cambios de fechas contra convocatorias y cursos.
-- **Relación programa–período (§4.4):** solo se asocian períodos activos.
+  - no se desactiva con convocatorias en Programada, Abierta, Preparación o En curso (D-029).
+- **Períodos (§4.3):** fechas coherentes y fechas reales (rechaza el 30/02). Desactivarlos exige motivo, en cualquier momento (D-043). Un cambio de fechas no puede dejar fuera el inicio o el fin de sus convocatorias (salvo las canceladas). Falta validarlo contra los cursos.
+- **Relación programa–período (§4.4):** solo se asocian períodos activos, y no se quita un período en el que el programa tiene convocatorias.
 - **Asignaciones coordinador→programa (§2.4):**
   - solo a cuentas activas con el rol de coordinador;
   - estados activa → suspendida ↔ activa, y finalizada (fin, sin vuelta atrás);
@@ -115,8 +115,29 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
   - ve solo los programas con asignación **activa** (una suspendida no da acceso);
   - ve los períodos activos de esos programas;
   - un programa ajeno responde 404;
-  - por ahora no edita (pendiente en «Decisiones pendientes», sección E).
+  - edita los datos de sus programas, sin cambiar el código ni la facultad (D-045).
 - **Seed:** 4 facultades, 4 programas (los del frontend), los períodos 2026-I y 2026-II, y asignaciones de ejemplo.
 - **Verificado:** 66 pruebas con Jest; curl con 21 escenarios (permisos, duplicados, fechas, reglas de estado, asignaciones, alcance del coordinador y auditoría).
+
+### Convocatorias, requisitos y catálogo público — 30/11/2026
+- **Migración `convocatorias`:** tablas `tipos_documento`, `convocatorias` y `requisitos_convocatoria`, con restricciones en SQL:
+  - cupos mayores que cero y revisión adicional de 0 a 90 días;
+  - fuera de Borrador y Cancelada, las cuatro fechas son obligatorias;
+  - orden apertura ≤ cierre ≤ inicio ≤ fin;
+  - solo una suspendida guarda el estado anterior, y solo una cerrada tiene fecha de cierre;
+  - clave foránea compuesta a `programas_periodos`: una convocatoria exige que el programa y el período estén asociados.
+- **Tipos de documento (D-023):** catálogo del administrador; el coordinador lo consulta. No se eliminan. Un tipo inactivo no se puede pedir en convocatorias nuevas.
+- **Convocatorias (§5):**
+  - el coordinador crea, edita, programa, inicia y cierra las de sus programas; una ajena responde 404;
+  - suspender (con motivo, guarda el estado anterior), reanudar, cancelar (con motivo, definitiva) y duplicar son solo del administrador (D-036);
+  - duplicar copia la configuración y los requisitos, sin fechas, en Borrador (D-027);
+  - lo que se puede editar en cada estado está en «Decisiones pendientes», sección E (propuesta aplicada);
+  - cada cambio de estado se hace solo si nadie la movió entretanto (409 `estado-cambiado`).
+- **Cambios automáticos (D-026):** cada minuto, Programada → Abierta el día de apertura y Abierta → Preparación al terminar el día de cierre, en la zona `TIME_ZONE`. Se auditan sin actor. Programar o reanudar con fechas ya alcanzadas la lleva directamente al estado que le toca.
+- **Requisitos (§6.2):** tipo de documento, obligatorio u opcional, «admite varios archivos» e indicaciones. Solo se cambian en Borrador o Programada.
+- **Catálogo público (§5.4, D-025):** `GET /catalogo/convocatorias` sin sesión y con límite de 60 solicitudes por minuto. Muestra Programada («Próximamente»), Abierta, Preparación, En curso y Cerrada durante 30 días. No expone motivos ni datos internos.
+- **Seed:** 5 tipos de documento y 3 convocatorias del período 2026-II (MGP abierta, MIS programada y MES en borrador).
+- **Verificado:** 80 pruebas con Jest; curl con 21 escenarios (alcance del coordinador, fechas, transiciones, permisos de D-036, catálogo, D-029, quitar período y cambio de fechas del período).
+- **Pendiente:** documentos adjuntos de la convocatoria (§5.3, requieren el módulo de archivos), el cupo frente a las asignaciones (D-031) y el rechazo automático al final de la revisión (D-034), que llegan con postulaciones y admisiones.
 
 **Pendiente:** autorización por asignación de tutores, asignaciones de tutores (requieren cursos y asignaturas), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.
