@@ -201,4 +201,7 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
   - una persona de la lista con una oferta pendiente no se pasa a No admitida al terminar la revisión: se espera su respuesta o el vencimiento, y entonces el proceso automático la alcanza;
   - las notificaciones a los afectados por D-034 y D-058 siguen pendientes del módulo de notificaciones.
 
+**Siguiente módulo:** matrículas (§8). Debe partir de las asignaciones de cupo vigentes (`asignaciones_cupo` con `liberada_en` nulo).
+- **Mejora opcional:** que los rechazos automáticos (D-034, D-058) también queden en `decisiones_admision`, con un `responsable_id` anulable para las decisiones del sistema.
+
 **Pendiente:** autorización por asignación de tutores, asignaciones de tutores (requieren cursos y asignaturas), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.

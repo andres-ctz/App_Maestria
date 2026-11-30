@@ -207,7 +207,33 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
 - **`/postulante/postulaciones`:** las ofertas pendientes aparecen arriba con su plazo y los botones «Aceptar vacante» y «Rechazar vacante», con confirmación. El texto avisa de que rechazar equivale a desistir (D-054).
 - **Errores:** cada código 409/403 del backend tiene su mensaje en español (`lib/admisiones/tipos.ts`).
 - **Código:** `lib/admisiones/{tipos,api,actions}.ts`, `components/admisiones/` y `tests/admisiones.test.ts`.
-- **Sin verificar en navegador** todavía con sesión real (solo typecheck, pruebas, build y redirección a login).
+- **El selector de fecha de la oferta** va de mañana al día anterior al inicio del curso (D-063); el backend envía ese tope en `fechaLimiteMaxima`.
+- **La revisión de postulaciones** ya no ofrece «No admitir» en las validadas: muestra un aviso con enlace a Admisiones.
+- **Verificado el 30/11/2026:**
+  - typecheck, 107 pruebas con Vitest y build;
+  - en el navegador (Chromium con Playwright), el flujo completo: lista de espera → oferta → aceptar (Admitida) → cambio de decisión del administrador → nueva oferta → rechazar (No admitida);
+  - los correos llegaron a Mailpit;
+  - a 320 px, ni la vista del postulante ni `/admisiones` se desbordan a lo ancho;
+  - sin errores en consola.
+- **Arreglado durante la prueba:** la ficha de «Mis postulaciones» no se actualizaba al aceptar o rechazar una oferta; ahora se vuelve a montar cuando cambia el estado.
+- **Sin verificar:**
+  - el aviso de «Validada» en la revisión, porque no quedan postulaciones validadas en los datos locales;
+  - el vencimiento automático de ofertas cada minuto.
+- **Pendientes menores:**
+  - al cerrar un diálogo tras una acción, el foco cae en `body`; conviene usar `finalFocus` hacia la pestaña o el encabezado;
+  - el título del diálogo del postulante parpadea al cerrarse, porque `setConfirmar(null)` se ejecuta antes de que termine la animación;
+  - al iniciar sesión con `next=/admisiones?convocatoria=…` se pierde la convocatoria y se abre la primera;
+  - en un navegador en inglés, `<input type="date">` muestra MM/DD/AAAA; el texto de ayuda repite la fecha en DD/MM/AAAA;
+  - las server actions comprueban cualquier rol de la cuenta y la página comprueba el rol activo; es el mismo patrón que en postulaciones y quien decide es el backend.
+
+## Siguiente paso
+Matrículas (§8):
+- registro de la matrícula a partir de las postulaciones admitidas;
+- comprobante PDF con código verificable (D-033);
+- retiro de la matrícula (D-033, D-035);
+- acceso del estudiante.
+
+Antes de empezar hay que confirmarlo con el usuario.
 
 ## Pantallas por módulo
 Las desarrolladas son el panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
