@@ -77,12 +77,14 @@ model Usuario {
   creadoEn           DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  auditorias          Auditoria[]
-  roles               UsuarioRol[]         @relation("rolesDelUsuario")
-  rolesAsignados      UsuarioRol[]         @relation("rolesAsignadosPor")
-  contactosEmergencia ContactoEmergencia[]
-  sesiones            Sesion[]
-  tokens              TokenCuenta[]
+  auditorias              Auditoria[]
+  asignacionesCoordinador AsignacionCoordinador[] @relation("coordinadorAsignado")
+  asignacionesHechas      AsignacionCoordinador[] @relation("asignacionHechaPor")
+  roles                   UsuarioRol[]            @relation("rolesDelUsuario")
+  rolesAsignados          UsuarioRol[]            @relation("rolesAsignadosPor")
+  contactosEmergencia     ContactoEmergencia[]
+  sesiones                Sesion[]
+  tokens                  TokenCuenta[]
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -181,4 +183,138 @@ model Auditoria {
   @@index([recurso, recursoId, creadoEn])
   @@index([actorId, creadoEn])
   @@map("auditorias")
+}
+
+// ---------------------------------------------------------------- Facultades, programas y períodos (§4)
+
+/// Estado de los catálogos institucionales. No se eliminan desde el panel (§4.1–4.3).
+enum EstadoCatalogo {
+  activo
+  inactivo
+
+  @@map("estado_catalogo")
+}
+
+/// Modalidades fijas, no configurables (§4.2, D-023).
+enum Modalidad {
+  presencial
+  virtual
+  hibrida
+
+  @@map("modalidad")
+}
+
+/// La duración del programa se expresa en meses o en períodos (§4.2, D-044).
+enum UnidadDuracion {
+  meses
+  periodos
+
+  @@map("unidad_duracion")
+}
+
+/// Estados de una asignación académica (§2.4).
+enum EstadoAsignacion {
+  activa
+  suspendida
+  finalizada
+
+  @@map("estado_asignacion")
+}
+
+/// Catálogo de facultades (§4.1, D-023).
+model Facultad {
+  id            String         @id @default(cuid())
+  codigo        String         @unique
+  nombre        String
+  descripcion   String?
+  estado        EstadoCatalogo @default(activo)
+  creadoEn      DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  programas Programa[]
+
+  @@index([estado])
+  @@map("facultades")
+}
+
+/// Programa de maestría (§4.2). Solo el administrador lo crea, activa y desactiva (D-024).
+model Programa {
+  id                   String          @id @default(cuid())
+  /// Código institucional único; solo el administrador lo edita y el cambio se audita (§4.2).
+  codigo               String          @unique
+  nombre               String
+  facultadId           String          @map("facultad_id")
+  modalidad            Modalidad
+  descripcion          String?
+  informacionAcademica String?         @map("informacion_academica")
+  duracionValor        Int?            @map("duracion_valor")
+  duracionUnidad       UnidadDuracion? @map("duracion_unidad")
+  estado               EstadoCatalogo  @default(activo)
+  creadoEn             DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn        DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  facultad      Facultad                @relation(fields: [facultadId], references: [id], onDelete: Restrict)
+  periodos      ProgramaPeriodo[]
+  coordinadores AsignacionCoordinador[]
+
+  @@index([facultadId, estado])
+  @@index([estado])
+  @@map("programas")
+}
+
+/// Período académico (§4.3).
+model PeriodoAcademico {
+  id            String         @id @default(cuid())
+  codigo        String         @unique
+  nombre        String
+  fechaInicio   DateTime       @map("fecha_inicio") @db.Date
+  fechaFin      DateTime       @map("fecha_fin") @db.Date
+  estado        EstadoCatalogo @default(activo)
+  creadoEn      DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  programas ProgramaPeriodo[]
+
+  @@index([estado, fechaInicio])
+  @@map("periodos_academicos")
+}
+
+/// Relación N:M programa–período, administrada por el administrador (§4.4).
+model ProgramaPeriodo {
+  programaId    String   @map("programa_id")
+  periodoId     String   @map("periodo_id")
+  asignadoPorId String?  @map("asignado_por_id")
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  programa Programa         @relation(fields: [programaId], references: [id], onDelete: Restrict)
+  periodo  PeriodoAcademico @relation(fields: [periodoId], references: [id], onDelete: Restrict)
+
+  @@id([programaId, periodoId])
+  @@index([periodoId])
+  @@map("programas_periodos")
+}
+
+/// Coordinador asignado a un programa (§2.4). Revocar no borra: la asignación pasa a Finalizada
+/// y conserva fechas, responsable y motivo. Solo puede haber una asignación vigente (activa o
+/// suspendida) por coordinador y programa: lo garantiza un índice único parcial en la migración.
+model AsignacionCoordinador {
+  id            String           @id @default(cuid())
+  coordinadorId String           @map("coordinador_id")
+  programaId    String           @map("programa_id")
+  estado        EstadoAsignacion @default(activa)
+  fechaInicio   DateTime         @default(now()) @map("fecha_inicio") @db.Timestamptz(3)
+  fechaFin      DateTime?        @map("fecha_fin") @db.Timestamptz(3)
+  /// Administrador que hizo el último cambio. El historial completo está en la auditoría.
+  asignadoPorId String           @map("asignado_por_id")
+  motivo        String?
+  creadoEn      DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  coordinador Usuario  @relation("coordinadorAsignado", fields: [coordinadorId], references: [id], onDelete: Restrict)
+  asignadoPor Usuario  @relation("asignacionHechaPor", fields: [asignadoPorId], references: [id], onDelete: Restrict)
+  programa    Programa @relation(fields: [programaId], references: [id], onDelete: Restrict)
+
+  @@index([coordinadorId, estado])
+  @@index([programaId, estado])
+  @@map("asignaciones_coordinador")
 }

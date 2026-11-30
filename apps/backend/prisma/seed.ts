@@ -85,10 +85,90 @@ async function main(): Promise<void> {
     });
   }
 
+
+  await sembrarEstructuraInstitucional();
+
   const total = await prisma.usuario.count();
   console.log(
     `Seed completado: ${total} usuarios ficticios ${contrasenaHash ? 'con' : 'sin'} contraseña de demostración.`,
   );
+}
+
+/**
+ * Facultades, programas y períodos de ejemplo (§4), los mismos programas que usan las pantallas del
+ * frontend. Asignaciones de coordinadores (§2.4): Marisol Herrera en Gestión Pública y Educación
+ * Superior, Fernando Rojas en Ingeniería de Software y Jorge Paredes en Salud Pública.
+ */
+async function sembrarEstructuraInstitucional(): Promise<void> {
+  const facultades = [
+    { codigo: 'FCS', nombre: 'Facultad de Ciencias Sociales' },
+    { codigo: 'FED', nombre: 'Facultad de Educación' },
+    { codigo: 'FIN', nombre: 'Facultad de Ingeniería' },
+    { codigo: 'FCSA', nombre: 'Facultad de Ciencias de la Salud' },
+  ];
+  const idFacultad: Record<string, string> = {};
+  for (const f of facultades) {
+    const fila = await prisma.facultad.upsert({ where: { codigo: f.codigo }, create: f, update: { nombre: f.nombre }, select: { id: true } });
+    idFacultad[f.codigo] = fila.id;
+  }
+
+  const periodos = [
+    { codigo: '2026-I', nombre: 'Período 2026-I', fechaInicio: new Date('2026-03-02T00:00:00Z'), fechaFin: new Date('2026-08-28T00:00:00Z') },
+    { codigo: '2026-II', nombre: 'Período 2026-II', fechaInicio: new Date('2026-09-07T00:00:00Z'), fechaFin: new Date('2027-02-26T00:00:00Z') },
+  ];
+  const idPeriodo: Record<string, string> = {};
+  for (const pe of periodos) {
+    const fila = await prisma.periodoAcademico.upsert({ where: { codigo: pe.codigo }, create: pe, update: {}, select: { id: true } });
+    idPeriodo[pe.codigo] = fila.id;
+  }
+
+  const programas = [
+    { codigo: 'MGP', nombre: 'Maestría en Gestión Pública', facultad: 'FCS', modalidad: 'hibrida' as const, duracionValor: 18, coordinador: 'jparedes@posgrado.example' },
+    { codigo: 'MES', nombre: 'Maestría en Educación Superior', facultad: 'FED', modalidad: 'virtual' as const, duracionValor: 3, coordinador: 'mherrera@posgrado.example' },
+    { codigo: 'MIS', nombre: 'Maestría en Ingeniería de Software', facultad: 'FIN', modalidad: 'presencial' as const, duracionValor: 24, coordinador: 'frojas@posgrado.example' },
+    { codigo: 'MSP', nombre: 'Maestría en Salud Pública', facultad: 'FCSA', modalidad: 'hibrida' as const, duracionValor: 18, coordinador: 'jparedes@posgrado.example' },
+  ];
+  // Marisol coordina también Gestión Pública.
+  const asignacionesExtra = [{ programa: 'MGP', coordinador: 'mherrera@posgrado.example' }];
+
+  const admin = await prisma.usuario.findUnique({ where: { correo: 'rsalazar@posgrado.example' }, select: { id: true } });
+  if (!admin) return;
+
+  const idPrograma: Record<string, string> = {};
+  for (const pr of programas) {
+    const datos = {
+      nombre: pr.nombre,
+      facultadId: idFacultad[pr.facultad],
+      modalidad: pr.modalidad,
+      duracionValor: pr.duracionValor,
+      duracionUnidad: pr.codigo === 'MES' ? ('periodos' as const) : ('meses' as const),
+      descripcion: `Programa de ejemplo para el entorno local: ${pr.nombre}.`,
+    };
+    const fila = await prisma.programa.upsert({ where: { codigo: pr.codigo }, create: { codigo: pr.codigo, ...datos }, update: datos, select: { id: true } });
+    idPrograma[pr.codigo] = fila.id;
+    for (const periodoId of Object.values(idPeriodo)) {
+      await prisma.programaPeriodo.upsert({
+        where: { programaId_periodoId: { programaId: fila.id, periodoId } },
+        create: { programaId: fila.id, periodoId, asignadoPorId: admin.id },
+        update: {},
+      });
+    }
+  }
+
+  const asignaciones = [...programas.map((p) => ({ programa: p.codigo, coordinador: p.coordinador })), ...asignacionesExtra];
+  for (const a of asignaciones) {
+    const coordinador = await prisma.usuario.findUnique({ where: { correo: a.coordinador }, select: { id: true } });
+    if (!coordinador) continue;
+    const vigente = await prisma.asignacionCoordinador.findFirst({
+      where: { coordinadorId: coordinador.id, programaId: idPrograma[a.programa], estado: { not: 'finalizada' } },
+      select: { id: true },
+    });
+    if (!vigente) {
+      await prisma.asignacionCoordinador.create({
+        data: { coordinadorId: coordinador.id, programaId: idPrograma[a.programa], asignadoPorId: admin.id, motivo: 'Datos de ejemplo' },
+      });
+    }
+  }
 }
 
 main()
