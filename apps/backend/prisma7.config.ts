@@ -10,6 +10,7 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
     path: 'prisma/migrations',
+    seed: 'tsx prisma/seed.ts',
   },
   // Permite generar el cliente aun cuando DATABASE_URL no esté configurada.
   datasource: {

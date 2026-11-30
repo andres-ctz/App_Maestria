@@ -1,6 +1,11 @@
-// Esquema inicial intencionalmente sin modelos.
-// El modelo de usuarios, roles, asignaciones y sesiones se incorporará
-// después de revisar sus cardinalidades y restricciones con el equipo.
+// Esquema de App Maestría (PostgreSQL 16 + Prisma 7).
+// Fuente: Documento Maestro v0.3.2 y nota «Modelo de datos».
+//
+// Primer incremento: usuarios, roles, contactos de emergencia, sesiones y tokens de cuenta (§2.1–2.10).
+// Las asignaciones académicas (§2.4) se añadirán cuando existan programas, cursos y asignaturas,
+// porque cada asignación apunta a uno de ellos.
+//
+// Convención: modelos y campos en español (camelCase en Prisma); tablas y columnas en snake_case.
 
 generator client {
   provider = "prisma-client"
@@ -9,4 +14,146 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+/// Cuatro roles fijos (§2.1, D-001 a D-003). Postulante y Estudiante son el mismo rol (D-002).
+enum Rol {
+  administrador
+  coordinador
+  tutor
+  postulante
+
+  @@map("rol")
+}
+
+enum TipoIdentificacion {
+  cedula
+  pasaporte
+
+  @@map("tipo_identificacion")
+}
+
+/// Desactivar no elimina: bloquea el acceso y conserva el historial (§2.10).
+enum EstadoUsuario {
+  activo
+  inactivo
+
+  @@map("estado_usuario")
+}
+
+enum TipoTokenCuenta {
+  /// Registro público: el postulante verifica su correo (§2.6).
+  verificacion_correo
+  /// Recuperación ordinaria de contraseña (§2.8). No aplica a las cuentas protegidas (§2.9).
+  recuperacion_contrasena
+  /// Usuario institucional creado por el administrador: fija su primera contraseña,
+  /// porque el administrador no puede establecerla (§2.6, §2.8).
+  establecer_contrasena
+
+  @@map("tipo_token_cuenta")
+}
+
+model Usuario {
+  id                   String             @id @default(cuid())
+  tipoIdentificacion   TipoIdentificacion @map("tipo_identificacion")
+  numeroIdentificacion String             @map("numero_identificacion")
+  nombres              String
+  apellidos            String
+  /// Identificador de acceso (§2.7). Se guarda en minúsculas y sin espacios; lo normaliza el servicio.
+  correo               String             @unique
+  telefono             String
+  fechaNacimiento      DateTime?          @map("fecha_nacimiento") @db.Date
+  direccion            String?
+  // La fotografía de perfil (§2.7) se enlazará con la entidad central de archivos (D-007, §15).
+
+  /// Hash Argon2id (D-005). Nulo mientras la cuenta no tenga contraseña: usuarios institucionales
+  /// recién creados y cuentas protegidas antes de su configuración técnica (§2.9).
+  contrasenaHash     String?       @map("contrasena_hash")
+  correoVerificadoEn DateTime?     @map("correo_verificado_en") @db.Timestamptz(3)
+  estado             EstadoUsuario @default(activo)
+  /// Cuenta administrativa protegida (§2.9): no se elimina, no se desactiva y no cambia de correo.
+  protegida          Boolean       @default(false)
+  ultimoAccesoEn     DateTime?     @map("ultimo_acceso_en") @db.Timestamptz(3)
+  creadoEn           DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  roles               UsuarioRol[]         @relation("rolesDelUsuario")
+  rolesAsignados      UsuarioRol[]         @relation("rolesAsignadosPor")
+  contactosEmergencia ContactoEmergencia[]
+  sesiones            Sesion[]
+  tokens              TokenCuenta[]
+
+  @@unique([tipoIdentificacion, numeroIdentificacion])
+  @@index([estado])
+  @@index([apellidos, nombres])
+  @@map("usuarios")
+}
+
+/// Roles de cada cuenta (§2.2). Sin permisos individuales: el rol define las capacidades.
+model UsuarioRol {
+  usuarioId     String   @map("usuario_id")
+  rol           Rol
+  /// Administrador que asignó el rol. Nulo en el registro público y en la instalación inicial.
+  asignadoPorId String?  @map("asignado_por_id")
+  asignadoEn    DateTime @default(now()) @map("asignado_en") @db.Timestamptz(3)
+
+  usuario     Usuario  @relation("rolesDelUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  asignadoPor Usuario? @relation("rolesAsignadosPor", fields: [asignadoPorId], references: [id], onDelete: Restrict)
+
+  @@id([usuarioId, rol])
+  @@index([rol])
+  @@index([asignadoPorId])
+  @@map("usuario_roles")
+}
+
+/// Contactos de emergencia, aparte del perfil principal (§2.7).
+model ContactoEmergencia {
+  id            String   @id @default(cuid())
+  usuarioId     String   @map("usuario_id")
+  nombre        String
+  parentesco    String?
+  telefono      String
+  correo        String?
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId])
+  @@map("contactos_emergencia")
+}
+
+/// Sesión del lado del servidor. Caduca tras 30 minutos de inactividad (D-005) y se revoca
+/// al desactivar la cuenta (§2.8, §2.10). Solo se guarda el hash del token, nunca el token.
+model Sesion {
+  id                String    @id @default(cuid())
+  usuarioId         String    @map("usuario_id")
+  tokenHash         String    @unique @map("token_hash")
+  creadaEn          DateTime  @default(now()) @map("creada_en") @db.Timestamptz(3)
+  ultimaActividadEn DateTime  @default(now()) @map("ultima_actividad_en") @db.Timestamptz(3)
+  revocadaEn        DateTime? @map("revocada_en") @db.Timestamptz(3)
+  direccionIp       String?   @map("direccion_ip")
+  agenteUsuario     String?   @map("agente_usuario")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, revocadaEn])
+  @@map("sesiones")
+}
+
+/// Tokens de un solo uso para verificar el correo, recuperar o establecer la contraseña.
+/// Solo se guarda el hash. La vigencia la fija el servicio.
+model TokenCuenta {
+  id        String          @id @default(cuid())
+  usuarioId String          @map("usuario_id")
+  tipo      TipoTokenCuenta
+  tokenHash String          @unique @map("token_hash")
+  expiraEn  DateTime        @map("expira_en") @db.Timestamptz(3)
+  usadoEn   DateTime?       @map("usado_en") @db.Timestamptz(3)
+  creadoEn  DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, tipo])
+  @@map("tokens_cuenta")
 }

@@ -16,6 +16,17 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - Tres pruebas unitarias del servicio de salud.
 - Verificación local del equipo: PostgreSQL 16 y Mailpit saludables; NestJS inició, la ruta de disponibilidad confirmó consulta a PostgreSQL, las tres pruebas pasaron y `pnpm build` terminó con código 0.
 
-El esquema Prisma se mantiene intencionalmente sin modelos ni migraciones. Antes de crearlos deben revisarse y acordarse cardinalidades, restricciones e índices del primer módulo.
+## Estado de implementación — 30/11/2026
 
-**Pendiente:** usuarios, roles, sesiones, autenticación, verificación de correo, autorización por rol/asignación, auditoría y los módulos de negocio. El primer incremento no representa el backend completo ni el cierre de la Fase 2.
+- Arreglo: `health.service.ts` tenía las comillas invertidas escapadas y no compilaba.
+- **Primera migración** `usuarios_roles_sesiones` (§2.1–2.10): tablas `usuarios`, `usuario_roles`, `contactos_emergencia`, `sesiones` y `tokens_cuenta`. Detalle en `apps/backend/README.md`.
+  - Modelos y campos en español; tablas y columnas en snake_case.
+  - Restricciones en PostgreSQL: correo en minúsculas y sin espacios; nombres y apellidos no vacíos; identificación única por tipo (cédula o pasaporte).
+  - Nada se borra en cascada (`ON DELETE RESTRICT`): los usuarios se desactivan y conservan su historial (§2.10).
+  - Sesiones guardadas en el servidor, con hash del token y última actividad, para cumplir los 30 minutos de inactividad (D-005) y revocarlas al desactivar una cuenta (§2.8). Es una decisión técnica: con JWT sin estado no se podría revocar.
+- **Seed** con 10 usuarios ficticios, iguales a las cuentas demo del frontend y sin contraseñas.
+- Verificado: migración y seed sobre una base vacía, seed idempotente, restricción del correo rechazada en SQL, `pnpm test` (3/3) y `pnpm build`.
+
+**Propuestas que conviene validar:** campos de `contactos_emergencia` (nombre, parentesco, teléfono y correo; el v0.3 no los detalla) y tipos de identificación (cédula y pasaporte, tomados del frontend).
+
+**Pendiente:** autenticación (login, Argon2id, cookie de sesión), verificación de correo, autorización por rol y asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), auditoría y los módulos de negocio.
