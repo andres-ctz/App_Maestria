@@ -89,6 +89,10 @@ model Usuario {
   archivosSubidos         Archivo[]               @relation("archivoSubidoPor")
   revisionesDocumento     RevisionDocumento[]     @relation("revisor")
   historialPostulaciones  HistorialPostulacion[]  @relation("historialActor")
+  decisionesAdmision      DecisionAdmision[]      @relation("decisionResponsable")
+  ofertasCreadas          OfertaVacante[]         @relation("ofertaCreadaPor")
+  ofertasAnuladas         OfertaVacante[]         @relation("ofertaAnuladaPor")
+  asignacionesCupoHechas  AsignacionCupo[]        @relation("cupoAsignadoPor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -387,12 +391,12 @@ model Convocatoria {
   creadoEn              DateTime            @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn         DateTime            @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  programa     Programa                @relation(fields: [programaId], references: [id], onDelete: Restrict)
-  periodo      PeriodoAcademico        @relation(fields: [periodoId], references: [id], onDelete: Restrict)
-  oferta       ProgramaPeriodo         @relation(fields: [programaId, periodoId], references: [programaId, periodoId], onDelete: Restrict)
-  origen       Convocatoria?           @relation("duplicadas", fields: [origenId], references: [id], onDelete: SetNull)
-  duplicadas   Convocatoria[]          @relation("duplicadas")
-  requisitos   RequisitoConvocatoria[]
+  programa      Programa                @relation(fields: [programaId], references: [id], onDelete: Restrict)
+  periodo       PeriodoAcademico        @relation(fields: [periodoId], references: [id], onDelete: Restrict)
+  oferta        ProgramaPeriodo         @relation(fields: [programaId, periodoId], references: [programaId, periodoId], onDelete: Restrict)
+  origen        Convocatoria?           @relation("duplicadas", fields: [origenId], references: [id], onDelete: SetNull)
+  duplicadas    Convocatoria[]          @relation("duplicadas")
+  requisitos    RequisitoConvocatoria[]
   postulaciones Postulacion[]
 
   @@index([programaId, estado])
@@ -486,6 +490,8 @@ model Postulacion {
   enviadaEn        DateTime?         @map("enviada_en") @db.Timestamptz(3)
   /// Motivo de la corrección solicitada vigente (§6.4).
   motivoCorreccion String?           @map("motivo_correccion")
+  /// Cuándo se validó (D-053): ordena la lista de espera. Se fija una sola vez (un disparador impide cambiarla).
+  validadaEn       DateTime?         @map("validada_en") @db.Timestamptz(3)
   creadoEn         DateTime          @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn    DateTime          @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
@@ -493,10 +499,16 @@ model Postulacion {
   postulante   Usuario                @relation("postulante", fields: [postulanteId], references: [id], onDelete: Restrict)
   documentos   DocumentoPostulacion[]
   historial    HistorialPostulacion[]
+  decisiones   DecisionAdmision[]
+  ofertas      OfertaVacante[]
+  asignaciones AsignacionCupo[]
 
   @@unique([convocatoriaId, postulanteId])
+  /// Destino de las claves foráneas compuestas de ofertas y asignaciones: la postulación es de esa convocatoria.
+  @@unique([id, convocatoriaId])
   @@index([postulanteId])
   @@index([convocatoriaId, estado])
+  @@index([convocatoriaId, estado, validadaEn])
   @@map("postulaciones")
 }
 
@@ -566,4 +578,94 @@ model RevisionDocumento {
 
   @@index([documentoId, creadoEn])
   @@map("revisiones_documento")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Admisiones, lista de espera y ofertas de vacante (§7, D-031, D-032, D-052 a D-062)
+// ---------------------------------------------------------------------------------------------
+
+enum ResultadoAdmision {
+  admitida
+  no_admitida
+  lista_espera
+
+  @@map("resultado_admision")
+}
+
+/// Decisión de admisión (§7.1). Solo se inserta: un cambio de decisión es una fila nueva (D-056).
+model DecisionAdmision {
+  id            String            @id @default(cuid())
+  postulacionId String            @map("postulacion_id")
+  resultado     ResultadoAdmision
+  responsableId String            @map("responsable_id")
+  observaciones String?
+  creadoEn      DateTime          @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  postulacion Postulacion @relation(fields: [postulacionId], references: [id], onDelete: Restrict)
+  responsable Usuario     @relation("decisionResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
+
+  @@index([postulacionId, creadoEn])
+  @@index([responsableId])
+  @@map("decisiones_admision")
+}
+
+/// Estados de la oferta de vacante (D-032).
+enum EstadoOferta {
+  pendiente
+  aceptada
+  rechazada
+  vencida
+  anulada
+
+  @@map("estado_oferta")
+}
+
+/// Oferta de vacante a alguien de la lista de espera (§7.4, D-019, D-032). Mientras está Pendiente reserva un cupo.
+/// La fecha límite es el instante en que vence: el fin del día elegido, hora de Ecuador (D-059).
+model OfertaVacante {
+  id              String       @id @default(cuid())
+  postulacionId   String       @map("postulacion_id")
+  convocatoriaId  String       @map("convocatoria_id")
+  creadaPorId     String       @map("creada_por_id")
+  enviadaEn       DateTime     @default(now()) @map("enviada_en") @db.Timestamptz(3)
+  fechaLimite     DateTime     @map("fecha_limite") @db.Timestamptz(3)
+  estado          EstadoOferta @default(pendiente)
+  respondidaEn    DateTime?    @map("respondida_en") @db.Timestamptz(3)
+  motivoAnulacion String?      @map("motivo_anulacion")
+  anuladaPorId    String?      @map("anulada_por_id")
+  /// Por qué se ofreció a alguien que no era el primero de la lista (D-053).
+  motivoSalto     String?      @map("motivo_salto")
+
+  postulacion Postulacion     @relation(fields: [postulacionId, convocatoriaId], references: [id, convocatoriaId], onDelete: Restrict)
+  creadaPor   Usuario         @relation("ofertaCreadaPor", fields: [creadaPorId], references: [id], onDelete: Restrict)
+  anuladaPor  Usuario?        @relation("ofertaAnuladaPor", fields: [anuladaPorId], references: [id], onDelete: Restrict)
+  asignacion  AsignacionCupo?
+
+  @@index([convocatoriaId, estado])
+  @@index([postulacionId])
+  @@index([creadaPorId])
+  @@index([anuladaPorId])
+  @@map("ofertas_vacante")
+}
+
+/// Cupo ocupado por una postulación (§7.2, D-031). Liberar no borra: guarda cuándo y por qué.
+model AsignacionCupo {
+  id               String    @id @default(cuid())
+  convocatoriaId   String    @map("convocatoria_id")
+  postulacionId    String    @map("postulacion_id")
+  /// Oferta que originó la asignación; nula si se admitió directamente.
+  ofertaId         String?   @unique @map("oferta_id")
+  asignadoPorId    String?   @map("asignado_por_id")
+  creadoEn         DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  liberadaEn       DateTime? @map("liberada_en") @db.Timestamptz(3)
+  motivoLiberacion String?   @map("motivo_liberacion")
+
+  postulacion Postulacion    @relation(fields: [postulacionId, convocatoriaId], references: [id, convocatoriaId], onDelete: Restrict)
+  oferta      OfertaVacante? @relation(fields: [ofertaId], references: [id], onDelete: Restrict)
+  asignadoPor Usuario?       @relation("cupoAsignadoPor", fields: [asignadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([convocatoriaId, liberadaEn])
+  @@index([postulacionId])
+  @@index([asignadoPorId])
+  @@map("asignaciones_cupo")
 }

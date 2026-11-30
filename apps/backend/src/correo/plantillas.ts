@@ -85,3 +85,43 @@ export function correoRecuperacion(nombres: string, para: string, enlace: string
     ),
   };
 }
+
+/** Oferta de vacante (D-019, D-061). La fecha límite va en DD/MM/AAAA. */
+export function correoOferta(nombres: string, para: string, convocatoria: string, fechaLimite: string): Correo {
+  const saludo = `Hola, ${nombres}:`;
+  return {
+    para,
+    asunto: 'Tienes una oferta de vacante',
+    texto: `${saludo}\n\nSe liberó una vacante en «${convocatoria}» y te la ofrecemos. Responde en la plataforma (Mis ofertas) hasta el ${fechaLimite} inclusive; si no respondes a tiempo, la oferta vence.`,
+    html: html('Tienes una oferta de vacante', [
+      escapar(saludo),
+      `Se liberó una vacante en «${escapar(convocatoria)}» y te la ofrecemos.`,
+      `Responde en la plataforma (Mis ofertas) hasta el ${escapar(fechaLimite)} inclusive; si no respondes a tiempo, la oferta vence.`,
+    ]),
+  };
+}
+
+const RESULTADO_ADMISION: Record<'admitida' | 'no_admitida' | 'lista_espera', string> = {
+  admitida: 'admitida',
+  no_admitida: 'no admitida',
+  lista_espera: 'en lista de espera',
+};
+
+/** Decisión de admisión registrada (D-061). */
+export function correoDecision(
+  nombres: string,
+  para: string,
+  convocatoria: string,
+  resultado: 'admitida' | 'no_admitida' | 'lista_espera',
+  observaciones: string | null,
+): Correo {
+  const saludo = `Hola, ${nombres}:`;
+  const linea = `Tu postulación a «${convocatoria}» quedó ${RESULTADO_ADMISION[resultado]}.`;
+  const nota = observaciones ? `Observaciones: ${observaciones}` : null;
+  return {
+    para,
+    asunto: `Decisión sobre tu postulación: ${RESULTADO_ADMISION[resultado]}`,
+    texto: [saludo, linea, nota].filter(Boolean).join('\n\n'),
+    html: html(`Tu postulación quedó ${RESULTADO_ADMISION[resultado]}`, [escapar(saludo), escapar(linea), ...(nota ? [escapar(nota)] : [])]),
+  };
+}

@@ -49,6 +49,9 @@ function servicio(ahora = '2026-11-30') {
   const tx = {
     convocatoria: { create: jest.fn(async () => ({ id: 'c2' })), update: jest.fn(), updateMany: jest.fn(async () => ({ count: 1 })) },
     requisitoConvocatoria: { create: jest.fn(async () => ({ id: 'r1' })), update: jest.fn(), delete: jest.fn() },
+    $queryRaw: jest.fn(async () => [{ id: 'c1', cupos: 30 }]),
+    asignacionCupo: { count: jest.fn(async () => 0) },
+    ofertaVacante: { count: jest.fn(async () => 0) },
   };
   const prisma = {
     convocatoria: { findUnique: jest.fn(), findMany: jest.fn(async () => [] as { id: string }[]) },
@@ -173,6 +176,30 @@ describe('ConvocatoriasService', () => {
 
     prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'cerrada', cerradaEn: new Date() }));
     await expect(codigo(s.editar(admin, 'c1', dto()))).resolves.toBe('convocatoria-historica');
+  });
+
+  it('D-060: no se bajan los cupos por debajo de los ocupados (asignados más ofertas pendientes)', async () => {
+    const { s, prisma, tx } = servicio();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'abierta' }));
+    tx.asignacionCupo.count.mockResolvedValue(8);
+    tx.ofertaVacante.count.mockResolvedValue(3);
+    await expect(codigo(s.editar(admin, 'c1', dto({ cupos: 10 })))).resolves.toBe('cupos-ocupados');
+    expect(tx.convocatoria.update).not.toHaveBeenCalled();
+    await expect(s.editar(admin, 'c1', dto({ cupos: 11 }))).resolves.toBeDefined();
+    expect(tx.convocatoria.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('D-060: con cupos en el DTO siempre bloquea la convocatoria y vuelve a contar, aunque no bajen', async () => {
+    const { s, prisma, tx } = servicio();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'abierta' }));
+    // Otra transacción reservó cupos tras la lectura: los 30 cupos actuales ya están ocupados.
+    tx.asignacionCupo.count.mockResolvedValue(30);
+    tx.ofertaVacante.count.mockResolvedValue(0);
+    await s.editar(admin, 'c1', dto({ cupos: 30 }));
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    tx.asignacionCupo.count.mockResolvedValue(35);
+    await expect(codigo(s.editar(admin, 'c1', dto({ cupos: 30 })))).resolves.toBe('cupos-ocupados');
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
   });
 
   it('solo pide tipos de documento activos', async () => {

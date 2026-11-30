@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type EstadoCatalogo, type EstadoConvocatoria, type Modalidad } from '../generated/prisma/client.js';
+import { bloquearConvocatoria, contarOcupados } from '../admisiones/cupos.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -291,6 +292,13 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
       throw solicitudIncorrecta('cierre-vencido', 'El nuevo cierre de postulaciones no puede ser una fecha pasada.');
     }
     await this.prisma.$transaction(async (tx) => {
+      // D-060: no se pueden bajar los cupos por debajo de los ocupados (asignados más ofertas pendientes).
+      // Se bloquea siempre: otra transacción pudo reservar cupos tras la lectura de `actual`.
+      await bloquearConvocatoria(tx, id);
+      const { ocupados } = await contarOcupados(tx, id);
+      if (datos.cupos < ocupados) {
+        throw conflicto('cupos-ocupados', `No se pueden bajar los cupos a ${datos.cupos}: ya hay ${ocupados} ocupados (asignados más ofertas pendientes).`);
+      }
       await tx.convocatoria.update({ where: { id }, data: datos });
       await this.auditoria.registrar(
         {

@@ -2,11 +2,13 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type EstadoConvocatoria, type EstadoDocumento, type EstadoPostulacion } from '../generated/prisma/client.js';
 import { ArchivosService, type ArchivoRecibido } from '../archivos/archivos.service.js';
+import { bloquearConvocatoria } from '../admisiones/cupos.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { hoyEnZona } from '../convocatorias/convocatorias.service.js';
 import { conflicto, deFecha, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
+import { transicionPostulacion } from './transicion.js';
 
 export interface ArchivoVista {
   id: string;
@@ -58,6 +60,9 @@ export interface PostulacionResumen {
 /** Estados con revisión pendiente: se rechazan solos al vencer la revisión adicional (D-034). */
 export const ESTADOS_PENDIENTES: EstadoPostulacion[] = ['recibida', 'en_revision', 'pendiente_correccion'];
 export const MOTIVO_CIERRE = 'Revisión no completada al cierre';
+/** D-058: validadas sin decisión y en lista de espera al terminar el período adicional de revisión. */
+export const ESTADOS_SIN_DECISION: EstadoPostulacion[] = ['validada', 'lista_espera'];
+export const MOTIVO_SIN_DECISION = 'Sin decisión de admisión al terminar el período de revisión';
 
 const nombre = (u: { nombres: string; apellidos: string }) => `${u.nombres} ${u.apellidos}`;
 
@@ -390,7 +395,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     const corregidos = p.documentos.filter((d) => d.enCorreccion && d.documentoId).map((d) => d.documentoId!);
     await this.prisma.$transaction(async (tx) => {
       await tx.documentoPostulacion.updateMany({ where: { id: { in: corregidos } }, data: { enCorreccion: false, estado: 'pendiente' } });
-      await this.transicion(tx, p, 'en_revision', actor, null, { motivoCorreccion: null }, 'postulacion.correccion_enviada');
+      await transicionPostulacion(tx, this.auditoria, p, 'en_revision', actor, null, { motivoCorreccion: null }, 'postulacion.correccion_enviada');
     });
     return this.miPostulacion(actor.id, id);
   }
@@ -514,7 +519,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
         },
         tx,
       );
-      if (p.estado === 'recibida') await this.transicion(tx, p, 'en_revision', actor, null, {}, 'postulacion.revision_iniciada');
+      if (p.estado === 'recibida') await transicionPostulacion(tx, this.auditoria, p, 'en_revision', actor, null, {}, 'postulacion.revision_iniciada');
     });
     return this.buscar(id, programasCoordinador);
   }
@@ -539,7 +544,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.documentoPostulacion.updateMany({ where: { id: { in: documentoIds } }, data: { enCorreccion: true } });
-      await this.transicion(tx, p, 'pendiente_correccion', actor, motivoLimpio, { motivoCorreccion: motivoLimpio }, 'postulacion.correccion_solicitada');
+      await transicionPostulacion(tx, this.auditoria, p, 'pendiente_correccion', actor, motivoLimpio, { motivoCorreccion: motivoLimpio }, 'postulacion.correccion_solicitada');
     });
     return this.buscar(id, programasCoordinador);
   }
@@ -550,17 +555,21 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     if (p.estado !== 'en_revision' && p.estado !== 'recibida') throw conflicto('no-revisable', 'Solo se valida una postulación recibida o en revisión.');
     const faltan = p.documentos.filter((d) => d.requisito.obligatorio && d.estado !== 'aprobado').map((d) => d.requisito.nombre);
     if (faltan.length) throw conflicto('documentos-sin-aprobar', `Falta aprobar: ${faltan.join(', ')}.`);
-    await this.cambiarEstado(p, 'validada', actor, null, {}, 'postulacion.validada');
+    await this.cambiarEstado(p, 'validada', actor, null, { validadaEn: new Date() }, 'postulacion.validada');
     return this.buscar(id, programasCoordinador);
   }
 
   /**
-   * No admitir con motivo. Es la vía para resolver una postulación que el postulante ya no quiere
-   * continuar (D-030), además de la decisión de admisión (§7.1).
+   * No admitir con motivo, solo para postulaciones pendientes de revisión (recibida, en revisión,
+   * pendiente de corrección): es la vía para resolver una que el postulante ya no quiere continuar (D-030).
+   * Las validadas se deciden únicamente en Admisiones (§7.1).
    */
   async noAdmitir(actor: Actor, id: string, motivo: string, programasCoordinador?: string[]): Promise<PostulacionVista> {
     const p = await this.buscar(id, programasCoordinador);
-    if (![...ESTADOS_PENDIENTES, 'validada'].includes(p.estado)) {
+    if (p.estado === 'validada') {
+      throw conflicto('usar-admisiones', 'Una postulación validada se decide en Admisiones: allí queda la decisión, se aplica el cupo y se avisa al postulante.');
+    }
+    if (!ESTADOS_PENDIENTES.includes(p.estado)) {
       throw conflicto('cambio-no-permitido', 'Esta postulación ya tiene una decisión.');
     }
     const motivoLimpio = motivo.trim();
@@ -579,7 +588,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
       where: {
         estado: { in: ['preparacion', 'en_curso', 'cerrada'] },
         cierrePostulaciones: { not: null },
-        postulaciones: { some: { estado: { in: ESTADOS_PENDIENTES } } },
+        postulaciones: { some: { estado: { in: [...ESTADOS_PENDIENTES, ...ESTADOS_SIN_DECISION] } } },
       },
       select: { id: true, cierrePostulaciones: true, diasRevision: true },
     });
@@ -588,15 +597,25 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
       const limite = new Date(c.cierrePostulaciones!.getTime() + (c.diasRevision + 1) * 86_400_000);
       if (hoy < limite) continue;
       const pendientes = await this.prisma.postulacion.findMany({
-        where: { convocatoriaId: c.id, estado: { in: ESTADOS_PENDIENTES } },
+        // La lista de espera con una oferta pendiente espera su respuesta o su vencimiento (D-032).
+        where: {
+          convocatoriaId: c.id,
+          OR: [{ estado: { in: ESTADOS_PENDIENTES } }, { estado: 'validada' }, { estado: 'lista_espera', ofertas: { none: { estado: 'pendiente' } } }],
+        },
         select: { id: true, estado: true },
       });
       for (const p of pendientes) {
+        const motivo = ESTADOS_PENDIENTES.includes(p.estado) ? MOTIVO_CIERRE : MOTIVO_SIN_DECISION;
         await this.prisma.$transaction(async (tx) => {
-          const { count } = await tx.postulacion.updateMany({ where: { id: p.id, estado: p.estado }, data: { estado: 'no_admitida' } });
+          // Orden fijo convocatoria → postulación (D-031): evita cruzarse con una oferta que se envía a la vez.
+          if (ESTADOS_SIN_DECISION.includes(p.estado)) {
+            await bloquearConvocatoria(tx, c.id);
+            if (p.estado === 'lista_espera' && (await tx.ofertaVacante.count({ where: { postulacionId: p.id, estado: 'pendiente' } })) > 0) return;
+          }
+          const { count } = await tx.postulacion.updateMany({ where: { id: p.id, estado: p.estado }, data: { estado: 'no_admitida', actualizadoEn: new Date() } });
           if (count !== 1) return;
           cambios += 1;
-          await tx.historialPostulacion.create({ data: { postulacionId: p.id, estadoAnterior: p.estado, estadoNuevo: 'no_admitida', motivo: MOTIVO_CIERRE } });
+          await tx.historialPostulacion.create({ data: { postulacionId: p.id, estadoAnterior: p.estado, estadoNuevo: 'no_admitida', motivo } });
           await this.auditoria.registrar(
             {
               actorId: null,
@@ -605,7 +624,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
               recursoId: p.id,
               valorAnterior: { estado: p.estado },
               valorNuevo: { estado: 'no_admitida' },
-              motivo: MOTIVO_CIERRE,
+              motivo,
             },
             tx,
           );
@@ -665,34 +684,6 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     extra: Prisma.PostulacionUpdateManyMutationInput,
     accion: string,
   ): Promise<void> {
-    await this.prisma.$transaction((tx) => this.transicion(tx, p, destino, actor, motivo, extra, accion));
-  }
-
-  /** Cambia el estado solo si nadie lo cambió entretanto, y deja historial y auditoría (§6.3). */
-  private async transicion(
-    tx: Cliente,
-    p: PostulacionVista,
-    destino: EstadoPostulacion,
-    actor: Actor,
-    motivo: string | null,
-    extra: Prisma.PostulacionUpdateManyMutationInput,
-    accion: string,
-  ): Promise<void> {
-    const { count } = await tx.postulacion.updateMany({ where: { id: p.id, estado: p.estado }, data: { estado: destino, ...extra } });
-    if (count !== 1) throw conflicto('estado-cambiado', 'La postulación cambió mientras tanto. Vuelve a cargarla.');
-    await tx.historialPostulacion.create({ data: { postulacionId: p.id, estadoAnterior: p.estado, estadoNuevo: destino, actorId: actor.id, motivo } });
-    await this.auditoria.registrar(
-      {
-        actorId: actor.id,
-        accion,
-        recurso: 'postulacion',
-        recursoId: p.id,
-        valorAnterior: { estado: p.estado },
-        valorNuevo: { estado: destino },
-        motivo,
-        direccionIp: actor.direccionIp,
-      },
-      tx,
-    );
+    await this.prisma.$transaction((tx) => transicionPostulacion(tx, this.auditoria, p, destino, actor, motivo, extra, accion));
   }
 }

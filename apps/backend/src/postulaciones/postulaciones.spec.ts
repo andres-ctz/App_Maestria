@@ -91,6 +91,8 @@ function servicio() {
     archivo: { create: jest.fn(async () => ({ id: 'a2' })), updateMany: jest.fn() },
     archivoDocumento: { create: jest.fn(), updateMany: jest.fn() },
     revisionDocumento: { create: jest.fn() },
+    $queryRaw: jest.fn(async () => [{ id: 'c1', cupos: 5 }]),
+    ofertaVacante: { count: jest.fn(async () => 0) },
   };
   const prisma = {
     postulacion: { findUnique: jest.fn(), findMany: jest.fn(async () => [] as unknown[]), findUniqueOrThrow: jest.fn() },
@@ -202,7 +204,7 @@ describe('PostulacionesService — revisión', () => {
     await expect(codigo(s.revisarDocumento(coord, 'p1', 'd1', 'rechazado', ' '))).resolves.toBe('observacion-obligatoria');
     await s.revisarDocumento(coord, 'p1', 'd1', 'aprobado', undefined);
     expect(tx.revisionDocumento.create).toHaveBeenCalledWith({ data: { documentoId: 'd1', resultado: 'aprobado', observacion: null, revisorId: 'u-coord' } });
-    expect(tx.postulacion.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', estado: 'recibida' }, data: { estado: 'en_revision' } });
+    expect(tx.postulacion.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', estado: 'recibida' }, data: { estado: 'en_revision', actualizadoEn: expect.any(Date) } });
   });
 
   it('validar exige todos los obligatorios aprobados (D-051)', async () => {
@@ -211,7 +213,7 @@ describe('PostulacionesService — revisión', () => {
     await expect(codigo(s.validar(coord, 'p1'))).resolves.toBe('documentos-sin-aprobar');
     prisma.postulacion.findUnique.mockResolvedValue(vista({ estado: 'en_revision', documentos: [documento({ estado: 'aprobado' })] }));
     await s.validar(coord, 'p1');
-    expect(tx.postulacion.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', estado: 'en_revision' }, data: { estado: 'validada' } });
+    expect(tx.postulacion.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', estado: 'en_revision' }, data: { estado: 'validada', actualizadoEn: expect.any(Date), validadaEn: expect.any(Date) } });
   });
 
   it('solicitar corrección habilita solo los documentos indicados', async () => {
@@ -222,8 +224,34 @@ describe('PostulacionesService — revisión', () => {
     expect(tx.documentoPostulacion.updateMany).toHaveBeenCalledWith({ where: { id: { in: ['d1'] } }, data: { enCorreccion: true } });
     expect(tx.postulacion.updateMany).toHaveBeenCalledWith({
       where: { id: 'p1', estado: 'en_revision' },
-      data: { estado: 'pendiente_correccion', motivoCorreccion: 'Documento ilegible' },
+      data: { estado: 'pendiente_correccion', actualizadoEn: expect.any(Date), motivoCorreccion: 'Documento ilegible' },
     });
+  });
+
+  it('no admitir solo vale para pendientes de revisión: una validada se decide en admisiones', async () => {
+    const { s, prisma, tx } = servicio();
+    for (const estado of ['validada', 'lista_espera', 'admitida', 'no_admitida']) {
+      prisma.postulacion.findUnique.mockResolvedValue(vista({ estado }));
+      await expect(codigo(s.noAdmitir(coord, 'p1', 'Sin motivo válido'))).resolves.toBe(estado === 'validada' ? 'usar-admisiones' : 'cambio-no-permitido');
+    }
+    expect(tx.postulacion.updateMany).not.toHaveBeenCalled();
+    for (const estado of ['recibida', 'en_revision', 'pendiente_correccion']) {
+      prisma.postulacion.findUnique.mockResolvedValue(vista({ estado }));
+      await s.noAdmitir(coord, 'p1', 'No cumple el perfil');
+      expect(tx.postulacion.updateMany).toHaveBeenLastCalledWith({ where: { id: 'p1', estado }, data: expect.objectContaining({ estado: 'no_admitida' }) });
+    }
+  });
+
+  it('D-058: al vencer la revisión, la lista de espera con una oferta pendiente se salta', async () => {
+    const { s, prisma, tx } = servicio();
+    prisma.convocatoria.findMany.mockResolvedValue([{ id: 'c1', cierrePostulaciones: new Date('2026-12-18T00:00:00Z'), diasRevision: 7 }]);
+    prisma.postulacion.findMany.mockResolvedValue([{ id: 'p1', estado: 'lista_espera' }]);
+    tx.ofertaVacante.count.mockResolvedValue(1);
+    await expect(s.cerrarRevisionesVencidas(new Date('2026-12-26T12:00:00Z'))).resolves.toBe(0);
+    expect(tx.$queryRaw).toHaveBeenCalled();
+    expect(tx.postulacion.updateMany).not.toHaveBeenCalled();
+    tx.ofertaVacante.count.mockResolvedValue(0);
+    await expect(s.cerrarRevisionesVencidas(new Date('2026-12-26T12:00:00Z'))).resolves.toBe(1);
   });
 
   it('D-034: al vencer la revisión adicional, las pendientes pasan a No admitida sin actor', async () => {

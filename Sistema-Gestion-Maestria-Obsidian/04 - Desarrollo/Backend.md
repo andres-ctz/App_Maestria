@@ -138,7 +138,7 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - **Catálogo público (§5.4, D-025):** `GET /catalogo/convocatorias` sin sesión y con límite de 60 solicitudes por minuto. Muestra Programada («Próximamente»), Abierta, Preparación, En curso y Cerrada durante 30 días. No expone motivos ni datos internos.
 - **Seed:** 5 tipos de documento y 3 convocatorias del período 2026-II (MGP abierta, MIS programada y MES en borrador).
 - **Verificado:** 80 pruebas con Jest; curl con 21 escenarios (alcance del coordinador, fechas, transiciones, permisos de D-036, catálogo, D-029, quitar período y cambio de fechas del período).
-- **Pendiente:** documentos adjuntos de la convocatoria (§5.3, requieren el módulo de archivos), el cupo frente a las asignaciones (D-031) y el rechazo automático al final de la revisión (D-034), que llegan con postulaciones y admisiones.
+- **Pendiente:** documentos adjuntos de la convocatoria (§5.3, requieren el módulo de archivos), el cupo frente a las asignaciones (D-031, hecho en admisiones con D-060) y el rechazo automático al final de la revisión (D-034, hecho en postulaciones).
 
 ### Postulaciones y archivos — 30/11/2026
 - **Migración `postulaciones_archivos`:**
@@ -167,6 +167,38 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
   - las descargas de los revisores quedan auditadas.
 - **D-034:** cada minuto, las postulaciones pendientes de convocatorias cuya revisión adicional venció pasan a No admitida con el motivo «Revisión no completada al cierre». La notificación llegará con el módulo de notificaciones.
 - **Verificado:** 96 pruebas con Jest; curl con 24 escenarios (formato no permitido, contenido disfrazado, EICAR dentro de un ZIP, 21 MB, envío incompleto, edición tras el envío, alcance del coordinador, descarga idéntica, rechazo, corrección, validación e historial).
-- **Pendiente:** Admitida y En lista de espera llegan con el módulo de admisiones (§7); las notificaciones de §6.6.
+- **Pendiente:** las notificaciones de §6.6. Admitida y En lista de espera ya están en el módulo de admisiones (§7).
+
+### Admisiones, lista de espera y ofertas de vacante — 30/11/2026
+- **Migración `admisiones_ofertas_cupos`:**
+  - `postulaciones.validada_en` (fecha de validación, que ordena la lista de espera): se rellena desde el historial, la fija `validar()` una sola vez y un disparador impide cambiarla;
+  - tablas `decisiones_admision` (solo inserción), `ofertas_vacante` y `asignaciones_cupo`, con clave foránea compuesta `(postulacion_id, convocatoria_id)` para que la oferta o la asignación sean de la misma convocatoria que la postulación;
+  - restricciones en SQL: una sola oferta pendiente y un solo cupo vigente por postulación (índices únicos parciales); anulada ⇔ motivo de anulación; aceptada o rechazada ⇔ fecha de respuesta; fecha límite posterior al envío; liberada ⇔ motivo de liberación.
+- **Cupos (D-031, D-032):** nunca se guardan. Disponibles = cupos − asignaciones vigentes − ofertas pendientes. Admitir, ofrecer y aceptar corren en una transacción que primero bloquea la fila de la convocatoria (`SELECT … FOR UPDATE`), luego vence las ofertas caducadas, cuenta y escribe. Orden fijo convocatoria → postulación. Los correos se envían fuera de la transacción.
+- **Gestión (`/admisiones`, administrador global y coordinador de sus programas; fuera de alcance, 404):**
+  - `GET /admisiones/convocatorias/:id`: cupos, validadas sin decisión, lista de espera con posición, ofertas y admitidas;
+  - `POST /admisiones/postulaciones/:id/decision` (`resultado`, `observaciones`): desde Validada, admitir (409 `sin-cupos` si no hay), lista de espera o no admitir (motivo obligatorio);
+  - `GET /admisiones/postulaciones/:id/decisiones`: historial de decisiones;
+  - `POST /admisiones/postulaciones/:id/ofertas` (`fechaLimite` AAAA-MM-DD, `motivoSalto`): reserva un cupo; ofrecer a quien no es el primero exige motivo (D-053, 409 `motivo-salto-obligatorio`);
+  - `POST /admisiones/ofertas/:id/anular` (`motivo`).
+- **Postulante (`/mis-ofertas`):** listar, `POST /:id/aceptar` y `POST /:id/rechazar`; una oferta ajena es 404.
+- **Reglas:**
+  - estados permitidos de la convocatoria: Abierta, Preparación y Cerrada mientras dure la revisión adicional (D-052);
+  - solo se acepta una oferta con la convocatoria Abierta o en Preparación (D-064, 409 `convocatoria-no-admite`);
+  - la fecha límite debe ser posterior a hoy (400 `fecha-pasada`) y no pasar del día anterior al inicio del curso (D-063, 409 `fecha-limite-fuera-de-plazo`);
+  - `POST /postulaciones/:id/no-admitir` solo vale para recibida, en revisión y pendiente de corrección; una validada responde 409 `usar-admisiones` y se decide en Admisiones;
+  - al cambiar una decisión ya tomada, el motivo interno no se envía por correo al postulante;
+  - aceptar → Admitida con asignación ligada a la oferta; rechazar → No admitida; vencida o anulada → sigue en la lista con su posición (D-054);
+  - de la lista de espera nunca se pasa a Admitida sin oferta (D-055);
+  - cambiar una decisión ya tomada: solo el administrador, con motivo, y libera el cupo (D-056); la baja de la lista a No admitida también la hace el coordinador (D-057) y anula su oferta pendiente;
+  - la fecha límite vence al terminar ese día, hora de Ecuador (D-059): se revisa al consultar, al escribir y cada minuto;
+  - al terminar la revisión adicional, las validadas sin decisión y las de la lista de espera pasan a No admitida con motivo (D-058, junto a D-034);
+  - no se bajan los cupos de una convocatoria por debajo de los ocupados (D-060, 409 `cupos-ocupados`);
+  - correos a Mailpit al enviar una oferta y al registrar una decisión (D-061); un fallo de correo no deshace la operación.
+- **Verificado:** 132 pruebas unitarias con Jest (más 4 de integración con `PRUEBAS_BD=true`); la prueba de concurrencia contra PostgreSQL local (`PRUEBAS_BD=true pnpm test -- admisiones.integracion`, D-062) con un cupo y dos operaciones simultáneas deja exactamente una con éxito y una con 409; curl del resumen, permisos y 404.
+- **Desviaciones y pendientes:**
+  - las que pasan a No admitida automáticamente (D-034, D-058) no generan fila en `decisiones_admision` (no hay responsable): quedan en el historial y la auditoría;
+  - una persona de la lista con una oferta pendiente no se pasa a No admitida al terminar la revisión: se espera su respuesta o el vencimiento, y entonces el proceso automático la alcanza;
+  - las notificaciones a los afectados por D-034 y D-058 siguen pendientes del módulo de notificaciones.
 
 **Pendiente:** autorización por asignación de tutores, asignaciones de tutores (requieren cursos y asignaturas), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.
