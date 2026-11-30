@@ -1,0 +1,194 @@
+"use client"
+
+import Link from "next/link"
+import { useMemo, useState } from "react"
+import { CalendarDays, FileText, Megaphone, Search, Users } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ToneBadge } from "@/components/status/status-badge"
+import { coincide } from "@/components/institucional/comun"
+import { etiquetaEstadoPublico, type ConvocatoriaPublica, type EstadoPublico } from "@/lib/convocatorias/tipos"
+import { formatDate } from "@/lib/format"
+import { etiquetaModalidad, type Modalidad } from "@/lib/institucional/tipos"
+
+const tono: Record<EstadoPublico, "success" | "info" | "warning" | "neutral"> = {
+  proximamente: "info",
+  abierta: "success",
+  preparacion: "warning",
+  en_curso: "neutral",
+  cerrada: "neutral",
+}
+
+function opciones(primera: string, pares: [string, string][]) {
+  return [{ label: primera, value: "todos" }, ...pares.map(([value, label]) => ({ label, value }))]
+}
+
+function Filtro({ items, value, onChange, etiqueta }: { items: { label: string; value: string }[]; value: string; onChange: (v: string) => void; etiqueta: string }) {
+  return (
+    <Select items={items} value={value} onValueChange={(v) => onChange((v as string) ?? "todos")}>
+      <SelectTrigger className="w-full sm:w-auto sm:min-w-44" aria-label={etiqueta}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {items.map((i) => (
+            <SelectItem key={i.value} value={i.value}>
+              {i.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Catálogo público (§5.4): búsqueda por nombre o código y filtros por facultad, modalidad y estado. */
+export function CatalogoPublico({ convocatorias, facultades }: { convocatorias: ConvocatoriaPublica[]; facultades: { id: string; nombre: string }[] }) {
+  const [busqueda, setBusqueda] = useState("")
+  const [facultad, setFacultad] = useState("todos")
+  const [modalidad, setModalidad] = useState("todos")
+  const [estado, setEstado] = useState("todos")
+  const [detalle, setDetalle] = useState<ConvocatoriaPublica | null>(null)
+
+  const filas = useMemo(
+    () =>
+      convocatorias.filter(
+        (c) =>
+          (facultad === "todos" || c.programa.facultad.id === facultad) &&
+          (modalidad === "todos" || c.programa.modalidad === modalidad) &&
+          (estado === "todos" || c.estado === estado) &&
+          coincide(busqueda, c.nombre, c.programa.nombre, c.programa.codigo),
+      ),
+    [convocatorias, busqueda, facultad, modalidad, estado],
+  )
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <InputGroup className="sm:max-w-xs">
+          <InputGroupAddon>
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Nombre o código del programa"
+            aria-label="Buscar convocatorias"
+          />
+        </InputGroup>
+        <Filtro etiqueta="Filtrar por facultad" value={facultad} onChange={setFacultad} items={opciones("Todas las facultades", facultades.map((f) => [f.id, f.nombre]))} />
+        <Filtro
+          etiqueta="Filtrar por modalidad"
+          value={modalidad}
+          onChange={setModalidad}
+          items={opciones("Todas las modalidades", Object.entries(etiquetaModalidad) as [Modalidad, string][])}
+        />
+        <Filtro
+          etiqueta="Filtrar por estado"
+          value={estado}
+          onChange={setEstado}
+          items={opciones("Todos los estados", Object.entries(etiquetaEstadoPublico) as [EstadoPublico, string][])}
+        />
+      </div>
+
+      {filas.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Megaphone />
+            </EmptyMedia>
+            <EmptyTitle>{convocatorias.length ? "No hay convocatorias con estos filtros" : "No hay convocatorias publicadas"}</EmptyTitle>
+            <EmptyDescription>Vuelve pronto: aquí se publican las convocatorias abiertas y las próximas.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <ul className="grid gap-4 md:grid-cols-2">
+          {filas.map((c) => (
+            <li key={c.id}>
+              <Card className="h-full">
+                <CardHeader>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ToneBadge tone={tono[c.estado]}>{etiquetaEstadoPublico[c.estado]}</ToneBadge>
+                    <Badge variant="outline">{etiquetaModalidad[c.programa.modalidad]}</Badge>
+                  </div>
+                  <CardTitle className="text-balance">{c.nombre}</CardTitle>
+                  <CardDescription>
+                    {c.programa.nombre} · {c.programa.facultad.nombre}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-2 text-sm">
+                  <p className="flex items-center gap-2">
+                    <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
+                    {c.estado === "proximamente"
+                      ? `Abre el ${formatDate(c.aperturaPostulaciones)}`
+                      : `Postulaciones: ${formatDate(c.aperturaPostulaciones)} – ${formatDate(c.cierrePostulaciones)}`}
+                  </p>
+                  <p className="flex items-center gap-2">
+                    <Users className="size-4 text-muted-foreground" aria-hidden />
+                    {c.cupos} cupos · Curso del {formatDate(c.fechaInicio)} al {formatDate(c.fechaFin)}
+                  </p>
+                </CardContent>
+                <CardFooter className="mt-auto flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => setDetalle(c)}>
+                    <FileText data-icon="inline-start" />
+                    Ver requisitos
+                  </Button>
+                  {c.admitePostulaciones && <Button render={<Link href="/registro" />}>Postular</Button>}
+                </CardFooter>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog open={Boolean(detalle)} onOpenChange={(o) => !o && setDetalle(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+          {detalle && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{detalle.nombre}</DialogTitle>
+                <DialogDescription>
+                  {detalle.programa.nombre} ({detalle.programa.codigo}) · {detalle.periodo.nombre}
+                </DialogDescription>
+              </DialogHeader>
+              {(detalle.informacionPublica || detalle.descripcion) && (
+                <p className="whitespace-pre-line text-sm">{detalle.informacionPublica ?? detalle.descripcion}</p>
+              )}
+              <section aria-labelledby="req-publicos" className="flex flex-col gap-2">
+                <h3 id="req-publicos" className="font-medium">
+                  Documentos que se piden
+                </h3>
+                {detalle.requisitos.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Esta convocatoria no pide documentos.</p>
+                ) : (
+                  <ul className="flex flex-col divide-y rounded-lg border">
+                    {detalle.requisitos.map((r) => (
+                      <li key={r.nombre} className="flex flex-col gap-1 p-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium">{r.nombre}</span>
+                          <ToneBadge tone={r.obligatorio ? "info" : "neutral"}>{r.obligatorio ? "Obligatorio" : "Opcional"}</ToneBadge>
+                          {r.variosArchivos && <Badge variant="outline">Varios archivos</Badge>}
+                        </div>
+                        {(r.indicaciones || r.descripcion) && <p className="text-xs text-muted-foreground">{r.indicaciones ?? r.descripcion}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              {detalle.admitePostulaciones && (
+                <DialogFooter>
+                  <Button render={<Link href="/registro" />}>Crear mi cuenta para postular</Button>
+                </DialogFooter>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

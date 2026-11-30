@@ -24,7 +24,7 @@ export class TiposDocumentoController {
 
   @Get()
   async listar(@Query() filtros: FiltroEstadoDto) {
-    return { tiposDocumento: await this.tipos.listar(filtros) };
+    return this.tipos.listar(filtros);
   }
 
   @Post()
@@ -73,7 +73,7 @@ export class ConvocatoriasController {
 
   @Get()
   async listar(@Req() s: SolicitudAutenticada, @Query() filtros: FiltroConvocatoriasDto) {
-    return { convocatorias: await this.convocatorias.listar(filtros, await this.alcance(s)) };
+    return this.convocatorias.listar(filtros, await this.alcance(s));
   }
 
   @Get(':id')

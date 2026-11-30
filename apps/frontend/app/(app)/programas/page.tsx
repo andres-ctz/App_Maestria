@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Programas" }
 export default async function ProgramasPage() {
   const contexto = await prepararPagina("/programas")
   if (!contexto) return <Provisional ruta="/programas" />
-  const { puedeEditar } = contexto
+  const { puedeEditar, sesion } = contexto
 
   const [programas, facultades, periodos, coordinadores] = await Promise.all([
     listarProgramas(),
@@ -25,8 +25,8 @@ export default async function ProgramasPage() {
         title="Programas"
         description={
           puedeEditar
-            ? "Programas de maestría, sus períodos y su coordinación. Solo el administrador los crea, edita y desactiva."
-            : "Programas que tienes asignados como coordinador."
+            ? "Programas de maestría, sus períodos y su coordinación. Solo el administrador los crea, activa y desactiva."
+            : "Programas que tienes asignados como coordinador. Puedes editar sus datos."
         }
       />
       {programas.ok ? (
@@ -40,6 +40,7 @@ export default async function ProgramasPage() {
               : []
           }
           puedeEditar={puedeEditar}
+          puedeEditarDatos={puedeEditar || sesion.rolActivo === "coordinador"}
         />
       ) : (
         <ErrorCarga mensaje={programas.mensaje} />

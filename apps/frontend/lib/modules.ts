@@ -58,8 +58,11 @@ export const RUTAS: DefinicionRuta[] = [
     pendientes: ["Quién crea y activa los programas (Decisiones pendientes, sección C)"] },
   { id: "periodos", ruta: "/periodos", titulo: "Períodos académicos", descripcion: "Períodos académicos y su relación con los programas.", roles: GESTION, estado: "implementada", modulo: "3. Facultades, programas y períodos",
     incluira: ["Períodos con código, fechas y estado", "Relación entre programas y períodos"] },
-  { id: "convocatorias", ruta: "/convocatorias", titulo: "Convocatorias", descripcion: "Convocatorias por programa y período.", roles: GESTION, estado: "provisional", modulo: "4. Convocatorias",
-    incluira: ["Fechas, cupos y estado de cada convocatoria", "Requisitos y documentos solicitados, configurables por convocatoria (el formulario de postulación tiene estructura fija)", "Documentos públicos y privados"] },
+  { id: "convocatorias", ruta: "/convocatorias", titulo: "Convocatorias", descripcion: "Convocatorias por programa y período.", roles: GESTION, estado: "implementada", modulo: "4. Convocatorias",
+    incluira: ["Fechas, cupos y estado de cada convocatoria", "Requisitos y documentos solicitados, configurables por convocatoria (el formulario de postulación tiene estructura fija)", "Documentos públicos y privados"],
+    pendientes: ["Documentos adjuntos de la convocatoria (públicos y privados): dependen del módulo de archivos y del tamaño máximo (v0.3 §23)"] },
+  { id: "tipos-documento", ruta: "/tipos-documento", titulo: "Tipos de documento", descripcion: "Catálogo de documentos que piden las convocatorias.", roles: ["admin"], estado: "implementada", modulo: "4. Convocatorias",
+    incluira: ["Catálogo editable por el administrador (D-023)", "Un tipo inactivo no se puede pedir en convocatorias nuevas"] },
   { id: "postulaciones", ruta: "/postulaciones", titulo: "Postulaciones", descripcion: "Revisión de postulaciones y sus documentos.", roles: GESTION, estado: "provisional", modulo: "5. Postulaciones y documentos",
     incluira: ["Revisión documental por requisito", "Solicitudes de corrección", "Los ocho estados de la postulación del v0.3 (§6.3) y su historial"] },
   { id: "admisiones", ruta: "/admisiones", titulo: "Admisiones y lista de espera", descripcion: "Decisiones de admisión, cupos y lista de espera.", roles: GESTION, estado: "provisional", modulo: "6. Admisiones y listas de espera",
@@ -117,7 +120,7 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "nueva-contrasena", ruta: "/nueva-contrasena", titulo: "Crear contraseña", descripcion: "Crea tu contraseña con el enlace que recibiste por correo.", roles: [], estado: "implementada", publica: true, modulo: "1. Usuarios, autenticación y permisos" },
   { id: "verificar-correo", ruta: "/verificar-correo", titulo: "Verificar correo", descripcion: "Confirma tu correo electrónico.", roles: [], estado: "implementada", publica: true, modulo: "1. Usuarios, autenticación y permisos",
     incluira: ["Confirmación del correo del postulante después del registro"] },
-  { id: "catalogo", ruta: "/catalogo", titulo: "Convocatorias disponibles", descripcion: "Catálogo público de convocatorias.", roles: [], estado: "provisional", publica: true, modulo: "4. Convocatorias",
+  { id: "catalogo", ruta: "/catalogo", titulo: "Convocatorias disponibles", descripcion: "Catálogo público de convocatorias.", roles: [], estado: "implementada", publica: true, modulo: "4. Convocatorias",
     incluira: ["Catálogo público de convocatorias", "Detalle de requisitos y documentos públicos"] },
 ]
 

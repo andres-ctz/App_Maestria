@@ -36,12 +36,16 @@ export function ProgramasTabla({
   periodos,
   coordinadores,
   puedeEditar,
+  puedeEditarDatos = puedeEditar,
 }: {
   programas: Programa[]
   facultades: Facultad[]
   periodos: Periodo[]
   coordinadores: CoordinadorDisponible[]
+  /** Administrador: crea, activa, desactiva y gestiona períodos y coordinadores. */
   puedeEditar: boolean
+  /** Administrador o coordinador: edita los datos del programa (el coordinador, sin código ni facultad, D-045). */
+  puedeEditarDatos?: boolean
 }) {
   const [busqueda, setBusqueda] = useState("")
   const [estado, setEstado] = useState("todos")
@@ -164,7 +168,7 @@ export function ProgramasTabla({
                               {puedeEditar ? "Períodos y coordinadores" : "Ver detalle"}
                             </DropdownMenuItem>
                           </DropdownMenuGroup>
-                          {puedeEditar && (
+                          {puedeEditarDatos && (
                             <>
                               <DropdownMenuSeparator />
                               <DropdownMenuGroup>
@@ -172,10 +176,12 @@ export function ProgramasTabla({
                                   <Pencil />
                                   Editar datos
                                 </DropdownMenuItem>
-                                <DropdownMenuItem variant={p.estado === "activo" ? "destructive" : "default"} onClick={() => cambiar(p)}>
-                                  {p.estado === "activo" ? <PowerOff /> : <Power />}
-                                  {p.estado === "activo" ? "Desactivar" : "Activar"}
-                                </DropdownMenuItem>
+                                {puedeEditar && (
+                                  <DropdownMenuItem variant={p.estado === "activo" ? "destructive" : "default"} onClick={() => cambiar(p)}>
+                                    {p.estado === "activo" ? <PowerOff /> : <Power />}
+                                    {p.estado === "activo" ? "Desactivar" : "Activar"}
+                                  </DropdownMenuItem>
+                                )}
                               </DropdownMenuGroup>
                             </>
                           )}
@@ -191,10 +197,12 @@ export function ProgramasTabla({
       </Card>
       <p className="text-xs text-muted-foreground">
         Mostrando {filas.length} de {programas.length} programas.
-        {puedeEditar ? " Los programas no se eliminan; se desactivan." : " Solo el administrador crea, edita y desactiva programas."}
+        {puedeEditar
+          ? " Los programas no se eliminan; se desactivan."
+          : " Puedes editar los datos de tus programas. El código, la facultad, la creación y la activación son del administrador."}
       </p>
-      {puedeEditar && (
-        <ProgramaDialog programa={editando} facultades={facultades} onClose={() => setEditando(null)} />
+      {puedeEditarDatos && (
+        <ProgramaDialog programa={editando} facultades={facultades} restringido={!puedeEditar} onClose={() => setEditando(null)} />
       )}
       <ProgramaPanel
         programa={abierto}
@@ -214,7 +222,17 @@ const unidades = [
   { label: "períodos", value: "periodos" },
 ]
 
-function ProgramaDialog({ programa, facultades, onClose }: { programa: Programa | "nuevo" | null; facultades: Facultad[]; onClose: () => void }) {
+function ProgramaDialog({
+  programa,
+  facultades,
+  restringido,
+  onClose,
+}: {
+  programa: Programa | "nuevo" | null
+  facultades: Facultad[]
+  restringido: boolean
+  onClose: () => void
+}) {
   const actual = programa && programa !== "nuevo" ? programa : null
   const [ocupado, setOcupado] = useState(false)
   return (
@@ -223,10 +241,21 @@ function ProgramaDialog({ programa, facultades, onClose }: { programa: Programa 
         <DialogHeader>
           <DialogTitle>{actual ? "Editar programa" : "Nuevo programa"}</DialogTitle>
           <DialogDescription>
-            El código institucional es único. Su cambio queda registrado en la auditoría con el valor anterior.
+            {restringido
+              ? "El código y la facultad solo los cambia el administrador. Los cambios quedan registrados en la auditoría."
+              : "El código institucional es único. Su cambio queda registrado en la auditoría con el valor anterior."}
           </DialogDescription>
         </DialogHeader>
-        {programa && <FormularioPrograma key={actual?.id ?? "nuevo"} actual={actual} facultades={facultades} onClose={onClose} onOcupado={setOcupado} />}
+        {programa && (
+          <FormularioPrograma
+            key={actual?.id ?? "nuevo"}
+            actual={actual}
+            facultades={facultades}
+            restringido={restringido}
+            onClose={onClose}
+            onOcupado={setOcupado}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -235,11 +264,13 @@ function ProgramaDialog({ programa, facultades, onClose }: { programa: Programa 
 function FormularioPrograma({
   actual,
   facultades,
+  restringido,
   onClose,
   onOcupado,
 }: {
   actual: Programa | null
   facultades: Facultad[]
+  restringido: boolean
   onClose: () => void
   onOcupado: (v: boolean) => void
 }) {
@@ -264,7 +295,7 @@ function FormularioPrograma({
             <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
               <Field>
                 <FieldLabel htmlFor="pro-codigo">Código</FieldLabel>
-                <Input id="pro-codigo" name="codigo" defaultValue={actual?.codigo} maxLength={30} required />
+                <Input id="pro-codigo" name="codigo" defaultValue={actual?.codigo} maxLength={30} required readOnly={restringido} />
               </Field>
               <Field>
                 <FieldLabel htmlFor="pro-nombre">Nombre oficial</FieldLabel>
@@ -272,6 +303,13 @@ function FormularioPrograma({
               </Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
+              {restringido && actual ? (
+                <Field>
+                  <FieldLabel htmlFor="pro-facultad">Facultad</FieldLabel>
+                  <input type="hidden" name="facultadId" value={actual.facultad.id} />
+                  <Input id="pro-facultad" value={actual.facultad.nombre} readOnly />
+                </Field>
+              ) : (
               <Field>
                 <FieldLabel htmlFor="pro-facultad">Facultad</FieldLabel>
                 <Select items={opciones} name="facultadId" value={facultadId} onValueChange={(v) => setFacultadId(v as string | null)}>
@@ -289,6 +327,7 @@ function FormularioPrograma({
                   </SelectContent>
                 </Select>
               </Field>
+              )}
               <Field>
                 <FieldLabel htmlFor="pro-modalidad">Modalidad</FieldLabel>
                 <Select items={modalidades} name="modalidad" value={modalidad} onValueChange={(v) => setModalidad(v as string | null)}>

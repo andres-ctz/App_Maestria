@@ -48,6 +48,7 @@ export const ICONOS_NAVEGACION: Record<string, LucideIcon> = {
   programas: GraduationCap,
   periodos: CalendarRange,
   convocatorias: Megaphone,
+  "tipos-documento": FileText,
   postulaciones: Inbox,
   admisiones: UserCheck,
   matriculas: ClipboardList,
@@ -80,7 +81,7 @@ export const ESTRUCTURA_NAVEGACION: Record<Role, { label: string; ids: string[] 
   admin: [
     { label: "Administración", ids: ["usuarios", "configuracion"] },
     { label: "Estructura académica", ids: ["facultades", "programas", "periodos"] },
-    { label: "Procesos", ids: ["convocatorias", "postulaciones", "admisiones", "matriculas"] },
+    { label: "Procesos", ids: ["convocatorias", "tipos-documento", "postulaciones", "admisiones", "matriculas"] },
     { label: "Gestión académica", ids: ["cursos", "tutores", "calificaciones"] },
     { label: "Seguimiento y control", ids: ["dashboard", "estudiantes", "reportes", "auditoria"] },
   ],

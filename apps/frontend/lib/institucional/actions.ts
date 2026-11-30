@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { leerSesion } from "@/lib/auth/session"
+import type { Role } from "@/lib/types"
 import type { ResultadoApi } from "@/lib/api/servidor"
 import {
   asignarCoordinador,
@@ -25,12 +26,13 @@ export type ResultadoAccion = { ok: true } | { ok: false; mensaje: string }
 const RUTAS = ["/facultades", "/programas", "/periodos"]
 
 /**
- * Todas las escrituras de este módulo son del administrador (D-024). Esta comprobación es de
- * experiencia de usuario: el backend vuelve a exigir el rol y aplica las reglas.
+ * Las escrituras de este módulo son del administrador (D-024), salvo editar los datos de un programa,
+ * que también puede el coordinador en sus programas (D-045). Esta comprobación es de experiencia de
+ * usuario: el backend vuelve a exigir el rol, el alcance y las reglas.
  */
-async function ejecutar(operacion: () => Promise<ResultadoApi<unknown>>): Promise<ResultadoAccion> {
+async function ejecutar(operacion: () => Promise<ResultadoApi<unknown>>, roles: Role[] = ["admin"]): Promise<ResultadoAccion> {
   const sesion = await leerSesion()
-  if (!sesion?.cuenta.roles.includes("admin")) return { ok: false, mensaje: "Tu sesión no tiene permiso para esta operación." }
+  if (!sesion?.cuenta.roles.some((r) => roles.includes(r))) return { ok: false, mensaje: "Tu sesión no tiene permiso para esta operación." }
   const r = await operacion()
   if (!r.ok) return { ok: false, mensaje: r.mensaje }
   for (const ruta of RUTAS) revalidatePath(ruta)
@@ -60,7 +62,7 @@ export async function guardarProgramaAction(programaId: string | undefined, dato
   }
   if (!d.codigo || !d.nombre || !d.facultadId || !d.modalidad) return { ok: false, mensaje: "Completa el código, el nombre, la facultad y la modalidad." }
   if (valor && (!Number.isInteger(d.duracionValor) || (d.duracionValor ?? 0) < 1)) return { ok: false, mensaje: "La duración debe ser un número entero mayor que cero." }
-  return ejecutar(() => guardarPrograma(d, programaId))
+  return ejecutar(() => guardarPrograma(d, programaId), programaId ? ["admin", "coordinador"] : ["admin"])
 }
 
 export async function guardarPeriodoAction(periodoId: string | undefined, datos: FormData): Promise<ResultadoAccion> {
