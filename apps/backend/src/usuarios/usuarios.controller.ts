@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuard
 import type { SolicitudAutenticada } from '../auth/auth.types.js';
 import { RequiereRoles, RolesGuard } from '../auth/roles.guard.js';
 import { SesionGuard } from '../auth/sesion.guard.js';
-import { ActualizarRolesDto, CambioEstadoDto, ListarUsuariosDto } from './dto/usuarios.dto.js';
+import { ActualizarRolesDto, CambioEstadoDto, CrearUsuarioDto, ListarUsuariosDto } from './dto/usuarios.dto.js';
 import { UsuariosService, type Actor } from './usuarios.service.js';
 
 function actor(solicitud: SolicitudAutenticada): Actor {
@@ -19,6 +19,17 @@ export class UsuariosController {
   @Get()
   listar(@Query() filtros: ListarUsuariosDto) {
     return this.usuarios.listar(filtros);
+  }
+
+  @Post()
+  async crear(@Req() solicitud: SolicitudAutenticada, @Body() dto: CrearUsuarioDto) {
+    return { usuario: await this.usuarios.crear(actor(solicitud), dto) };
+  }
+
+  @Post(':id/reenviar-activacion')
+  @HttpCode(200)
+  async reenviarActivacion(@Req() solicitud: SolicitudAutenticada, @Param('id') id: string) {
+    return { usuario: await this.usuarios.reenviarActivacion(actor(solicitud), id) };
   }
 
   @Put(':id/roles')

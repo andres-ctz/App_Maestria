@@ -1,8 +1,13 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { EstadoUsuario, Prisma, Rol } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import type { ListarUsuariosDto } from './dto/usuarios.dto.js';
+import { normalizarIdentificacion } from '../auth/registro/registro.service.js';
+import { normalizarCorreo } from '../auth/credenciales.js';
+import { HORAS_VIGENCIA_ACTIVACION, TokensCuentaService } from '../auth/tokens-cuenta.service.js';
+import { CorreoService } from '../correo/correo.service.js';
+import { correoActivacion } from '../correo/plantillas.js';
+import type { CrearUsuarioDto, ListarUsuariosDto } from './dto/usuarios.dto.js';
 
 /** Cuenta tal como la ve el administrador. Nunca incluye el hash de la contraseña. */
 export interface UsuarioAdmin {
@@ -17,6 +22,8 @@ export interface UsuarioAdmin {
   estado: EstadoUsuario;
   protegida: boolean;
   correoVerificado: boolean;
+  /** Cuenta creada por el administrador que todavía no creó su contraseña. */
+  activacionPendiente: boolean;
   ultimoAccesoEn: string | null;
   creadoEn: string;
 }
@@ -39,6 +46,8 @@ const seleccion = {
   estado: true,
   protegida: true,
   correoVerificadoEn: true,
+  // Solo para saber si la activación está pendiente: el hash nunca sale del servicio.
+  contrasenaHash: true,
   ultimoAccesoEn: true,
   creadoEn: true,
   roles: { select: { rol: true } },
@@ -63,6 +72,7 @@ function aUsuarioAdmin(u: Fila): UsuarioAdmin {
     estado: u.estado,
     protegida: u.protegida,
     correoVerificado: u.correoVerificadoEn !== null,
+    activacionPendiente: u.contrasenaHash === null,
     ultimoAccesoEn: u.ultimoAccesoEn?.toISOString() ?? null,
     creadoEn: u.creadoEn.toISOString(),
   };
@@ -81,7 +91,98 @@ export class UsuariosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly tokens: TokensCuentaService,
+    private readonly correo: CorreoService,
   ) {}
+
+  /**
+   * Alta de una cuenta institucional (§2.6). La cuenta nace sin contraseña: la persona recibe un
+   * enlace para crearla, porque el administrador no puede establecerla (§2.8). Nunca crea cuentas
+   * protegidas: esas se crean en la instalación inicial (§2.9).
+   */
+  async crear(actor: Actor, dto: CrearUsuarioDto): Promise<UsuarioAdmin> {
+    const correo = normalizarCorreo(dto.correo);
+    const nombres = dto.nombres.trim().replace(/\s+/g, ' ');
+    const apellidos = dto.apellidos.trim().replace(/\s+/g, ' ');
+    const numeroIdentificacion = normalizarIdentificacion(dto.tipoIdentificacion, dto.numeroIdentificacion);
+    const roles = ordenarRoles([...new Set(dto.roles)]);
+
+    if (!nombres || !apellidos) {
+      throw new BadRequestException({ error: 'datos-incompletos', mensaje: 'Escribe los nombres y apellidos.' });
+    }
+    if (!numeroIdentificacion) {
+      throw new BadRequestException({
+        error: 'identificacion-invalida',
+        mensaje:
+          dto.tipoIdentificacion === 'cedula' ? 'La cédula debe tener 10 dígitos.' : 'El pasaporte debe tener entre 5 y 20 letras o números.',
+      });
+    }
+    const [porCorreo, porIdentificacion] = await Promise.all([
+      this.prisma.usuario.findUnique({ where: { correo }, select: { id: true } }),
+      this.prisma.usuario.findUnique({
+        where: { tipoIdentificacion_numeroIdentificacion: { tipoIdentificacion: dto.tipoIdentificacion, numeroIdentificacion } },
+        select: { id: true },
+      }),
+    ]);
+    if (porCorreo) throw conflicto('correo-registrado', 'Ya existe una cuenta con este correo.');
+    if (porIdentificacion) throw conflicto('identificacion-registrada', 'Ya existe una cuenta con esta identificación.');
+
+    const usuarioId = await this.prisma.$transaction(async (tx) => {
+      const usuario = await tx.usuario.create({
+        data: {
+          tipoIdentificacion: dto.tipoIdentificacion,
+          numeroIdentificacion,
+          nombres,
+          apellidos,
+          correo,
+          telefono: dto.telefono.trim(),
+          roles: { create: roles.map((rol) => ({ rol, asignadoPorId: actor.id })) },
+        },
+        select: { id: true },
+      });
+      await this.auditoria.registrar(
+        {
+          actorId: actor.id,
+          accion: 'usuario.creado',
+          recurso: 'usuario',
+          recursoId: usuario.id,
+          valorNuevo: { correo, roles, origen: 'alta-institucional' },
+          direccionIp: actor.direccionIp,
+        },
+        tx,
+      );
+      return usuario.id;
+    });
+
+    await this.enviarActivacion(usuarioId, nombres, correo);
+    return this.buscar(usuarioId);
+  }
+
+  /** Reenvía el enlace de activación a una cuenta que todavía no creó su contraseña. */
+  async reenviarActivacion(actor: Actor, usuarioId: string): Promise<UsuarioAdmin> {
+    const actual = await this.buscar(usuarioId);
+    if (!actual.activacionPendiente) {
+      throw conflicto('ya-activada', 'Esta cuenta ya tiene contraseña. Si la olvidó, puede recuperarla desde el inicio de sesión.');
+    }
+    if (actual.estado !== 'activo') throw conflicto('cuenta-desactivada', 'Reactiva la cuenta antes de reenviar la activación.');
+
+    await this.enviarActivacion(usuarioId, actual.nombres, actual.correo);
+    await this.auditoria.registrar({
+      actorId: actor.id,
+      accion: 'usuario.activacion_reenviada',
+      recurso: 'usuario',
+      recursoId: usuarioId,
+      direccionIp: actor.direccionIp,
+    });
+    return actual;
+  }
+
+  private async enviarActivacion(usuarioId: string, nombres: string, correo: string): Promise<void> {
+    const token = await this.tokens.emitir(usuarioId, 'establecer_contrasena', HORAS_VIGENCIA_ACTIVACION * 3_600_000);
+    await this.correo.enviar(
+      correoActivacion(nombres, correo, this.tokens.enlaceNuevaContrasena(token), HORAS_VIGENCIA_ACTIVACION),
+    );
+  }
 
   async listar(filtros: ListarUsuariosDto): Promise<{ usuarios: UsuarioAdmin[]; total: number; pagina: number; tamano: number }> {
     const pagina = filtros.pagina ?? 1;

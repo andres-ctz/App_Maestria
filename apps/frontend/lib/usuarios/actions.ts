@@ -3,7 +3,14 @@
 import { revalidatePath } from "next/cache"
 import { leerSesion } from "@/lib/auth/session"
 import type { Role } from "@/lib/types"
-import { actualizarRoles, desactivarUsuario, reactivarUsuario, type ResultadoApi } from "@/lib/usuarios/api"
+import {
+  actualizarRoles,
+  crearUsuario,
+  desactivarUsuario,
+  reactivarUsuario,
+  reenviarActivacion,
+  type ResultadoApi,
+} from "@/lib/usuarios/api"
 
 export type ResultadoAccion = { ok: true } | { ok: false; mensaje: string }
 
@@ -37,4 +44,37 @@ export async function desactivarUsuarioAction(id: string, motivo: string): Promi
 
 export async function reactivarUsuarioAction(id: string): Promise<ResultadoAccion> {
   return ejecutar(() => reactivarUsuario(id))
+}
+
+export async function reenviarActivacionAction(id: string): Promise<ResultadoAccion> {
+  return ejecutar(() => reenviarActivacion(id))
+}
+
+export interface EstadoCuentaNueva {
+  ok?: boolean
+  error?: string
+  /** Lo escrito, para no vaciar el formulario si hay un error. */
+  valores?: Record<string, string>
+  roles?: Role[]
+  correo?: string
+}
+
+const CAMPOS = ["tipoIdentificacion", "numeroIdentificacion", "nombres", "apellidos", "correo", "telefono"] as const
+
+export async function crearUsuarioAction(_previo: EstadoCuentaNueva, datos: FormData): Promise<EstadoCuentaNueva> {
+  const valores = Object.fromEntries(CAMPOS.map((c) => [c, String(datos.get(c) ?? "").trim()]))
+  const roles = [...new Set(datos.getAll("roles").map(String))].filter((r): r is Role => ROLES_VALIDOS.includes(r as Role))
+
+  if (CAMPOS.some((c) => !valores[c])) return { error: "Completa todos los campos.", valores, roles }
+  if (roles.length === 0) return { error: "Elige al menos un rol.", valores, roles }
+  if (valores.tipoIdentificacion !== "cedula" && valores.tipoIdentificacion !== "pasaporte") {
+    return { error: "Elige cédula o pasaporte.", valores, roles }
+  }
+
+  const r = await ejecutar(() =>
+    crearUsuario({ ...valores, tipoIdentificacion: valores.tipoIdentificacion as "cedula" | "pasaporte", roles } as Parameters<
+      typeof crearUsuario
+    >[0]),
+  )
+  return r.ok ? { ok: true, correo: valores.correo } : { error: r.mensaje, valores, roles }
 }

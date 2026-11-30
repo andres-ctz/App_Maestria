@@ -34,6 +34,8 @@ export interface CuentaAdmin {
   estado: "activo" | "inactivo"
   protegida: boolean
   correoVerificado: boolean
+  /** Cuenta institucional que todavía no creó su contraseña. */
+  activacionPendiente: boolean
   ultimoAccesoEn: string | null
 }
 
@@ -64,6 +66,7 @@ interface UsuarioApi {
   estado: "activo" | "inactivo"
   protegida: boolean
   correoVerificado: boolean
+  activacionPendiente: boolean
   ultimoAccesoEn: string | null
 }
 
@@ -79,6 +82,7 @@ function aCuenta(u: UsuarioApi): CuentaAdmin {
     estado: u.estado,
     protegida: u.protegida,
     correoVerificado: u.correoVerificado,
+    activacionPendiente: u.activacionPendiente,
     ultimoAccesoEn: u.ultimoAccesoEn,
   }
 }
@@ -140,4 +144,23 @@ export function desactivarUsuario(id: string, motivo?: string) {
 
 export function reactivarUsuario(id: string) {
   return cambio(`/usuarios/${encodeURIComponent(id)}/reactivar`, "POST", {})
+}
+
+export interface DatosCuentaNueva {
+  tipoIdentificacion: "cedula" | "pasaporte"
+  numeroIdentificacion: string
+  nombres: string
+  apellidos: string
+  correo: string
+  telefono: string
+  roles: Role[]
+}
+
+/** Alta institucional: la cuenta nace sin contraseña y la persona recibe un enlace para crearla. */
+export function crearUsuario(datos: DatosCuentaNueva) {
+  return cambio("/usuarios", "POST", { ...datos, roles: datos.roles.map((r) => A_BACKEND[r]) })
+}
+
+export function reenviarActivacion(id: string) {
+  return cambio(`/usuarios/${encodeURIComponent(id)}/reenviar-activacion`, "POST", {})
 }

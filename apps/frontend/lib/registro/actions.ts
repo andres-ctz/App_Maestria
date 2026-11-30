@@ -82,3 +82,22 @@ export async function reenviarVerificacionAction(_previo: EstadoSimple, datos: F
   const r = await llamar("/auth/reenviar-verificacion", { correo })
   return r.estado === 202 ? { ok: true, mensaje: mensajeDe(r.datos, r.estado) } : { error: mensajeDe(r.datos, r.estado) }
 }
+
+/** «¿Olvidaste tu contraseña?»: siempre responde lo mismo, exista o no la cuenta. */
+export async function recuperarContrasenaAction(_previo: EstadoSimple, datos: FormData): Promise<EstadoSimple> {
+  const correo = String(datos.get("correo") ?? "").trim()
+  if (!correo) return { error: "Escribe tu correo electrónico." }
+  const r = await llamar("/auth/recuperar-contrasena", { correo })
+  return r.estado === 202 ? { ok: true, mensaje: mensajeDe(r.datos, r.estado) } : { error: mensajeDe(r.datos, r.estado) }
+}
+
+/** Crea la contraseña con un enlace de activación (cuenta institucional) o de recuperación. */
+export async function nuevaContrasenaAction(_previo: EstadoSimple, datos: FormData): Promise<EstadoSimple> {
+  const token = String(datos.get("token") ?? "")
+  const contrasena = String(datos.get("contrasena") ?? "")
+  const confirmacion = String(datos.get("confirmacion") ?? "")
+  if (!token) return { error: "El enlace no es válido. Pide uno nuevo." }
+  if (contrasena !== confirmacion) return { error: "Las contraseñas no coinciden." }
+  const r = await llamar("/auth/nueva-contrasena", { token, contrasena })
+  return r.estado === 200 ? { ok: true, mensaje: mensajeDe(r.datos, r.estado) } : { error: mensajeDe(r.datos, r.estado) }
+}

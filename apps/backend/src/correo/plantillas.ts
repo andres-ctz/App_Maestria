@@ -48,3 +48,40 @@ export function correoCuentaExistente(nombres: string, para: string, enlaceLogin
     ),
   };
 }
+
+/** Cuenta institucional creada por el administrador: la persona crea su propia contraseña (§2.6, §2.8). */
+export function correoActivacion(nombres: string, para: string, enlace: string, horasVigencia: number): Correo {
+  const saludo = `Hola, ${nombres}:`;
+  return {
+    para,
+    asunto: 'Activa tu cuenta institucional',
+    texto: `${saludo}\n\nLa Escuela de Posgrado creó una cuenta para ti. Para activarla, crea tu contraseña en este enlace:\n\n${enlace}\n\nEl enlace vence en ${horasVigencia} horas. Si no esperabas este mensaje, ignóralo.`,
+    html: html(
+      'Activa tu cuenta institucional',
+      [
+        escapar(saludo),
+        'La Escuela de Posgrado creó una cuenta para ti. Para activarla, crea tu contraseña.',
+        `El enlace vence en ${horasVigencia} horas. Si no esperabas este mensaje, ignóralo.`,
+      ],
+      { texto: 'Crear mi contraseña', enlace },
+    ),
+  };
+}
+
+export function correoRecuperacion(nombres: string, para: string, enlace: string, minutosVigencia: number): Correo {
+  const saludo = `Hola, ${nombres}:`;
+  return {
+    para,
+    asunto: 'Restablece tu contraseña',
+    texto: `${saludo}\n\nRecibimos una solicitud para restablecer tu contraseña. Puedes crear una nueva en este enlace:\n\n${enlace}\n\nEl enlace vence en ${minutosVigencia} minutos y cerrará las sesiones abiertas. Si no lo pediste, ignora este mensaje: tu contraseña no cambiará.`,
+    html: html(
+      'Restablece tu contraseña',
+      [
+        escapar(saludo),
+        'Recibimos una solicitud para restablecer tu contraseña.',
+        `El enlace vence en ${minutosVigencia} minutos y cerrará las sesiones abiertas. Si no lo pediste, ignora este mensaje: tu contraseña no cambiará.`,
+      ],
+      { texto: 'Crear una contraseña nueva', enlace },
+    ),
+  };
+}

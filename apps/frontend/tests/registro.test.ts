@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { registrarAction, reenviarVerificacionAction, verificarCorreoAction } from "@/lib/registro/actions"
+import {
+  nuevaContrasenaAction,
+  recuperarContrasenaAction,
+  registrarAction,
+  reenviarVerificacionAction,
+  verificarCorreoAction,
+} from "@/lib/registro/actions"
 
 // Vitest eleva vi.mock por encima de las importaciones.
 vi.mock("next/headers", () => ({
@@ -90,5 +96,39 @@ describe("verificación del correo", () => {
     vi.stubGlobal("fetch", vi.fn(async () => respuesta(202, { mensaje: "Revisa tu correo" })))
     expect(await reenviarVerificacionAction({}, formulario({ correo: "a@correo.example" }))).toEqual({ ok: true, mensaje: "Revisa tu correo" })
     expect((await reenviarVerificacionAction({}, formulario({ correo: "" }))).error).toBe("Escribe tu correo electrónico.")
+  })
+})
+
+describe("contraseñas por enlace", () => {
+  it("pide la recuperación y muestra siempre el mensaje del backend", async () => {
+    const fetchMock = vi.fn(async () => respuesta(202, { mensaje: "Si el correo corresponde a una cuenta…" }))
+    vi.stubGlobal("fetch", fetchMock)
+    expect(await recuperarContrasenaAction({}, formulario({ correo: "lquishpe@posgrado.example" }))).toEqual({
+      ok: true,
+      mensaje: "Si el correo corresponde a una cuenta…",
+    })
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe(`${API}/auth/recuperar-contrasena`)
+  })
+
+  it("no envía la contraseña si la confirmación no coincide y muestra los errores del enlace", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const datos = { token: "t".repeat(43), contrasena: "Nueva2026x", confirmacion: "Otra2026x" }
+    expect((await nuevaContrasenaAction({}, formulario(datos))).error).toBe("Las contraseñas no coinciden.")
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    vi.stubGlobal("fetch", vi.fn(async () => respuesta(400, { error: "token-expirado", mensaje: "El enlace venció. Pide uno nuevo." })))
+    expect(await nuevaContrasenaAction({}, formulario({ ...datos, confirmacion: "Nueva2026x" }))).toEqual({
+      error: "El enlace venció. Pide uno nuevo.",
+    })
+
+    const ok = vi.fn(async () => respuesta(200, { mensaje: "Tu cuenta quedó activada." }))
+    vi.stubGlobal("fetch", ok)
+    expect(await nuevaContrasenaAction({}, formulario({ ...datos, confirmacion: "Nueva2026x" }))).toEqual({
+      ok: true,
+      mensaje: "Tu cuenta quedó activada.",
+    })
+    const cuerpo = JSON.parse(String((ok.mock.calls[0] as unknown as [string, RequestInit])[1].body))
+    expect(cuerpo).toEqual({ token: "t".repeat(43), contrasena: "Nueva2026x" })
   })
 })

@@ -69,4 +69,26 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
   - curl con Mailpit: registro, bloqueo del login sin verificar, correo recibido, duplicados, contraseña débil, intento de enviar roles, enlace invalidado tras un reenvío, confirmación y login;
   - el flujo completo en Chromium.
 
-**Pendiente:** alta de cuentas institucionales, recuperación de contraseña, autorización por asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.
+### Alta de cuentas institucionales y recuperación de contraseña — 30/11/2026
+- **Alta (`POST /usuarios`, solo el administrador):** recibe los datos de §2.7 y los roles.
+  - La cuenta nace **sin contraseña**: el administrador no la ve ni la establece (§2.8).
+  - Nunca crea cuentas protegidas (§2.9); un campo `protegida` en la petición se rechaza.
+  - Rechaza correos o identificaciones ya registrados (409).
+  - Se audita como `usuario.creado` y se envía el correo «Activa tu cuenta institucional».
+- **`POST /usuarios/:id/reenviar-activacion`:** solo para cuentas activas sin contraseña. El enlace nuevo invalida el anterior.
+- **Recuperación (`POST /auth/recuperar-contrasena`, pública, 3 por minuto):**
+  - responde siempre el mismo mensaje;
+  - no envía nada a cuentas protegidas (§2.9) ni desactivadas.
+- **`POST /auth/nueva-contrasena`:** una sola ruta para el enlace de activación y el de recuperación.
+  - Aplica la política de contraseñas.
+  - En la activación, además, confirma el correo.
+  - **Cierra todas las sesiones abiertas.**
+  - Se audita como `usuario.contrasena_establecida` o `usuario.contrasena_restablecida`.
+- **`TokensCuentaService`:** emite los enlaces de un solo uso. Guarda solo el hash del token e invalida los anteriores del mismo tipo.
+- **Vigencias propuestas, pendientes de aprobar:** **72 horas** para la activación y **1 hora** para la recuperación.
+- **Verificado:**
+  - 55 pruebas con Jest;
+  - curl con Mailpit: alta, duplicados, intento de crear una cuenta protegida, bloqueo del login sin contraseña, enlace de un solo uso, recuperación con cierre de sesiones y cuenta protegida sin correo;
+  - el flujo completo en Chromium.
+
+**Pendiente:** autorización por asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.

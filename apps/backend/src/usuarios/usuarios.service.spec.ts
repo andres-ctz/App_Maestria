@@ -1,4 +1,6 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import type { TokensCuentaService } from '../auth/tokens-cuenta.service.js';
+import type { CorreoService } from '../correo/correo.service.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { UsuariosService } from './usuarios.service.js';
@@ -17,6 +19,7 @@ function fila(extra: Record<string, unknown> = {}) {
     estado: 'activo',
     protegida: false,
     correoVerificadoEn: new Date('2026-11-30T10:00:00Z'),
+    contrasenaHash: '$argon2id$...',
     ultimoAccesoEn: null,
     creadoEn: new Date('2026-11-30T10:00:00Z'),
     roles: [{ rol: 'tutor' }],
@@ -26,7 +29,7 @@ function fila(extra: Record<string, unknown> = {}) {
 
 function crear() {
   const tx = {
-    usuario: { update: jest.fn() },
+    usuario: { update: jest.fn(), create: jest.fn(async () => ({ id: 'nuevo' })) },
     usuarioRol: { deleteMany: jest.fn(), createMany: jest.fn() },
     sesion: { updateMany: jest.fn(async () => ({ count: 2 })) },
   };
@@ -37,8 +40,18 @@ function crear() {
     ),
   };
   const auditoria = { registrar: jest.fn() };
-  const servicio = new UsuariosService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService);
-  return { prisma, tx, auditoria, servicio };
+  const tokens = {
+    emitir: jest.fn(async () => 'token-de-activacion'),
+    enlaceNuevaContrasena: (t: string) => `http://localhost:3000/nueva-contrasena?token=${t}`,
+  };
+  const correo = { enviar: jest.fn(async () => true) };
+  const servicio = new UsuariosService(
+    prisma as unknown as PrismaService,
+    auditoria as unknown as AuditoriaService,
+    tokens as unknown as TokensCuentaService,
+    correo as unknown as CorreoService,
+  );
+  return { prisma, tx, auditoria, tokens, correo, servicio };
 }
 
 const admin = { id: 'u-admin', direccionIp: '::1' };
@@ -47,7 +60,7 @@ async function error(promesa: Promise<unknown>): Promise<string> {
   try {
     await promesa;
   } catch (e) {
-    if (e instanceof ConflictException || e instanceof NotFoundException) {
+    if (e instanceof ConflictException || e instanceof NotFoundException || e instanceof BadRequestException) {
       return (e.getResponse() as { error: string }).error;
     }
     throw e;
@@ -168,6 +181,65 @@ describe('UsuariosService', () => {
       await servicio.reactivar(admin, 'u2');
       expect(tx.usuario.update).toHaveBeenCalledWith({ where: { id: 'u2' }, data: { estado: 'activo' } });
       expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'usuario.reactivado' }), tx);
+    });
+  });
+
+  describe('alta institucional', () => {
+    const nueva = {
+      tipoIdentificacion: 'cedula' as const,
+      numeroIdentificacion: '9900000020',
+      nombres: ' Paola ',
+      apellidos: 'Cárdenas',
+      correo: 'PCardenas@Posgrado.example',
+      telefono: '+593990000020',
+      roles: ['tutor', 'coordinador'] as ('tutor' | 'coordinador')[],
+    };
+
+    it('crea la cuenta sin contraseña, con roles asignados por el administrador, la audita y envía la activación', async () => {
+      const { prisma, tx, auditoria, tokens, correo, servicio } = crear();
+      prisma.usuario.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(fila({ id: 'nuevo', contrasenaHash: null }));
+
+      const r = await servicio.crear(admin, nueva);
+
+      const datos = (tx.usuario.create.mock.calls[0] as unknown as [{ data: Record<string, any> }])[0].data;
+      expect(datos).toMatchObject({ correo: 'pcardenas@posgrado.example', nombres: 'Paola' });
+      expect(datos).not.toHaveProperty('contrasenaHash');
+      expect(datos).not.toHaveProperty('protegida');
+      expect(datos.roles.create).toEqual([
+        { rol: 'coordinador', asignadoPorId: 'u-admin' },
+        { rol: 'tutor', asignadoPorId: 'u-admin' },
+      ]);
+      expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'usuario.creado' }), tx);
+      expect(tokens.emitir).toHaveBeenCalledWith('nuevo', 'establecer_contrasena', 72 * 3_600_000);
+      expect((correo.enviar.mock.calls[0] as unknown as [{ asunto: string; texto: string }])[0]).toMatchObject({
+        asunto: 'Activa tu cuenta institucional',
+        texto: expect.stringContaining('/nueva-contrasena?token=token-de-activacion'),
+      });
+      expect(r.activacionPendiente).toBe(true);
+    });
+
+    it('rechaza correos o identificaciones ya registrados y cédulas inválidas', async () => {
+      const { prisma, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValueOnce({ id: 'x' } as never).mockResolvedValueOnce(null);
+      await expect(error(servicio.crear(admin, nueva))).resolves.toBe('correo-registrado');
+      prisma.usuario.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'x' } as never);
+      await expect(error(servicio.crear(admin, nueva))).resolves.toBe('identificacion-registrada');
+      await expect(error(servicio.crear(admin, { ...nueva, numeroIdentificacion: '123' }))).resolves.toBe('identificacion-invalida');
+    });
+
+    it('reenvía la activación solo a cuentas activas sin contraseña', async () => {
+      const { prisma, tokens, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValueOnce(fila({ contrasenaHash: null }));
+      await servicio.reenviarActivacion(admin, 'u2');
+      expect(tokens.emitir).toHaveBeenCalledTimes(1);
+
+      prisma.usuario.findUnique.mockResolvedValueOnce(fila());
+      await expect(error(servicio.reenviarActivacion(admin, 'u2'))).resolves.toBe('ya-activada');
+      prisma.usuario.findUnique.mockResolvedValueOnce(fila({ contrasenaHash: null, estado: 'inactivo' }));
+      await expect(error(servicio.reenviarActivacion(admin, 'u2'))).resolves.toBe('cuenta-desactivada');
     });
   });
 });

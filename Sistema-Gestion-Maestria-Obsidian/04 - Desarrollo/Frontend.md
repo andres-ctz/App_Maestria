@@ -55,6 +55,16 @@ Si existe `AUTH_BACKEND_URL` (por ejemplo `http://localhost:3001/api/v1`, en `.e
   - el cierre de sesión revoca la sesión en la base;
   - la postulante con matrícula entra en `/estudiante`.
 
+## Cuentas institucionales y contraseñas — 30/11/2026
+- **`/usuarios`:**
+  - botón «Nueva cuenta» con un diálogo: datos de §2.7 y casillas de roles;
+  - insignia «Activación pendiente» y acción «Reenviar activación» para las cuentas sin contraseña.
+- **`/recuperar-contrasena`:** pide el correo y muestra siempre el mismo mensaje.
+- **`/nueva-contrasena?token=…`:** ruta pública nueva. Crea la contraseña tanto para activar una cuenta como para recuperarla. Sin token, o con un token vencido, ofrece pedir otro enlace.
+- **Las dos páginas son dinámicas** (`connection()`). En modo demostración, `/recuperar-contrasena` muestra la pantalla provisional y `/nueva-contrasena` redirige al login.
+- **Nota de desarrollo:** al añadir Server Actions a un archivo `"use server"` existente con `pnpm dev` en marcha, Next puede fallar con «reading 'apply'». Se arregla reiniciando `pnpm dev`.
+- **Verificado en Chromium:** alta desde el diálogo, correo duplicado, reenvío, activación desde Mailpit, login, «¿Olvidaste tu contraseña?», recuperación y login con la contraseña nueva (la vieja ya no entra).
+
 ## Registro de postulantes y verificación del correo — 30/11/2026
 - **`/registro`:** formulario con nombres, apellidos, identificación (cédula o pasaporte), correo, teléfono y contraseña con confirmación.
   - Si hay un error se conservan los datos escritos, salvo la contraseña.

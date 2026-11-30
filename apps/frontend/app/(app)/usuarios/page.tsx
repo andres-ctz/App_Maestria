@@ -33,6 +33,7 @@ function cuentasDemo(): CuentaAdmin[] {
       estado: u.estado,
       protegida: Boolean(u.protegida),
       correoVerificado: true,
+      activacionPendiente: false,
       ultimoAccesoEn: null,
     }
   })
@@ -59,7 +60,7 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader
         title="Usuarios y roles"
-        description="Asigna roles a las cuentas y desactívalas o reactívalas sin perder su historial. Cada cambio queda en la auditoría."
+        description="Crea cuentas institucionales, asigna roles y desactiva o reactiva cuentas sin perder su historial. Cada cambio queda en la auditoría."
       />
       {!backend && (
         <Alert>

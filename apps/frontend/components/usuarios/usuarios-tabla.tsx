@@ -5,11 +5,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import {
   FilterX,
+  MailPlus,
   MoreHorizontal,
   Search,
   ShieldCheck,
   UserCheck,
   UserCog,
+  UserPlus,
   UserRoundX,
   UserX,
 } from "lucide-react"
@@ -53,7 +55,13 @@ import { ToneBadge } from "@/components/status/status-badge"
 import { etiquetaRol } from "@/lib/access"
 import type { Role } from "@/lib/types"
 import type { CuentaAdmin } from "@/lib/usuarios/api"
-import { actualizarRolesAction, desactivarUsuarioAction, reactivarUsuarioAction } from "@/lib/usuarios/actions"
+import {
+  actualizarRolesAction,
+  desactivarUsuarioAction,
+  reactivarUsuarioAction,
+  reenviarActivacionAction,
+} from "@/lib/usuarios/actions"
+import { NuevaCuentaDialog } from "@/components/usuarios/nueva-cuenta-dialog"
 
 const ROLES: Role[] = ["admin", "coordinador", "tutor", "postulante"]
 
@@ -114,6 +122,16 @@ export function UsuariosTabla({
   const [editando, setEditando] = useState<CuentaAdmin | null>(null)
   const [desactivando, setDesactivando] = useState<CuentaAdmin | null>(null)
   const [reactivando, setReactivando] = useState<CuentaAdmin | null>(null)
+  const [nuevaAbierta, setNuevaAbierta] = useState(false)
+  const [, startReenvio] = useTransition()
+
+  function reenviarActivacion(c: CuentaAdmin) {
+    startReenvio(async () => {
+      const r = await reenviarActivacionAction(c.id)
+      if (r.ok) toast.success("Activación reenviada", { description: `Enviamos un enlace nuevo a ${c.correo}. El anterior ya no sirve.` })
+      else toast.error("No se reenvió la activación", { description: r.mensaje })
+    })
+  }
 
   /** Los filtros viven en la URL: se pueden compartir y la página se filtra en el servidor. */
   function actualizarFiltros(cambios: Record<string, string | null>) {
@@ -168,6 +186,12 @@ export function UsuariosTabla({
           <ToggleGroupItem value="inactivo">Desactivadas</ToggleGroupItem>
         </ToggleGroup>
         <div className="flex flex-wrap gap-2 xl:ml-auto">
+          {!soloLectura && (
+            <Button onClick={() => setNuevaAbierta(true)}>
+              <UserPlus data-icon="inline-start" />
+              Nueva cuenta
+            </Button>
+          )}
           <Select items={rolItems} value={rol} onValueChange={(v) => actualizarFiltros({ rol: (v as string) ?? "todos" })}>
             <SelectTrigger className="w-full sm:w-56" aria-label="Rol">
               <SelectValue />
@@ -262,6 +286,7 @@ export function UsuariosTabla({
                         <ToneBadge tone={c.estado === "activo" ? "success" : "danger"}>
                           {c.estado === "activo" ? "Activa" : "Desactivada"}
                         </ToneBadge>
+                        {c.activacionPendiente && <ToneBadge tone="warning">Activación pendiente</ToneBadge>}
                         {c.protegida && (
                           <ToneBadge tone="info">
                             <ShieldCheck data-icon="inline-start" />
@@ -287,6 +312,12 @@ export function UsuariosTabla({
                                 <UserCog />
                                 Editar roles
                               </DropdownMenuItem>
+                              {c.activacionPendiente && c.estado === "activo" && (
+                                <DropdownMenuItem onClick={() => reenviarActivacion(c)}>
+                                  <MailPlus />
+                                  Reenviar activación
+                                </DropdownMenuItem>
+                              )}
                               {c.estado === "activo" ? (
                                 <DropdownMenuItem
                                   variant="destructive"
@@ -346,6 +377,7 @@ export function UsuariosTabla({
         )}
       </div>
 
+      {!soloLectura && <NuevaCuentaDialog open={nuevaAbierta} onOpenChange={setNuevaAbierta} />}
       <RolesDialog cuenta={editando} propia={editando?.correo === correoPropio} onClose={() => setEditando(null)} />
       <DesactivarDialog cuenta={desactivando} onClose={() => setDesactivando(null)} />
       <ReactivarDialog cuenta={reactivando} onClose={() => setReactivando(null)} />
