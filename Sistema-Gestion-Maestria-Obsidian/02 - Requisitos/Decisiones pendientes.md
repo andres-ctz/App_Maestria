@@ -16,7 +16,6 @@ Ninguno de los pendientes de abajo bloquea el desarrollo actual: se resuelven cu
 |---|---|---|
 | Nota mínima de aprobación | El valor de 70 puntos está confirmado (D-015). Falta saber si puede variar por programa o asignatura | Módulo 12, Calificaciones |
 | Redistribución de ponderaciones | Detalle matemático de la distribución dinámica dentro de cada categoría | Módulo 12, Calificaciones |
-| Tamaño máximo de archivos | Límite técnico institucional | Módulo 15, Archivos |
 | Riesgo académico | Umbrales, criterios y frecuencia de cálculo | Módulo 13, Seguimiento y riesgos |
 | Retención de información | Políticas legales e institucionales de conservación y eliminación | Antes del despliegue |
 | Rendimiento | Objetivos cuantitativos de respuesta y capacidad | Antes del despliegue |
@@ -41,9 +40,6 @@ Detectadas al comparar ambos documentos. «No lo menciona» significa que el v0.
 ## E. Detectadas durante la Fase 2 (backend)
 | Tema | Qué se encontró | Qué se hizo | Acción | Se resuelve en |
 |---|---|---|---|---|
-| Edición por estado de la convocatoria | §5 no dice qué se puede cambiar en cada estado | Propuesta aplicada: Borrador, todo. Programada, todo salvo programa y período. Abierta, además, ni la apertura ni los requisitos (el cierre se puede mover, pero no a una fecha pasada). Preparación, además, ni el cierre. En curso y Suspendida, además, ni la fecha de inicio. Cerrada y Cancelada no se editan, tampoco el administrador | Aprobar o ajustar | Módulo 4 |
-| Hora de apertura y cierre de postulaciones | D-026 habla de «la fecha» de apertura y de cierre, sin hora | Propuesta aplicada: abren a las 00:00 del día de apertura y cierran al terminar el día de cierre, hora de Ecuador (D-009). El cambio automático se revisa cada minuto | Aprobar o ajustar | Módulo 4 |
-| Orden de las fechas de la convocatoria | §5.1 no fija relaciones entre fechas | Propuesta aplicada: apertura ≤ cierre ≤ inicio ≤ fin; el inicio y el fin dentro del período (la apertura puede ser anterior al período). Programar exige las cuatro fechas y un cierre que no haya pasado | Aprobar o ajustar | Módulo 4 |
 | Documentos adjuntos de la convocatoria (§5.3) | Públicos y privados, con versiones y archivo lógico | No se implementaron: dependen del módulo de archivos y del tamaño máximo (sección A) | Implementar con el módulo de archivos | Módulos 4 y 15 |
 
 ## D. Detectadas durante la Fase 1 (frontend)

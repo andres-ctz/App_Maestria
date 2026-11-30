@@ -1,5 +1,5 @@
 # Entorno local de servicios base para App Maestría (Fase 2).
-# Stack confirmado por el equipo (D-022): PostgreSQL + Mailpit.
+# Stack confirmado por el equipo (D-022): PostgreSQL + Mailpit. ClamAV analiza los archivos subidos (D-050).
 # Zona horaria institucional (D-009): America/Guayaquil.
 #
 # Uso desde la raíz del repositorio:
@@ -48,6 +48,27 @@ services:
       retries: 5
       start_period: 5s
 
+  # Antivirus para los archivos subidos (D-050). El primer arranque descarga las firmas (varios minutos)
+  # y usa alrededor de 1 GB de memoria. El backend lo consulta por TCP en el puerto 3310 (clamd).
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: app-maestria-clamav
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/Guayaquil}
+    ports:
+      - "127.0.0.1:${CLAMAV_PORT:-3310}:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 300s
+
 volumes:
   postgres_data:
     name: app_maestria_postgres_data
+  clamav_data:
+    name: app_maestria_clamav_data

@@ -85,6 +85,10 @@ model Usuario {
   contactosEmergencia     ContactoEmergencia[]
   sesiones                Sesion[]
   tokens                  TokenCuenta[]
+  postulaciones           Postulacion[]           @relation("postulante")
+  archivosSubidos         Archivo[]               @relation("archivoSubidoPor")
+  revisionesDocumento     RevisionDocumento[]     @relation("revisor")
+  historialPostulaciones  HistorialPostulacion[]  @relation("historialActor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -383,12 +387,13 @@ model Convocatoria {
   creadoEn              DateTime            @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn         DateTime            @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  programa   Programa                @relation(fields: [programaId], references: [id], onDelete: Restrict)
-  periodo    PeriodoAcademico        @relation(fields: [periodoId], references: [id], onDelete: Restrict)
-  oferta     ProgramaPeriodo         @relation(fields: [programaId, periodoId], references: [programaId, periodoId], onDelete: Restrict)
-  origen     Convocatoria?           @relation("duplicadas", fields: [origenId], references: [id], onDelete: SetNull)
-  duplicadas Convocatoria[]          @relation("duplicadas")
-  requisitos RequisitoConvocatoria[]
+  programa     Programa                @relation(fields: [programaId], references: [id], onDelete: Restrict)
+  periodo      PeriodoAcademico        @relation(fields: [periodoId], references: [id], onDelete: Restrict)
+  oferta       ProgramaPeriodo         @relation(fields: [programaId, periodoId], references: [programaId, periodoId], onDelete: Restrict)
+  origen       Convocatoria?           @relation("duplicadas", fields: [origenId], references: [id], onDelete: SetNull)
+  duplicadas   Convocatoria[]          @relation("duplicadas")
+  requisitos   RequisitoConvocatoria[]
+  postulaciones Postulacion[]
 
   @@index([programaId, estado])
   @@index([periodoId])
@@ -408,10 +413,157 @@ model RequisitoConvocatoria {
   indicaciones    String?
   orden           Int     @default(0)
 
-  convocatoria  Convocatoria  @relation(fields: [convocatoriaId], references: [id], onDelete: Cascade)
-  tipoDocumento TipoDocumento @relation(fields: [tipoDocumentoId], references: [id], onDelete: Restrict)
+  convocatoria  Convocatoria           @relation(fields: [convocatoriaId], references: [id], onDelete: Cascade)
+  tipoDocumento TipoDocumento          @relation(fields: [tipoDocumentoId], references: [id], onDelete: Restrict)
+  documentos    DocumentoPostulacion[]
 
   @@unique([convocatoriaId, tipoDocumentoId])
   @@index([tipoDocumentoId])
   @@map("requisitos_convocatoria")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Archivos (§15, D-007, D-049, D-050)
+// ---------------------------------------------------------------------------------------------
+
+enum EstadoArchivo {
+  activo
+  archivado
+  en_cuarentena
+}
+
+/// Entidad central de archivos: solo metadatos. El contenido vive en el almacenamiento (§15.1).
+model Archivo {
+  id                  String        @id @default(cuid())
+  claveAlmacenamiento String        @unique @map("clave_almacenamiento")
+  nombreOriginal      String        @map("nombre_original")
+  tamano              Int
+  /// Extensión en minúsculas (pdf, docx, png…).
+  formato             String
+  tipoMime            String        @map("tipo_mime")
+  /// SHA-256 en hexadecimal.
+  checksum            String
+  subidoPorId         String        @map("subido_por_id")
+  subidoEn            DateTime      @default(now()) @map("subido_en") @db.Timestamptz(3)
+  estado              EstadoArchivo @default(activo)
+
+  subidoPor Usuario            @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
+  usos      ArchivoDocumento[]
+
+  @@index([subidoPorId])
+  @@map("archivos")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Postulaciones (§6, D-016, D-017, D-030, D-034, D-051)
+// ---------------------------------------------------------------------------------------------
+
+enum EstadoPostulacion {
+  borrador
+  recibida
+  en_revision
+  pendiente_correccion
+  validada
+  admitida
+  no_admitida
+  lista_espera
+}
+
+enum EstadoDocumento {
+  pendiente
+  aprobado
+  rechazado
+}
+
+/// Una postulación por persona y convocatoria (§6.1).
+model Postulacion {
+  id               String            @id @default(cuid())
+  convocatoriaId   String            @map("convocatoria_id")
+  postulanteId     String            @map("postulante_id")
+  estado           EstadoPostulacion @default(borrador)
+  /// Datos personales tal como se enviaron (formulario fijo, D-017). Nulo en Borrador.
+  datosEnviados    Json?             @map("datos_enviados")
+  enviadaEn        DateTime?         @map("enviada_en") @db.Timestamptz(3)
+  /// Motivo de la corrección solicitada vigente (§6.4).
+  motivoCorreccion String?           @map("motivo_correccion")
+  creadoEn         DateTime          @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn    DateTime          @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  convocatoria Convocatoria           @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  postulante   Usuario                @relation("postulante", fields: [postulanteId], references: [id], onDelete: Restrict)
+  documentos   DocumentoPostulacion[]
+  historial    HistorialPostulacion[]
+
+  @@unique([convocatoriaId, postulanteId])
+  @@index([postulanteId])
+  @@index([convocatoriaId, estado])
+  @@map("postulaciones")
+}
+
+/// Historial de estados (§6.3). Solo se inserta.
+model HistorialPostulacion {
+  id             String             @id @default(cuid())
+  postulacionId  String             @map("postulacion_id")
+  estadoAnterior EstadoPostulacion? @map("estado_anterior")
+  estadoNuevo    EstadoPostulacion  @map("estado_nuevo")
+  /// Nulo en los cambios automáticos (D-034).
+  actorId        String?            @map("actor_id")
+  motivo         String?
+  creadoEn       DateTime           @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  postulacion Postulacion @relation(fields: [postulacionId], references: [id], onDelete: Cascade)
+  actor       Usuario?    @relation("historialActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([postulacionId, creadoEn])
+  @@map("historial_postulaciones")
+}
+
+/// Documento presentado para un requisito (§6.2): puede tener varios archivos y versiones.
+model DocumentoPostulacion {
+  id            String          @id @default(cuid())
+  postulacionId String          @map("postulacion_id")
+  requisitoId   String          @map("requisito_id")
+  estado        EstadoDocumento @default(pendiente)
+  /// Habilitado para corregir mientras la postulación está en Pendiente de corrección (§6.4).
+  enCorreccion  Boolean         @default(false) @map("en_correccion")
+
+  postulacion Postulacion           @relation(fields: [postulacionId], references: [id], onDelete: Cascade)
+  requisito   RequisitoConvocatoria @relation(fields: [requisitoId], references: [id], onDelete: Restrict)
+  archivos    ArchivoDocumento[]
+  revisiones  RevisionDocumento[]
+
+  @@unique([postulacionId, requisitoId])
+  @@map("documentos_postulacion")
+}
+
+/// Archivo físico asociado a un documento. Al reemplazarlo, el anterior deja de estar vigente (versiones, §15.5).
+model ArchivoDocumento {
+  id          String    @id @default(cuid())
+  documentoId String    @map("documento_id")
+  archivoId   String    @unique @map("archivo_id")
+  vigente     Boolean   @default(true)
+  creadoEn    DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  retiradoEn  DateTime? @map("retirado_en") @db.Timestamptz(3)
+
+  documento DocumentoPostulacion @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  archivo   Archivo              @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+
+  @@index([documentoId, vigente])
+  @@map("archivos_documento")
+}
+
+/// Resultado de cada revisión de un documento (§6.5): quién, cuándo y qué.
+model RevisionDocumento {
+  id          String          @id @default(cuid())
+  documentoId String          @map("documento_id")
+  resultado   EstadoDocumento
+  observacion String?
+  revisorId   String          @map("revisor_id")
+  creadoEn    DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  documento DocumentoPostulacion @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  revisor   Usuario              @relation("revisor", fields: [revisorId], references: [id], onDelete: Restrict)
+
+  @@index([documentoId, creadoEn])
+  @@map("revisiones_documento")
 }

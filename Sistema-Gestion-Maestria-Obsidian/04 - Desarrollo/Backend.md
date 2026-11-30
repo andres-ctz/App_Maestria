@@ -131,7 +131,7 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
   - el coordinador crea, edita, programa, inicia y cierra las de sus programas; una ajena responde 404;
   - suspender (con motivo, guarda el estado anterior), reanudar, cancelar (con motivo, definitiva) y duplicar son solo del administrador (D-036);
   - duplicar copia la configuración y los requisitos, sin fechas, en Borrador (D-027);
-  - lo que se puede editar en cada estado está en «Decisiones pendientes», sección E (propuesta aplicada);
+  - lo que se puede editar en cada estado sigue D-046; horario D-047 y orden de fechas D-048;
   - cada cambio de estado se hace solo si nadie la movió entretanto (409 `estado-cambiado`).
 - **Cambios automáticos (D-026):** cada minuto, Programada → Abierta el día de apertura y Abierta → Preparación al terminar el día de cierre, en la zona `TIME_ZONE`. Se auditan sin actor. Programar o reanudar con fechas ya alcanzadas la lleva directamente al estado que le toca.
 - **Requisitos (§6.2):** tipo de documento, obligatorio u opcional, «admite varios archivos» e indicaciones. Solo se cambian en Borrador o Programada.
