@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import Joi from 'joi';
 import { AuthModule } from './auth/auth.module.js';
+import { ConvocatoriasModule } from './convocatorias/convocatorias.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InstitucionalModule } from './institucional/institucional.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
@@ -34,6 +35,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     AuthModule,
     UsuariosModule,
     InstitucionalModule,
+    ConvocatoriasModule,
   ],
 })
 export class AppModule {}

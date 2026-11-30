@@ -3,7 +3,7 @@ import type { EstadoCatalogo, Prisma } from '../generated/prisma/client.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
-import { aFecha, conCodigoUnico, deFecha, noEncontrado, normalizarCodigo, solicitudIncorrecta, textoObligatorio } from './comun.js';
+import { aFecha, conCodigoUnico, conflicto, deFecha, noEncontrado, normalizarCodigo, solicitudIncorrecta, textoObligatorio } from './comun.js';
 import type { FiltroEstadoDto, PeriodoDto } from './dto.js';
 
 export interface PeriodoVista {
@@ -105,6 +105,17 @@ export class PeriodosService {
   async editar(actor: Actor, id: string, dto: PeriodoDto): Promise<PeriodoVista> {
     const actual = await this.buscar(id);
     const datos = this.datos(dto);
+    // Las fechas de inicio y fin de sus convocatorias (salvo las canceladas) deben seguir dentro del período.
+    const fuera = await this.prisma.convocatoria.count({
+      where: {
+        periodoId: id,
+        estado: { not: 'cancelada' },
+        OR: [{ fechaInicio: { lt: datos.fechaInicio } }, { fechaFin: { gt: datos.fechaFin } }],
+      },
+    });
+    if (fuera > 0) {
+      throw conflicto('convocatorias-fuera', `Con esas fechas, ${fuera} convocatoria(s) del período quedarían fuera. Ajústalas primero.`);
+    }
     await conCodigoUnico(
       () =>
         this.prisma.$transaction(async (tx) => {

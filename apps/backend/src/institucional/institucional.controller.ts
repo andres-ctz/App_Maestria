@@ -57,7 +57,7 @@ export class FacultadesController {
 
 /**
  * Programas (§4.2, D-024). Consultan el administrador (todos) y el coordinador (solo los de sus
- * asignaciones activas). Todas las escrituras son del administrador.
+ * asignaciones activas). El coordinador edita sus programas (D-045); el resto de escrituras son del administrador.
  */
 @Controller('programas')
 @UseGuards(SesionGuard, RolesGuard)
@@ -85,10 +85,10 @@ export class ProgramasController {
     return { programa: await this.programas.crear(actor(s), dto) };
   }
 
+  /** El coordinador edita sus programas, pero no cambia el código ni la facultad (D-045). */
   @Put(':id')
-  @RequiereRoles('administrador')
   async editar(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Body() dto: ProgramaDto) {
-    return { programa: await this.programas.editar(actor(s), id, dto) };
+    return { programa: await this.programas.editar(actor(s), id, dto, await this.alcance(s)) };
   }
 
   @Post(':id/activar')

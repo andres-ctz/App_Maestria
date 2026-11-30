@@ -256,6 +256,7 @@ model Programa {
   facultad      Facultad                @relation(fields: [facultadId], references: [id], onDelete: Restrict)
   periodos      ProgramaPeriodo[]
   coordinadores AsignacionCoordinador[]
+  convocatorias Convocatoria[]
 
   @@index([facultadId, estado])
   @@index([estado])
@@ -273,7 +274,8 @@ model PeriodoAcademico {
   creadoEn      DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  programas ProgramaPeriodo[]
+  programas     ProgramaPeriodo[]
+  convocatorias Convocatoria[]
 
   @@index([estado, fechaInicio])
   @@map("periodos_academicos")
@@ -286,8 +288,10 @@ model ProgramaPeriodo {
   asignadoPorId String?  @map("asignado_por_id")
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  programa Programa         @relation(fields: [programaId], references: [id], onDelete: Restrict)
-  periodo  PeriodoAcademico @relation(fields: [periodoId], references: [id], onDelete: Restrict)
+  programa      Programa         @relation(fields: [programaId], references: [id], onDelete: Restrict)
+  periodo       PeriodoAcademico @relation(fields: [periodoId], references: [id], onDelete: Restrict)
+  /// Una convocatoria exige que el programa y el período estén asociados (§4.4, §5.1).
+  convocatorias Convocatoria[]
 
   @@id([programaId, periodoId])
   @@index([periodoId])
@@ -317,4 +321,97 @@ model AsignacionCoordinador {
   @@index([coordinadorId, estado])
   @@index([programaId, estado])
   @@map("asignaciones_coordinador")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Convocatorias (§5) y tipos de documento (D-023)
+// ---------------------------------------------------------------------------------------------
+
+/// Flujo de D-026: borrador → programada → abierta → preparacion → en_curso → cerrada.
+/// Suspendida guarda el estado anterior; cancelada es definitiva.
+enum EstadoConvocatoria {
+  borrador
+  programada
+  abierta
+  preparacion
+  en_curso
+  cerrada
+  suspendida
+  cancelada
+}
+
+/// Catálogo de tipos de documento que gestiona el administrador (D-023). No se eliminan; se desactivan.
+model TipoDocumento {
+  id            String         @id @default(cuid())
+  codigo        String         @unique
+  nombre        String
+  descripcion   String?
+  estado        EstadoCatalogo @default(activo)
+  creadoEn      DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  requisitos RequisitoConvocatoria[]
+
+  @@index([estado])
+  @@map("tipos_documento")
+}
+
+model Convocatoria {
+  id                    String              @id @default(cuid())
+  nombre                String
+  descripcion           String?
+  /// Texto que se muestra en el catálogo público (§5.1, §5.4).
+  informacionPublica    String?             @map("informacion_publica")
+  programaId            String              @map("programa_id")
+  periodoId             String              @map("periodo_id")
+  /// Fechas de calendario (zona America/Guayaquil). Pueden faltar solo en Borrador o Cancelada (D-027).
+  fechaInicio           DateTime?           @map("fecha_inicio") @db.Date
+  fechaFin              DateTime?           @map("fecha_fin") @db.Date
+  aperturaPostulaciones DateTime?           @map("apertura_postulaciones") @db.Date
+  cierrePostulaciones   DateTime?           @map("cierre_postulaciones") @db.Date
+  /// Período adicional de revisión al cierre de postulaciones (D-028).
+  diasRevision          Int                 @default(7) @map("dias_revision")
+  cupos                 Int
+  estado                EstadoConvocatoria  @default(borrador)
+  /// Estado al que vuelve al reanudar una convocatoria suspendida (D-026).
+  estadoAnterior        EstadoConvocatoria? @map("estado_anterior")
+  /// Motivo de la suspensión o la cancelación vigente.
+  motivoEstado          String?             @map("motivo_estado")
+  cerradaEn             DateTime?           @map("cerrada_en") @db.Timestamptz(3)
+  /// Convocatoria de la que se duplicó (D-027).
+  origenId              String?             @map("origen_id")
+  creadoEn              DateTime            @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn         DateTime            @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  programa   Programa                @relation(fields: [programaId], references: [id], onDelete: Restrict)
+  periodo    PeriodoAcademico        @relation(fields: [periodoId], references: [id], onDelete: Restrict)
+  oferta     ProgramaPeriodo         @relation(fields: [programaId, periodoId], references: [programaId, periodoId], onDelete: Restrict)
+  origen     Convocatoria?           @relation("duplicadas", fields: [origenId], references: [id], onDelete: SetNull)
+  duplicadas Convocatoria[]          @relation("duplicadas")
+  requisitos RequisitoConvocatoria[]
+
+  @@index([programaId, estado])
+  @@index([periodoId])
+  @@index([estado, aperturaPostulaciones])
+  @@index([estado, cierrePostulaciones])
+  @@map("convocatorias")
+}
+
+/// Documento que pide una convocatoria (§6.2). El formulario es fijo; los requisitos se configuran (D-017).
+model RequisitoConvocatoria {
+  id              String  @id @default(cuid())
+  convocatoriaId  String  @map("convocatoria_id")
+  tipoDocumentoId String  @map("tipo_documento_id")
+  obligatorio     Boolean @default(true)
+  /// Admite varios archivos para cumplir el mismo requisito (§6.2).
+  variosArchivos  Boolean @default(false) @map("varios_archivos")
+  indicaciones    String?
+  orden           Int     @default(0)
+
+  convocatoria  Convocatoria  @relation(fields: [convocatoriaId], references: [id], onDelete: Cascade)
+  tipoDocumento TipoDocumento @relation(fields: [tipoDocumentoId], references: [id], onDelete: Restrict)
+
+  @@unique([convocatoriaId, tipoDocumentoId])
+  @@index([tipoDocumentoId])
+  @@map("requisitos_convocatoria")
 }

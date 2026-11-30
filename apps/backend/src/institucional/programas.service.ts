@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma, type EstadoAsignacion, type EstadoCatalogo, type Modalidad, type UnidadDuracion } from '../generated/prisma/client.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -156,9 +156,16 @@ export class ProgramasService {
     return this.buscar(id);
   }
 
-  /** Editar. El cambio de código institucional queda auditado con su valor anterior (§4.2). */
-  async editar(actor: Actor, id: string, dto: ProgramaDto): Promise<ProgramaVista> {
-    const actual = await this.buscar(id);
+  /**
+   * Editar. El cambio de código institucional queda auditado con su valor anterior (§4.2).
+   * El coordinador (con `programasCoordinador`) solo edita sus programas y no cambia el código ni la
+   * facultad (D-045); crear, activar y desactivar siguen siendo del administrador (D-024).
+   */
+  async editar(actor: Actor, id: string, dto: ProgramaDto, programasCoordinador?: string[]): Promise<ProgramaVista> {
+    const actual = await this.buscar(id, programasCoordinador);
+    if (programasCoordinador && (normalizarCodigo(dto.codigo) !== actual.codigo || dto.facultadId !== actual.facultad.id)) {
+      throw new ForbiddenException({ error: 'campo-reservado', mensaje: 'Solo la administración puede cambiar el código o la facultad del programa.' });
+    }
     const datos = await this.datos(dto, actual.estado);
     const anterior = {
       codigo: actual.codigo,
@@ -193,14 +200,25 @@ export class ProgramasService {
   }
 
   /**
-   * Activar exige una facultad activa. Desactivar no se permitirá con convocatorias en Programada,
-   * Abierta, Preparación o En curso (D-029): la comprobación se añadirá con el módulo de convocatorias.
+   * Activar exige una facultad activa. No se desactiva un programa con convocatorias en Programada,
+   * Abierta, Preparación o En curso (D-029): antes hay que cerrarlas o cancelarlas.
    */
   async cambiarEstado(actor: Actor, id: string, estado: EstadoCatalogo, motivo?: string): Promise<ProgramaVista> {
     const actual = await this.buscar(id);
     if (actual.estado === estado) return actual;
     if (estado === 'activo' && actual.facultad.estado !== 'activo') {
       throw conflicto('facultad-inactiva', 'La facultad del programa está inactiva. Actívala primero.');
+    }
+    if (estado === 'inactivo') {
+      const vigentes = await this.prisma.convocatoria.count({
+        where: { programaId: id, estado: { in: ['programada', 'abierta', 'preparacion', 'en_curso'] } },
+      });
+      if (vigentes > 0) {
+        throw conflicto(
+          'convocatorias-vigentes',
+          `No se puede desactivar: tiene ${vigentes} convocatoria(s) vigente(s). Ciérralas o cancélalas primero.`,
+        );
+      }
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.programa.update({ where: { id }, data: { estado } });
@@ -245,11 +263,15 @@ export class ProgramasService {
     return this.buscar(programaId);
   }
 
-  /** Quita la asociación. Con el módulo de convocatorias se impedirá si el período ya tiene convocatorias del programa. */
+  /** Quita la asociación, salvo que el programa ya tenga convocatorias en ese período (se conservan). */
   async desasociarPeriodo(actor: Actor, programaId: string, periodoId: string): Promise<ProgramaVista> {
     const programa = await this.buscar(programaId);
     const periodo = programa.periodos.find((p) => p.id === periodoId);
     if (!periodo) return programa;
+    const convocatorias = await this.prisma.convocatoria.count({ where: { programaId, periodoId } });
+    if (convocatorias > 0) {
+      throw conflicto('periodo-con-convocatorias', `No se puede quitar: el programa tiene ${convocatorias} convocatoria(s) en este período.`);
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.programaPeriodo.delete({ where: { programaId_periodoId: { programaId, periodoId } } });
       await this.auditoria.registrar(

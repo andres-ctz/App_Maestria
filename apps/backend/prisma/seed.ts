@@ -87,6 +87,7 @@ async function main(): Promise<void> {
 
 
   await sembrarEstructuraInstitucional();
+  await sembrarConvocatorias();
 
   const total = await prisma.usuario.count();
   console.log(
@@ -168,6 +169,67 @@ async function sembrarEstructuraInstitucional(): Promise<void> {
         data: { coordinadorId: coordinador.id, programaId: idPrograma[a.programa], asignadoPorId: admin.id, motivo: 'Datos de ejemplo' },
       });
     }
+  }
+}
+
+/**
+ * Tipos de documento (D-023) y tres convocatorias de ejemplo del período 2026-II: una abierta, una
+ * programada y una en borrador. Las fechas son ficticias; los estados automáticos los ajusta el backend.
+ */
+async function sembrarConvocatorias(): Promise<void> {
+  const tipos = [
+    { codigo: 'CEDULA', nombre: 'Documento de identidad', descripcion: 'Cédula o pasaporte vigente, por ambos lados.' },
+    { codigo: 'TITULO', nombre: 'Título de tercer nivel', descripcion: 'Título registrado en la entidad nacional competente.' },
+    { codigo: 'HOJA-VIDA', nombre: 'Hoja de vida', descripcion: null },
+    { codigo: 'NOTAS', nombre: 'Certificado de calificaciones', descripcion: 'Récord académico de la carrera de grado.' },
+    { codigo: 'CARTA-MOTIVACION', nombre: 'Carta de motivación', descripcion: null },
+  ];
+  const idTipo: Record<string, string> = {};
+  for (const t of tipos) {
+    const fila = await prisma.tipoDocumento.upsert({ where: { codigo: t.codigo }, create: t, update: {}, select: { id: true } });
+    idTipo[t.codigo] = fila.id;
+  }
+
+  const periodo = await prisma.periodoAcademico.findUnique({ where: { codigo: '2026-II' }, select: { id: true } });
+  if (!periodo) return;
+  const f = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  const convocatorias = [
+    {
+      programa: 'MGP', nombre: 'Curso preparatorio de Gestión Pública 2026-II', estado: 'abierta' as const, cupos: 30,
+      fechas: { aperturaPostulaciones: f('2026-11-16'), cierrePostulaciones: f('2026-12-18'), fechaInicio: f('2027-01-04'), fechaFin: f('2027-02-26') },
+      requisitos: ['CEDULA', 'TITULO', 'HOJA-VIDA'],
+    },
+    {
+      programa: 'MIS', nombre: 'Curso preparatorio de Ingeniería de Software 2026-II', estado: 'programada' as const, cupos: 20,
+      fechas: { aperturaPostulaciones: f('2026-12-14'), cierrePostulaciones: f('2027-01-08'), fechaInicio: f('2027-01-18'), fechaFin: f('2027-02-26') },
+      requisitos: ['CEDULA', 'TITULO', 'NOTAS'],
+    },
+    {
+      programa: 'MES', nombre: 'Curso preparatorio de Educación Superior 2026-II', estado: 'borrador' as const, cupos: 25,
+      fechas: {},
+      requisitos: ['CEDULA', 'CARTA-MOTIVACION'],
+    },
+  ];
+  for (const c of convocatorias) {
+    const programa = await prisma.programa.findUnique({ where: { codigo: c.programa }, select: { id: true } });
+    if (!programa) continue;
+    const existe = await prisma.convocatoria.findFirst({ where: { programaId: programa.id, nombre: c.nombre }, select: { id: true } });
+    if (existe) continue;
+    await prisma.convocatoria.create({
+      data: {
+        nombre: c.nombre,
+        descripcion: `Convocatoria de ejemplo para el entorno local.`,
+        informacionPublica: 'Curso preparatorio con clases sincrónicas y tutorías. Datos ficticios.',
+        programaId: programa.id,
+        periodoId: periodo.id,
+        estado: c.estado,
+        cupos: c.cupos,
+        ...c.fechas,
+        requisitos: {
+          create: c.requisitos.map((codigo, i) => ({ tipoDocumentoId: idTipo[codigo], obligatorio: codigo !== 'CARTA-MOTIVACION', orden: i + 1 })),
+        },
+      },
+    });
   }
 }
 

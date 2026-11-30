@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { aFecha, normalizarCodigo } from './comun.js';
@@ -13,7 +13,7 @@ async function codigo(promesa: Promise<unknown>): Promise<string> {
   try {
     await promesa;
   } catch (e) {
-    if (e instanceof BadRequestException || e instanceof ConflictException || e instanceof NotFoundException) {
+    if (e instanceof BadRequestException || e instanceof ConflictException || e instanceof NotFoundException || e instanceof ForbiddenException) {
       return (e.getResponse() as { error: string }).error;
     }
     throw e;
@@ -171,6 +171,21 @@ describe('ProgramasService', () => {
     await expect(codigo(s.cambiarAsignacion(admin, 'a1', 'reactivar', 'Error'))).resolves.toBe('cambio-no-permitido');
     prisma.asignacionCoordinador.findUnique.mockResolvedValueOnce(asignacion('activa'));
     await expect(codigo(s.cambiarAsignacion(admin, 'a1', 'suspender', '  '))).resolves.toBe('motivo-obligatorio');
+  });
+
+  it('el coordinador edita sus programas, pero no el código ni la facultad (D-045)', async () => {
+    const { s, prisma, tx, a } = servicio();
+    prisma.programa.findUnique.mockResolvedValue(programa());
+    prisma.facultad.findUnique.mockResolvedValue({ estado: 'activo' });
+    const dto = { codigo: 'mgp', nombre: 'Gestión Pública y Gobierno', facultadId: 'f1', modalidad: 'virtual' as const };
+
+    await expect(codigo(s.editar(admin, 'p1', dto, ['p2']))).resolves.toBe('no-encontrado');
+    await expect(codigo(s.editar(admin, 'p1', { ...dto, codigo: 'MGP2' }, ['p1']))).resolves.toBe('campo-reservado');
+    await expect(codigo(s.editar(admin, 'p1', { ...dto, facultadId: 'f2' }, ['p1']))).resolves.toBe('campo-reservado');
+
+    await s.editar(admin, 'p1', dto, ['p1']);
+    expect(tx.programa.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: expect.objectContaining({ nombre: 'Gestión Pública y Gobierno', modalidad: 'virtual' }) });
+    expect(a.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'programa.editado' }), tx);
   });
 
   it('solo asocia períodos activos', async () => {
