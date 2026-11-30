@@ -15,7 +15,7 @@ export class HealthService {
 
   async ready(): Promise<{ status: 'ok'; checks: { database: 'ok' } }> {
     try {
-      await this.prisma.$queryRaw\`SELECT 1\`;
+      await this.prisma.$queryRaw`SELECT 1`;
       return { status: 'ok', checks: { database: 'ok' } };
     } catch {
       // No exponer cadenas de conexión ni detalles internos al consumidor de la API.
