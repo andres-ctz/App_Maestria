@@ -19,6 +19,8 @@ import { HealthModule } from './health/health.module.js';
           .required(),
         CORS_ORIGINS: Joi.string().default('http://localhost:3000'),
         TIME_ZONE: Joi.string().default('America/Guayaquil'),
+        // Valor de «trust proxy» de Express: 'loopback', una lista de IP/subredes o 'false'.
+        TRUST_PROXY: Joi.string().default('loopback'),
       }),
     }),
     HealthModule,

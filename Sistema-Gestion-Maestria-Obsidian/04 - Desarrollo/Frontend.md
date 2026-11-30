@@ -36,8 +36,27 @@ apps/frontend/
 
 Una ruta nueva se registra en `lib/modules.ts` y, si tiene página propia, se crea su `page.tsx`. Las pruebas fallan si una página queda fuera del registro.
 
+## Autenticación con el backend (Fase 2) — 30/11/2026
+Si existe `AUTH_BACKEND_URL` (por ejemplo `http://localhost:3001/api/v1`, en `.env.local`), el inicio de sesión usa la API real y **el modo demostración se desactiva**.
+
+- **Patrón BFF:** el navegador solo habla con Next. Las Server Actions y los componentes de servidor llaman a la API (`lib/auth/backend.ts`). Las Server Actions traen protección CSRF propia y el backend no queda expuesto al navegador.
+- **Cookies `httpOnly` y SameSite=Lax:** `am_sesion` guarda el token opaco del backend y `am_rol` el rol activo, que siempre se valida contra los roles de la cuenta.
+- **Dos niveles de comprobación:** `proxy.ts` hace solo una comprobación optimista, sin llamar a la API, como recomienda Next 16: que exista el token y que el rol pueda abrir la ruta. El layout `(app)` valida la sesión contra la API en cada petición (`leerSesion`, con `cache` de React). Si la sesión caducó o se revocó, `/salir` borra las cookies y lleva al login.
+- **Cierre de sesión:** revoca la sesión en el backend y borra las cookies.
+- **Límite de intentos por persona:** Next reenvía la IP del navegador (`X-Forwarded-For`) y el backend solo confía en ella si llega desde la propia máquina (`TRUST_PROXY`).
+- **Puente temporal:** las pantallas de negocio siguen con datos de ejemplo buscados por el id de las cuentas demo. Si el correo de la cuenta real coincide con una cuenta demo, se reutilizan su id y su situación (`aUsuarioFrontend`). La identidad, los roles y el estado vienen siempre del backend. El puente se retira cuando cada módulo lea del backend.
+- **Para probar:** levanta el backend, ejecuta el seed con `SEED_CONTRASENA_DEMO` y entra con cualquier cuenta del seed y esa contraseña.
+- **Verificado en el navegador (Chromium):**
+  - contraseña incorrecta, cuenta desactivada y login correcto;
+  - cookies no legibles desde JavaScript;
+  - cambio de rol de coordinador a tutor, con sus datos;
+  - una ruta de otro rol lleva a `/sin-acceso`;
+  - una sesión revocada en la base expulsa al login en la siguiente navegación;
+  - el cierre de sesión revoca la sesión en la base;
+  - la postulante con matrícula entra en `/estudiante`.
+
 ## Autenticación de demostración (Fase 1)
-No existe backend. El inicio de sesión usa un proveedor de demostración detrás de un contrato (`lib/auth/auth-service.ts`), de modo que el proveedor real se pueda cambiar después sin tocar las pantallas.
+Se usa cuando `AUTH_BACKEND_URL` no está definida. Era el modo de la Fase 1, sin backend. El inicio de sesión usa un proveedor de demostración detrás de un contrato (`lib/auth/auth-service.ts`), de modo que el proveedor real se pueda cambiar después sin tocar las pantallas.
 
 - Identifica la cuenta por correo y **no valida contraseñas**.
 - Solo está activo en desarrollo. Con una compilación de producción local hay que activar `AUTH_DEMO=true` (ver `.env.example`). Sin esa variable no hay sesión posible.

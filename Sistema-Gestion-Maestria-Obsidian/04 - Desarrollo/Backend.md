@@ -38,6 +38,7 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - Límite de 10 intentos por minuto y dirección IP.
 - El seed asigna la contraseña de `SEED_CONTRASENA_DEMO`, que está en el `.env` local y no se versiona.
 - Verificado: 24 pruebas con Jest, `tsc`, `pnpm build` y el flujo completo con curl contra PostgreSQL (login, sesión, cierre, cuenta desactivada, datos inválidos y límite de intentos).
-- Pendiente de revisar al conectar el frontend: protección CSRF. Hoy se apoya en SameSite=Lax y en CORS restringido; además, NestJS acepta formularios urlencoded por defecto.
+- Conexión con el frontend (patrón BFF): el navegador no llama a la API; lo hace el servidor de Next, cuyas Server Actions ya protegen contra CSRF (ver [[Frontend]]). Por eso CORS y SameSite=Lax quedan como segunda barrera.
+- `TRUST_PROXY` (por defecto `loopback`): la IP de `X-Forwarded-For` solo se acepta si la petición llega desde la propia máquina. Así el límite de intentos es por persona y no se puede falsear desde fuera.
 
 **Pendiente:** registro público, verificación de correo, recuperación de contraseña, autorización por rol y asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), auditoría y los módulos de negocio.

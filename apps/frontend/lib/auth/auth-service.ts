@@ -1,21 +1,30 @@
-import { demoHabilitado } from "@/lib/auth/constants"
+import { iniciarSesionBackend, type ContextoCliente, type ErrorBackend } from "@/lib/auth/backend"
+import { demoHabilitado, modoAuth, type ModoAuth } from "@/lib/auth/constants"
 import { usuarios } from "@/lib/mock-data"
 import type { Usuario } from "@/lib/types"
 
 /**
- * Contrato de autenticación.
- *
- * En esta fase no existe backend: solo hay un proveedor de demostración. Cuando exista
- * la API real, se implementa otra versión de este contrato y se reemplaza en
- * `obtenerAuthService`, sin tocar las pantallas.
+ * Contrato de autenticación. Las pantallas no saben qué proveedor hay detrás:
+ * - `backend`: la API real (AUTH_BACKEND_URL). Valida la contraseña con Argon2id y devuelve un token de sesión.
+ * - `demo`: solo en desarrollo y sin backend configurado. No valida contraseñas.
+ * - `no-disponible`: producción sin backend ni AUTH_DEMO.
  */
-export type ErrorInicioSesion = "credenciales" | "desactivada" | "no-disponible"
+export type ErrorInicioSesion = ErrorBackend
 
-export type ResultadoInicioSesion = { ok: true; cuenta: Usuario } | { ok: false; error: ErrorInicioSesion }
+/** `token` solo existe en el modo backend: es el token opaco de la sesión del servidor. */
+export type ResultadoInicioSesion = { ok: true; cuenta: Usuario; token?: string } | { ok: false; error: ErrorInicioSesion }
 
 export interface AuthService {
-  readonly modo: "demo" | "no-disponible"
-  iniciarSesion(entrada: { email: string; contrasena?: string }): Promise<ResultadoInicioSesion>
+  readonly modo: ModoAuth
+  iniciarSesion(entrada: { email: string; contrasena?: string }, cliente?: ContextoCliente): Promise<ResultadoInicioSesion>
+}
+
+const authBackend: AuthService = {
+  modo: "backend",
+  async iniciarSesion({ email, contrasena }, cliente) {
+    if (!contrasena) return { ok: false, error: "credenciales" }
+    return iniciarSesionBackend(email.trim(), contrasena, cliente)
+  },
 }
 
 /** Proveedor de demostración: identifica la cuenta por correo y NO valida contraseñas. */
@@ -37,7 +46,9 @@ const authNoDisponible: AuthService = {
 }
 
 export function obtenerAuthService(): AuthService {
-  return demoHabilitado() ? authDemo : authNoDisponible
+  const modo = modoAuth()
+  if (modo === "backend") return authBackend
+  return modo === "demo" ? authDemo : authNoDisponible
 }
 
 /**
@@ -49,7 +60,9 @@ export function listarCuentasDemo(): Usuario[] {
 }
 
 export const mensajesError: Record<ErrorInicioSesion, string> = {
-  credenciales: "No encontramos una cuenta con ese correo.",
+  credenciales: "El correo o la contraseña no son correctos.",
   desactivada: "Esta cuenta está desactivada. Contacta al administrador.",
-  "no-disponible": "El proveedor de autenticación no está configurado en este entorno.",
+  "correo-no-verificado": "Debes verificar tu correo electrónico antes de iniciar sesión.",
+  "demasiados-intentos": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+  "no-disponible": "El servicio de autenticación no está disponible en este momento.",
 }
