@@ -140,4 +140,33 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - **Verificado:** 80 pruebas con Jest; curl con 21 escenarios (alcance del coordinador, fechas, transiciones, permisos de D-036, catálogo, D-029, quitar período y cambio de fechas del período).
 - **Pendiente:** documentos adjuntos de la convocatoria (§5.3, requieren el módulo de archivos), el cupo frente a las asignaciones (D-031) y el rechazo automático al final de la revisión (D-034), que llegan con postulaciones y admisiones.
 
+### Postulaciones y archivos — 30/11/2026
+- **Migración `postulaciones_archivos`:**
+  - tablas `archivos`, `postulaciones`, `historial_postulaciones`, `documentos_postulacion`, `archivos_documento` y `revisiones_documento`;
+  - restricciones en SQL: checksum SHA-256 válido, fecha de envío y datos enviados fuera de Borrador, y fecha de retiro solo en archivos no vigentes;
+  - disparadores: solo se elimina una postulación en Borrador (D-030), y el historial y las revisiones no se modifican.
+- **Archivos (§15, `src/archivos/`):**
+  - el contenido va a `ALMACENAMIENTO_DIR` (por defecto `apps/backend/storage/`, ignorado por git), nunca a PostgreSQL (D-007);
+  - se valida la extensión, el MIME y la firma real del contenido (un `.docx` debe ser un ZIP con `word/`);
+  - tamaño máximo de 20 MB (D-049, `ARCHIVO_TAMANO_MAXIMO_MB`);
+  - análisis con ClamAV por TCP (D-050): una amenaza se rechaza y se audita, y si ClamAV no responde la carga se rechaza;
+  - no se sobrescribe ni se borra ningún archivo: reemplazar o quitar deja el anterior archivado como versión.
+- **Postulante (`/mis-postulaciones`):**
+  - una postulación por convocatoria; si ya existe, se devuelve la misma;
+  - en Borrador sube archivos por requisito mientras la convocatoria está abierta; si el requisito admite un solo archivo, el nuevo reemplaza al anterior;
+  - el envío exige los obligatorios y guarda los datos personales tal como estaban (formulario fijo, D-017);
+  - puede descartar el borrador, pero no retirar una enviada (D-030);
+  - en Pendiente de corrección solo cambia los documentos habilitados y la reenvía;
+  - las postulaciones de convocatorias cerradas o canceladas solo aparecen con `?historicas=true` (§6.6).
+- **Revisión (`/postulaciones`, administrador y coordinador de su programa):**
+  - no muestra borradores;
+  - aprobar o rechazar documentos (rechazar exige observación), con historial de quién, cuándo y qué; la primera revisión pasa la postulación a En revisión;
+  - pedir corrección de documentos concretos con motivo;
+  - validar de forma manual, solo con los obligatorios aprobados (D-051);
+  - no admitir con motivo, que es también la vía de D-030;
+  - las descargas de los revisores quedan auditadas.
+- **D-034:** cada minuto, las postulaciones pendientes de convocatorias cuya revisión adicional venció pasan a No admitida con el motivo «Revisión no completada al cierre». La notificación llegará con el módulo de notificaciones.
+- **Verificado:** 96 pruebas con Jest; curl con 24 escenarios (formato no permitido, contenido disfrazado, EICAR dentro de un ZIP, 21 MB, envío incompleto, edición tras el envío, alcance del coordinador, descarga idéntica, rechazo, corrección, validación e historial).
+- **Pendiente:** Admitida y En lista de espera llegan con el módulo de admisiones (§7); las notificaciones de §6.6.
+
 **Pendiente:** autorización por asignación de tutores, asignaciones de tutores (requieren cursos y asignaturas), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.

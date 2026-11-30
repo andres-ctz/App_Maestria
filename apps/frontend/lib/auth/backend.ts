@@ -63,8 +63,10 @@ export function aUsuarioFrontend(u: UsuarioBackend): Usuario {
     ultimoAcceso: demo?.ultimoAcceso ?? "",
     iniciales: iniciales(u.nombres, u.apellidos),
     protegida: u.protegida,
+    // Con el backend, «Mis postulaciones» está siempre disponible (puede estar vacía). La matrícula
+    // sigue saliendo de los datos de ejemplo hasta que exista ese módulo.
     situacion: u.roles.includes("postulante")
-      ? (demo?.situacion ?? { tienePostulaciones: false, tieneMatricula: false })
+      ? { tienePostulaciones: true, tieneMatricula: demo?.situacion?.tieneMatricula ?? false }
       : undefined,
   }
 }

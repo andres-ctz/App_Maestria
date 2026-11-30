@@ -25,7 +25,7 @@ import {
 } from "lucide-react"
 import { puedeAcceder } from "@/lib/access"
 import { RUTAS } from "@/lib/modules"
-import { entregas, estudiantes, postulaciones } from "@/lib/mock-data"
+import { entregas, estudiantes } from "@/lib/mock-data"
 import type { Role, Usuario } from "@/lib/types"
 
 export interface NavItem {
@@ -104,10 +104,6 @@ export const ESTRUCTURA_NAVEGACION: Record<Role, { label: string; ids: string[] 
 export const IDS_CUENTA_COMUN = ["notificaciones", "perfil"]
 
 function insignia(id: string, cuenta: Usuario): string | undefined {
-  if (id === "postulaciones") {
-    const n = postulaciones.filter((p) => ["recibida", "en-revision", "pendiente-correccion"].includes(p.estado)).length
-    return n > 0 ? String(n) : undefined
-  }
   if (id === "tutor-entregas") {
     const suyos = new Set(estudiantes.filter((e) => e.tutorId === cuenta.id).map((e) => e.id))
     const n = entregas.filter((e) => suyos.has(e.estudianteId) && e.estado === "pendiente").length

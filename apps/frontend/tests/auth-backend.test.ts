@@ -75,7 +75,7 @@ describe("cuenta del backend en el frontend", () => {
   it("sin cuenta demo equivalente usa el id del backend y una situación vacía para el postulante", () => {
     const u = aUsuarioFrontend({ ...jorge, id: "cuid-x", correo: "nueva@correo.example", roles: ["postulante"] })
     expect(u.id).toBe("cuid-x")
-    expect(u.situacion).toEqual({ tienePostulaciones: false, tieneMatricula: false })
+    expect(u.situacion).toEqual({ tienePostulaciones: true, tieneMatricula: false })
   })
 })
 

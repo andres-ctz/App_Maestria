@@ -55,6 +55,23 @@ Si existe `AUTH_BACKEND_URL` (por ejemplo `http://localhost:3001/api/v1`, en `.e
   - el cierre de sesión revoca la sesión en la base;
   - la postulante con matrícula entra en `/estudiante`.
 
+## Postulaciones — 30/11/2026
+- **`/postulante/postulaciones` (postulante):**
+  - sus postulaciones con el estado de cada documento;
+  - subir, reemplazar y quitar archivos mientras se puede;
+  - enviar con confirmación, descartar el borrador y enviar la corrección;
+  - muestra las observaciones del revisor y el historial.
+- **`/postulaciones` (administrador y coordinador):**
+  - tabla con búsqueda y filtros por estado y convocatoria;
+  - panel con los datos enviados, la descarga de cada archivo, aprobar o rechazar con observación, pedir corrección eligiendo los documentos, validar, no admitir y el historial.
+- **Catálogo:** «Postular» crea el borrador y lleva a completarlo; sin sesión, pide iniciar sesión.
+- **Archivos:** se suben con una Server Action (límite de 21 MB en `next.config.mjs`) y se descargan por `/descargas/postulaciones/[id]/[archivoId]`, que reenvía la sesión al backend. El navegador nunca habla directamente con la API.
+- **Con el backend,** «Mis postulaciones» está siempre disponible para el postulante, aunque esté vacía. Se quitó la insignia del menú «Postulaciones», que contaba datos de ejemplo.
+- **Verificado en Chromium:**
+  - Isabella postula desde el catálogo, sube tres documentos (un PDF falso se rechaza) y envía;
+  - Marisol descarga, aprueba, rechaza con observación y pide corrección;
+  - Isabella reemplaza el título y reenvía, y la postulación vuelve a En revisión.
+
 ## Convocatorias y catálogo público — 30/11/2026
 - **`/convocatorias` (administrador y coordinador):**
   - tabla con búsqueda y filtros por estado y por programa;

@@ -63,7 +63,7 @@ export const RUTAS: DefinicionRuta[] = [
     pendientes: ["Documentos adjuntos de la convocatoria (públicos y privados): dependen del módulo de archivos y del tamaño máximo (v0.3 §23)"] },
   { id: "tipos-documento", ruta: "/tipos-documento", titulo: "Tipos de documento", descripcion: "Catálogo de documentos que piden las convocatorias.", roles: ["admin"], estado: "implementada", modulo: "4. Convocatorias",
     incluira: ["Catálogo editable por el administrador (D-023)", "Un tipo inactivo no se puede pedir en convocatorias nuevas"] },
-  { id: "postulaciones", ruta: "/postulaciones", titulo: "Postulaciones", descripcion: "Revisión de postulaciones y sus documentos.", roles: GESTION, estado: "provisional", modulo: "5. Postulaciones y documentos",
+  { id: "postulaciones", ruta: "/postulaciones", titulo: "Postulaciones", descripcion: "Revisión de postulaciones y sus documentos.", roles: GESTION, estado: "implementada", modulo: "5. Postulaciones y documentos",
     incluira: ["Revisión documental por requisito", "Solicitudes de corrección", "Los ocho estados de la postulación del v0.3 (§6.3) y su historial"] },
   { id: "admisiones", ruta: "/admisiones", titulo: "Admisiones y lista de espera", descripcion: "Decisiones de admisión, cupos y lista de espera.", roles: GESTION, estado: "provisional", modulo: "6. Admisiones y listas de espera",
     incluira: ["Decisiones de admisión con responsable, fecha y observaciones", "Asignación de cupos sin doble asignación", "Lista de espera por orden de llegada", "Ofertas de vacante con plazo de respuesta: las gestiona el coordinador y el postulante las acepta o rechaza; si una oferta vence, el coordinador continúa con la siguiente persona de la lista"],
@@ -97,7 +97,7 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Grupos de estudiantes por asignatura", "Solo el tutor mueve estudiantes entre grupos"] },
 
   // ---------------------------------------------------------------- postulante / estudiante
-  { id: "postulante-postulaciones", ruta: "/postulante/postulaciones", titulo: "Mis postulaciones", descripcion: "Estado de tus postulaciones y de tus documentos.", roles: ["postulante"], requiere: "postulacion", estado: "provisional", modulo: "5. Postulaciones y documentos",
+  { id: "postulante-postulaciones", ruta: "/postulante/postulaciones", titulo: "Mis postulaciones", descripcion: "Estado de tus postulaciones y de tus documentos.", roles: ["postulante"], requiere: "postulacion", estado: "implementada", modulo: "5. Postulaciones y documentos",
     incluira: ["Estado de cada postulación", "Carga y corrección de documentos", "Resultado de la admisión"] },
   { id: "estudiante-evaluaciones", ruta: "/estudiante/evaluaciones", titulo: "Evaluaciones", descripcion: "Evaluaciones disponibles en tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "provisional", modulo: "11. Evaluaciones en línea",
     incluira: ["Evaluaciones disponibles y su ventana de tiempo", "Resultado según la configuración de cada evaluación"] },

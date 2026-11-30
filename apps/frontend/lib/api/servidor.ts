@@ -17,9 +17,11 @@ export async function llamarApi<T>(ruta: string, init: RequestInit = {}): Promis
     const respuesta = await fetch(`${base}${ruta}`, {
       ...init,
       cache: "no-store",
-      signal: AbortSignal.timeout(8000),
+      // Las subidas pasan por el antivirus (D-050): se les da más tiempo.
+      signal: AbortSignal.timeout(init.body instanceof FormData ? 60_000 : 8000),
       headers: {
-        ...(init.body ? { "content-type": "application/json" } : {}),
+        // Con FormData (subida de archivos) fetch pone el multipart con su delimitador.
+        ...(typeof init.body === "string" ? { "content-type": "application/json" } : {}),
         ...(token ? { cookie: `${COOKIE_SESION_BACKEND}=${encodeURIComponent(token)}` } : {}),
       },
     })

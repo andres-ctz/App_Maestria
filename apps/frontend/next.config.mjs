@@ -29,6 +29,8 @@ const origenesDev = [
 const nextConfig = {
   allowedDevOrigins: origenesDev,
   devIndicators: { position: 'bottom-right' },
+  // Las Server Actions reenvían archivos de hasta 20 MB al backend (D-049); el margen cubre el multipart.
+  experimental: { serverActions: { bodySizeLimit: '21mb' } },
   images: {
     unoptimized: true,
   },

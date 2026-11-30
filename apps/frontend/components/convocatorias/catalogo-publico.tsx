@@ -1,7 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
+import { useMemo, useState, useTransition } from "react"
+import { toast } from "sonner"
 import { CalendarDays, FileText, Megaphone, Search, Users } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -14,6 +15,7 @@ import { ToneBadge } from "@/components/status/status-badge"
 import { coincide } from "@/components/institucional/comun"
 import { etiquetaEstadoPublico, type ConvocatoriaPublica, type EstadoPublico } from "@/lib/convocatorias/tipos"
 import { formatDate } from "@/lib/format"
+import { postularAction } from "@/lib/postulaciones/actions"
 import { etiquetaModalidad, type Modalidad } from "@/lib/institucional/tipos"
 
 const tono: Record<EstadoPublico, "success" | "info" | "warning" | "neutral"> = {
@@ -48,7 +50,38 @@ function Filtro({ items, value, onChange, etiqueta }: { items: { label: string; 
 }
 
 /** Catálogo público (§5.4): búsqueda por nombre o código y filtros por facultad, modalidad y estado. */
-export function CatalogoPublico({ convocatorias, facultades }: { convocatorias: ConvocatoriaPublica[]; facultades: { id: string; nombre: string }[] }) {
+/** Quién mira el catálogo: sin sesión, un postulante (puede postular) u otro rol (solo consulta). */
+export type Visitante = "anonimo" | "postulante" | "otro"
+
+function BotonPostular({ convocatoriaId, visitante, texto = "Postular" }: { convocatoriaId: string; visitante: Visitante; texto?: string }) {
+  const [pendiente, startTransition] = useTransition()
+  if (visitante === "otro") return null
+  if (visitante === "anonimo") return <Button render={<Link href="/login?next=/catalogo" />}>Inicia sesión para postular</Button>
+  return (
+    <Button
+      disabled={pendiente}
+      onClick={() =>
+        startTransition(async () => {
+          // Si todo va bien, la acción redirige a «Mis postulaciones»; aquí solo llegan los errores.
+          const r = await postularAction(convocatoriaId)
+          if (r && !r.ok) toast.error("No se pudo crear la postulación", { description: r.mensaje })
+        })
+      }
+    >
+      {pendiente ? "Abriendo…" : texto}
+    </Button>
+  )
+}
+
+export function CatalogoPublico({
+  convocatorias,
+  facultades,
+  visitante = "anonimo",
+}: {
+  convocatorias: ConvocatoriaPublica[]
+  facultades: { id: string; nombre: string }[]
+  visitante?: Visitante
+}) {
   const [busqueda, setBusqueda] = useState("")
   const [facultad, setFacultad] = useState("todos")
   const [modalidad, setModalidad] = useState("todos")
@@ -138,7 +171,7 @@ export function CatalogoPublico({ convocatorias, facultades }: { convocatorias: 
                     <FileText data-icon="inline-start" />
                     Ver requisitos
                   </Button>
-                  {c.admitePostulaciones && <Button render={<Link href="/registro" />}>Postular</Button>}
+                  {c.admitePostulaciones && <BotonPostular convocatoriaId={c.id} visitante={visitante} />}
                 </CardFooter>
               </Card>
             </li>
@@ -180,9 +213,14 @@ export function CatalogoPublico({ convocatorias, facultades }: { convocatorias: 
                   </ul>
                 )}
               </section>
-              {detalle.admitePostulaciones && (
+              {detalle.admitePostulaciones && visitante !== "otro" && (
                 <DialogFooter>
-                  <Button render={<Link href="/registro" />}>Crear mi cuenta para postular</Button>
+                  {visitante === "anonimo" && (
+                    <Button variant="ghost" render={<Link href="/registro" />}>
+                      Crear mi cuenta
+                    </Button>
+                  )}
+                  <BotonPostular convocatoriaId={detalle.id} visitante={visitante} texto="Postular a esta convocatoria" />
                 </DialogFooter>
               )}
             </>
