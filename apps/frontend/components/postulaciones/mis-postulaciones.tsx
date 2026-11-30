@@ -95,7 +95,8 @@ export function MisPostulaciones({ postulaciones, inicial }: { postulaciones: Po
           ))}
         </ul>
       )}
-      {actual && <Detalle key={actual.id} inicial={actual} />}
+      {/* La clave incluye el estado: si cambia fuera de la ficha (p. ej. al aceptar una oferta), se vuelve a montar con los datos nuevos. */}
+      {actual && <Detalle key={`${actual.id}:${actual.estado}`} inicial={actual} />}
     </div>
   )
 }

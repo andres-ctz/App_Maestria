@@ -198,6 +198,17 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
 | valeria.gutierrez@correo.example | Postulante/Estudiante | Con matrícula |
 | isabella.chavez@correo.example | Postulante/Estudiante | Postulante sin matrícula |
 
+## Admisiones y lista de espera — 30/11/2026
+- **`/admisiones` (administrador y coordinador):**
+  - selector de convocatoria del alcance del usuario (`?convocatoria=`) y resumen de cupos: totales, asignados, ofertas pendientes y disponibles;
+  - pestañas «Por decidir», «Lista de espera» (posición y fecha de validación), «Ofertas» (estado y plazo) y «Admitidas»; tabla en escritorio y tarjetas en móvil;
+  - diálogos para decidir (admitida, lista de espera o no admitida con motivo), ofrecer vacante (fecha límite; motivo de salto si no es el primero, D-053), anular oferta (motivo) y ver el historial de decisiones;
+  - cambiar una decisión ya tomada solo se ofrece al administrador (D-056); pasar de la lista de espera a «No admitida» lo ofrece también al coordinador (D-057).
+- **`/postulante/postulaciones`:** las ofertas pendientes aparecen arriba con su plazo y los botones «Aceptar vacante» y «Rechazar vacante», con confirmación. El texto avisa de que rechazar equivale a desistir (D-054).
+- **Errores:** cada código 409/403 del backend tiene su mensaje en español (`lib/admisiones/tipos.ts`).
+- **Código:** `lib/admisiones/{tipos,api,actions}.ts`, `components/admisiones/` y `tests/admisiones.test.ts`.
+- **Sin verificar en navegador** todavía con sesión real (solo typecheck, pruebas, build y redirección a login).
+
 ## Pantallas por módulo
 Las desarrolladas son el panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
 
@@ -205,7 +216,8 @@ Las desarrolladas son el panel ejecutivo, estudiantes y seguimiento, la bandeja 
 - Catálogo público de convocatorias.
 - Administración institucional: datos, tema, facultades, programas, períodos y usuarios.
 - Convocatorias, postulaciones y revisión documental.
-- Admisiones, lista de espera y matrículas.
+- Admisiones y lista de espera.
+- Matrículas.
 - Cursos, módulos, asignaturas y grupos.
 - Actividades, entregas y evaluaciones en línea, con banco de preguntas.
 - Calificaciones: planes, cierre y publicación.

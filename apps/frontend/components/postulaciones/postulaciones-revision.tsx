@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, useTransition } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Check, Download, Inbox, Loader2, Search, ShieldCheck, Undo2, UserX, X } from "lucide-react"
@@ -249,7 +250,8 @@ function Panel({ id }: { id: string }) {
   }
 
   const revisable = p.estado === "recibida" || p.estado === "en_revision"
-  const decidible = revisable || p.estado === "pendiente_correccion" || p.estado === "validada"
+  // Las validadas se deciden en Admisiones (D-056): el backend rechaza «No admitir» con `usar-admisiones`.
+  const decidible = revisable || p.estado === "pendiente_correccion"
   const listosParaValidar = p.documentos.every((d) => !d.requisito.obligatorio || d.estado === "aprobado")
   const conArchivos = p.documentos.filter((d) => d.documentoId && d.archivos.length > 0)
 
@@ -306,6 +308,22 @@ function Panel({ id }: { id: string }) {
             ))}
           </ul>
         </section>
+
+        {p.estado === "validada" && (
+          <Alert>
+            <ShieldCheck />
+            <AlertTitle>Validada</AlertTitle>
+            <AlertDescription>
+              <p>
+                La decisión de admisión se toma en{" "}
+                <Link className="underline underline-offset-4" href={`/admisiones?convocatoria=${encodeURIComponent(p.convocatoria.id)}`}>
+                  Admisiones
+                </Link>
+                .
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
 
         {decidible && (
           <section className="flex flex-col gap-3">
