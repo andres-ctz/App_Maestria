@@ -1,0 +1,173 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { UsuariosService } from './usuarios.service.js';
+
+const jest = import.meta.jest;
+
+function fila(extra: Record<string, unknown> = {}) {
+  return {
+    id: 'u2',
+    tipoIdentificacion: 'cedula',
+    numeroIdentificacion: '9900000006',
+    nombres: 'Lucía',
+    apellidos: 'Quishpe',
+    correo: 'lquishpe@posgrado.example',
+    telefono: '+593990000006',
+    estado: 'activo',
+    protegida: false,
+    correoVerificadoEn: new Date('2026-11-30T10:00:00Z'),
+    ultimoAccesoEn: null,
+    creadoEn: new Date('2026-11-30T10:00:00Z'),
+    roles: [{ rol: 'tutor' }],
+    ...extra,
+  };
+}
+
+function crear() {
+  const tx = {
+    usuario: { update: jest.fn() },
+    usuarioRol: { deleteMany: jest.fn(), createMany: jest.fn() },
+    sesion: { updateMany: jest.fn(async () => ({ count: 2 })) },
+  };
+  const prisma = {
+    usuario: { findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn() },
+    $transaction: jest.fn(async (arg: unknown) =>
+      typeof arg === 'function' ? (arg as (t: typeof tx) => Promise<unknown>)(tx) : Promise.all(arg as unknown[]),
+    ),
+  };
+  const auditoria = { registrar: jest.fn() };
+  const servicio = new UsuariosService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService);
+  return { prisma, tx, auditoria, servicio };
+}
+
+const admin = { id: 'u-admin', direccionIp: '::1' };
+
+async function error(promesa: Promise<unknown>): Promise<string> {
+  try {
+    await promesa;
+  } catch (e) {
+    if (e instanceof ConflictException || e instanceof NotFoundException) {
+      return (e.getResponse() as { error: string }).error;
+    }
+    throw e;
+  }
+  throw new Error('Se esperaba un error');
+}
+
+describe('UsuariosService', () => {
+  it('lista con filtros, orden estable y sin datos sensibles', async () => {
+    const { prisma, servicio } = crear();
+    prisma.usuario.findMany.mockResolvedValue([fila({ roles: [{ rol: 'tutor' }, { rol: 'coordinador' }] })]);
+    prisma.usuario.count.mockResolvedValue(1);
+
+    const r = await servicio.listar({ busqueda: ' Quish ', rol: 'tutor', estado: 'activo', pagina: 2, tamano: 10 });
+
+    const args = prisma.usuario.findMany.mock.calls[0][0] as { where: Record<string, unknown>; skip: number; take: number };
+    expect(args.skip).toBe(10);
+    expect(args.take).toBe(10);
+    expect(args.where).toMatchObject({ estado: 'activo', roles: { some: { rol: 'tutor' } } });
+    expect(r.total).toBe(1);
+    expect(r.usuarios[0].roles).toEqual(['coordinador', 'tutor']);
+    expect(r.usuarios[0]).not.toHaveProperty('contrasenaHash');
+    expect(r.usuarios[0].correoVerificado).toBe(true);
+  });
+
+  describe('actualizarRoles', () => {
+    it('añade y quita solo lo necesario y lo audita en la misma transacción', async () => {
+      const { prisma, tx, auditoria, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(fila());
+
+      await servicio.actualizarRoles(admin, 'u2', ['coordinador']);
+
+      expect(tx.usuarioRol.deleteMany).toHaveBeenCalledWith({ where: { usuarioId: 'u2', rol: { in: ['tutor'] } } });
+      expect(tx.usuarioRol.createMany).toHaveBeenCalledWith({
+        data: [{ usuarioId: 'u2', rol: 'coordinador', asignadoPorId: 'u-admin' }],
+      });
+      expect(auditoria.registrar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'u-admin',
+          accion: 'usuario.roles_actualizados',
+          valorAnterior: { roles: ['tutor'] },
+          valorNuevo: { roles: ['coordinador'] },
+        }),
+        tx,
+      );
+    });
+
+    it('no escribe nada si los roles no cambian', async () => {
+      const { prisma, auditoria, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(fila());
+      await servicio.actualizarRoles(admin, 'u2', ['tutor']);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(auditoria.registrar).not.toHaveBeenCalled();
+    });
+
+    it('una cuenta protegida conserva el rol de administrador (§2.9)', async () => {
+      const { prisma, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(fila({ protegida: true, roles: [{ rol: 'administrador' }] }));
+      await expect(error(servicio.actualizarRoles(admin, 'u2', ['tutor']))).resolves.toBe('cuenta-protegida');
+      // Añadir otro rol sin quitar el de administrador sí se permite.
+      await expect(servicio.actualizarRoles(admin, 'u2', ['administrador', 'tutor'])).resolves.toBeDefined();
+    });
+
+    it('el administrador no puede quitarse su propio rol de administrador', async () => {
+      const { prisma, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(fila({ id: 'u-admin', roles: [{ rol: 'administrador' }] }));
+      await expect(error(servicio.actualizarRoles(admin, 'u-admin', ['tutor']))).resolves.toBe('propia-cuenta');
+    });
+
+    it('responde 404 si la cuenta no existe', async () => {
+      const { prisma, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(null);
+      await expect(error(servicio.actualizarRoles(admin, 'nadie', ['tutor']))).resolves.toBe('no-encontrado');
+    });
+  });
+
+  describe('desactivar y reactivar', () => {
+    it('desactiva, revoca todas las sesiones y audita con el motivo', async () => {
+      const { prisma, tx, auditoria, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(fila());
+
+      await servicio.desactivar(admin, 'u2', '  Fin de contrato  ');
+
+      expect(tx.usuario.update).toHaveBeenCalledWith({ where: { id: 'u2' }, data: { estado: 'inactivo' } });
+      expect(tx.sesion.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { usuarioId: 'u2', revocadaEn: null } }),
+      );
+      expect(auditoria.registrar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accion: 'usuario.desactivado',
+          motivo: 'Fin de contrato',
+          valorNuevo: { estado: 'inactivo', sesionesRevocadas: 2 },
+        }),
+        tx,
+      );
+    });
+
+    it('no desactiva cuentas protegidas ni la propia', async () => {
+      const { prisma, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValueOnce(fila({ protegida: true }));
+      await expect(error(servicio.desactivar(admin, 'u2'))).resolves.toBe('cuenta-protegida');
+      prisma.usuario.findUnique.mockResolvedValueOnce(fila({ id: 'u-admin' }));
+      await expect(error(servicio.desactivar(admin, 'u-admin'))).resolves.toBe('propia-cuenta');
+    });
+
+    it('desactivar una cuenta ya inactiva o reactivar una activa no hace nada', async () => {
+      const { prisma, auditoria, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValueOnce(fila({ estado: 'inactivo' }));
+      await servicio.desactivar(admin, 'u2');
+      prisma.usuario.findUnique.mockResolvedValueOnce(fila());
+      await servicio.reactivar(admin, 'u2');
+      expect(auditoria.registrar).not.toHaveBeenCalled();
+    });
+
+    it('reactiva y lo audita', async () => {
+      const { prisma, tx, auditoria, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(fila({ estado: 'inactivo' }));
+      await servicio.reactivar(admin, 'u2');
+      expect(tx.usuario.update).toHaveBeenCalledWith({ where: { id: 'u2' }, data: { estado: 'activo' } });
+      expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'usuario.reactivado' }), tx);
+    });
+  });
+});

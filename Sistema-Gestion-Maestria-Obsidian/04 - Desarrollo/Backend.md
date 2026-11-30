@@ -41,4 +41,18 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - Conexión con el frontend (patrón BFF): el navegador no llama a la API; lo hace el servidor de Next, cuyas Server Actions ya protegen contra CSRF (ver [[Frontend]]). Por eso CORS y SameSite=Lax quedan como segunda barrera.
 - `TRUST_PROXY` (por defecto `loopback`): la IP de `X-Forwarded-For` solo se acepta si la petición llega desde la propia máquina. Así el límite de intentos es por persona y no se puede falsear desde fuera.
 
-**Pendiente:** registro público, verificación de correo, recuperación de contraseña, autorización por rol y asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), auditoría y los módulos de negocio.
+### Gestión de usuarios y auditoría — 30/11/2026
+- Rutas `GET /usuarios` (búsqueda, rol, estado y paginación), `PUT /usuarios/:id/roles`, `POST /usuarios/:id/desactivar` y `POST /usuarios/:id/reactivar`.
+- Solo para cuentas con el rol de administrador: `RolesGuard` y `@RequiereRoles`. Se comprueban los roles de la cuenta, no el rol activo de la interfaz.
+- Reglas:
+  - las cuentas protegidas no se desactivan (§2.9);
+  - **propuesta por confirmar:** las cuentas protegidas conservan siempre el rol de administrador;
+  - el administrador no puede desactivarse ni quitarse su propio rol de administrador;
+  - una cuenta necesita al menos un rol;
+  - desactivar revoca todas sus sesiones (§2.8, §2.10);
+  - reactivar no restaura asignaciones (§2.10).
+- Tabla `auditorias` (§16): guarda actor, acción, recurso, valores anterior y nuevo (JSON), motivo e IP. Se escribe en la misma transacción que el cambio. Un **trigger de PostgreSQL impide modificarla o borrarla**.
+- Pendiente para cuando existan asignaciones: el aviso de «tareas pendientes» al desactivar a un tutor o coordinador (§2.5).
+- Verificado: 37 pruebas con Jest y flujo con curl. Un tutor recibe 403; se rechazan roles inválidos o vacíos; las cuentas protegidas están bloqueadas; al desactivar se revocan las sesiones y la cuenta no puede entrar; todo queda en la auditoría.
+
+**Pendiente:** registro público, alta de cuentas institucionales, verificación de correo, recuperación de contraseña, autorización por asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.

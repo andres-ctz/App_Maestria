@@ -46,8 +46,8 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "sin-acceso", ruta: "/sin-acceso", titulo: "Sin acceso", descripcion: "No tienes permiso para ver esta sección.", roles: TODOS, estado: "implementada" },
 
   // ---------------------------------------------------------------- administración y gestión
-  { id: "usuarios", ruta: "/usuarios", titulo: "Usuarios y roles", descripcion: "Cuentas de usuario, roles y asignaciones.", roles: ["admin"], estado: "provisional", modulo: "1. Usuarios, autenticación y permisos",
-    incluira: ["Alta, edición, activación y desactivación de cuentas sin perder historial", "Un usuario con varios roles", "Asignaciones de coordinadores y tutores", "Cuentas administrativas protegidas"],
+  { id: "usuarios", ruta: "/usuarios", titulo: "Usuarios y roles", descripcion: "Cuentas de usuario, roles, activación y desactivación.", roles: ["admin"], estado: "implementada", modulo: "1. Usuarios, autenticación y permisos",
+    incluira: ["Alta de cuentas institucionales", "Asignaciones de coordinadores y tutores"],
     pendientes: ["Quién asigna y reasigna tutores (Decisiones pendientes, sección C)"] },
   { id: "configuracion", ruta: "/configuracion", titulo: "Configuración institucional", descripcion: "Datos institucionales, tema y ajustes generales.", roles: ["admin"], estado: "provisional", modulo: "2. Gestión institucional y 18. Configuración institucional",
     incluira: ["Datos institucionales y logotipo", "Tema institucional", "Activación de los tipos de notificación", "Asistente de configuración inicial"] },

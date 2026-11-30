@@ -55,6 +55,26 @@ Si existe `AUTH_BACKEND_URL` (por ejemplo `http://localhost:3001/api/v1`, en `.e
   - el cierre de sesión revoca la sesión en la base;
   - la postulante con matrícula entra en `/estudiante`.
 
+## Usuarios y roles (`/usuarios`) — 30/11/2026
+- Pantalla del administrador con datos reales del backend:
+  - búsqueda, filtro por estado y por rol, guardados en la URL;
+  - paginación;
+  - roles e insignias de «Protegida» y «(tú)»;
+  - último acceso en DD/MM/AAAA HH:mm, hora de Guayaquil.
+- Acciones:
+  - «Editar roles», un diálogo con casillas. El rol de administrador queda bloqueado en las cuentas protegidas y en la propia.
+  - «Desactivar cuenta», una confirmación con motivo opcional que queda en la auditoría.
+  - «Reactivar cuenta».
+- La API se llama desde Server Actions (`lib/usuarios/actions.ts` y `lib/usuarios/api.ts`). El backend decide los permisos y la interfaz muestra sus mensajes de error.
+- En modo demostración muestra las cuentas de ejemplo en solo lectura.
+- Verificado en Chromium:
+  - edición de roles;
+  - desactivación con motivo;
+  - filtro «Desactivadas»;
+  - bloqueo de desactivación en una cuenta protegida;
+  - reactivación;
+  - sin desborde a 390 px.
+
 ## Autenticación de demostración (Fase 1)
 Se usa cuando `AUTH_BACKEND_URL` no está definida. Era el modo de la Fase 1, sin backend. El inicio de sesión usa un proveedor de demostración detrás de un contrato (`lib/auth/auth-service.ts`), de modo que el proveedor real se pueda cambiar después sin tocar las pantallas.
 

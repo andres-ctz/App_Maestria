@@ -77,6 +77,7 @@ model Usuario {
   creadoEn           DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
+  auditorias          Auditoria[]
   roles               UsuarioRol[]         @relation("rolesDelUsuario")
   rolesAsignados      UsuarioRol[]         @relation("rolesAsignadosPor")
   contactosEmergencia ContactoEmergencia[]
@@ -156,4 +157,28 @@ model TokenCuenta {
 
   @@index([usuarioId, tipo])
   @@map("tokens_cuenta")
+}
+
+/// Registro de auditoría de operaciones críticas (§16). No se edita ni se borra por operaciones
+/// ordinarias: el servicio solo inserta. Guarda quién hizo qué, sobre qué recurso, cuándo,
+/// los valores anterior y nuevo, el motivo y el contexto de la petición.
+model Auditoria {
+  id            String   @id @default(cuid())
+  /// Usuario que ejecutó la acción. Nulo en procesos del sistema.
+  actorId       String?  @map("actor_id")
+  /// Acción en forma verbo_objeto, por ejemplo «usuario.roles_actualizados».
+  accion        String
+  recurso       String
+  recursoId     String?  @map("recurso_id")
+  valorAnterior Json?    @map("valor_anterior")
+  valorNuevo    Json?    @map("valor_nuevo")
+  motivo        String?
+  direccionIp   String?  @map("direccion_ip")
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  actor Usuario? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([recurso, recursoId, creadoEn])
+  @@index([actorId, creadoEn])
+  @@map("auditorias")
 }
