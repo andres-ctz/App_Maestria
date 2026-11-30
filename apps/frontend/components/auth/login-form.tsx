@@ -101,6 +101,13 @@ export function LoginForm({
                   required
                 />
                 {estado.error && <FieldError>{estado.error}</FieldError>}
+                {estado.codigo === "correo-no-verificado" && (
+                  <FieldDescription>
+                    <Link href="/verificar-correo" className="text-foreground underline underline-offset-4">
+                      Reenviar el correo de confirmación
+                    </Link>
+                  </FieldDescription>
+                )}
               </Field>
               <Field>
                 <FieldLabel htmlFor="contrasena">Contraseña</FieldLabel>

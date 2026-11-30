@@ -55,4 +55,18 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - Pendiente para cuando existan asignaciones: el aviso de «tareas pendientes» al desactivar a un tutor o coordinador (§2.5).
 - Verificado: 37 pruebas con Jest y flujo con curl. Un tutor recibe 403; se rechazan roles inválidos o vacíos; las cuentas protegidas están bloqueadas; al desactivar se revocan las sesiones y la cuenta no puede entrar; todo queda en la auditoría.
 
-**Pendiente:** registro público, alta de cuentas institucionales, verificación de correo, recuperación de contraseña, autorización por asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.
+### Registro público de postulantes y verificación del correo — 30/11/2026
+- **Rutas públicas:** `POST /auth/registro`, `POST /auth/verificar-correo` y `POST /auth/reenviar-verificacion`, con límites de 5, 10 y 3 peticiones por minuto e IP.
+- **Solo crea postulantes (§2.6):** si alguien envía un campo `roles`, la petición se rechaza.
+- **Validación:** la contraseña cumple la política (D-005); la cédula debe tener 10 dígitos y el pasaporte de 5 a 20 letras o números.
+- **Sin correo confirmado no se entra:** la cuenta queda activa, pero no puede iniciar sesión hasta confirmar.
+- **Correos por SMTP a Mailpit (D-013):** `SMTP_HOST`, `SMTP_PORT`, `CORREO_REMITENTE` y `URL_FRONTEND`. Las plantillas escapan los datos que escribe el usuario.
+- **No revela qué correos existen:** si el correo ya tiene cuenta, la pantalla muestra el mismo mensaje y se avisa a su dueño por correo. Si la identificación ya existe con otro correo, sí se avisa, porque si no la persona no podría corregirlo.
+- **Enlaces:** el token es aleatorio y en la base solo se guarda su hash. **El enlace vence en 24 horas; es una decisión técnica revisable, porque el v0.3 no lo fija.** Pedir otro enlace invalida los anteriores.
+- **Auditoría:** se registran `usuario.registrado` y `usuario.correo_verificado`.
+- **Verificado:**
+  - 46 pruebas con Jest;
+  - curl con Mailpit: registro, bloqueo del login sin verificar, correo recibido, duplicados, contraseña débil, intento de enviar roles, enlace invalidado tras un reenvío, confirmación y login;
+  - el flujo completo en Chromium.
+
+**Pendiente:** alta de cuentas institucionales, recuperación de contraseña, autorización por asignación, asignaciones académicas (requieren programas y cursos), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.

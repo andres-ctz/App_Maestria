@@ -55,6 +55,17 @@ Si existe `AUTH_BACKEND_URL` (por ejemplo `http://localhost:3001/api/v1`, en `.e
   - el cierre de sesión revoca la sesión en la base;
   - la postulante con matrícula entra en `/estudiante`.
 
+## Registro de postulantes y verificación del correo — 30/11/2026
+- **`/registro`:** formulario con nombres, apellidos, identificación (cédula o pasaporte), correo, teléfono y contraseña con confirmación.
+  - Si hay un error se conservan los datos escritos, salvo la contraseña.
+  - Al terminar aparece «Revisa tu correo», con la opción de reenviar el correo.
+  - Es una página dinámica (`connection()`): el modo backend se decide al ejecutar, no al compilar.
+- **`/verificar-correo?token=…`:** la cuenta se confirma con un botón y no al abrir el enlace, porque algunos clientes de correo abren los enlaces solos y gastarían el token. Sin token, o con un token vencido, muestra el formulario para pedir otro enlace.
+- **Login:** si la cuenta no confirmó su correo, ofrece «Reenviar el correo de confirmación».
+- **Sin backend** (modo demostración), las dos rutas muestran la pantalla provisional.
+- **Para probarlo:** regístrate en http://localhost:3000/registro y abre el correo en Mailpit (http://localhost:8025).
+- **Verificado:** el flujo completo en Chromium, con datos ficticios (`.example`).
+
 ## Usuarios y roles (`/usuarios`) — 30/11/2026
 - Pantalla del administrador con datos reales del backend:
   - búsqueda, filtro por estado y por rol, guardados en la URL;

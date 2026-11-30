@@ -46,6 +46,8 @@ La API escucha en http://localhost:3001 y utiliza DATABASE_URL del .env de la ra
 - Errores: `credenciales` (401, el mismo mensaje si el correo no existe o la contraseña es incorrecta), `desactivada` y `correo-no-verificado` (403, solo si la contraseña es correcta), `sesion-no-valida` y `sesion-expirada` (401).
 - Máximo 10 intentos de inicio de sesión por minuto y dirección IP (429).
 
+Registro público de postulantes (§2.6): `POST /api/v1/auth/registro`, `POST /api/v1/auth/verificar-correo` y `POST /api/v1/auth/reenviar-verificacion`. Los correos van por SMTP a Mailpit; ábrelos en http://localhost:8025. Variables: `SMTP_HOST`, `SMTP_PORT`, `CORREO_REMITENTE` y `URL_FRONTEND` (ver `.env.example`).
+
 Para probarlo en local, define `SEED_CONTRASENA_DEMO` en `apps/backend/.env` (ver `.env.example`) y ejecuta `pnpm prisma:seed`: todas las cuentas ficticias reciben esa contraseña.
 
 ## Comandos

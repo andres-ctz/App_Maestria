@@ -110,11 +110,11 @@ export const RUTAS: DefinicionRuta[] = [
 
   // ---------------------------------------------------------------- públicas
   { id: "login", ruta: "/login", titulo: "Iniciar sesión", descripcion: "Accede a tu cuenta.", roles: [], estado: "implementada", publica: true },
-  { id: "registro", ruta: "/registro", titulo: "Registro de postulantes", descripcion: "Crea tu cuenta de postulante.", roles: [], estado: "provisional", publica: true, modulo: "1. Usuarios, autenticación y permisos",
+  { id: "registro", ruta: "/registro", titulo: "Registro de postulantes", descripcion: "Crea tu cuenta de postulante.", roles: [], estado: "implementada", publica: true, modulo: "1. Usuarios, autenticación y permisos",
     incluira: ["Registro público solo para postulantes", "Verificación del correo electrónico"] },
   { id: "recuperar-contrasena", ruta: "/recuperar-contrasena", titulo: "Recuperar contraseña", descripcion: "Restablece tu contraseña.", roles: [], estado: "provisional", publica: true, modulo: "1. Usuarios, autenticación y permisos",
     incluira: ["Recuperación de la contraseña por el propio usuario", "El administrador no puede ver ni fijar contraseñas ajenas"] },
-  { id: "verificar-correo", ruta: "/verificar-correo", titulo: "Verificar correo", descripcion: "Confirma tu correo electrónico.", roles: [], estado: "provisional", publica: true, modulo: "1. Usuarios, autenticación y permisos",
+  { id: "verificar-correo", ruta: "/verificar-correo", titulo: "Verificar correo", descripcion: "Confirma tu correo electrónico.", roles: [], estado: "implementada", publica: true, modulo: "1. Usuarios, autenticación y permisos",
     incluira: ["Confirmación del correo del postulante después del registro"] },
   { id: "catalogo", ruta: "/catalogo", titulo: "Convocatorias disponibles", descripcion: "Catálogo público de convocatorias.", roles: [], estado: "provisional", publica: true, modulo: "4. Convocatorias",
     incluira: ["Catálogo público de convocatorias", "Detalle de requisitos y documentos públicos"] },

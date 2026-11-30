@@ -12,6 +12,8 @@ import type { Role } from "@/lib/types"
 
 export interface EstadoLogin {
   error?: string
+  /** Código del error, para ofrecer la acción adecuada (por ejemplo, reenviar la verificación del correo). */
+  codigo?: string
 }
 
 /**
@@ -52,7 +54,7 @@ export async function iniciarSesionAction(_previo: EstadoLogin, datos: FormData)
   if (modoAuth() === "backend" && !contrasena) return { error: "Escribe tu contraseña." }
 
   const resultado = await obtenerAuthService().iniciarSesion({ email, contrasena }, await contextoCliente())
-  if (!resultado.ok) return { error: mensajesError[resultado.error] }
+  if (!resultado.ok) return { error: mensajesError[resultado.error], codigo: resultado.error }
 
   const { cuenta } = resultado
   const rol = rolInicial(cuenta)

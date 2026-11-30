@@ -22,6 +22,11 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
         TIME_ZONE: Joi.string().default('America/Guayaquil'),
         // Valor de «trust proxy» de Express: 'loopback', una lista de IP/subredes o 'false'.
         TRUST_PROXY: Joi.string().default('loopback'),
+        // Correo (Mailpit en desarrollo, D-013) y dirección del frontend para los enlaces de los correos.
+        SMTP_HOST: Joi.string().default('127.0.0.1'),
+        SMTP_PORT: Joi.number().port().default(1025),
+        CORREO_REMITENTE: Joi.string().default('App Maestría <no-responder@posgrado.example>'),
+        URL_FRONTEND: Joi.string().uri({ scheme: ['http', 'https'] }).default('http://localhost:3000'),
       }),
     }),
     HealthModule,
