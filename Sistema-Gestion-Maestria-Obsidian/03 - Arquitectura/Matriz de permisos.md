@@ -27,7 +27,7 @@ El alcance lo delimitan las asignaciones: el coordinador ve **sus programas**; e
 | Retiro de matrícula | Global | Sus programas | — | — | D-033, D-035 |
 | Verificación pública del comprobante | Público, sin sesión | Ídem | Ídem | Ídem | D-066, D-074 |
 | Cursos, módulos y asignaturas | Global: lista, edita y crea estructura | Sus programas (lo de fuera es 404) | Los cursos que alcanza con una asignación activa: estructura y estudiantes (D-085, D-086, D-094); solo lectura con el curso Finalizado o Suspendido (D-089, D-098) | Solo su curso, con la matrícula Vigente (D-082) | §2.3, §9, D-082 |
-| Grupos de estudiantes | Global (D-037) | Por definir | Gestiona; único que mueve estudiantes | Se incorpora si el tutor lo permite | §9.4 |
+| Grupos de estudiantes | Consulta (D-103) | Consulta los de sus programas, con historial (D-103, D-122) | Gestiona los de las asignaturas que alcanza; único que asigna, mueve y quita (D-103, D-114) | Ve su grupo y compañeros; se une si la inscripción está abierta (D-104, D-110) | §9.4, D-102…D-126 |
 | Actividades y entregas | Global | Sus programas; puede reabrir | Crea, revisa y califica las de sus asignaturas | Entrega las propias | §10 |
 | Evaluaciones en línea | Global | Sus programas | Crea y califica las de sus asignaturas | Realiza las disponibles | §11 |
 | Plantillas de calificación | Gestiona | Por definir | — | — | §12.1 |

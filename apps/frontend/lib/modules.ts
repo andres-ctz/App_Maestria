@@ -89,7 +89,7 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Evaluaciones con tiempo e intentos", "Banco de preguntas por asignatura y tema", "Calificación de los intentos"] },
   { id: "tutor-calificaciones", ruta: "/tutor/calificaciones", titulo: "Calificaciones", descripcion: "Calificaciones de tus asignaturas.", roles: ["tutor"], estado: "provisional", modulo: "12. Calificaciones y ponderaciones",
     incluira: [TEXTO_ESCALA, "Ajuste del plan de calificación dentro de la plantilla institucional", "Historial de calificaciones de tus asignaturas"] },
-  { id: "tutor-grupos", ruta: "/tutor/grupos", titulo: "Grupos", descripcion: "Grupos de estudiantes de tus asignaturas.", roles: ["tutor"], estado: "provisional", modulo: "9. Tutores, coordinadores y grupos",
+  { id: "tutor-grupos", ruta: "/tutor/grupos", titulo: "Grupos", descripcion: "Grupos de estudiantes de tus asignaturas.", roles: ["tutor"], estado: "implementada", modulo: "9. Tutores, coordinadores y grupos",
     incluira: ["Grupos de estudiantes por asignatura", "Solo el tutor mueve estudiantes entre grupos"] },
 
   // ---------------------------------------------------------------- postulante / estudiante
@@ -136,6 +136,11 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
     prefijo: "/tutor/cursos/",
     segmento: /^[A-Za-z0-9_-]{1,40}$/,
     definicion: { id: "tutor-cursos-detalle", titulo: "Curso", descripcion: "Estructura del curso y estudiantes matriculados, según tu asignación.", roles: ["tutor"], estado: "implementada", modulo: "8. Cursos, módulos y asignaturas" },
+  },
+  {
+    prefijo: "/tutor/grupos/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "tutor-grupos-detalle", titulo: "Grupos de la asignatura", descripcion: "Conjuntos de grupos de una asignatura que tienes asignada.", roles: ["tutor"], estado: "implementada", modulo: "9. Tutores, coordinadores y grupos" },
   },
 ]
 

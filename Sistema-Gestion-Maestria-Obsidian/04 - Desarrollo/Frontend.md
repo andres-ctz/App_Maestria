@@ -287,10 +287,33 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
   - los avisos de quitar el rol y de desactivar muestran el número de asignaciones.
 - **Sin verificar en el navegador:** más de 100 tutores activos, y un curso Finalizado o Suspendido visto por el tutor. Esto último está cubierto por pruebas.
 
+## Grupos de estudiantes (§9.4) — 02/12/2026
+- **Decisiones:** D-102…D-126. Las D-113…D-126 son **provisionales**: hay que confirmarlas con el usuario.
+- **Backend:**
+  - tablas `conjuntos_grupos`, `grupos` y `pertenencias_grupo`, con historial;
+  - la capacidad, la regla de un grupo por conjunto y la matrícula vigente se garantizan en la base de datos;
+  - el retiro de una matrícula cierra sus pertenencias;
+  - módulo en `src/grupos/`.
+- **Frontend:**
+  - `/tutor/grupos` y `/tutor/grupos/<asignaturaId>`, con el enlace «Grupos» en cada asignatura de «Mis cursos»;
+  - «Mis grupos» en «Mi curso», con la opción de unirse;
+  - una sección «Grupos» de solo consulta en `/cursos/[id]`;
+  - código en `lib/grupos/*` y `components/grupos/*`;
+  - pruebas con respuestas reales del backend en `tests/fixtures/grupos-backend.ts`.
+- **Verificado en el navegador el 02/12/2026:**
+  - Villacís ve sus conjuntos. Movió a Valeria entre grupos con motivo y el aviso es neutro; borrar un grupo con historial se rechaza con mensaje.
+  - Valeria se unió a un grupo del conjunto por inscripción tras la confirmación, a 360 y 390 px.
+  - El coordinador ve la sección «Grupos» sin botones.
+- **Sin verificar en el navegador:**
+  - repartir, crear y borrar conjuntos, y abrir o cerrar la inscripción (cubierto por pruebas);
+  - el curso Suspendido o Finalizado;
+  - el tema oscuro.
+- **Datos locales:** tras la prueba, Valeria quedó en el Grupo 2 del «ensayo final». Las pruebas de integración dejan 9 usuarios `…pruebas-grupos…` inactivos.
+
 ## Siguiente paso
-Por confirmar con el usuario:
-- los tres pendientes de la sección E de [[Decisiones pendientes]]: estructura con la convocatoria Suspendida, ediciones con el curso En curso, y nombre del curso según su estado;
-- el siguiente módulo: grupos (§9.4) o actividades y entregas (§10).
+Actividades y entregas (§10), con entregas grupales (§10.8) sobre los conjuntos de grupos. Antes:
+- confirmar con el usuario las provisionales D-113…D-126;
+- resolver los pendientes de la sección E de [[Decisiones pendientes]].
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.

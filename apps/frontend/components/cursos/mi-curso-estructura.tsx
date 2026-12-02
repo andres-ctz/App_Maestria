@@ -1,10 +1,12 @@
 import { Mail } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
+import { MisGrupos } from "@/components/grupos/mis-grupos"
+import type { MisGruposApi } from "@/lib/grupos/tipos"
 import { nombreCompleto, rangoFechasCurso, type AsignaturaMiCursoApi, type MiCursoApi, type TutorPublicoApi } from "@/lib/cursos/tipos"
 
 /** Estructura del curso del estudiante con matrícula vigente (§9, D-082): módulos y asignaturas, solo lectura. */
-export function MiCursoEstructura({ cursos, className }: { cursos: MiCursoApi[]; className?: string }) {
+export function MiCursoEstructura({ cursos, gruposPorCurso, className }: { cursos: MiCursoApi[]; gruposPorCurso?: Map<string, MisGruposApi["cursos"][number]>; className?: string }) {
   return (
     <>
       {cursos.map((c) => {
@@ -46,6 +48,7 @@ export function MiCursoEstructura({ cursos, className }: { cursos: MiCursoApi[];
                   <Asignaturas asignaturas={c.asignaturasDirectas} />
                 </div>
               )}
+              {gruposPorCurso?.get(c.id) && <MisGrupos curso={gruposPorCurso.get(c.id)!} />}
             </CardContent>
           </Card>
         )

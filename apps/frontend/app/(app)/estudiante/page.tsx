@@ -15,6 +15,7 @@ import { MiCursoEstructura } from "@/components/cursos/mi-curso-estructura"
 import { modoAuth } from "@/lib/auth/constants"
 import { requerirSesion } from "@/lib/auth/session"
 import { listarMisCursos } from "@/lib/cursos/api"
+import { listarMisGrupos } from "@/lib/grupos/api"
 import { listarMisMatriculas } from "@/lib/matriculas/api"
 import { actividadesEstudiante, cursos, entregas, getConvocatoria, getEstudiante, getPrograma, getTutor } from "@/lib/mock-data"
 import { ErrorCarga } from "@/lib/institucional/pagina"
@@ -33,9 +34,12 @@ export default async function MiCursoPage() {
     return <ErrorCarga mensaje={reales.mensaje} />
   }
   // La estructura (módulos y asignaturas) también es real (§9). Si falla, se avisa sin tirar el resto de la página.
-  const estructura = modoAuth() === "backend" ? await listarMisCursos() : null
+  const [estructura, grupos] = modoAuth() === "backend" ? await Promise.all([listarMisCursos(), listarMisGrupos()]) : [null, null]
   const misCursos = estructura?.ok ? estructura.datos.cursos : []
   const errorEstructura = estructura && !estructura.ok ? estructura.mensaje : null
+  // Grupos de estudiantes (§9.4): si fallan, el resto de la página sigue y se avisa.
+  const gruposPorCurso = new Map((grupos?.ok ? grupos.datos.cursos : []).map((c) => [c.id, c]))
+  const errorGrupos = grupos && !grupos.ok ? grupos.mensaje : null
 
   if (!me && matriculas.length === 0) {
     return (
@@ -59,8 +63,9 @@ export default async function MiCursoPage() {
           <MiMatricula matriculas={matriculas} className="lg:col-span-2" />
         </div>
         {errorEstructura && <ErrorCarga mensaje={errorEstructura} />}
+        {errorGrupos && <ErrorCarga mensaje={errorGrupos} />}
         <div className="grid gap-4 lg:grid-cols-3">
-          <MiCursoEstructura cursos={misCursos} className="lg:col-span-2" />
+          <MiCursoEstructura cursos={misCursos} gruposPorCurso={gruposPorCurso} className="lg:col-span-2" />
         </div>
         <AvisoEjemplo matriculaReal />
       </>
@@ -96,9 +101,10 @@ export default async function MiCursoPage() {
       <AvisoEjemplo matriculaReal={matriculas.length > 0} />
 
       {errorEstructura && <ErrorCarga mensaje={errorEstructura} />}
+      {errorGrupos && <ErrorCarga mensaje={errorGrupos} />}
       {misCursos.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-3">
-          <MiCursoEstructura cursos={misCursos} className="lg:col-span-2" />
+          <MiCursoEstructura cursos={misCursos} gruposPorCurso={gruposPorCurso} className="lg:col-span-2" />
         </div>
       )}
 

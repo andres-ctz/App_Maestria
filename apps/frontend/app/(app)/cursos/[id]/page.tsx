@@ -5,7 +5,9 @@ import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CursoDetalle } from "@/components/cursos/curso-detalle"
 import { TutoresCurso } from "@/components/cursos/tutores-curso"
+import { GruposCurso } from "@/components/grupos/grupos-curso"
 import { listarTutoresDeCurso, verCurso, type CandidatoTutorApi } from "@/lib/cursos/api"
+import { gruposDeCurso } from "@/lib/grupos/api"
 import { listarUsuarios } from "@/lib/usuarios/api"
 import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
 
@@ -18,7 +20,7 @@ export default async function CursoPage({ params }: { params: Promise<{ id: stri
   if (!contexto) return <Provisional ruta="/cursos" />
   const esAdmin = contexto.sesion.rolActivo === "admin"
   // Los candidatos a tutor solo se piden con el rol activo de administrador: es quien asigna (D-084).
-  const [r, tutores, usuarios] = await Promise.all([verCurso(id), listarTutoresDeCurso(id), esAdmin ? listarUsuarios({ rol: "tutor", estado: "activo", tamano: 100 }) : null])
+  const [r, tutores, grupos, usuarios] = await Promise.all([verCurso(id), listarTutoresDeCurso(id), gruposDeCurso(id), esAdmin ? listarUsuarios({ rol: "tutor", estado: "activo", tamano: 100 }) : null])
   if (!r.ok && r.estado === 404) notFound()
   const candidatos: CandidatoTutorApi[] | null = !esAdmin
     ? null
@@ -47,6 +49,7 @@ export default async function CursoPage({ params }: { params: Promise<{ id: stri
         ) : (
           <ErrorCarga mensaje={tutores.mensaje} />
         ))}
+      {curso && (grupos.ok ? <GruposCurso datos={grupos.datos} /> : <ErrorCarga mensaje={grupos.mensaje} />)}
     </>
   )
 }

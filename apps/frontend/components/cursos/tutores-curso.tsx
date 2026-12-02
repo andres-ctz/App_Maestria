@@ -254,7 +254,7 @@ function SelectorTutor({ id, etiqueta, candidatos, valor, setValor, truncado }: 
   )
 }
 
-function CampoMotivo({ id, valor, setValor, obligatorio }: { id: string; valor: string; setValor: (v: string) => void; obligatorio: boolean }) {
+export function CampoMotivo({ id, valor, setValor, obligatorio }: { id: string; valor: string; setValor: (v: string) => void; obligatorio: boolean }) {
   return (
     <Field>
       <FieldLabel htmlFor={`${id}-motivo`}>{obligatorio ? "Motivo" : "Motivo (opcional)"}</FieldLabel>

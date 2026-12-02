@@ -191,6 +191,7 @@ const MENSAJES_ERROR: Record<string, string> = {
   "modulo-invalido": "El módulo elegido ya no existe en este curso. Actualiza la página.",
   "no-encontrado": "El elemento ya no existe. Actualiza la página.",
   "asignatura-con-tutores": "La asignatura tiene o tuvo tutores asignados y no se puede quitar. Finaliza sus asignaciones; el historial se conserva.",
+  "asignatura-con-grupos": "La asignatura tiene conjuntos de grupos y no se puede quitar. Borra primero los conjuntos (solo si nunca tuvieron integrantes).",
   "asignatura-invalida": "La asignatura elegida no pertenece a este curso. Actualiza la página.",
   "motivo-obligatorio": "Escribe el motivo del cambio (de 3 a 500 caracteres).",
   "curso-no-admite-asignaciones": "Con el curso en este estado no se pueden asignar tutores.",

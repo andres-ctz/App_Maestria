@@ -44,6 +44,9 @@ async function ejecutar(operacion: () => Promise<ResultadoApi<unknown>>, roles: 
   return { ok: true }
 }
 
+/** Un id válido tiene el mismo formato que las rutas; el resto ni se envía al backend. */
+const idValido = (x: unknown): boolean => typeof x === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x)
+const ID_INVALIDO: ResultadoAccion = { ok: false, mensaje: "El elemento no es válido. Actualiza la página." }
 const nombreValido = (nombre: string) => nombre.trim().length > 0
 const SIN_NOMBRE: ResultadoAccion = { ok: false, mensaje: "Escribe el nombre." }
 
@@ -52,35 +55,42 @@ function limpiar<T extends DatosEstructura>(datos: T): T {
 }
 
 export async function editarCursoAction(cursoId: string, datos: { nombre: string; descripcion?: string | null }): Promise<ResultadoAccion> {
+  if (!idValido(cursoId)) return ID_INVALIDO
   if (!nombreValido(datos.nombre)) return SIN_NOMBRE
   return ejecutar(() => editarCurso(cursoId, limpiar(datos)))
 }
 
 export async function crearModuloAction(cursoId: string, datos: DatosEstructura): Promise<ResultadoAccion> {
+  if (!idValido(cursoId)) return ID_INVALIDO
   if (!nombreValido(datos.nombre)) return SIN_NOMBRE
   return ejecutar(() => crearModulo(cursoId, limpiar(datos)))
 }
 
 export async function editarModuloAction(moduloId: string, datos: DatosEstructura): Promise<ResultadoAccion> {
+  if (!idValido(moduloId)) return ID_INVALIDO
   if (!nombreValido(datos.nombre)) return SIN_NOMBRE
   return ejecutar(() => editarModulo(moduloId, limpiar(datos)))
 }
 
 export async function quitarModuloAction(moduloId: string): Promise<ResultadoAccion> {
+  if (!idValido(moduloId)) return ID_INVALIDO
   return ejecutar(() => quitarModulo(moduloId))
 }
 
 export async function crearAsignaturaAction(cursoId: string, datos: DatosAsignatura): Promise<ResultadoAccion> {
+  if (!idValido(cursoId)) return ID_INVALIDO
   if (!nombreValido(datos.nombre)) return SIN_NOMBRE
   return ejecutar(() => crearAsignatura(cursoId, limpiar(datos)))
 }
 
 export async function editarAsignaturaAction(asignaturaId: string, datos: DatosAsignatura): Promise<ResultadoAccion> {
+  if (!idValido(asignaturaId)) return ID_INVALIDO
   if (!nombreValido(datos.nombre)) return SIN_NOMBRE
   return ejecutar(() => editarAsignatura(asignaturaId, limpiar(datos)))
 }
 
 export async function quitarAsignaturaAction(asignaturaId: string): Promise<ResultadoAccion> {
+  if (!idValido(asignaturaId)) return ID_INVALIDO
   return ejecutar(() => quitarAsignatura(asignaturaId))
 }
 
@@ -91,6 +101,7 @@ const SIN_MOTIVO: ResultadoAccion = { ok: false, mensaje: `Escribe el motivo (de
 const motivoValido = (motivo: string) => motivo.trim().length >= MOTIVO_MIN && motivo.trim().length <= MOTIVO_MAX
 
 export async function asignarTutorAction(cursoId: string, datos: DatosAsignarTutor): Promise<ResultadoAccion> {
+  if (!idValido(cursoId)) return ID_INVALIDO
   if (!datos.tutorId) return { ok: false, mensaje: "Elige un tutor." }
   const motivo = datos.motivo?.trim()
   if (motivo && motivo.length > MOTIVO_MAX) return SIN_MOTIVO
@@ -98,12 +109,14 @@ export async function asignarTutorAction(cursoId: string, datos: DatosAsignarTut
 }
 
 export async function cambiarAsignacionTutorAction(asignacionId: string, accion: "suspender" | "reactivar" | "finalizar", motivo: string): Promise<ResultadoAccion> {
+  if (!idValido(asignacionId)) return ID_INVALIDO
   if (!(["suspender", "reactivar", "finalizar"] as string[]).includes(accion)) return { ok: false, mensaje: SIN_PERMISO }
   if (!motivoValido(motivo)) return SIN_MOTIVO
   return ejecutar(() => cambiarAsignacionTutor(asignacionId, accion, motivo.trim()), SOLO_ADMIN)
 }
 
 export async function reasignarTutorAction(asignacionId: string, nuevoTutorId: string, motivo: string): Promise<ResultadoAccion> {
+  if (!idValido(asignacionId)) return ID_INVALIDO
   if (!nuevoTutorId) return { ok: false, mensaje: "Elige el nuevo tutor." }
   if (!motivoValido(motivo)) return SIN_MOTIVO
   return ejecutar(() => reasignarTutor(asignacionId, nuevoTutorId, motivo.trim()), SOLO_ADMIN)

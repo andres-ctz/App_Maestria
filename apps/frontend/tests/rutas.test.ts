@@ -177,3 +177,40 @@ describe("textos de rutas tras D-084 y D-097", () => {
     expect(buscarRuta("/estudiantes")?.descripcion).not.toMatch(/tutor/i)
   })
 })
+
+describe("rutas de grupos /tutor/grupos y /tutor/grupos/<asignaturaId>", () => {
+  it("el índice está implementado y es solo del tutor", () => {
+    expect(buscarRuta("/tutor/grupos")?.estado).toBe("implementada")
+    expect(buscarRuta("/tutor/grupos")?.roles).toEqual(["tutor"])
+    expect(existsSync(join(raiz, "app", "(app)", "tutor", "grupos", "page.tsx"))).toBe(true)
+  })
+
+  it("la ruta con parámetro se registra solo para el tutor y con su propia página", () => {
+    const r = buscarRuta("/tutor/grupos/cm1abcdefghij0123456789")
+    expect(r?.id).toBe("tutor-grupos-detalle")
+    expect(r?.roles).toEqual(["tutor"])
+    expect(r?.estado).toBe("implementada")
+    expect(buscarRuta("/tutor/grupos/cm1abc/")?.id).toBe("tutor-grupos-detalle")
+    expect(existsSync(join(raiz, "app", "(app)", "tutor", "grupos", "[asignaturaId]", "page.tsx"))).toBe(true)
+  })
+
+  it("no es un comodín ni es pública", () => {
+    for (const ruta of ["/tutor/grupos/", "/tutor/grupos/a/b", "/tutor/grupos/..", "/tutor/grupos/%2e%2e", "/tutor/grupos//evil.example", "/tutor/grupos/A B", "/tutor/gruposX/abc", "/otra/tutor/grupos/abc"]) {
+      expect(buscarRuta(ruta)?.id, ruta).not.toBe("tutor-grupos-detalle")
+    }
+    expect(buscarRuta("/tutor/grupos/" + "a".repeat(41))).toBeUndefined()
+    expect(esRutaPublica("/tutor/grupos/cm1abc")).toBe(false)
+  })
+
+  it("solo el tutor entra; administrador, coordinador y postulante no", () => {
+    expect(puedeAcceder("/tutor/grupos/cm1abc", "tutor")).toBe(true)
+    expect(puedeAcceder("/tutor/grupos", "tutor")).toBe(true)
+    for (const ruta of ["/tutor/grupos/cm1abc", "/tutor/grupos"]) {
+      expect(puedeAcceder(ruta, "admin"), ruta).toBe(false)
+      expect(puedeAcceder(ruta, "coordinador"), ruta).toBe(false)
+      expect(puedeAcceder(ruta, "postulante", { situacion: { tienePostulaciones: true, tieneMatricula: true } }), ruta).toBe(false)
+    }
+    expect(puedeAcceder("/tutor/grupos/a/b", "tutor")).toBe(false)
+    expect(destinoSeguro("//evil.example/tutor/grupos/abc", "tutor")).toBeNull()
+  })
+})
