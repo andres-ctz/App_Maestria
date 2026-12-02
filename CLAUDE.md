@@ -45,6 +45,10 @@ AUTH_DEMO=true pnpm start   # producción local con la sesión de demostración
 - **Rutas nuevas:** se registran en `lib/modules.ts`. Las pruebas fallan si una página queda fuera del registro.
 
 ## Subagentes (`.claude/agents/`)
-- `explorador` (haiku): lectura, búsqueda y resúmenes de salidas largas.
-- `implementador` (sonnet): cambios de código y pruebas, mínimos y acotados.
-- `revisor` (opus): planificación y revisión del diff (autenticación, permisos, accesibilidad, coherencia con el Documento Maestro).
+El trabajo se reparte entre agentes dedicados:
+- **Contexto** · `explorador` (haiku): lectura, búsqueda y resúmenes de salidas largas.
+- **Investigación** · `investigador` (sonnet): documentación oficial, librerías y opciones técnicas, con fuentes.
+- **Orden** · `revisor` (opus): divide cada módulo en pasos y revisa el diff (autenticación, permisos, accesibilidad, coherencia con el Documento Maestro).
+- **Desarrollo** · `implementador` (sonnet): cambios de código y pruebas, mínimos y acotados.
+
+Skills de diseño: `impeccable`, `ui-ux-pro-max` y `playwright-cli` (pruebas en el navegador). La CLI `skillui` (en `~/.local/bin`) extrae un sistema de diseño de una web a una skill.
