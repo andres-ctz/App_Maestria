@@ -38,15 +38,11 @@ Detectadas al comparar ambos documentos. «No lo menciona» significa que el v0.
 - **Cierre y publicación de calificaciones:** §12 solo menciona al administrador; falta definir el papel del coordinador. *(Módulo 12)*
 
 ## E. Detectadas durante la Fase 2 (backend)
-> [!todo] Confirmar con el usuario
-> D-113…D-126 (grupos, 02/12/2026) se aplicaron como provisionales por indicación del usuario de no consultar cada duda. También queda por decidir si un grupo con historial se archiva (D-115) y, para §10, si se pueden editar o mover grupos de un conjunto que ya tiene entregas.
+Los tres pendientes del curso (Suspendida, ediciones En curso y nombre según el estado) se resolvieron con D-128…D-130 (02/12/2026).
 
 | Tema | Qué se encontró | Qué se hizo | Acción | Se resuelve en |
 |---|---|---|---|---|
 | Documentos adjuntos de la convocatoria (§5.3) | Públicos y privados, con versiones y archivo lógico | No se implementaron: dependen del módulo de archivos y del tamaño máximo (sección A) | Implementar con el módulo de archivos | Módulos 4 y 15 |
-| Estructura del curso con la convocatoria Suspendida (D-080) | D-080 solo dice que con Cerrada o Cancelada la estructura es de solo consulta; no menciona Suspendida | Provisionalmente, solo consulta (lo más restrictivo) | Confirmar con el usuario | Módulo 8 (cursos) |
-| Ediciones permitidas con el curso En curso (D-080) | D-080 dice «añadir y renombrar» | Provisionalmente, además se puede cambiar la descripción y el orden; no se puede quitar ni mover | Confirmar o limitar | Módulo 8 (cursos) |
-| Nombre y descripción del curso según el estado (D-078) | D-078 los hace editables sin hablar del estado | Provisionalmente, no se pueden editar con la convocatoria Cerrada, Cancelada o Suspendida | Confirmar con el usuario | Módulo 8 (cursos) |
 
 ## D. Detectadas durante la Fase 1 (frontend)
 Surgieron al construir la navegación y las pantallas. No se resolvieron: el frontend las dejó pendientes o marcadas como ejemplo.
