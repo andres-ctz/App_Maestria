@@ -39,7 +39,7 @@ Detectadas al comparar ambos documentos. «No lo menciona» significa que el v0.
 
 ## E. Detectadas durante la Fase 2 (backend)
 > [!todo] Confirmar con el usuario
-> D-142…D-155 (actividades, fase A, 02/12/2026) se aplicaron como provisionales. Queda abierto para la fase B: si un estudiante cambia de grupo tras entregar y tiene entregas de dos grupos en la misma actividad, ¿cuál cuenta?
+> D-142…D-159 (actividades, fase A, 02–03/12/2026) se aplicaron como provisionales. Queda abierto para la fase B: si un estudiante cambia de grupo tras entregar y tiene entregas de dos grupos en la misma actividad, ¿cuál cuenta?
 
 Los tres pendientes del curso (Suspendida, ediciones En curso y nombre según el estado) se resolvieron con D-128…D-130 (02/12/2026).
 

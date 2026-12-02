@@ -3,8 +3,13 @@
  * contenido. El tamaño (D-049) y el antivirus (D-050) se comprueban en ArchivosService.
  */
 
-export const FORMATOS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'zip'] as const;
+export const FORMATOS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'zip'] as const;
 export type Formato = (typeof FORMATOS)[number];
+
+/** Postulaciones (§6): lista original, con ZIP y sin PowerPoint. */
+export const FORMATOS_POSTULACION: readonly Formato[] = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'zip'];
+/** Actividades y entregas (D-137): PDF, Word, Excel, PowerPoint, JPG y PNG; sin ZIP. */
+export const FORMATOS_ENTREGA: readonly Formato[] = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png'];
 
 /** Tipo MIME que se guarda para cada formato, y los que el navegador puede declarar. */
 const MIME: Record<Formato, { canonico: string; aceptados: string[] }> = {
@@ -21,6 +26,11 @@ const MIME: Record<Formato, { canonico: string; aceptados: string[] }> = {
   },
   jpg: { canonico: 'image/jpeg', aceptados: ['image/jpeg', 'image/pjpeg'] },
   jpeg: { canonico: 'image/jpeg', aceptados: ['image/jpeg', 'image/pjpeg'] },
+  ppt: { canonico: 'application/vnd.ms-powerpoint', aceptados: ['application/vnd.ms-powerpoint'] },
+  pptx: {
+    canonico: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    aceptados: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  },
   png: { canonico: 'image/png', aceptados: ['image/png'] },
   zip: { canonico: 'application/zip', aceptados: ['application/zip', 'application/x-zip-compressed'] },
 };
@@ -57,11 +67,14 @@ function firmaCoincide(formato: Formato, b: Buffer): boolean {
       return empiezaCon(b, JPEG);
     case 'doc':
     case 'xls':
+    case 'ppt':
       return empiezaCon(b, OLE);
     case 'docx':
       return esZip(b) && contiene(b, '[Content_Types].xml') && contiene(b, 'word/');
     case 'xlsx':
       return esZip(b) && contiene(b, '[Content_Types].xml') && contiene(b, 'xl/');
+    case 'pptx':
+      return esZip(b) && contiene(b, '[Content_Types].xml') && contiene(b, 'ppt/');
     case 'zip':
       return esZip(b);
   }
@@ -76,10 +89,19 @@ export type ResultadoValidacion =
   | { ok: true; formato: Formato; tipoMime: string }
   | { ok: false; error: 'formato-no-permitido' | 'tipo-incoherente' | 'firma-incoherente'; mensaje: string };
 
-export function validarContenido(nombre: string, mimeDeclarado: string, contenido: Buffer): ResultadoValidacion {
+export function validarContenido(
+  nombre: string,
+  mimeDeclarado: string,
+  contenido: Buffer,
+  permitidos: readonly Formato[] = FORMATOS_POSTULACION,
+): ResultadoValidacion {
   const ext = extension(nombre);
-  if (!(FORMATOS as readonly string[]).includes(ext)) {
-    return { ok: false, error: 'formato-no-permitido', mensaje: 'Formato no permitido. Usa PDF, Word, Excel, JPG, PNG o ZIP.' };
+  if (!(permitidos as readonly string[]).includes(ext)) {
+    return {
+      ok: false,
+      error: 'formato-no-permitido',
+      mensaje: permitidos.includes('zip') ? 'Formato no permitido. Usa PDF, Word, Excel, JPG, PNG o ZIP.' : 'Formato no permitido. Usa PDF, Word, Excel, PowerPoint, JPG o PNG.',
+    };
   }
   const formato = ext as Formato;
   const mime = mimeDeclarado.trim().toLowerCase();

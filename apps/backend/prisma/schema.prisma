@@ -78,33 +78,38 @@ model Usuario {
   actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   auditorias                Auditoria[]
-  asignacionesCoordinador   AsignacionCoordinador[] @relation("coordinadorAsignado")
-  asignacionesHechas        AsignacionCoordinador[] @relation("asignacionHechaPor")
-  asignacionesTutor         AsignacionTutor[]       @relation("tutorAsignado")
-  asignacionesTutorHechas   AsignacionTutor[]       @relation("asignacionTutorHechaPor")
-  conjuntosGruposCreados    ConjuntoGrupos[]        @relation("conjuntoCreadoPor")
-  pertenenciasGrupo         PertenenciaGrupo[]      @relation("pertenenciaEstudiante")
-  pertenenciasRegistradas   PertenenciaGrupo[]      @relation("pertenenciaRegistradaPor")
-  pertenenciasFinalizadas   PertenenciaGrupo[]      @relation("pertenenciaFinalizadaPor")
-  conjuntosGruposArchivados ConjuntoGrupos[]        @relation("conjuntoArchivadoPor")
-  gruposArchivados          Grupo[]                 @relation("grupoArchivadoPor")
-  roles                     UsuarioRol[]            @relation("rolesDelUsuario")
-  rolesAsignados            UsuarioRol[]            @relation("rolesAsignadosPor")
+  asignacionesCoordinador   AsignacionCoordinador[]         @relation("coordinadorAsignado")
+  asignacionesHechas        AsignacionCoordinador[]         @relation("asignacionHechaPor")
+  asignacionesTutor         AsignacionTutor[]               @relation("tutorAsignado")
+  asignacionesTutorHechas   AsignacionTutor[]               @relation("asignacionTutorHechaPor")
+  conjuntosGruposCreados    ConjuntoGrupos[]                @relation("conjuntoCreadoPor")
+  pertenenciasGrupo         PertenenciaGrupo[]              @relation("pertenenciaEstudiante")
+  pertenenciasRegistradas   PertenenciaGrupo[]              @relation("pertenenciaRegistradaPor")
+  pertenenciasFinalizadas   PertenenciaGrupo[]              @relation("pertenenciaFinalizadaPor")
+  conjuntosGruposArchivados ConjuntoGrupos[]                @relation("conjuntoArchivadoPor")
+  gruposArchivados          Grupo[]                         @relation("grupoArchivadoPor")
+  roles                     UsuarioRol[]                    @relation("rolesDelUsuario")
+  rolesAsignados            UsuarioRol[]                    @relation("rolesAsignadosPor")
   contactosEmergencia       ContactoEmergencia[]
   sesiones                  Sesion[]
   tokens                    TokenCuenta[]
-  postulaciones             Postulacion[]           @relation("postulante")
-  archivosSubidos           Archivo[]               @relation("archivoSubidoPor")
-  revisionesDocumento       RevisionDocumento[]     @relation("revisor")
-  historialPostulaciones    HistorialPostulacion[]  @relation("historialActor")
-  decisionesAdmision        DecisionAdmision[]      @relation("decisionResponsable")
-  ofertasCreadas            OfertaVacante[]         @relation("ofertaCreadaPor")
-  ofertasAnuladas           OfertaVacante[]         @relation("ofertaAnuladaPor")
-  asignacionesCupoHechas    AsignacionCupo[]        @relation("cupoAsignadoPor")
-  matriculas                Matricula[]             @relation("matriculaEstudiante")
-  matriculasRegistradas     Matricula[]             @relation("matriculaResponsable")
-  matriculasRetiradas       Matricula[]             @relation("matriculaRetiradaPor")
-  historialMatriculas       HistorialMatricula[]    @relation("historialMatriculaActor")
+  postulaciones             Postulacion[]                   @relation("postulante")
+  archivosSubidos           Archivo[]                       @relation("archivoSubidoPor")
+  revisionesDocumento       RevisionDocumento[]             @relation("revisor")
+  historialPostulaciones    HistorialPostulacion[]          @relation("historialActor")
+  decisionesAdmision        DecisionAdmision[]              @relation("decisionResponsable")
+  ofertasCreadas            OfertaVacante[]                 @relation("ofertaCreadaPor")
+  ofertasAnuladas           OfertaVacante[]                 @relation("ofertaAnuladaPor")
+  asignacionesCupoHechas    AsignacionCupo[]                @relation("cupoAsignadoPor")
+  matriculas                Matricula[]                     @relation("matriculaEstudiante")
+  matriculasRegistradas     Matricula[]                     @relation("matriculaResponsable")
+  matriculasRetiradas       Matricula[]                     @relation("matriculaRetiradaPor")
+  historialMatriculas       HistorialMatricula[]            @relation("historialMatriculaActor")
+  actividadesCreadas        Actividad[]                     @relation("actividadCreadaPor")
+  versionesActividad        VersionActividad[]              @relation("versionActividadPor")
+  adjuntosActividad         ArchivoActividad[]              @relation("adjuntoAgregadoPor")
+  cambiosDisponibilidad     CambioDisponibilidadActividad[] @relation("cambioDisponibilidadActor")
+  intentosEnviados          IntentoEntrega[]                @relation("intentoEnviadoPor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -465,9 +470,11 @@ model Archivo {
   subidoEn            DateTime      @default(now()) @map("subido_en") @db.Timestamptz(3)
   estado              EstadoArchivo @default(activo)
 
-  subidoPor Usuario            @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
-  usos      ArchivoDocumento[]
-  matricula Matricula?
+  subidoPor        Usuario            @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
+  usos             ArchivoDocumento[]
+  matricula        Matricula?
+  adjuntoActividad ArchivoActividad?
+  archivoIntento   ArchivoIntento?
 
   @@index([subidoPorId])
   @@map("archivos")
@@ -725,15 +732,18 @@ model Matricula {
   creadoEn         DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn    DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  postulacion       Postulacion          @relation(fields: [postulacionId, convocatoriaId, estudianteId], references: [id, convocatoriaId, postulanteId], onDelete: Restrict)
-  convocatoria      Convocatoria         @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
-  estudiante        Usuario              @relation("matriculaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
-  asignacionCupo    AsignacionCupo       @relation(fields: [asignacionCupoId], references: [id], onDelete: Restrict)
-  responsable       Usuario              @relation("matriculaResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
-  comprobante       Archivo              @relation(fields: [comprobanteId], references: [id], onDelete: Restrict)
-  retiradaPor       Usuario?             @relation("matriculaRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
-  historial         HistorialMatricula[]
-  pertenenciasGrupo PertenenciaGrupo[]
+  postulacion        Postulacion          @relation(fields: [postulacionId, convocatoriaId, estudianteId], references: [id, convocatoriaId, postulanteId], onDelete: Restrict)
+  convocatoria       Convocatoria         @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  estudiante         Usuario              @relation("matriculaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  asignacionCupo     AsignacionCupo       @relation(fields: [asignacionCupoId], references: [id], onDelete: Restrict)
+  responsable        Usuario              @relation("matriculaResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
+  comprobante        Archivo              @relation(fields: [comprobanteId], references: [id], onDelete: Restrict)
+  retiradaPor        Usuario?             @relation("matriculaRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
+  historial          HistorialMatricula[]
+  pertenenciasGrupo  PertenenciaGrupo[]
+  entregas           Entrega[]
+  intentosEnviados   IntentoEntrega[]
+  integrantesIntento IntegranteIntento[]
 
   /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
   @@unique([postulacionId, convocatoriaId, estudianteId])
@@ -823,6 +833,7 @@ model Asignatura {
   modulo          ModuloCurso?      @relation(fields: [moduloId, cursoId], references: [id, cursoId], onDelete: Restrict)
   tutores         AsignacionTutor[]
   conjuntosGrupos ConjuntoGrupos[]
+  actividades     Actividad[]
 
   /// Necesario para la clave foránea compuesta de las asignaciones de tutor (D-085).
   @@unique([id, cursoId])
@@ -910,7 +921,11 @@ model ConjuntoGrupos {
   archivadoPor Usuario?           @relation("conjuntoArchivadoPor", fields: [archivadoPorId], references: [id], onDelete: Restrict)
   grupos       Grupo[]
   pertenencias PertenenciaGrupo[]
+  actividades  Actividad[]
+  entregas     Entrega[]
 
+  /// Necesario para la clave foránea compuesta de las actividades (el conjunto es de la misma asignatura, §10.8).
+  @@unique([id, asignaturaId])
   @@index([asignaturaId])
   @@map("conjuntos_grupos")
 }
@@ -934,6 +949,7 @@ model Grupo {
   conjunto     ConjuntoGrupos     @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
   archivadoPor Usuario?           @relation("grupoArchivadoPor", fields: [archivadoPorId], references: [id], onDelete: Restrict)
   pertenencias PertenenciaGrupo[]
+  entregas     Entrega[]
 
   /// Necesario para la clave foránea compuesta de las pertenencias.
   @@unique([id, conjuntoId])
@@ -959,15 +975,240 @@ model PertenenciaGrupo {
   registradoPorId String               @map("registrado_por_id")
   finalizadoPorId String?              @map("finalizado_por_id")
 
-  grupo         Grupo          @relation(fields: [grupoId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
-  conjunto      ConjuntoGrupos @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
-  matricula     Matricula      @relation(fields: [matriculaId, estudianteId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
-  estudiante    Usuario        @relation("pertenenciaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
-  registradoPor Usuario        @relation("pertenenciaRegistradaPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
-  finalizadoPor Usuario?       @relation("pertenenciaFinalizadaPor", fields: [finalizadoPorId], references: [id], onDelete: Restrict)
+  grupo              Grupo               @relation(fields: [grupoId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
+  conjunto           ConjuntoGrupos      @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
+  matricula          Matricula           @relation(fields: [matriculaId, estudianteId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
+  estudiante         Usuario             @relation("pertenenciaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  registradoPor      Usuario             @relation("pertenenciaRegistradaPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
+  finalizadoPor      Usuario?            @relation("pertenenciaFinalizadaPor", fields: [finalizadoPorId], references: [id], onDelete: Restrict)
+  integrantesIntento IntegranteIntento[]
 
+  /// Necesario para la clave foránea compuesta de la fotografía de integrantes de un intento (§10.8).
+  @@unique([id, matriculaId])
   @@index([grupoId, fechaFin])
   @@index([matriculaId])
   @@index([conjuntoId, fechaFin])
   @@map("pertenencias_grupo")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Actividades y entregas (§10, D-131…D-155). Fase A: sin calificación (fase B) ni extensiones y reaperturas (fase C).
+// ---------------------------------------------------------------------------------------------
+
+enum ModalidadActividad {
+  individual
+  grupal
+
+  @@map("modalidad_actividad")
+}
+
+enum EstadoActividad {
+  borrador
+  publicada
+
+  @@map("estado_actividad")
+}
+
+/// Fase C añadirá `reabierta` y `extendida`.
+enum TipoCambioDisponibilidad {
+  publicada
+  abierta
+  cerrada
+  publicacion_retirada
+
+  @@map("tipo_cambio_disponibilidad")
+}
+
+enum OrigenCambioDisponibilidad {
+  sistema
+  usuario
+
+  @@map("origen_cambio_disponibilidad")
+}
+
+/// Fase B añadirá otros estados (calificado, etc.).
+enum EstadoIntento {
+  enviado
+
+  @@map("estado_intento")
+}
+
+/// Actividad de una asignatura (§10.1). Reglas en la migración: vencimiento posterior a la publicación, intentos de 1 a 10 (D-146)
+/// y `modalidad = grupal` ⇔ conjunto de grupos (de la misma asignatura, por clave compuesta). Sin ponderación (D-132).
+/// `fechaPublicacion` y `fechaVencimiento` son instantes (la API los interpreta en America/Guayaquil).
+model Actividad {
+  id               String             @id @default(cuid())
+  asignaturaId     String             @map("asignatura_id")
+  titulo           String
+  descripcion      String?
+  instrucciones    String?
+  fechaPublicacion DateTime           @map("fecha_publicacion") @db.Timestamptz(3)
+  fechaVencimiento DateTime           @map("fecha_vencimiento") @db.Timestamptz(3)
+  intentosMaximos  Int                @map("intentos_maximos")
+  modalidad        ModalidadActividad
+  conjuntoId       String?            @map("conjunto_id")
+  estado           EstadoActividad    @default(borrador)
+  creadoPorId      String             @map("creado_por_id")
+  /// Sube con cada cambio (el historial está en `versiones_actividad`).
+  version          Int                @default(1)
+  creadoEn         DateTime           @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn    DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  asignatura         Asignatura                      @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  conjunto           ConjuntoGrupos?                 @relation(fields: [conjuntoId, asignaturaId], references: [id, asignaturaId], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor          Usuario                         @relation("actividadCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  versiones          VersionActividad[]
+  adjuntos           ArchivoActividad[]
+  cambios            CambioDisponibilidadActividad[]
+  entregas           Entrega[]                       @relation("entregaDeActividad")
+  entregasDeConjunto Entrega[]                       @relation("entregaConjuntoActividad")
+
+  /// Claves compuestas de las entregas: la modalidad y el conjunto de la entrega son los de la actividad.
+  @@unique([id, modalidad])
+  @@unique([id, conjuntoId])
+  @@index([asignaturaId, estado])
+  @@index([conjuntoId])
+  @@map("actividades")
+}
+
+/// Historial de cambios de la actividad (D-143, D-153): una fila por versión, con el estado antes y después.
+model VersionActividad {
+  id            String   @id @default(cuid())
+  actividadId   String   @map("actividad_id")
+  version       Int
+  cambiadoPorId String   @map("cambiado_por_id")
+  cambiadoEn    DateTime @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo        String?
+  antes         Json?
+  despues       Json
+
+  actividad   Actividad @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  cambiadoPor Usuario   @relation("versionActividadPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([actividadId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_actividad")
+}
+
+/// Adjuntos del tutor (§10.1). Retirar no borra: queda `retirado_en`. Máximo 10 vigentes (D-146, lo comprueba el servicio).
+model ArchivoActividad {
+  id            String    @id @default(cuid())
+  actividadId   String    @map("actividad_id")
+  archivoId     String    @unique @map("archivo_id")
+  vigente       Boolean   @default(true)
+  agregadoPorId String    @map("agregado_por_id")
+  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  retiradoEn    DateTime? @map("retirado_en") @db.Timestamptz(3)
+
+  actividad   Actividad @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  archivo     Archivo   @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+  agregadoPor Usuario   @relation("adjuntoAgregadoPor", fields: [agregadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([actividadId, vigente])
+  @@index([agregadoPorId])
+  @@map("archivos_actividad")
+}
+
+/// Registro de disponibilidad (§10.2): cuándo quedó publicada, abierta o cerrada y por qué. El comportamiento no depende de él:
+/// la disponibilidad se calcula con las fechas. Una fila por (actividad, ciclo, tipo): el ciclo sube al volver a publicar.
+model CambioDisponibilidadActividad {
+  id           String                     @id @default(cuid())
+  actividadId  String                     @map("actividad_id")
+  tipo         TipoCambioDisponibilidad
+  ciclo        Int                        @default(1)
+  efectivoEn   DateTime                   @map("efectivo_en") @db.Timestamptz(3)
+  registradoEn DateTime                   @default(now()) @map("registrado_en") @db.Timestamptz(3)
+  origen       OrigenCambioDisponibilidad
+  actorId      String?                    @map("actor_id")
+  motivo       String?
+
+  actividad Actividad @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  actor     Usuario?  @relation("cambioDisponibilidadActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([actividadId, ciclo, tipo])
+  @@index([actorId])
+  @@map("cambios_disponibilidad_actividad")
+}
+
+/// Quien entrega una actividad: una matrícula (individual) o un grupo (grupal). Se crea con el primer intento (D-138).
+/// Reglas en la migración: exactamente los campos de su modalidad; la modalidad y el conjunto son los de la actividad
+/// (claves compuestas); el grupo es del conjunto; la matrícula, de la convocatoria de la actividad (disparador).
+model Entrega {
+  id          String             @id @default(cuid())
+  actividadId String             @map("actividad_id")
+  modalidad   ModalidadActividad
+  matriculaId String?            @map("matricula_id")
+  grupoId     String?            @map("grupo_id")
+  conjuntoId  String?            @map("conjunto_id")
+  creadoEn    DateTime           @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  actividad         Actividad        @relation("entregaDeActividad", fields: [actividadId, modalidad], references: [id, modalidad], onDelete: Restrict, onUpdate: Restrict)
+  actividadConjunto Actividad?       @relation("entregaConjuntoActividad", fields: [actividadId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
+  matricula         Matricula?       @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  grupo             Grupo?           @relation(fields: [grupoId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
+  conjunto          ConjuntoGrupos?  @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
+  intentos          IntentoEntrega[]
+
+  @@unique([actividadId, matriculaId])
+  @@unique([actividadId, grupoId])
+  @@index([matriculaId])
+  @@index([grupoId])
+  @@map("entregas")
+}
+
+/// Un envío (D-136): inmutable (disparador). `enviadoEn` es el instante en que el servidor terminó de recibir (D-149) y
+/// `plazoAplicado` el plazo vigente en ese momento (en la fase A, el vencimiento; las extensiones lo cambiarán en la fase C).
+model IntentoEntrega {
+  id               String        @id @default(cuid())
+  entregaId        String        @map("entrega_id")
+  numero           Int
+  enviadoEn        DateTime      @map("enviado_en") @db.Timestamptz(3)
+  enviadoPorId     String        @map("enviado_por_id")
+  matriculaEnviaId String        @map("matricula_envia_id")
+  comentario       String?
+  plazoAplicado    DateTime      @map("plazo_aplicado") @db.Timestamptz(3)
+  estado           EstadoIntento @default(enviado)
+
+  entrega        Entrega             @relation(fields: [entregaId], references: [id], onDelete: Restrict)
+  enviadoPor     Usuario             @relation("intentoEnviadoPor", fields: [enviadoPorId], references: [id], onDelete: Restrict)
+  matriculaEnvia Matricula           @relation(fields: [matriculaEnviaId, enviadoPorId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
+  archivos       ArchivoIntento[]
+  integrantes    IntegranteIntento[]
+
+  @@unique([entregaId, numero])
+  @@index([enviadoPorId])
+  @@index([matriculaEnviaId])
+  @@map("intentos_entrega")
+}
+
+/// Archivo de un intento (D-137): hasta 5 (CHECK de `orden` 1…5 y único por intento). Inmutable.
+model ArchivoIntento {
+  id        String @id @default(cuid())
+  intentoId String @map("intento_id")
+  archivoId String @unique @map("archivo_id")
+  orden     Int
+
+  intento IntentoEntrega @relation(fields: [intentoId], references: [id], onDelete: Restrict)
+  archivo Archivo        @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+
+  @@unique([intentoId, orden])
+  @@map("archivos_intento")
+}
+
+/// Fotografía de los integrantes del grupo al enviar un intento grupal (§10.8, D-138, D-145). Inmutable.
+model IntegranteIntento {
+  id            String @id @default(cuid())
+  intentoId     String @map("intento_id")
+  pertenenciaId String @map("pertenencia_id")
+  matriculaId   String @map("matricula_id")
+  estudianteId  String @map("estudiante_id")
+
+  intento     IntentoEntrega   @relation(fields: [intentoId], references: [id], onDelete: Restrict)
+  pertenencia PertenenciaGrupo @relation(fields: [pertenenciaId, matriculaId], references: [id, matriculaId], onDelete: Restrict, onUpdate: Restrict)
+  matricula   Matricula        @relation(fields: [matriculaId, estudianteId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([intentoId, pertenenciaId])
+  @@index([pertenenciaId])
+  @@index([matriculaId])
+  @@map("integrantes_intento")
 }

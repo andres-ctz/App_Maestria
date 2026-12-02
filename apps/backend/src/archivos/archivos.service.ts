@@ -1,20 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 import { BadRequestException, Injectable, Logger, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { nombreSeguro, validarContenido } from './validacion.js';
+import { FORMATOS_POSTULACION, nombreSeguro, validarContenido, type Formato } from './validacion.js';
 
-/** Archivo recibido por multer en memoria. */
+/** Archivo recibido por multer: en memoria (`buffer`) o en un archivo temporal (`path`, con `diskStorage`). */
 export interface ArchivoRecibido {
   originalname: string;
   mimetype: string;
   size: number;
-  buffer: Buffer;
+  buffer?: Buffer;
+  path?: string;
 }
 
 /** Datos listos para crear la fila de `archivos` dentro de la transacción del módulo que lo usa. */
@@ -55,8 +56,15 @@ export class ArchivosService {
    * Valida (formato, MIME, firma, tamaño y antivirus) y guarda el contenido. Devuelve los metadatos;
    * el llamador crea la fila en su transacción y, si esta falla, llama a `descartar`.
    */
-  async preparar(archivo: ArchivoRecibido | undefined, usuarioId: string, direccionIp?: string | null): Promise<ArchivoPreparado> {
-    if (!archivo?.buffer?.length) throw new BadRequestException({ error: 'archivo-vacio', mensaje: 'Elige un archivo para subir.' });
+  async preparar(
+    archivo: ArchivoRecibido | undefined,
+    usuarioId: string,
+    direccionIp?: string | null,
+    formatos: readonly Formato[] = FORMATOS_POSTULACION,
+  ): Promise<ArchivoPreparado> {
+    // Con almacenamiento en disco el contenido se lee aquí, de uno en uno, y no durante la recepción de la petición.
+    const contenido = archivo ? (archivo.buffer ?? (archivo.path ? await readFile(archivo.path) : undefined)) : undefined;
+    if (!archivo || !contenido?.length) throw new BadRequestException({ error: 'archivo-vacio', mensaje: 'Elige un archivo para subir.' });
     if (archivo.size > this.tamanoMaximo) {
       throw new PayloadTooLargeException({
         error: 'archivo-grande',
@@ -65,10 +73,10 @@ export class ArchivosService {
     }
     // Multer entrega el nombre en latin1; se recupera el UTF-8 original (tildes y eñes).
     const nombre = nombreSeguro(Buffer.from(archivo.originalname, 'latin1').toString('utf8'));
-    const validacion = validarContenido(nombre, archivo.mimetype, archivo.buffer);
+    const validacion = validarContenido(nombre, archivo.mimetype, contenido, formatos);
     if (!validacion.ok) throw new BadRequestException({ error: validacion.error, mensaje: validacion.mensaje });
 
-    const analisis = await this.analizar(archivo.buffer);
+    const analisis = await this.analizar(contenido);
     if (!analisis.limpio) {
       await this.auditoria.registrar({
         actorId: usuarioId,
@@ -85,14 +93,14 @@ export class ArchivosService {
     const ruta = this.ruta(clave);
     await mkdir(dirname(ruta), { recursive: true });
     // flag 'wx': nunca sobrescribe un archivo existente.
-    await writeFile(ruta, archivo.buffer, { flag: 'wx', mode: 0o640 });
+    await writeFile(ruta, contenido, { flag: 'wx', mode: 0o640 });
     return {
       claveAlmacenamiento: clave,
       nombreOriginal: nombre,
       tamano: archivo.size,
       formato: validacion.formato,
       tipoMime: validacion.tipoMime,
-      checksum: createHash('sha256').update(archivo.buffer).digest('hex'),
+      checksum: createHash('sha256').update(contenido).digest('hex'),
     };
   }
 

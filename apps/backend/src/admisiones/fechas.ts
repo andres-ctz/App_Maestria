@@ -1,5 +1,5 @@
 /** Milisegundos que la zona va por delante (o por detrás) de UTC en ese instante. */
-function desfase(instante: number, zona: string): number {
+export function desfase(instante: number, zona: string): number {
   const partes = new Intl.DateTimeFormat('en-CA', {
     timeZone: zona,
     year: 'numeric',

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import Joi from 'joi';
+import { ActividadesModule } from './actividades/actividades.module.js';
 import { AdmisionesModule } from './admisiones/admisiones.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ConvocatoriasModule } from './convocatorias/convocatorias.module.js';
@@ -51,6 +52,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     MatriculasModule,
     CursosModule,
     GruposModule,
+    ActividadesModule,
   ],
 })
 export class AppModule {}

@@ -100,3 +100,8 @@ Si el puerto 5432 está ocupado por otro PostgreSQL, cambia `POSTGRES_PORT` y el
 - La comprobación de disponibilidad no expone errores internos ni credenciales.
 
 Todavía faltan la autorización por rol y asignación, el registro público, la verificación de correo, la recuperación de contraseña y la auditoría.
+
+## Subidas de archivos y pruebas de integración
+
+- **Cuerpo de las peticiones con archivos:** las subidas de actividades y entregas (hasta 5 archivos de `ARCHIVO_TAMANO_MAXIMO_MB`) se guardan primero en un directorio temporal del sistema y se borran al terminar la petición, también si falla. Multer limita por archivo, no el flujo completo: el proxy inverso debe limitar el cuerpo total (por ejemplo, `client_max_body_size` de nginx en unos 5 × el tamaño máximo + 1 MB).
+- **Protección contra borrado de lo enviado:** los intentos, las entregas y el registro de disponibilidad no se borran (disparadores en la base). Solo las pruebas de integración (`PRUEBAS_BD=true`) lo levantan con `app.limpieza_pruebas`, fijado dentro de su propia transacción. Ese parámetro **nunca** debe fijarse a nivel de sesión, de rol (`ALTER ROLE … SET`), de base ni en la URL de conexión. Las pruebas con `PRUEBAS_BD=true` deberían ejecutarse contra una base aparte, no contra una con datos reales.
