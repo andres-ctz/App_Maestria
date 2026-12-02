@@ -30,7 +30,7 @@ if (process.env.NODE_ENV === 'production') {
   throw new Error('El seed de datos ficticios no se ejecuta en producción.');
 }
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString, options: '-c TimeZone=UTC' }) /* ver OPCIONES_SESION_PG en src/prisma/prisma.service.ts */ });
 
 interface UsuarioFicticio {
   cedula: string;

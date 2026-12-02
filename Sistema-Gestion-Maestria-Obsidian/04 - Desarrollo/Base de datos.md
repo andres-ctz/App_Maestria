@@ -21,3 +21,9 @@ Detalle completo en [[Informe Entorno Local Docker]].
 7. Documentar backup/restore.
 
 Los archivos físicos no van en PostgreSQL: solo sus metadatos (D-007). No subir dumps con datos personales ni modificar producción manualmente.
+
+## Zona horaria de la conexión — 02/12/2026
+- **Problema:** `@prisma/adapter-pg` envía las fechas como hora UTC sin desfase. Con la sesión de PostgreSQL en America/Guayaquil, los instantes que escribía la aplicación quedaban 5 h adelantados. La aplicación los leía con el mismo error y no lo notaba, pero el SQL directo y `now()` sí.
+- **Corrección:** la conexión fija `TimeZone=UTC` (`OPCIONES_SESION_PG` en `src/prisma/prisma.service.ts`, y también en `prisma/seed.ts`). Lo comprueba `prisma.integracion.spec.ts`.
+- **Datos locales:** se repararon restando 5 h a las columnas `timestamptz`, salvo `entregas.creado_en`, que pone la base por defecto. El script y la copia previa están en `ProyectoAppMaestria/respaldos/`, fuera del repositorio. Una base nueva no necesita esta reparación.
+- **Regla:** toda conexión nueva a la base (scripts, herramientas) debe usar las mismas opciones de sesión.
