@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConflictException } from '@nestjs/common';
@@ -7,6 +7,7 @@ import type { ConfigService } from '@nestjs/config';
 import dotenv from 'dotenv';
 import { ArchivosService } from '../archivos/archivos.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MatriculasService } from './matriculas.service.js';
 
@@ -21,6 +22,7 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
   let prisma: PrismaService;
   let matriculas: MatriculasService;
   let archivos: ArchivosService;
+  let convocatorias: ConvocatoriasService;
   let carpeta: string;
   let actor: { id: string; direccionIp: string };
   const sufijo = randomBytes(4).toString('hex');
@@ -74,6 +76,7 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     const auditoria = new AuditoriaService(prisma);
     archivos = new ArchivosService(config, auditoria);
     matriculas = new MatriculasService(prisma, auditoria, archivos, config);
+    convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
 
     const admin = await prisma.usuario.findFirstOrThrow({ where: { correo: 'rsalazar@posgrado.example' }, select: { id: true } });
     actor = { id: admin.id, direccionIp: '::1' };
@@ -112,12 +115,16 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
 
   it('dos registros simultáneos de la misma postulación dejan una sola matrícula (el otro recibe 409)', async () => {
     const { postulacionId } = await escenario();
+    const pdfsAntes = (await readdir(carpeta, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).length;
     const resultados = await Promise.allSettled([matriculas.registrar(actor, postulacionId), matriculas.registrar(actor, postulacionId)]);
     expect(resultados.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const rechazo = resultados.find((r) => r.status === 'rejected') as PromiseRejectedResult;
     expect(rechazo.reason).toBeInstanceOf(ConflictException);
     expect(((rechazo.reason as ConflictException).getResponse() as { error: string }).error).toBe('ya-matriculada');
     expect(await prisma.matricula.count({ where: { postulacionId } })).toBe(1);
+    // El PDF del perdedor se descarta: solo queda uno nuevo.
+    const pdfsDespues = (await readdir(carpeta, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).length;
+    expect(pdfsDespues - pdfsAntes).toBe(1);
     expect(await prisma.historialMatricula.count({ where: { matricula: { postulacionId } } })).toBe(1);
     const m = await prisma.matricula.findUniqueOrThrow({ where: { postulacionId }, select: { codigo: true, comprobante: { select: { tamano: true } } } });
     expect(m.codigo).toMatch(/^[0-9A-HJKMNP-TV-Z]{16}$/);
@@ -136,12 +143,14 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     const { postulacionId } = await escenario();
     const vista = await matriculas.registrar(actor, postulacionId);
     creados.matriculas.push(vista.id);
-    await expect(prisma.matricula.update({ where: { id: vista.id }, data: { estado: 'retirada' } })).rejects.toThrow();
+    await expect(prisma.matricula.update({ where: { id: vista.id }, data: { estado: 'retirada' } })).rejects.toThrow(/matriculas_retiro/);
     await expect(prisma.matricula.update({ where: { id: vista.id }, data: { codigo: 'ZZZZZZZZZZZZZZZZ' } })).rejects.toThrow(/no se modifican/);
     await matriculas.retirar(actor, vista.id, 'Prueba de integración');
     await expect(prisma.matricula.update({ where: { id: vista.id }, data: { estado: 'vigente' } })).rejects.toThrow(/no cambia de estado/);
     await expect(prisma.matricula.update({ where: { id: vista.id }, data: { estado: 'finalizada', finalizadaEn: new Date() } })).rejects.toThrow(/no cambia de estado/);
     await expect(matriculas.retirar(actor, vista.id, 'Otra vez')).rejects.toBeInstanceOf(ConflictException);
+    // Una retirada no cambia ninguna columna (salvo actualizado_en).
+    await expect(prisma.matricula.update({ where: { id: vista.id }, data: { motivoRetiro: 'Otro motivo' } })).rejects.toThrow(/no se modifica/);
     const historial = await prisma.historialMatricula.findMany({ where: { matriculaId: vista.id } });
     await expect(prisma.historialMatricula.update({ where: { id: historial[0]!.id }, data: { motivo: 'x' } })).rejects.toThrow(/no se modifica/);
     // D-071: el retiro no libera el cupo ni cambia la postulación.
@@ -149,13 +158,27 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     expect((await prisma.postulacion.findUniqueOrThrow({ where: { id: postulacionId } })).estado).toBe('admitida');
   });
 
-  it('al cerrar la convocatoria, las matrículas vigentes pasan a finalizada (D-069)', async () => {
+  it('PostgreSQL protege el comprobante, el cupo y el responsable, y los datos de cierre de una vigente', async () => {
+    const { postulacionId } = await escenario();
+    const otra = await escenario();
+    const vista = await matriculas.registrar(actor, postulacionId);
+    const otraVista = await matriculas.registrar(actor, otra.postulacionId);
+    const otraFila = await prisma.matricula.findUniqueOrThrow({ where: { id: otraVista.id } });
+    const proteccion = /no se modifican/;
+    await expect(prisma.matricula.update({ where: { id: vista.id }, data: { comprobanteId: otraFila.comprobanteId } })).rejects.toThrow(proteccion);
+    await expect(prisma.matricula.update({ where: { id: vista.id }, data: { asignacionCupoId: otraFila.asignacionCupoId } })).rejects.toThrow(proteccion);
+    const otroUsuario = await prisma.usuario.findFirstOrThrow({ where: { id: { not: actor.id } }, select: { id: true } });
+    await expect(prisma.matricula.update({ where: { id: vista.id }, data: { responsableId: otroUsuario.id } })).rejects.toThrow(proteccion);
+    await expect(prisma.matricula.update({ where: { id: vista.id }, data: { retiradaEn: new Date() } })).rejects.toThrow(/matriculas_vigente_sin_cierre/);
+    await expect(prisma.matricula.update({ where: { id: vista.id }, data: { estado: 'retirada', retiradaEn: new Date(), motivoRetiro: 'Sin responsable' } })).rejects.toThrow(/matriculas_retiro/);
+    expect((await prisma.matricula.findUniqueOrThrow({ where: { id: vista.id } })).estado).toBe('vigente');
+  });
+
+  it('al cerrar la convocatoria con el servicio real, las matrículas vigentes pasan a finalizada (D-069)', async () => {
     const { convocatoriaId, postulacionId } = await escenario();
     const vista = await matriculas.registrar(actor, postulacionId);
-    await prisma.$transaction(async (tx) => {
-      await tx.convocatoria.update({ where: { id: convocatoriaId }, data: { estado: 'cerrada', cerradaEn: new Date() } });
-      expect(await matriculas.finalizarVigentes(tx, convocatoriaId, actor.id, '::1')).toBe(1);
-    });
+    await convocatorias.cambiarEstado(actor, convocatoriaId, 'cerrar');
+    expect((await prisma.convocatoria.findUniqueOrThrow({ where: { id: convocatoriaId } })).estado).toBe('cerrada');
     const m = await prisma.matricula.findUniqueOrThrow({ where: { id: vista.id } });
     expect(m.estado).toBe('finalizada');
     expect(m.finalizadaEn).not.toBeNull();

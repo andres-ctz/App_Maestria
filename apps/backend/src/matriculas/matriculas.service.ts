@@ -218,8 +218,9 @@ export class MatriculasService {
     });
     const archivo = await this.archivos.guardarGenerado(pdf, `comprobante-matricula-${codigo}.pdf`, 'application/pdf');
 
+    let id: string;
     try {
-      const id = await this.prisma.$transaction(async (tx) => {
+      id = await this.prisma.$transaction(async (tx) => {
         await bloquearConvocatoria(tx, p.convocatoriaId);
         // La lectura de arriba pudo quedar vieja mientras esperábamos el bloqueo: se confirma todo.
         const vigente = await tx.postulacion.findUnique({ where: { id: p.id }, select: { estado: true } });
@@ -261,7 +262,6 @@ export class MatriculasService {
         );
         return m.id;
       }, OPCIONES_TX);
-      return this.aVista(await this.buscar(id));
     } catch (e) {
       await this.archivos.descartar(archivo.claveAlmacenamiento);
       // Dos registros simultáneos de la misma postulación: el índice único deja pasar solo uno.
@@ -270,6 +270,8 @@ export class MatriculasService {
       }
       throw e;
     }
+    // La matrícula ya está confirmada: si la relectura falla, el comprobante no se descarta.
+    return this.aVista(await this.buscar(id));
   }
 
   /** Retiro con motivo (D-065, D-073). No libera el cupo ni cambia la postulación (D-071). */

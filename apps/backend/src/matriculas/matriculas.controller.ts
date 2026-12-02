@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { SolicitudAutenticada } from '../auth/auth.types.js';
 import { RequiereRoles, RolesGuard } from '../auth/roles.guard.js';
@@ -62,6 +62,7 @@ export class MatriculasController {
   }
 
   @Get(':id/comprobante')
+  @Header('Cache-Control', 'no-store')
   async comprobante(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
     return descarga(await this.matriculas.comprobante(id, await this.alcance(s)));
   }
@@ -80,6 +81,7 @@ export class MiMatriculaController {
   }
 
   @Get(':id/comprobante')
+  @Header('Cache-Control', 'no-store')
   async comprobante(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
     return descarga(await this.matriculas.miComprobante(s.usuario.id, id));
   }

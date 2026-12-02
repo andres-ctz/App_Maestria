@@ -62,8 +62,14 @@ function servicio() {
         llamadas.push('postulacion.findUnique');
         return { estado: 'admitida' } as { estado: string } | null;
       }),
+      update: jest.fn(),
+      updateMany: jest.fn(),
     },
-    asignacionCupo: { findFirst: jest.fn(async () => ({ id: 'a1' }) as { id: string } | null) },
+    asignacionCupo: {
+      findFirst: jest.fn(async () => ({ id: 'a1' }) as { id: string } | null),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+    },
     convocatoria: { findUnique: jest.fn(async () => ({ estado: 'en_curso' }) as { estado: string } | null) },
     matricula: {
       findUnique: jest.fn(async () => null as { id: string } | null),
@@ -219,6 +225,14 @@ describe('MatriculasService — registro (D-067, D-071, D-072)', () => {
     await expect(s.registrar(admin, 'p1')).rejects.toThrow('caída');
     expect(archivos.descartar).toHaveBeenCalledWith('2026/12/clave');
   });
+
+  it('si la relectura falla tras confirmar la transacción, no se descarta el comprobante', async () => {
+    const { s, prisma, archivos, cierres } = servicio();
+    prisma.matricula.findUnique.mockRejectedValue(new Error('lectura caída'));
+    await expect(s.registrar(admin, 'p1')).rejects.toThrow('lectura caída');
+    expect(cierres).toEqual(['commit']);
+    expect(archivos.descartar).not.toHaveBeenCalled();
+  });
 });
 
 describe('MatriculasService — retiro (D-065, D-073)', () => {
@@ -254,6 +268,10 @@ describe('MatriculasService — retiro (D-065, D-073)', () => {
     expect(Object.keys(tx)).not.toContain('ofertaVacante');
     await s.retirar(admin, 'm1', 'Motivo');
     expect(tx.asignacionCupo.findFirst).not.toHaveBeenCalled();
+    expect(tx.asignacionCupo.update).not.toHaveBeenCalled();
+    expect(tx.asignacionCupo.updateMany).not.toHaveBeenCalled();
+    expect(tx.postulacion.update).not.toHaveBeenCalled();
+    expect(tx.postulacion.updateMany).not.toHaveBeenCalled();
   });
 
   it('el coordinador retira en su programa; en otro, «no encontrada»', async () => {

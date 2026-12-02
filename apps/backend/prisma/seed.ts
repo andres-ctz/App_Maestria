@@ -11,7 +11,7 @@
  * Uso: `pnpm prisma:seed` (desde apps/backend, con la base levantada y migrada).
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import dotenv from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -283,11 +283,17 @@ async function sembrarMatricula(): Promise<void> {
     update: {},
     select: { id: true },
   });
+  // Toda admisión tiene su decisión (§7), como la deja el servicio de admisiones.
+  if (!(await prisma.decisionAdmision.findFirst({ where: { postulacionId: postulacion.id, resultado: 'admitida' }, select: { id: true } }))) {
+    await prisma.decisionAdmision.create({
+      data: { postulacionId: postulacion.id, resultado: 'admitida', responsableId: admin.id, observaciones: 'Documentación completa. Datos ficticios.', creadoEn: new Date('2026-10-20T15:00:00Z') },
+    });
+  }
   if (await prisma.matricula.findUnique({ where: { postulacionId: postulacion.id }, select: { id: true } })) return;
 
   let asignacion = await prisma.asignacionCupo.findFirst({ where: { postulacionId: postulacion.id, liberadaEn: null }, select: { id: true } });
   asignacion ??= await prisma.asignacionCupo.create({
-    data: { convocatoriaId: convocatoria.id, postulacionId: postulacion.id, asignadoPorId: admin.id },
+    data: { convocatoriaId: convocatoria.id, postulacionId: postulacion.id, asignadoPorId: admin.id, creadoEn: new Date('2026-10-20T15:00:00Z') },
     select: { id: true },
   });
 
@@ -308,34 +314,40 @@ async function sembrarMatricula(): Promise<void> {
   await mkdir(dirname(resolve(raiz, clave)), { recursive: true });
   await writeFile(resolve(raiz, clave), pdf, { flag: 'wx', mode: 0o640 });
 
-  await prisma.$transaction(async (tx) => {
-    const comprobante = await tx.archivo.create({
-      data: {
-        claveAlmacenamiento: clave,
-        nombreOriginal: `comprobante-matricula-${codigo}.pdf`,
-        tamano: pdf.length,
-        formato: 'pdf',
-        tipoMime: 'application/pdf',
-        checksum: createHash('sha256').update(pdf).digest('hex'),
-        subidoPorId: admin.id,
-      },
-      select: { id: true },
+  try {
+    await prisma.$transaction(async (tx) => {
+      const comprobante = await tx.archivo.create({
+        data: {
+          claveAlmacenamiento: clave,
+          nombreOriginal: `comprobante-matricula-${codigo}.pdf`,
+          tamano: pdf.length,
+          formato: 'pdf',
+          tipoMime: 'application/pdf',
+          checksum: createHash('sha256').update(pdf).digest('hex'),
+          subidoPorId: admin.id,
+        },
+        select: { id: true },
+      });
+      const m = await tx.matricula.create({
+        data: {
+          codigo,
+          postulacionId: postulacion.id,
+          convocatoriaId: convocatoria.id,
+          estudianteId: valeria.id,
+          asignacionCupoId: asignacion.id,
+          matriculadaEn,
+          responsableId: admin.id,
+          comprobanteId: comprobante.id,
+        },
+        select: { id: true },
+      });
+      await tx.historialMatricula.create({ data: { matriculaId: m.id, estadoAnterior: null, estadoNuevo: 'vigente', actorId: admin.id } });
     });
-    const m = await tx.matricula.create({
-      data: {
-        codigo,
-        postulacionId: postulacion.id,
-        convocatoriaId: convocatoria.id,
-        estudianteId: valeria.id,
-        asignacionCupoId: asignacion.id,
-        matriculadaEn,
-        responsableId: admin.id,
-        comprobanteId: comprobante.id,
-      },
-      select: { id: true },
-    });
-    await tx.historialMatricula.create({ data: { matriculaId: m.id, estadoAnterior: null, estadoNuevo: 'vigente', actorId: admin.id } });
-  });
+  } catch (error) {
+    // Si la transacción falla, el PDF escrito no queda huérfano.
+    await rm(resolve(raiz, clave), { force: true });
+    throw error;
+  }
   console.log(`Matrícula de ejemplo creada. Código de verificación: ${formatearCodigo(codigo)}`);
 }
 
