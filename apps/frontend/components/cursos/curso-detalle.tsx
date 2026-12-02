@@ -258,7 +258,7 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 // ------------------------------------------------------------------ diálogos
 
 /** Envío común: muestra el error traducido dentro del diálogo y refresca la página al terminar. */
-function useEnvio(onListo: () => void) {
+export function useEnvio(onListo: () => void) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [pendiente, startTransition] = useTransition()
@@ -284,7 +284,7 @@ function useEnvio(onListo: () => void) {
   return { error, pendiente, enviar }
 }
 
-function ErrorForm({ mensaje }: { mensaje: string | null }) {
+export function ErrorForm({ mensaje }: { mensaje: string | null }) {
   if (!mensaje) return null
   return (
     <Alert variant="destructive" role="alert">
@@ -293,7 +293,7 @@ function ErrorForm({ mensaje }: { mensaje: string | null }) {
   )
 }
 
-function Pie({ pendiente, deshabilitado, etiqueta, onVolver, destructivo }: { pendiente: boolean; deshabilitado?: boolean; etiqueta: string; onVolver: () => void; destructivo?: boolean }) {
+export function Pie({ pendiente, deshabilitado, etiqueta, onVolver, destructivo }: { pendiente: boolean; deshabilitado?: boolean; etiqueta: string; onVolver: () => void; destructivo?: boolean }) {
   return (
     <DialogFooter>
       <Button type="button" variant="ghost" onClick={onVolver}>

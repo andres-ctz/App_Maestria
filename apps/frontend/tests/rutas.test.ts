@@ -136,3 +136,44 @@ describe("ruta con parámetro /cursos/<id>", () => {
     expect(destinoSeguro("//evil.example/cursos/abc", "admin")).toBeNull()
   })
 })
+
+describe("ruta con parámetro /tutor/cursos/<id>", () => {
+  it("se registra solo para el tutor y con su propia página", () => {
+    const r = buscarRuta("/tutor/cursos/cm1abcdefghij0123456789")
+    expect(r?.id).toBe("tutor-cursos-detalle")
+    expect(r?.roles).toEqual(["tutor"])
+    expect(buscarRuta("/tutor/cursos/cm1abc/")?.id).toBe("tutor-cursos-detalle")
+    expect(existsSync(join(raiz, "app", "(app)", "tutor", "cursos", "[id]", "page.tsx"))).toBe(true)
+    expect(buscarRuta("/tutor/cursos")?.estado).toBe("implementada")
+  })
+
+  it("no es un comodín ni es pública", () => {
+    for (const ruta of ["/tutor/cursos/", "/tutor/cursos/a/b", "/tutor/cursos/..", "/tutor/cursos/%2e%2e", "/tutor/cursos//evil.example", "/tutor/cursos/A B", "/tutor/cursosX/abc", "/otra/tutor/cursos/abc"]) {
+      expect(buscarRuta(ruta)?.id, ruta).not.toBe("tutor-cursos-detalle")
+    }
+    expect(buscarRuta("/tutor/cursos/" + "a".repeat(41))).toBeUndefined()
+    expect(esRutaPublica("/tutor/cursos/cm1abc")).toBe(false)
+  })
+
+  it("solo el tutor entra; administrador, coordinador y postulante no", () => {
+    expect(puedeAcceder("/tutor/cursos/cm1abc", "tutor")).toBe(true)
+    expect(puedeAcceder("/tutor/cursos/cm1abc", "admin")).toBe(false)
+    expect(puedeAcceder("/tutor/cursos/cm1abc", "coordinador")).toBe(false)
+    expect(puedeAcceder("/tutor/cursos/cm1abc", "postulante", { situacion: { tienePostulaciones: true, tieneMatricula: true } })).toBe(false)
+    expect(puedeAcceder("/tutor/cursos", "admin")).toBe(false)
+    expect(puedeAcceder("/tutor/cursos", "coordinador")).toBe(false)
+    expect(destinoSeguro("//evil.example/tutor/cursos/abc", "tutor")).toBeNull()
+  })
+
+  it("el tutor sigue sin entrar en /cursos/<id> y la gestión no entra en la ruta del tutor", () => {
+    expect(puedeAcceder("/cursos/cm1abc", "tutor")).toBe(false)
+    expect(buscarRuta("/cursos/cm1abc")?.id).toBe("cursos-detalle")
+  })
+})
+
+describe("textos de rutas tras D-084 y D-097", () => {
+  it("ninguna ruta cita ya la sección C de pendientes para tutores", () => {
+    for (const r of RUTAS) for (const p of r.pendientes ?? []) expect(p, r.ruta).not.toMatch(/asignación de tutores|asigna y reasigna tutores/i)
+    expect(buscarRuta("/estudiantes")?.descripcion).not.toMatch(/tutor/i)
+  })
+})

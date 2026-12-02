@@ -1,5 +1,17 @@
-import { enviarApi, llamarApi } from "@/lib/api/servidor"
-import type { CursoResumenApi, CursoVistaApi, DatosAsignatura, DatosEstructura, MiCursoApi } from "@/lib/cursos/tipos"
+import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
+import { aDetalleTutor } from "@/lib/cursos/tipos"
+import type {
+  AsignacionTutorApi,
+  CursoResumenApi,
+  CursoTutorDetalleApi,
+  CursoTutorResumenApi,
+  CursoVistaApi,
+  DatosAsignatura,
+  DatosEstructura,
+  DatosAsignarTutor,
+  MiCursoApi,
+  RespuestaCursoTutorApi,
+} from "@/lib/cursos/tipos"
 
 export * from "@/lib/cursos/tipos"
 
@@ -26,3 +38,21 @@ export const quitarAsignatura = (asignaturaId: string) => enviarApi<Escritura>(`
 
 // ------------------------------------------------------------------ estudiante
 export const listarMisCursos = () => llamarApi<{ cursos: MiCursoApi[] }>("/mi-curso")
+
+// ------------------------------------------------------------------ asignaciones de tutores (§9, fase B)
+type Tutores = { tutores: AsignacionTutorApi[] }
+export const listarTutoresDeCurso = (cursoId: string) => llamarApi<Tutores>(`/cursos/${id(cursoId)}/tutores`)
+export const asignarTutor = (cursoId: string, datos: DatosAsignarTutor) =>
+  enviarApi<Tutores & { asignacionId: string }>(`/cursos/${id(cursoId)}/tutores`, "POST", datos)
+const RUTA_ACCION_TUTOR = { suspender: "suspender", reactivar: "reactivar", finalizar: "finalizar" } as const
+export const cambiarAsignacionTutor = (asignacionId: string, accion: keyof typeof RUTA_ACCION_TUTOR, motivo: string) =>
+  enviarApi<Tutores>(`/asignaciones-tutor/${id(asignacionId)}/${RUTA_ACCION_TUTOR[accion]}`, "POST", { motivo })
+export const reasignarTutor = (asignacionId: string, nuevoTutorId: string, motivo: string) =>
+  enviarApi<Tutores & { asignacionId: string }>(`/asignaciones-tutor/${id(asignacionId)}/reasignar`, "POST", { nuevoTutorId, motivo })
+
+// ------------------------------------------------------------------ tutor
+export const listarCursosDeTutor = () => llamarApi<{ cursos: CursoTutorResumenApi[] }>("/tutor/cursos")
+export async function verCursoDeTutor(cursoId: string): Promise<ResultadoApi<CursoTutorDetalleApi>> {
+  const r = await llamarApi<RespuestaCursoTutorApi>(`/tutor/cursos/${id(cursoId)}`)
+  return r.ok ? { ok: true, datos: aDetalleTutor(r.datos) } : r
+}

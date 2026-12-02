@@ -57,6 +57,7 @@ import type { Role } from "@/lib/types"
 import type { CuentaAdmin } from "@/lib/usuarios/api"
 import {
   actualizarRolesAction,
+  asignacionesTutorVigentesAction,
   desactivarUsuarioAction,
   reactivarUsuarioAction,
   reenviarActivacionAction,
@@ -385,9 +386,40 @@ export function UsuariosTabla({
   )
 }
 
+/** Consulta (una vez por cuenta) cuántas asignaciones de tutor vigentes tiene; `id` nulo = no hace falta. */
+function useAsignacionesTutorVigentes(id: string | null) {
+  const [resultado, setResultado] = useState<{ id: string; total: number | null } | null>(null)
+  useEffect(() => {
+    if (!id) return
+    let activo = true
+    asignacionesTutorVigentesAction(id)
+      .then((total) => activo && setResultado({ id, total }))
+      .catch(() => activo && setResultado({ id, total: null }))
+    return () => {
+      activo = false
+      setResultado(null)
+    }
+  }, [id])
+  const listo = id !== null && resultado?.id === id
+  return { total: listo ? resultado.total : null, comprobando: id !== null && !listo }
+}
+
+/** Contenedor siempre montado para que los lectores de pantalla anuncien el aviso cuando aparece. */
+function AvisoAsignaciones({ comprobando, texto }: { comprobando: boolean; texto: string | null }) {
+  const contenido = comprobando ? "Comprobando asignaciones…" : texto
+  return (
+    <div role="status" className={contenido ? "rounded-lg border border-warning/50 bg-warning/15 p-3 text-sm" : undefined}>
+      {contenido}
+    </div>
+  )
+}
+
 function RolesDialog({ cuenta, propia, onClose }: { cuenta: CuentaAdmin | null; propia: boolean; onClose: () => void }) {
   const [seleccion, setSeleccion] = useState<Role[]>([])
   const [guardando, startGuardado] = useTransition()
+  // D-092: quitar el rol tutor finaliza sus asignaciones vigentes; se avisa antes, sin bloquear.
+  const quitaTutor = Boolean(cuenta && cuenta.roles.includes("tutor") && !seleccion.includes("tutor"))
+  const { total: vigentes, comprobando } = useAsignacionesTutorVigentes(cuenta && cuenta.roles.includes("tutor") ? cuenta.id : null)
 
   useEffect(() => {
     if (cuenta) setSeleccion(cuenta.roles)
@@ -454,6 +486,10 @@ function RolesDialog({ cuenta, propia, onClose }: { cuenta: CuentaAdmin | null; 
             )
           })}
         </FieldSet>
+        <AvisoAsignaciones
+          comprobando={comprobando && quitaTutor}
+          texto={quitaTutor && vigentes !== null && vigentes > 0 ? vigentes === 1 ? "Se finalizará 1 asignación de tutor vigente; queda en el historial." : `Se finalizarán ${vigentes} asignaciones de tutor vigentes; quedan en el historial.` : null}
+        />
         {seleccion.length === 0 && (
           <p className="text-sm text-destructive" role="alert">
             La cuenta debe tener al menos un rol.
@@ -461,7 +497,7 @@ function RolesDialog({ cuenta, propia, onClose }: { cuenta: CuentaAdmin | null; 
         )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" disabled={guardando} />}>Cancelar</DialogClose>
-          <Button onClick={guardar} disabled={guardando || sinCambios || seleccion.length === 0}>
+          <Button onClick={guardar} disabled={guardando || sinCambios || seleccion.length === 0 || (quitaTutor && comprobando)}>
             {guardando ? "Guardando…" : "Guardar roles"}
           </Button>
         </DialogFooter>
@@ -473,6 +509,8 @@ function RolesDialog({ cuenta, propia, onClose }: { cuenta: CuentaAdmin | null; 
 function DesactivarDialog({ cuenta, onClose }: { cuenta: CuentaAdmin | null; onClose: () => void }) {
   const [motivo, setMotivo] = useState("")
   const [guardando, startGuardado] = useTransition()
+  // D-092: avisa cuántas asignaciones de tutor vigentes tiene la cuenta; no bloquea la desactivación.
+  const { total: vigentes, comprobando } = useAsignacionesTutorVigentes(cuenta && cuenta.roles.includes("tutor") ? cuenta.id : null)
 
   useEffect(() => {
     if (cuenta) setMotivo("")
@@ -505,6 +543,14 @@ function DesactivarDialog({ cuenta, onClose }: { cuenta: CuentaAdmin | null; onC
             reactivar después.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <AvisoAsignaciones
+          comprobando={comprobando}
+          texto={
+            vigentes !== null && vigentes > 0
+              ? vigentes === 1 ? "Esta cuenta tiene 1 asignación de tutor vigente. Seguirá vigente, pero mientras la cuenta esté desactivada no aparecerá como tutor en «Mi curso». Puedes finalizarla en el detalle del curso." : `Esta cuenta tiene ${vigentes} asignaciones de tutor vigentes. Seguirán vigentes, pero mientras la cuenta esté desactivada no aparecerá como tutor en «Mi curso». Puedes finalizarlas en el detalle de cada curso.`
+              : null
+          }
+        />
         <Field>
           <FieldLabel htmlFor="motivo-desactivacion">Motivo (opcional)</FieldLabel>
           <Textarea
@@ -517,7 +563,7 @@ function DesactivarDialog({ cuenta, onClose }: { cuenta: CuentaAdmin | null; onC
         </Field>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={guardando}>Cancelar</AlertDialogCancel>
-          <Button variant="destructive" onClick={confirmar} disabled={guardando}>
+          <Button variant="destructive" onClick={confirmar} disabled={guardando || comprobando}>
             {guardando ? "Desactivando…" : "Desactivar cuenta"}
           </Button>
         </AlertDialogFooter>

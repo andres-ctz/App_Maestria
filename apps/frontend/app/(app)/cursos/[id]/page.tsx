@@ -4,7 +4,9 @@ import { notFound } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CursoDetalle } from "@/components/cursos/curso-detalle"
-import { verCurso } from "@/lib/cursos/api"
+import { TutoresCurso } from "@/components/cursos/tutores-curso"
+import { listarTutoresDeCurso, verCurso, type CandidatoTutorApi } from "@/lib/cursos/api"
+import { listarUsuarios } from "@/lib/usuarios/api"
 import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
 
 export const metadata: Metadata = { title: "Curso" }
@@ -14,15 +16,37 @@ export default async function CursoPage({ params }: { params: Promise<{ id: stri
   const ruta = `/cursos/${encodeURIComponent(id)}`
   const contexto = await prepararPagina(ruta)
   if (!contexto) return <Provisional ruta="/cursos" />
-  const r = await verCurso(id)
+  const esAdmin = contexto.sesion.rolActivo === "admin"
+  // Los candidatos a tutor solo se piden con el rol activo de administrador: es quien asigna (D-084).
+  const [r, tutores, usuarios] = await Promise.all([verCurso(id), listarTutoresDeCurso(id), esAdmin ? listarUsuarios({ rol: "tutor", estado: "activo", tamano: 100 }) : null])
   if (!r.ok && r.estado === 404) notFound()
+  const candidatos: CandidatoTutorApi[] | null = !esAdmin
+    ? null
+    : usuarios?.ok
+      ? usuarios.datos.usuarios.map((u) => ({ id: u.id, nombre: `${u.nombres} ${u.apellidos}`.trim(), correo: u.correo }))
+      : []
+  const curso = r.ok ? r.datos.curso : null
   return (
     <>
       <Button variant="ghost" size="sm" className="self-start" render={<Link href="/cursos" />}>
         <ArrowLeft data-icon="inline-start" />
         Volver a los cursos
       </Button>
-      {r.ok ? <CursoDetalle curso={r.datos.curso} /> : <ErrorCarga mensaje={r.mensaje} />}
+      {curso ? <CursoDetalle curso={curso} /> : !r.ok && <ErrorCarga mensaje={r.mensaje} />}
+      {curso &&
+        (tutores.ok ? (
+          <TutoresCurso
+            cursoId={curso.id}
+            estadoCurso={curso.estado}
+            asignaturas={[...curso.modulos.flatMap((m) => m.asignaturas), ...curso.asignaturasDirectas].map((a) => ({ id: a.id, nombre: a.nombre }))}
+            tutores={tutores.datos.tutores}
+            candidatos={candidatos}
+            candidatosTruncados={Boolean(usuarios?.ok && usuarios.datos.total > usuarios.datos.usuarios.length)}
+            errorCandidatos={esAdmin && usuarios && !usuarios.ok ? usuarios.mensaje : null}
+          />
+        ) : (
+          <ErrorCarga mensaje={tutores.mensaje} />
+        ))}
     </>
   )
 }

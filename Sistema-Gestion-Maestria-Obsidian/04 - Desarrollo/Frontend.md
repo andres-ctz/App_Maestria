@@ -265,8 +265,32 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
   - **Botón del menú lateral.** Su nombre accesible pasa de «Toggle Sidebar» a «Mostrar u ocultar el menú lateral».
   - **Aviso que sigue en desarrollo:** en la 404 de los grupos públicos, la consola muestra «Encountered a script tag…». Viene de next-themes y salía igual con la 404 por defecto de Next.
 
+## Asignaciones de tutores (fase B del §9) — 02/12/2026
+- **Decisiones:** D-084…D-101.
+- **Backend:**
+  - tabla `asignaciones_tutor` con CHECK, índices únicos parciales y una clave foránea compuesta asignatura–curso;
+  - `src/cursos/{tutores.service,tutores.controller,alcance-tutor}.ts`;
+  - finalización automática al cancelar la convocatoria y al quitar el rol de tutor;
+  - quitar una asignatura que tiene asignaciones da 409.
+- **Frontend:**
+  - `components/cursos/tutores-curso.tsx`, dentro de `/cursos/[id]`. El administrador gestiona y el coordinador solo consulta;
+  - `/tutor/cursos` y `/tutor/cursos/<id>`, que ahora es la ruta inicial del tutor. `/tutor` queda con un aviso;
+  - tutores en «Mi curso»;
+  - avisos antes de desactivar una cuenta o de quitarle el rol de tutor;
+  - se retiró la figura del «tutor asignado» por estudiante (D-087): ya no está el diálogo, ni la columna, ni la ficha, ni la tarjeta de riesgo;
+  - «Close» pasó a «Cerrar» en los diálogos.
+- **Verificado en el navegador el 02/12/2026:**
+  - el administrador asignó, suspendió, reactivó y finalizó una asignación, con motivo obligatorio. Vio el error de asignación repetida, el aviso de asignatura ya cubierta y el historial;
+  - el coordinador solo consulta, sin botones y sin cargar `/usuarios`;
+  - Villacís, en «Mis cursos» y en el detalle a 360 px, ve solo Redacción Académica como asignada y la lista de estudiantes. En `/cursos/<id>` lo envían a `/sin-acceso`;
+  - Valeria ve a Quishpe como tutora del curso y a Villacís en Redacción Académica, con enlace `mailto`;
+  - los avisos de quitar el rol y de desactivar muestran el número de asignaciones.
+- **Sin verificar en el navegador:** más de 100 tutores activos, y un curso Finalizado o Suspendido visto por el tutor. Esto último está cubierto por pruebas.
+
 ## Siguiente paso
-Propuesta, por confirmar con el usuario: fase B, asignaciones de tutores a cursos y asignaturas. Requiere decidir antes los pendientes C y D de [[Decisiones pendientes]] (quién asigna y reasigna, alcance tutor-curso frente a tutor-asignatura, tutor y estudiante) y los tres pendientes nuevos de D-080 y D-078.
+Por confirmar con el usuario:
+- los tres pendientes de la sección E de [[Decisiones pendientes]]: estructura con la convocatoria Suspendida, ediciones con el curso En curso, y nombre del curso según su estado;
+- el siguiente módulo: grupos (§9.4) o actividades y entregas (§10).
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.

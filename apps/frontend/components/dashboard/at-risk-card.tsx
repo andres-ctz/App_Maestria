@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { RiskBadge } from "@/components/status/risk-badge"
-import { getPrograma, getTutor, estudiantes } from "@/lib/mock-data"
+import { getPrograma, estudiantes } from "@/lib/mock-data"
 
 export function AtRiskCard() {
   const atRisk = estudiantes.filter((p) => p.riesgo === "alto")
@@ -25,7 +25,6 @@ export function AtRiskCard() {
       <CardContent>
         <ul className="flex flex-col">
           {atRisk.map((p) => {
-            const tutor = getTutor(p.tutorId)
             return (
               <li
                 key={p.id}
@@ -37,7 +36,7 @@ export function AtRiskCard() {
                 <div className="flex min-w-0 flex-col">
                   <span className="truncate text-sm font-medium">{p.nombre}</span>
                   <span className="truncate text-xs text-muted-foreground">
-                    {getPrograma(p.programaId)?.nombre} · {tutor ? tutor.nombre : "Sin tutor"}
+                    {getPrograma(p.programaId)?.nombre}
                   </span>
                 </div>
                 <div className="col-span-2 flex items-center gap-2 md:col-span-1">

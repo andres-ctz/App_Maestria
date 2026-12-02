@@ -43,6 +43,8 @@ export interface FiltrosUsuarios {
   rol?: Role
   estado?: "activo" | "inactivo"
   pagina?: number
+  /** Tamaño de página (el backend admite hasta 100). */
+  tamano?: number
 }
 
 export interface PaginaUsuarios {
@@ -94,6 +96,7 @@ export async function listarUsuarios(filtros: FiltrosUsuarios): Promise<Resultad
   if (filtros.rol) params.set("rol", A_BACKEND[filtros.rol])
   if (filtros.estado) params.set("estado", filtros.estado)
   if (filtros.pagina && filtros.pagina > 1) params.set("pagina", String(filtros.pagina))
+  if (filtros.tamano) params.set("tamano", String(filtros.tamano))
   const r = await llamar<{ usuarios: UsuarioApi[]; total: number; pagina: number; tamano: number }>(
     `/usuarios${params.size ? `?${params}` : ""}`,
   )
@@ -134,4 +137,9 @@ export function crearUsuario(datos: DatosCuentaNueva) {
 
 export function reenviarActivacion(id: string) {
   return cambio(`/usuarios/${encodeURIComponent(id)}/reenviar-activacion`, "POST", {})
+}
+
+/** Cuántas asignaciones de tutor vigentes tiene la cuenta (D-092): para avisar antes de desactivarla. */
+export function contarAsignacionesTutorVigentes(id: string) {
+  return llamar<{ total: number }>(`/usuarios/${encodeURIComponent(id)}/asignaciones-tutor-vigentes`)
 }

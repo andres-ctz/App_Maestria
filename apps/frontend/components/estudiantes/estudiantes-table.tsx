@@ -8,7 +8,6 @@ import {
   MessageSquarePlus,
   MoreHorizontal,
   Search,
-  UserCog,
   UserRoundX,
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -19,7 +18,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -31,8 +29,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { RiskBadge } from "@/components/status/risk-badge"
 import { CumplimientoBadge } from "@/components/status/status-badge"
 import { EstudianteSheet } from "@/components/estudiantes/estudiante-sheet"
-import { AssignTutorDialog } from "@/components/estudiantes/assign-tutor-dialog"
-import { convocatorias, getConvocatoria, getTutor } from "@/lib/mock-data"
+import { convocatorias, getConvocatoria } from "@/lib/mock-data"
 import { relativeDays } from "@/lib/format"
 import type { EstadoCumplimiento, Estudiante, RiskLevel } from "@/lib/types"
 
@@ -49,16 +46,14 @@ const entregaItems = [
 
 export function EstudiantesTable({
   data,
-  mode,
   initialRisk = "todos",
   initialQuery = "",
 }: {
   data: Estudiante[]
-  mode: "coordinador" | "tutor"
   initialRisk?: RiskFilter
   initialQuery?: string
 }) {
-  const [rows, setRows] = useState(data)
+  const rows = data
   const [query, setQuery] = useState(initialQuery)
   const [risk, setRisk] = useState<RiskFilter>(initialRisk)
   const [conv, setConv] = useState("todas")
@@ -66,7 +61,6 @@ export function EstudiantesTable({
   const [sort, setSort] = useState<{ key: "riesgo" | "avance"; dir: 1 | -1 }>({ key: "riesgo", dir: 1 })
   const [selected, setSelected] = useState<Estudiante | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [assignOpen, setAssignOpen] = useState(false)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -200,7 +194,6 @@ export function EstudiantesTable({
               <TableRow>
                 <TableHead className="pl-4">Estudiante</TableHead>
                 <TableHead className="hidden lg:table-cell">Convocatoria</TableHead>
-                {mode === "coordinador" && <TableHead className="hidden md:table-cell">Tutor asignado</TableHead>}
                 <TableHead>
                   <Button variant="ghost" size="sm" className="-ml-2" onClick={() => toggleSort("avance")}>
                     Avance
@@ -221,7 +214,6 @@ export function EstudiantesTable({
             </TableHeader>
             <TableBody>
               {filtered.map((p) => {
-                const tutor = getTutor(p.tutorId)
                 return (
                   <TableRow key={p.id} className="cursor-pointer" onClick={() => openSheet(p)}>
                     <TableCell className="pl-4">
@@ -240,15 +232,6 @@ export function EstudiantesTable({
                     <TableCell className="hidden text-muted-foreground lg:table-cell">
                       {getConvocatoria(p.convocatoriaId)?.nombre}
                     </TableCell>
-                    {mode === "coordinador" && (
-                      <TableCell className="hidden md:table-cell">
-                        {tutor ? (
-                          tutor.nombre
-                        ) : (
-                          <span className="text-muted-foreground italic">Sin asignar</span>
-                        )}
-                      </TableCell>
-                    )}
                     <TableCell>
                       <div className="flex min-w-28 items-center gap-2">
                         <Progress value={p.avance} className="w-20" aria-label={`Avance ${p.avance}%`} />
@@ -266,15 +249,7 @@ export function EstudiantesTable({
                       </div>
                     </TableCell>
                     <TableCell className="pr-4" onClick={(e) => e.stopPropagation()}>
-                      <RowActions
-                        mode={mode}
-                        estudiante={p}
-                        onView={() => openSheet(p)}
-                        onAssign={() => {
-                          setSelected(p)
-                          setAssignOpen(true)
-                        }}
-                      />
+                      <RowActions estudiante={p} onView={() => openSheet(p)} />
                     </TableCell>
                   </TableRow>
                 )
@@ -288,27 +263,11 @@ export function EstudiantesTable({
       </p>
 
       <EstudianteSheet estudiante={selected} open={sheetOpen} onOpenChange={setSheetOpen} />
-      <AssignTutorDialog
-        estudiante={selected}
-        open={assignOpen}
-        onOpenChange={setAssignOpen}
-        onAssign={(id, tutorId) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, tutorId } : r)))}
-      />
     </div>
   )
 }
 
-function RowActions({
-  mode,
-  estudiante,
-  onView,
-  onAssign,
-}: {
-  mode: "coordinador" | "tutor"
-  estudiante: Estudiante
-  onView: () => void
-  onAssign: () => void
-}) {
+function RowActions({ estudiante, onView }: { estudiante: Estudiante; onView: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Acciones para ${estudiante.nombre}`} />}>
@@ -325,17 +284,6 @@ function RowActions({
             Registrar contacto
           </DropdownMenuItem>
         </DropdownMenuGroup>
-        {mode === "coordinador" && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={onAssign}>
-                <UserCog />
-                {estudiante.tutorId ? "Reasignar tutor" : "Asignar tutor"}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

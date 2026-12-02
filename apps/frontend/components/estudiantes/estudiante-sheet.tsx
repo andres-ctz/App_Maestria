@@ -111,7 +111,6 @@ function EstudianteDetail({ estudiante: p }: { estudiante: Estudiante }) {
               <Detail label="Institución de origen" value={p.formacion.institucion} full />
               <Detail label="Año de egreso" value={String(p.formacion.egreso)} />
               <Detail label="Identificación" value={formatIdentificacion(p.identificacion)} />
-              <Detail label="Tutor asignado" value={tutor?.nombre ?? "Sin asignar"} />
             </dl>
             <Separator />
             <div className="flex flex-col gap-2 text-sm">

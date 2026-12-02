@@ -36,7 +36,7 @@ describe("control de acceso por rol", () => {
   it("la pantalla inicial depende del rol y de la situación", () => {
     expect(rutaInicial("admin")).toBe("/usuarios")
     expect(rutaInicial("coordinador")).toBe("/dashboard")
-    expect(rutaInicial("tutor")).toBe("/tutor")
+    expect(rutaInicial("tutor")).toBe("/tutor/cursos")
     expect(rutaInicial("postulante", estudiante)).toBe("/estudiante")
     expect(rutaInicial("postulante", postulante)).toBe("/postulante/postulaciones")
     expect(rutaInicial("postulante", nuevo)).toBe("/catalogo")

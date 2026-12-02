@@ -17,7 +17,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
     <>
       <PageHeader
         title="Estudiantes y seguimiento"
-        description="Asigna tutores y prioriza intervenciones según el nivel de riesgo. La admisión de postulantes se gestiona en Postulaciones."
+        description="Prioriza intervenciones según el nivel de riesgo. Los tutores se asignan en cada curso. La admisión de postulantes se gestiona en Postulaciones."
         actions={
           <Button variant="outline" render={<Link href="/reportes" />}>
             <Download data-icon="inline-start" />
@@ -25,7 +25,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
           </Button>
         }
       />
-      <EstudiantesTable data={estudiantes} mode="coordinador" initialRisk={initialRisk} initialQuery={q ?? ""} />
+      <EstudiantesTable data={estudiantes} initialRisk={initialRisk} initialQuery={q ?? ""} />
     </>
   )
 }

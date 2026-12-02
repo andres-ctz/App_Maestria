@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache"
 import type { ResultadoApi } from "@/lib/api/servidor"
 import {
   crearAsignatura,
+  asignarTutor,
+  cambiarAsignacionTutor,
   crearModulo,
   editarAsignatura,
   editarCurso,
@@ -11,7 +13,8 @@ import {
   mensajeErrorCurso,
   quitarAsignatura,
   quitarModulo,
-  type CursoVistaApi,
+  reasignarTutor,
+  type DatosAsignarTutor,
   type DatosAsignatura,
   type DatosEstructura,
 } from "@/lib/cursos/api"
@@ -21,6 +24,8 @@ import type { Role } from "@/lib/types"
 export type ResultadoAccion = { ok: true } | { ok: false; mensaje: string }
 
 const GESTION: Role[] = ["admin", "coordinador"]
+/** Asignar, suspender, reactivar, finalizar y reasignar tutores es solo del administrador (D-084, D-095). */
+const SOLO_ADMIN: Role[] = ["admin"]
 const SIN_PERMISO = "Tu sesión no tiene permiso para esta operación."
 
 /** Experiencia de usuario: el backend vuelve a exigir el rol y el alcance del coordinador por programa. */
@@ -29,8 +34,8 @@ async function permitido(roles: Role[]): Promise<boolean> {
   return Boolean(sesion && roles.includes(sesion.rolActivo))
 }
 
-async function ejecutar(operacion: () => Promise<ResultadoApi<{ curso: CursoVistaApi }>>): Promise<ResultadoAccion> {
-  if (!(await permitido(GESTION))) return { ok: false, mensaje: SIN_PERMISO }
+async function ejecutar(operacion: () => Promise<ResultadoApi<unknown>>, roles: Role[] = GESTION): Promise<ResultadoAccion> {
+  if (!(await permitido(roles))) return { ok: false, mensaje: SIN_PERMISO }
   const r = await operacion()
   if (!r.ok) return { ok: false, mensaje: mensajeErrorCurso(r.error, r.mensaje) }
   revalidatePath("/cursos")
@@ -77,4 +82,29 @@ export async function editarAsignaturaAction(asignaturaId: string, datos: DatosA
 
 export async function quitarAsignaturaAction(asignaturaId: string): Promise<ResultadoAccion> {
   return ejecutar(() => quitarAsignatura(asignaturaId))
+}
+
+// ------------------------------------------------------------------ tutores (solo administrador)
+const MOTIVO_MIN = 3
+const MOTIVO_MAX = 500
+const SIN_MOTIVO: ResultadoAccion = { ok: false, mensaje: `Escribe el motivo (de ${MOTIVO_MIN} a ${MOTIVO_MAX} caracteres).` }
+const motivoValido = (motivo: string) => motivo.trim().length >= MOTIVO_MIN && motivo.trim().length <= MOTIVO_MAX
+
+export async function asignarTutorAction(cursoId: string, datos: DatosAsignarTutor): Promise<ResultadoAccion> {
+  if (!datos.tutorId) return { ok: false, mensaje: "Elige un tutor." }
+  const motivo = datos.motivo?.trim()
+  if (motivo && motivo.length > MOTIVO_MAX) return SIN_MOTIVO
+  return ejecutar(() => asignarTutor(cursoId, { tutorId: datos.tutorId, asignaturaId: datos.asignaturaId ?? null, ...(motivo ? { motivo } : {}) }), SOLO_ADMIN)
+}
+
+export async function cambiarAsignacionTutorAction(asignacionId: string, accion: "suspender" | "reactivar" | "finalizar", motivo: string): Promise<ResultadoAccion> {
+  if (!(["suspender", "reactivar", "finalizar"] as string[]).includes(accion)) return { ok: false, mensaje: SIN_PERMISO }
+  if (!motivoValido(motivo)) return SIN_MOTIVO
+  return ejecutar(() => cambiarAsignacionTutor(asignacionId, accion, motivo.trim()), SOLO_ADMIN)
+}
+
+export async function reasignarTutorAction(asignacionId: string, nuevoTutorId: string, motivo: string): Promise<ResultadoAccion> {
+  if (!nuevoTutorId) return { ok: false, mensaje: "Elige el nuevo tutor." }
+  if (!motivoValido(motivo)) return SIN_MOTIVO
+  return ejecutar(() => reasignarTutor(asignacionId, nuevoTutorId, motivo.trim()), SOLO_ADMIN)
 }

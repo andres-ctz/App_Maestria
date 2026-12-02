@@ -38,8 +38,8 @@ const GESTION: Role[] = ["admin", "coordinador"]
 export const RUTAS: DefinicionRuta[] = [
   // ---------------------------------------------------------------- implementadas
   { id: "dashboard", ruta: "/dashboard", titulo: "Panel ejecutivo", descripcion: "Visión consolidada de retención, riesgo académico y vencimientos próximos.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
-  { id: "estudiantes", ruta: "/estudiantes", titulo: "Estudiantes y seguimiento", descripcion: "Asigna tutores y prioriza intervenciones según el nivel de riesgo.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
-  { id: "tutor", ruta: "/tutor", titulo: "Mis estudiantes", descripcion: "Seguimiento de los estudiantes asignados.", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
+  { id: "estudiantes", ruta: "/estudiantes", titulo: "Estudiantes y seguimiento", descripcion: "Prioriza intervenciones según el nivel de riesgo.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
+  { id: "tutor", ruta: "/tutor", titulo: "Mis estudiantes", descripcion: "Seguimiento de los estudiantes de tus cursos (próximamente).", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   { id: "tutor-entregas", ruta: "/tutor/entregas", titulo: "Entregas por revisar", descripcion: "Revisión de las entregas de actividades de tus estudiantes.", roles: ["tutor"], estado: "implementada", modulo: "10. Actividades y entregas" },
   { id: "estudiante", ruta: "/estudiante", titulo: "Mi curso", descripcion: "Estado de tu matrícula, avance y próximas entregas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "7. Matrículas" },
   { id: "estudiante-actividades", ruta: "/estudiante/actividades", titulo: "Mis actividades", descripcion: "Entrega tus actividades antes de la fecha límite.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "10. Actividades y entregas" },
@@ -47,8 +47,7 @@ export const RUTAS: DefinicionRuta[] = [
 
   // ---------------------------------------------------------------- administración y gestión
   { id: "usuarios", ruta: "/usuarios", titulo: "Usuarios y roles", descripcion: "Cuentas de usuario, roles, activación y desactivación.", roles: ["admin"], estado: "implementada", modulo: "1. Usuarios, autenticación y permisos",
-    incluira: ["Alta de cuentas institucionales", "Asignaciones de coordinadores y tutores"],
-    pendientes: ["Quién asigna y reasigna tutores (Decisiones pendientes, sección C)"] },
+    incluira: ["Alta de cuentas institucionales", "Asignaciones de coordinadores a programas; las de tutores se gestionan en cada curso (D-084)"] },
   { id: "configuracion", ruta: "/configuracion", titulo: "Configuración institucional", descripcion: "Datos institucionales, tema y ajustes generales.", roles: ["admin"], estado: "provisional", modulo: "2. Gestión institucional y 18. Configuración institucional",
     incluira: ["Datos institucionales y logotipo", "Tema institucional", "Activación de los tipos de notificación", "Asistente de configuración inicial"] },
   { id: "facultades", ruta: "/facultades", titulo: "Facultades", descripcion: "Catálogo de facultades de la institución.", roles: ["admin"], estado: "implementada", modulo: "3. Facultades, programas y períodos",
@@ -72,8 +71,7 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "cursos", ruta: "/cursos", titulo: "Cursos y asignaturas", descripcion: "Cursos preparatorios, módulos y asignaturas.", roles: GESTION, estado: "implementada", modulo: "8. Cursos, módulos y asignaturas",
     incluira: ["Un curso por convocatoria, con módulos opcionales y asignaturas", "La estructura se edita según el estado del curso: libre antes de empezar, parcial En curso y de solo lectura al cerrar (D-080)"] },
   { id: "tutores", ruta: "/tutores", titulo: "Tutores y asignaciones", descripcion: "Asignación y seguimiento de tutores.", roles: GESTION, estado: "provisional", modulo: "9. Tutores, coordinadores y grupos",
-    incluira: ["Asignación de tutores a cursos y asignaturas", "Historial de asignaciones con motivo"],
-    pendientes: ["Alcance del coordinador en la asignación de tutores (Decisiones pendientes, sección C)"] },
+    incluira: ["Vista general de las asignaciones de tutores de todos los cursos (después de la fase B, D-097)", "Por ahora las asignaciones se gestionan en el detalle de cada curso: el administrador las cambia y el coordinador las consulta (D-084)"] },
   { id: "calificaciones", ruta: "/calificaciones", titulo: "Calificaciones", descripcion: "Planes de calificación, cierre y publicación.", roles: ["admin"], estado: "provisional", modulo: "12. Calificaciones y ponderaciones",
     incluira: [TEXTO_ESCALA, "Plantillas institucionales con categorías", "Planes por curso y asignatura (la distribución suma exactamente cien puntos)", "Cierre, reapertura y publicación de calificaciones"],
     pendientes: ["Si la nota mínima puede variar por programa o asignatura", "Detalle de la redistribución de ponderaciones (v0.3 §23)", "Papel del coordinador en el cierre y la publicación (la matriz de permisos dice «Por definir»)"] },
@@ -83,7 +81,7 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Reportes y exportaciones en PDF y Excel según el alcance de cada rol", "Reporte final del estudiante"] },
 
   // ---------------------------------------------------------------- tutor
-  { id: "tutor-cursos", ruta: "/tutor/cursos", titulo: "Mis cursos y asignaturas", descripcion: "Cursos y asignaturas que tienes asignados.", roles: ["tutor"], estado: "provisional", modulo: "8. Cursos, módulos y asignaturas",
+  { id: "tutor-cursos", ruta: "/tutor/cursos", titulo: "Mis cursos y asignaturas", descripcion: "Cursos y asignaturas que tienes asignados.", roles: ["tutor"], estado: "implementada", modulo: "8. Cursos, módulos y asignaturas",
     incluira: ["Consulta de los cursos y asignaturas asignados", "Estudiantes matriculados en cada uno"] },
   { id: "tutor-actividades", ruta: "/tutor/actividades", titulo: "Actividades", descripcion: "Crea y administra las actividades de tus asignaturas.", roles: ["tutor"], estado: "provisional", modulo: "10. Actividades y entregas",
     incluira: ["Actividades con fechas, instrucciones y adjuntos", "Revisión y calificación de entregas", "Extensiones y reaperturas"] },
@@ -133,6 +131,11 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
     prefijo: "/cursos/",
     segmento: /^[A-Za-z0-9_-]{1,40}$/,
     definicion: { id: "cursos-detalle", titulo: "Curso", descripcion: "Datos del curso y su estructura de módulos y asignaturas.", roles: GESTION, estado: "implementada", modulo: "8. Cursos, módulos y asignaturas" },
+  },
+  {
+    prefijo: "/tutor/cursos/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "tutor-cursos-detalle", titulo: "Curso", descripcion: "Estructura del curso y estudiantes matriculados, según tu asignación.", roles: ["tutor"], estado: "implementada", modulo: "8. Cursos, módulos y asignaturas" },
   },
 ]
 

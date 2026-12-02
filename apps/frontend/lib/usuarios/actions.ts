@@ -5,6 +5,7 @@ import { leerSesion } from "@/lib/auth/session"
 import type { Role } from "@/lib/types"
 import {
   actualizarRoles,
+  contarAsignacionesTutorVigentes,
   crearUsuario,
   desactivarUsuario,
   reactivarUsuario,
@@ -40,6 +41,14 @@ export async function actualizarRolesAction(id: string, roles: Role[]): Promise<
 
 export async function desactivarUsuarioAction(id: string, motivo: string): Promise<ResultadoAccion> {
   return ejecutar(() => desactivarUsuario(id, motivo.slice(0, 500)))
+}
+
+/** Número de asignaciones de tutor vigentes de la cuenta, o `null` si no se pudo consultar (D-092: la advertencia no bloquea). */
+export async function asignacionesTutorVigentesAction(id: string): Promise<number | null> {
+  const sesion = await leerSesion()
+  if (sesion?.rolActivo !== "admin") return null
+  const r = await contarAsignacionesTutorVigentes(id)
+  return r.ok && Number.isInteger(r.datos.total) ? r.datos.total : null
 }
 
 export async function reactivarUsuarioAction(id: string): Promise<ResultadoAccion> {

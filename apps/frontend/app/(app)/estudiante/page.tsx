@@ -177,6 +177,7 @@ export default async function MiCursoPage() {
           </CardContent>
         </Card>
 
+        {modoAuth() !== "backend" && (
         <Card>
           <CardHeader>
             <CardTitle>Tu tutor</CardTitle>
@@ -210,19 +211,23 @@ export default async function MiCursoPage() {
             </CardFooter>
           )}
         </Card>
+        )}
       </div>
     </>
   )
 }
 
-/** El avance, las entregas y el tutor todavía no leen del backend. */
+/** El avance y las entregas todavía no leen del backend; los tutores reales salen de la estructura del curso (D-087, D-088). */
 function AvisoEjemplo({ matriculaReal }: { matriculaReal: boolean }) {
   return (
     <Alert>
       <Info />
       <AlertTitle>Datos de ejemplo</AlertTitle>
       <AlertDescription>
-        El avance del curso, las próximas entregas y el tutor que ves en esta página son de ejemplo: todavía no vienen del sistema.{matriculaReal && " Tu matrícula sí es real."}
+        {modoAuth() === "backend"
+          ? "El avance del curso y las próximas entregas que ves en esta página son de ejemplo: todavía no vienen del sistema."
+          : "El avance del curso, las próximas entregas y el tutor que ves en esta página son de ejemplo: todavía no vienen del sistema."}
+        {matriculaReal && " Tu matrícula, la estructura del curso y sus tutores sí son reales."}
       </AlertDescription>
     </Alert>
   )

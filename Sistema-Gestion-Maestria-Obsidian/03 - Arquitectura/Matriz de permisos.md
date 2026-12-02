@@ -8,8 +8,8 @@ El alcance lo delimitan las asignaciones: el coordinador ve **sus programas**; e
 | Módulo / acción | Administrador | Coordinador | Tutor | Postulante / Estudiante | Fuente |
 |---|---|---|---|---|---|
 | Cuentas, roles y asignaciones | Gestiona (global) | — | — | Gestiona sus datos personales | §2.2, §2.6, §2.7 |
-| Reasignar programas, cursos y asignaturas | Sí | Por definir | — | — | §2.5 |
-| Asignar y seguir tutores | Global | Sus programas (alcance por confirmar) | — | — | §2.3 |
+| Reasignar programas, cursos y asignaturas | Sí | Cursos y asignaturas: no (D-084); programas: por definir | — | — | §2.5, D-084 |
+| Asignar y seguir tutores | Asigna, suspende, reactiva, finaliza y reasigna (único, D-084) | Consulta las de sus programas con historial y motivos (D-095) | — | Ve los tutores activos de su curso (D-088) | §2.3, §2.4, D-084…D-101 |
 | Datos institucionales, logotipo y tema | Gestiona | — | — | — | §3 |
 | Catálogo de tipos de documento | Gestiona (D-023) | — | — | — | D-023 |
 | Facultades y períodos | Gestiona | Consulta períodos activos de sus programas | — | — | §4.1, §4.3–4.4 |
@@ -26,7 +26,7 @@ El alcance lo delimitan las asignaciones: el coordinador ve **sus programas**; e
 | Matrículas: registrar, consultar y descargar comprobante | Global | Sus programas (D-067) | — | Consulta y descarga solo las propias (lo ajeno es 404) | §2.3, §8, D-067 |
 | Retiro de matrícula | Global | Sus programas | — | — | D-033, D-035 |
 | Verificación pública del comprobante | Público, sin sesión | Ídem | Ídem | Ídem | D-066, D-074 |
-| Cursos, módulos y asignaturas | Global: lista, edita y crea estructura | Sus programas (lo de fuera es 404) | Sin acceso todavía: llega con las asignaciones de tutores (fase B) | Solo su curso, con la matrícula Vigente (D-082) | §2.3, §9, D-082 |
+| Cursos, módulos y asignaturas | Global: lista, edita y crea estructura | Sus programas (lo de fuera es 404) | Los cursos que alcanza con una asignación activa: estructura y estudiantes (D-085, D-086, D-094); solo lectura con el curso Finalizado o Suspendido (D-089, D-098) | Solo su curso, con la matrícula Vigente (D-082) | §2.3, §9, D-082 |
 | Grupos de estudiantes | Global (D-037) | Por definir | Gestiona; único que mueve estudiantes | Se incorpora si el tutor lo permite | §9.4 |
 | Actividades y entregas | Global | Sus programas; puede reabrir | Crea, revisa y califica las de sus asignaturas | Entrega las propias | §10 |
 | Evaluaciones en línea | Global | Sus programas | Crea y califica las de sus asignaturas | Realiza las disponibles | §11 |
