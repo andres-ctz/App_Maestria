@@ -26,7 +26,7 @@ El alcance lo delimitan las asignaciones: el coordinador ve **sus programas**; e
 | Matrículas: registrar, consultar y descargar comprobante | Global | Sus programas (D-067) | — | Consulta y descarga solo las propias (lo ajeno es 404) | §2.3, §8, D-067 |
 | Retiro de matrícula | Global | Sus programas | — | — | D-033, D-035 |
 | Verificación pública del comprobante | Público, sin sesión | Ídem | Ídem | Ídem | D-066, D-074 |
-| Cursos, módulos y asignaturas | Global | Sus programas | Consulta los asignados | Consulta los matriculados | §2.3, §9 |
+| Cursos, módulos y asignaturas | Global: lista, edita y crea estructura | Sus programas (lo de fuera es 404) | Sin acceso todavía: llega con las asignaciones de tutores (fase B) | Solo su curso, con la matrícula Vigente (D-082) | §2.3, §9, D-082 |
 | Grupos de estudiantes | Global (D-037) | Por definir | Gestiona; único que mueve estudiantes | Se incorpora si el tutor lo permite | §9.4 |
 | Actividades y entregas | Global | Sus programas; puede reabrir | Crea, revisa y califica las de sus asignaturas | Entrega las propias | §10 |
 | Evaluaciones en línea | Global | Sus programas | Crea y califica las de sus asignaturas | Realiza las disponibles | §11 |

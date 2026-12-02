@@ -243,11 +243,29 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
 - **Pendientes menores:**
   - a 360 px, el icono del menú lateral se solapa con «Buscar…» en la barra superior; es anterior a este módulo y no es de matrículas.
 
+## Cursos y «Mi curso» (fase A) — 01/12/2026
+- **`/cursos` (administrador y coordinador):** lista real de cursos con su estado derivado (D-077).
+- **`/cursos/<id>`:** detalle y estructura (módulos y asignaturas) con diálogos para crear, editar, mover y quitar. Los errores 409 (módulo con asignaturas, nombre repetido, estructura de solo lectura o bloqueada) salen traducidos en el diálogo. Con el curso En curso aparece el aviso de edición parcial y Quitar y Mover quedan deshabilitados (D-080).
+- **«Mi curso» (`/estudiante`):** estructura real del curso de la matrícula Vigente (D-082), sin «docente» ni «créditos» (D-083).
+- **Rutas con parámetro:** `/cursos/<id>` se admite con `RUTAS_CON_PARAMETRO` en `lib/modules.ts`, que solo acepta un segmento con formato de identificador; el acceso es el de la ruta base.
+- **Código:** `lib/cursos/{tipos,api,actions}.ts` y pruebas en `tests/`.
+- **Verificado en el navegador el 01/12/2026:**
+  - el administrador ve la lista real de 4 cursos;
+  - en un curso En preparación creó un módulo y una asignatura dentro; el 409 al quitar un módulo con asignaturas y el de nombre repetido con otras mayúsculas salen traducidos en el diálogo; movió la asignatura a directa, la quitó y quitó el módulo;
+  - el foco vuelve al botón al cerrar el diálogo y, cuando el botón desaparece, al encabezado «Estructura del curso»;
+  - en el curso En curso aparece el aviso de edición parcial y Quitar y Mover están deshabilitados;
+  - sin desbordes a 320, 360 y 390 px;
+  - el coordinador de otro programa solo ve su curso y recibe 404 en el de Gestión Pública;
+  - Valeria ve en «Mi curso» la estructura real (módulo Fundamentos con 2 asignaturas y Estadística Básica directa) junto a su matrícula, y al abrir `/cursos/<id>` la envían a `/sin-acceso`.
+- **Pendientes menores:**
+  - no existe una página 404 propia: sale la de Next en inglés («This page could not be found»); es anterior a este módulo y afecta a toda la app;
+  - a 360 px sigue el solape del icono del menú con «Buscar…» (anterior).
+
 ## Siguiente paso
-Propuesta, por confirmar con el usuario: cursos, módulos y asignaturas (§9). Al existir el modelo Curso, la matrícula se vinculará también al curso (D-068) y «Mi curso» podrá usar datos reales.
+Propuesta, por confirmar con el usuario: fase B, asignaciones de tutores a cursos y asignaturas. Requiere decidir antes los pendientes C y D de [[Decisiones pendientes]] (quién asigna y reasigna, alcance tutor-curso frente a tutor-asignatura, tutor y estudiante) y los tres pendientes nuevos de D-080 y D-078.
 
 ## Pantallas por módulo
-Las desarrolladas incluyen matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
+Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
 
 - Acceso: login, registro de postulantes, recuperación de contraseña y verificación de correo.
 - Catálogo público de convocatorias.
@@ -255,7 +273,7 @@ Las desarrolladas incluyen matrículas y la verificación pública, además del 
 - Convocatorias, postulaciones y revisión documental.
 - Admisiones y lista de espera.
 - Matrículas y verificación pública del comprobante.
-- Cursos, módulos, asignaturas y grupos.
+- Cursos, módulos y asignaturas (hecho); grupos (pendiente).
 - Actividades, entregas y evaluaciones en línea, con banco de preguntas.
 - Calificaciones: planes, cierre y publicación.
 - Notificaciones y preferencias.

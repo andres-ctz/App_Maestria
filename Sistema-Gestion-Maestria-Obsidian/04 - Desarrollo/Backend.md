@@ -224,6 +224,23 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - **Verificado:** `pnpm build` correcto y 183 pruebas con Jest ejecutadas con `PRUEBAS_BD=true` (incluyen las de integración contra PostgreSQL local).
 - **Pendiente menor:** una ejecución fallida de las pruebas de integración dejó restos en la base local; se limpiaron y la limpieza actual funciona.
 
-**Siguiente módulo (propuesta, por confirmar con el usuario):** cursos, módulos y asignaturas (§9). Al existir el modelo Curso se añadirá la relación de la matrícula con el curso (D-068).
+### Cursos, módulos y asignaturas (fase A) — 01/12/2026
+- **Migraciones `cursos_modulos_asignaturas` y `cursos_nombre_unico_sin_mayusculas`:**
+  - tablas `cursos` (1:1 con la convocatoria, D-076), `modulos_curso` y `asignaturas`; todas las claves foráneas con RESTRICT;
+  - la migración crea un curso por cada convocatoria existente, con su nombre y descripción (D-078);
+  - clave foránea compuesta `(modulo_id, curso_id)` en las asignaturas: el módulo debe ser del mismo curso (§19.6);
+  - CHECK de nombre no vacío y nombres únicos dentro del curso sin distinguir mayúsculas, con índices sobre `lower(nombre)` (D-081).
+- **Estado derivado (D-077):** no se guarda; sale del estado de la convocatoria. El curso nace con la convocatoria y se duplica con ella (D-079, la copia no lleva fechas, estudiantes ni tutores).
+- **Rutas:** `/cursos` (lista, detalle, edición, crear módulos y asignaturas), `/modulos/:id` y `/asignaturas/:id` (editar y quitar) para administrador (global) y coordinador (sus programas; fuera de alcance, 404), y `/mi-curso` para el estudiante con matrícula Vigente (D-082). Detalle en [[API y endpoints]].
+- **Reglas de edición (D-080):** libre en Borrador, Programada, Abierta y Preparación; En curso solo permite crear y editar nombre, descripción y orden (no quitar ni mover); Cerrada, Cancelada y Suspendida, solo consulta. Quitar un módulo con asignaturas es 409 (D-081). Cada cambio queda en la auditoría.
+- **Mejoras tras la revisión:**
+  - bloqueo `FOR SHARE` de la convocatoria al editar la estructura, para que no cambie de estado (`cambiarEstado`) a mitad de la operación;
+  - la copia al duplicar no pierde ningún módulo: lee la estructura de origen con una lectura consistente;
+  - un nombre en blanco responde 400 (`nombre-vacio`) en lugar de llegar a la base;
+  - la unicidad de nombres ya no distingue mayúsculas.
+- **Verificado:** `pnpm build` correcto y 249 pruebas con Jest ejecutadas con `PRUEBAS_BD=true` (con las de integración contra PostgreSQL local); el seed es idempotente y no quedan restos en la base.
+- **Pendientes de decisión (sección E de [[Decisiones pendientes]]):** estructura con la convocatoria Suspendida, ediciones permitidas con el curso En curso y edición del nombre y descripción según el estado. Provisionalmente se aplicó lo más restrictivo.
+
+**Siguiente módulo (propuesta, por confirmar con el usuario):** fase B, asignaciones de tutores a cursos y asignaturas. Antes hay que decidir los pendientes C y D (quién asigna y reasigna, alcance tutor-curso frente a tutor-asignatura, tutor y estudiante) y los tres nuevos de D-080 y D-078.
 
 **Pendiente:** autorización por asignación de tutores, asignaciones de tutores (requieren cursos y asignaturas), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.
