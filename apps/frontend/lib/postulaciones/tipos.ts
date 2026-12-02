@@ -96,7 +96,7 @@ export interface PostulacionResumenApi {
 
 /** Formatos y tamaño aceptados (§15.2, D-049). El backend los vuelve a comprobar. */
 export const ACEPTA_ARCHIVOS = ".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.zip"
-export const TAMANO_MAXIMO_MB = 20
+export { TAMANO_MAXIMO_MB } from "@/lib/config/archivos"
 
 export function tamanoLegible(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`

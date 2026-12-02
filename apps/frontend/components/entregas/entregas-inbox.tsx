@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { Inbox } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -10,40 +9,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { EntregaReview } from "@/components/entregas/entrega-review"
 import { RiskBadge } from "@/components/status/risk-badge"
 import { relativeDays } from "@/lib/format"
-import type { Entrega, EstadoRevision, Estudiante } from "@/lib/types"
+import type { Entrega, Estudiante } from "@/lib/types"
 
-type Tab = "pendiente" | "en-correccion" | "resueltas"
+type Tab = "pendiente" | "revisadas"
 
-export function EntregasInbox({
-  initial,
-  estudiantes,
-  revisor,
-}: {
-  initial: Entrega[]
-  estudiantes: Estudiante[]
-  revisor: string
-}) {
-  const [items, setItems] = useState(initial)
+/** Bandeja de ejemplo: solo muestra las entregas de demostración, sin decidir sobre ellas (la revisión llega en la fase B). */
+export function EntregasInbox({ initial, estudiantes }: { initial: Entrega[]; estudiantes: Estudiante[] }) {
+  const items = initial
   const byId = new Map(estudiantes.map((p) => [p.id, p]))
 
   const groups: Record<Tab, Entrega[]> = {
     pendiente: items.filter((e) => e.estado === "pendiente"),
-    "en-correccion": items.filter((e) => e.estado === "en-correccion"),
-    resueltas: items.filter((e) => e.estado === "aprobado" || e.estado === "rechazado"),
-  }
-
-  function handleDecision(id: string, estado: EstadoRevision, feedback: string) {
-    setItems((prev) =>
-      prev.map((e) =>
-        e.id === id
-          ? {
-              ...e,
-              estado,
-              versiones: [{ ...e.versiones[0], estado, feedback: feedback || undefined, revisor }, ...e.versiones.slice(1)],
-            }
-          : e,
-      ),
-    )
+    revisadas: items.filter((e) => e.estado === "aprobado"),
   }
 
   return (
@@ -52,10 +29,9 @@ export function EntregasInbox({
         <TabsTrigger value="pendiente">
           Pendientes <Badge variant="secondary">{groups.pendiente.length}</Badge>
         </TabsTrigger>
-        <TabsTrigger value="en-correccion">
-          En corrección <Badge variant="secondary">{groups["en-correccion"].length}</Badge>
+        <TabsTrigger value="revisadas">
+          Revisadas <Badge variant="secondary">{groups.revisadas.length}</Badge>
         </TabsTrigger>
-        <TabsTrigger value="resueltas">Resueltas</TabsTrigger>
       </TabsList>
       {(Object.keys(groups) as Tab[]).map((tab) => (
         <TabsContent key={tab} value={tab} className="pt-2">
@@ -95,7 +71,7 @@ export function EntregasInbox({
                       </span>
                     </CardHeader>
                     <CardContent>
-                      <EntregaReview entrega={e} onDecision={handleDecision} />
+                      <EntregaReview entrega={e} />
                     </CardContent>
                   </Card>
                 )

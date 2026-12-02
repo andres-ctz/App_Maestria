@@ -26,9 +26,9 @@ import {
   enviarPostulacionAction,
   quitarArchivoAction,
   reenviarCorreccionAction,
-  subirArchivoAction,
   type ResultadoPostulacion,
 } from "@/lib/postulaciones/actions"
+import { subirDocumentoPostulacion } from "@/lib/postulaciones/subida-cliente"
 import {
   ACEPTA_ARCHIVOS,
   TAMANO_MAXIMO_MB,
@@ -172,7 +172,7 @@ function Detalle({ inicial }: { inicial: PostulacionApi }) {
                 enviada={p.estado !== "borrador"}
                 editable={puedeEditar(d)}
                 ocupado={pendiente}
-                onSubir={(datos) => correr(() => subirArchivoAction(p.id, d.requisito.id, datos), "Archivo subido")}
+                onSubir={(archivo) => correr(() => subirDocumentoPostulacion(p.id, d.requisito.id, archivo), "Archivo subido")}
                 onQuitar={(archivoId) => correr(() => quitarArchivoAction(p.id, archivoId), "Archivo quitado")}
               />
             ))}
@@ -320,7 +320,7 @@ function Requisito({
   enviada: boolean
   editable: boolean
   ocupado: boolean
-  onSubir: (datos: FormData) => void
+  onSubir: (archivo: File) => void
   onQuitar: (archivoId: string) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -382,9 +382,7 @@ function Requisito({
             onChange={(e) => {
               const archivo = e.target.files?.[0]
               if (!archivo) return
-              const datos = new FormData()
-              datos.set("archivo", archivo)
-              onSubir(datos)
+              onSubir(archivo)
               e.target.value = ""
             }}
           />

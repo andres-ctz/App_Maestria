@@ -12,6 +12,8 @@ import { DeadlineBadge } from "@/components/status/deadline-badge"
 import { RevisionBadge } from "@/components/status/status-badge"
 import { MiMatricula } from "@/components/matriculas/mi-matricula"
 import { MiCursoEstructura } from "@/components/cursos/mi-curso-estructura"
+import { ProximasEntregas } from "@/components/actividades/estudiante-actividades"
+import { listarMisActividades } from "@/lib/actividades/api"
 import { modoAuth } from "@/lib/auth/constants"
 import { requerirSesion } from "@/lib/auth/session"
 import { listarMisCursos } from "@/lib/cursos/api"
@@ -34,12 +36,14 @@ export default async function MiCursoPage() {
     return <ErrorCarga mensaje={reales.mensaje} />
   }
   // La estructura (módulos y asignaturas) también es real (§9). Si falla, se avisa sin tirar el resto de la página.
-  const [estructura, grupos] = modoAuth() === "backend" ? await Promise.all([listarMisCursos(), listarMisGrupos()]) : [null, null]
+  const [estructura, grupos, actividades] = modoAuth() === "backend" ? await Promise.all([listarMisCursos(), listarMisGrupos(), listarMisActividades()]) : [null, null, null]
   const misCursos = estructura?.ok ? estructura.datos.cursos : []
   const errorEstructura = estructura && !estructura.ok ? estructura.mensaje : null
   // Grupos de estudiantes (§9.4): si fallan, el resto de la página sigue y se avisa.
   const gruposPorCurso = new Map((grupos?.ok ? grupos.datos.cursos : []).map((c) => [c.id, c]))
   const errorGrupos = grupos && !grupos.ok ? grupos.mensaje : null
+  // Actividades reales (§10): alimentan «Próximas entregas». Si fallan, el resto de la página sigue y se avisa.
+  const errorActividades = actividades && !actividades.ok ? actividades.mensaje : null
 
   if (!me && matriculas.length === 0) {
     return (
@@ -64,10 +68,15 @@ export default async function MiCursoPage() {
         </div>
         {errorEstructura && <ErrorCarga mensaje={errorEstructura} />}
         {errorGrupos && <ErrorCarga mensaje={errorGrupos} />}
+        {errorActividades && <ErrorCarga mensaje={errorActividades} />}
         <div className="grid gap-4 lg:grid-cols-3">
           <MiCursoEstructura cursos={misCursos} gruposPorCurso={gruposPorCurso} className="lg:col-span-2" />
         </div>
-        <AvisoEjemplo matriculaReal />
+        {actividades?.ok && (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <ProximasEntregas cursos={actividades.datos.cursos} ahora={new Date()} className="lg:col-span-2" />
+          </div>
+        )}
       </>
     )
   }
@@ -145,7 +154,7 @@ export default async function MiCursoPage() {
         <Card>
           <CardHeader>
             <CardTitle>Avance del curso</CardTitle>
-            <CardDescription>Ponderado por actividad</CardDescription>
+            <CardDescription>Ejemplo · la ponderación llega con las calificaciones (D-132)</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <span className="text-4xl font-semibold tabular-nums">{avance}%</span>
@@ -155,6 +164,14 @@ export default async function MiCursoPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
+        {/* Con el backend, «Próximas entregas» siempre es real (§10), aunque la cuenta exista en los datos de ejemplo. */}
+        {modoAuth() === "backend" ? (
+          actividades?.ok ? (
+            <ProximasEntregas cursos={actividades.datos.cursos} ahora={new Date()} className="lg:col-span-2" />
+          ) : errorActividades ? (
+            <div className="lg:col-span-2"><ErrorCarga mensaje={errorActividades} /></div>
+          ) : null
+        ) : (
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Próximas entregas</CardTitle>
@@ -182,6 +199,7 @@ export default async function MiCursoPage() {
             </ul>
           </CardContent>
         </Card>
+        )}
 
         {modoAuth() !== "backend" && (
         <Card>
@@ -223,7 +241,7 @@ export default async function MiCursoPage() {
   )
 }
 
-/** El avance y las entregas todavía no leen del backend; los tutores reales salen de la estructura del curso (D-087, D-088). */
+/** El avance ponderado no lee del backend (D-132) y, en la demostración, tampoco las entregas; los tutores reales salen de la estructura del curso (D-087, D-088). */
 function AvisoEjemplo({ matriculaReal }: { matriculaReal: boolean }) {
   return (
     <Alert>
@@ -231,8 +249,8 @@ function AvisoEjemplo({ matriculaReal }: { matriculaReal: boolean }) {
       <AlertTitle>Datos de ejemplo</AlertTitle>
       <AlertDescription>
         {modoAuth() === "backend"
-          ? "El avance del curso y las próximas entregas que ves en esta página son de ejemplo: todavía no vienen del sistema."
-          : "El avance del curso, las próximas entregas y el tutor que ves en esta página son de ejemplo: todavía no vienen del sistema."}
+          ? "El avance ponderado que ves en esta página es de ejemplo: la ponderación de las actividades llega con las calificaciones (D-132)."
+          : "El avance ponderado, las próximas entregas y el tutor que ves en esta página son de ejemplo: todavía no vienen del sistema."}
         {matriculaReal && " Tu matrícula, la estructura del curso y sus tutores sí son reales."}
       </AlertDescription>
     </Alert>

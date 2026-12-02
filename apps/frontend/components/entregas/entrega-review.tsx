@@ -6,9 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
-import { RevisionBadge } from "@/components/status/status-badge"
-import { VersionHistory } from "@/components/entregas/version-history"
-import { formatDateTime } from "@/lib/format"
+import { EstadoEjemplo, VersionHistory, fechaEjemplo } from "@/components/entregas/version-history"
 import type { Entrega, EstadoRevision } from "@/lib/types"
 
 export function EntregaReview({
@@ -46,10 +44,10 @@ export function EntregaReview({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="truncate text-sm font-medium">{latest.archivo}</span>
-            <RevisionBadge estado={latest.estado} />
+            <EstadoEjemplo estado={latest.estado} />
           </div>
           <span className="text-xs text-muted-foreground">
-            v{latest.version} · {latest.tamano} · {formatDateTime(latest.fecha)}
+            v{latest.version} · {latest.tamano} · {fechaEjemplo(latest.fecha)}
           </span>
         </div>
       </div>

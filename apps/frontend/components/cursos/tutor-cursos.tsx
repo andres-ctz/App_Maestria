@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Ban, Check, Info, Inbox, Mail, Users } from "lucide-react"
+import { Ban, Check, ClipboardList, Info, Inbox, Mail, Users } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -155,10 +155,16 @@ function Asignaturas({ asignaturas }: { asignaturas: AsignaturaTutorApi[] }) {
             </span>
             {a.descripcion && <span className="text-xs break-words text-muted-foreground">{a.descripcion}</span>}
             {a.alcanzada && (
-              <Link href={`/tutor/grupos/${encodeURIComponent(a.id)}`} aria-label={`Grupos de ${a.nombre}`} className="mt-1 flex w-fit items-center gap-1.5 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-                <Users className="size-3.5 shrink-0" aria-hidden />
-                Grupos
-              </Link>
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <Link href={`/tutor/grupos/${encodeURIComponent(a.id)}`} aria-label={`Grupos de ${a.nombre}`} className="flex w-fit items-center gap-1.5 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                  <Users className="size-3.5 shrink-0" aria-hidden />
+                  Grupos
+                </Link>
+                <Link href={`/tutor/actividades/${encodeURIComponent(a.id)}`} aria-label={`Actividades de ${a.nombre}`} className="flex w-fit items-center gap-1.5 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                  <ClipboardList className="size-3.5 shrink-0" aria-hidden />
+                  Actividades
+                </Link>
+              </div>
             )}
           </div>
         </li>

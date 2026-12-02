@@ -14,7 +14,6 @@ import {
   reenviarCorreccion,
   revisarDocumento,
   solicitarCorreccion,
-  subirArchivo,
   validarPostulacion,
   type PostulacionApi,
 } from "@/lib/postulaciones/api"
@@ -52,13 +51,6 @@ export async function postularAction(convocatoriaId: string): Promise<ResultadoA
   const r = await ejecutar(POSTULANTE, () => crearPostulacion(convocatoriaId))
   if (!r.ok) return r
   redirect(`/postulante/postulaciones?p=${encodeURIComponent(r.postulacion.id)}`)
-}
-
-export async function subirArchivoAction(postulacionId: string, requisitoId: string, datos: FormData): Promise<ResultadoPostulacion> {
-  const archivo = datos.get("archivo")
-  if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, mensaje: "Elige un archivo." }
-  if (archivo.size > TAMANO_MAXIMO_MB * 1024 * 1024) return { ok: false, mensaje: `El archivo supera ${TAMANO_MAXIMO_MB} MB.` }
-  return ejecutar(POSTULANTE, () => subirArchivo(postulacionId, requisitoId, archivo))
 }
 
 export async function quitarArchivoAction(postulacionId: string, archivoId: string): Promise<ResultadoPostulacion> {

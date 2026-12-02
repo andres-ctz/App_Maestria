@@ -1,18 +1,19 @@
 import type { Metadata } from "next"
 import { PageHeader } from "@/components/page-header"
-import { ActivityList } from "@/components/estudiante/activity-list"
-import { actividadesEstudiante } from "@/lib/mock-data"
+import { MisActividadesLista } from "@/components/actividades/estudiante-actividades"
+import { listarMisActividades } from "@/lib/actividades/api"
+import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
 
 export const metadata: Metadata = { title: "Mis actividades" }
 
-export default function ActividadesPage() {
+export default async function ActividadesPage() {
+  const contexto = await prepararPagina("/estudiante/actividades")
+  if (!contexto) return <Provisional ruta="/estudiante/actividades" />
+  const r = await listarMisActividades()
   return (
     <>
-      <PageHeader
-        title="Mis actividades"
-        description="Sube tus entregas antes de la fecha límite. Si tu tutor solicita correcciones, podrás enviar una nueva versión."
-      />
-      <ActivityList initial={actividadesEstudiante} />
+      <PageHeader title="Mis actividades" description="Actividades publicadas en las asignaturas de tu curso. Entrega tus archivos antes del vencimiento; después ya no se aceptan envíos." />
+      {r.ok ? <MisActividadesLista cursos={r.datos.cursos} ahora={new Date()} /> : <ErrorCarga mensaje={r.mensaje} />}
     </>
   )
 }

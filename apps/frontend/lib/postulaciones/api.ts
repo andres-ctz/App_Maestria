@@ -12,11 +12,6 @@ type Resp = { postulacion: PostulacionApi }
 export const listarMisPostulaciones = (historicas = false) =>
   llamarApi<PostulacionApi[]>(`/mis-postulaciones${historicas ? "?historicas=true" : ""}`)
 export const crearPostulacion = (convocatoriaId: string) => enviarApi<Resp>("/mis-postulaciones", "POST", { convocatoriaId })
-export const subirArchivo = (postulacionId: string, requisitoId: string, archivo: File) => {
-  const cuerpo = new FormData()
-  cuerpo.set("archivo", archivo, archivo.name)
-  return llamarApi<Resp>(`/mis-postulaciones/${id(postulacionId)}/documentos/${id(requisitoId)}/archivos`, { method: "POST", body: cuerpo })
-}
 export const quitarArchivo = (postulacionId: string, archivoId: string) =>
   enviarApi<Resp>(`/mis-postulaciones/${id(postulacionId)}/archivos/${id(archivoId)}/quitar`, "POST")
 export const enviarPostulacion = (postulacionId: string) => enviarApi<Resp>(`/mis-postulaciones/${id(postulacionId)}/enviar`, "POST")

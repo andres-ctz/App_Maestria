@@ -310,10 +310,36 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
   - el tema oscuro.
 - **Datos locales:** tras la prueba, Valeria quedó en el Grupo 2 del «ensayo final». Las pruebas de integración dejan 9 usuarios `…pruebas-grupos…` inactivos.
 
+## Actividades y entregas, fase A (§10) — 02/12/2026
+- **Decisiones:** D-131…D-159. Las D-142…D-159 son **provisionales** y quedan por confirmar con el usuario. Queda abierto para la fase B qué entrega cuenta si un estudiante cambió de grupo.
+- **Backend:**
+  - `src/actividades/`: actividades con versiones, adjuntos y registro de disponibilidad;
+  - entregas con intentos inmutables y una fotografía del grupo;
+  - archivos por uso: PowerPoint sí y ZIP no en las entregas;
+  - subida a disco temporal con guardias previas;
+  - fecha y hora en America/Guayaquil (`src/comun/zona-horaria.ts`).
+- **Frontend:**
+  - tutor: `/tutor/actividades`, `/tutor/actividades/<asignatura>` y `/tutor/actividades/<asignatura>/<actividad>`;
+  - estudiante: `/estudiante/actividades` y su detalle, y «Próximas entregas» reales en `/estudiante`;
+  - administrador y coordinador: sección de consulta en `/cursos/[id]` y `/cursos/[id]/actividades/<actividad>`.
+- **Subidas y descargas por manejadores de ruta:**
+  - `app/subidas/**` y `app/descargas/**`, con el cuerpo reenviado en flujo;
+  - `/subidas/` queda **fuera del proxy** (`proxy.ts`), porque Next recortaba en silencio los cuerpos de más de 10 MB; los manejadores comprueban ellos mismos sesión, rol, `Origin`, ids y tamaño.
+- **Arreglo de un fallo que ya existía:** la subida de documentos de postulación pasaba por una acción de servidor y se recortaba a 10 MB. Ahora va por `/subidas/postulaciones/<postulacion>/<requisito>`.
+- **Verificado en el navegador el 02/12/2026:**
+  - Villacís creó y publicó la actividad grupal «Informe grupal de lectura».
+  - Valeria entregó un PDF real desde el diálogo, a 360 px, con fotografía y quién cargó, y descargó el archivo.
+  - El coordinador consulta y descarga, sin botones.
+  - «Próximas entregas» muestra datos reales; corregido en la prueba, porque Valeria existe también en los datos de ejemplo.
+- **Por curl contra el backend real:**
+  - 15,7 MB pasan completos y 22 MB dan 413;
+  - la subida sin `Origin` da 403;
+  - el ZIP se rechaza.
+- **Sin verificar:** una subida válida de postulación de unos 15 MB (el seed no tiene postulaciones en borrador), el tema oscuro y el foco con lector de pantalla.
+- **Datos locales:** quedan las actividades «Ensayo de prueba HTTP» e «Informe grupal de lectura», con entregas de Valeria.
+
 ## Siguiente paso
-Actividades y entregas (§10), con entregas grupales (§10.8) sobre los conjuntos de grupos. Antes:
-- confirmar con el usuario las provisionales D-113…D-126;
-- resolver los pendientes de la sección E de [[Decisiones pendientes]].
+Fase B de §10: calificación, retroalimentación, publicación de la nota, intento que cuenta, ajustes grupales y penalizaciones manuales; «Entregas por revisar» real. Antes hay que confirmar las provisionales D-142…D-159 y decidir qué entrega cuenta si el estudiante cambió de grupo.
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.

@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { CursoDetalle } from "@/components/cursos/curso-detalle"
 import { TutoresCurso } from "@/components/cursos/tutores-curso"
 import { GruposCurso } from "@/components/grupos/grupos-curso"
+import { ActividadesCurso } from "@/components/actividades/actividades-curso"
+import { actividadesDeCurso } from "@/lib/actividades/api"
 import { listarTutoresDeCurso, verCurso, type CandidatoTutorApi } from "@/lib/cursos/api"
 import { gruposDeCurso } from "@/lib/grupos/api"
 import { listarUsuarios } from "@/lib/usuarios/api"
@@ -20,7 +22,7 @@ export default async function CursoPage({ params }: { params: Promise<{ id: stri
   if (!contexto) return <Provisional ruta="/cursos" />
   const esAdmin = contexto.sesion.rolActivo === "admin"
   // Los candidatos a tutor solo se piden con el rol activo de administrador: es quien asigna (D-084).
-  const [r, tutores, grupos, usuarios] = await Promise.all([verCurso(id), listarTutoresDeCurso(id), gruposDeCurso(id), esAdmin ? listarUsuarios({ rol: "tutor", estado: "activo", tamano: 100 }) : null])
+  const [r, tutores, grupos, actividades, usuarios] = await Promise.all([verCurso(id), listarTutoresDeCurso(id), gruposDeCurso(id), actividadesDeCurso(id), esAdmin ? listarUsuarios({ rol: "tutor", estado: "activo", tamano: 100 }) : null])
   if (!r.ok && r.estado === 404) notFound()
   const candidatos: CandidatoTutorApi[] | null = !esAdmin
     ? null
@@ -50,6 +52,7 @@ export default async function CursoPage({ params }: { params: Promise<{ id: stri
           <ErrorCarga mensaje={tutores.mensaje} />
         ))}
       {curso && (grupos.ok ? <GruposCurso datos={grupos.datos} /> : <ErrorCarga mensaje={grupos.mensaje} />)}
+      {curso && (actividades.ok ? <ActividadesCurso datos={actividades.datos} /> : <ErrorCarga mensaje={actividades.mensaje} />)}
     </>
   )
 }

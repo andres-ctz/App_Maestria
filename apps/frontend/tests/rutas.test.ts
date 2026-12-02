@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative, sep } from "node:path"
 import { describe, expect, it } from "vitest"
 import { destinoSeguro, puedeAcceder } from "@/lib/access"
@@ -212,5 +212,154 @@ describe("rutas de grupos /tutor/grupos y /tutor/grupos/<asignaturaId>", () => {
     }
     expect(puedeAcceder("/tutor/grupos/a/b", "tutor")).toBe(false)
     expect(destinoSeguro("//evil.example/tutor/grupos/abc", "tutor")).toBeNull()
+  })
+})
+
+const estudianteConMatricula = { situacion: { tienePostulaciones: true, tieneMatricula: true } }
+const sinMatricula = { situacion: { tienePostulaciones: true, tieneMatricula: false } }
+
+describe("rutas de actividades del tutor (§10)", () => {
+  it("el índice está implementado y es solo del tutor, con página propia", () => {
+    expect(buscarRuta("/tutor/actividades")?.estado).toBe("implementada")
+    expect(buscarRuta("/tutor/actividades")?.roles).toEqual(["tutor"])
+    expect(existsSync(join(raiz, "app", "(app)", "tutor", "actividades", "page.tsx"))).toBe(true)
+  })
+
+  it("/tutor/actividades/<asignaturaId> admite un segmento con formato de id", () => {
+    const r = buscarRuta("/tutor/actividades/cmx5mtwwi000jgpijfg1vmf7n")
+    expect(r?.id).toBe("tutor-actividades-asignatura")
+    expect(r?.roles).toEqual(["tutor"])
+    expect(buscarRuta("/tutor/actividades/cm1abc/")?.id).toBe("tutor-actividades-asignatura")
+    expect(existsSync(join(raiz, "app", "(app)", "tutor", "actividades", "[asignaturaId]", "page.tsx"))).toBe(true)
+  })
+
+  it("/tutor/actividades/<asignaturaId>/<actividadId> admite exactamente dos segmentos", () => {
+    const r = buscarRuta("/tutor/actividades/cmx5mtwwi000jgpijfg1vmf7n/cmx6gnja000035fij3kxvcmr4")
+    expect(r?.id).toBe("tutor-actividades-detalle")
+    expect(r?.roles).toEqual(["tutor"])
+    expect(r?.estado).toBe("implementada")
+    expect(buscarRuta("/tutor/actividades/a1/b2/")?.id).toBe("tutor-actividades-detalle")
+    expect(existsSync(join(raiz, "app", "(app)", "tutor", "actividades", "[asignaturaId]", "[actividadId]", "page.tsx"))).toBe(true)
+  })
+
+  it("no son comodines: tres segmentos, vacíos, recorridos y caracteres raros no se registran", () => {
+    const malas = [
+      "/tutor/actividades/a/b/c",
+      "/tutor/actividades//b",
+      "/tutor/actividades/a//b",
+      "/tutor/actividades/../b",
+      "/tutor/actividades/a/..",
+      "/tutor/actividades/a/%2e%2e",
+      "/tutor/actividades/%2e%2e/b",
+      "/tutor/actividades/a/b c",
+      "/tutor/actividades/a b/c",
+      "/tutor/actividades//evil.example",
+      "/tutor/actividadesX/a/b",
+      "/tutor/actividadesX/a",
+      "/otra/tutor/actividades/a/b",
+    ]
+    for (const ruta of malas) {
+      expect(buscarRuta(ruta)?.id, ruta).not.toBe("tutor-actividades-detalle")
+      expect(buscarRuta(ruta)?.id, ruta).not.toBe("tutor-actividades-asignatura")
+    }
+    expect(buscarRuta("/tutor/actividades/" + "a".repeat(41))).toBeUndefined()
+    expect(buscarRuta("/tutor/actividades/a/" + "b".repeat(41))).toBeUndefined()
+    expect(buscarRuta("/tutor/actividades/" + "a".repeat(41) + "/b")).toBeUndefined()
+    expect(esRutaPublica("/tutor/actividades/a/b")).toBe(false)
+  })
+
+  it("solo el tutor entra; administrador, coordinador y estudiante no", () => {
+    for (const ruta of ["/tutor/actividades", "/tutor/actividades/a1", "/tutor/actividades/a1/b2"]) {
+      expect(puedeAcceder(ruta, "tutor"), ruta).toBe(true)
+      expect(puedeAcceder(ruta, "admin"), ruta).toBe(false)
+      expect(puedeAcceder(ruta, "coordinador"), ruta).toBe(false)
+      expect(puedeAcceder(ruta, "postulante", estudianteConMatricula), ruta).toBe(false)
+    }
+    expect(puedeAcceder("/tutor/actividades/a/b/c", "tutor")).toBe(false)
+    expect(destinoSeguro("//evil.example/tutor/actividades/a/b", "tutor")).toBeNull()
+  })
+})
+
+describe("ruta de actividad del estudiante /estudiante/actividades/<actividadId>", () => {
+  it("se registra solo para quien tiene matrícula y con su propia página", () => {
+    const r = buscarRuta("/estudiante/actividades/cmx6gnja000035fij3kxvcmr4")
+    expect(r?.id).toBe("estudiante-actividades-detalle")
+    expect(r?.roles).toEqual(["postulante"])
+    expect(r?.requiere).toBe("matricula")
+    expect(existsSync(join(raiz, "app", "(app)", "estudiante", "actividades", "[actividadId]", "page.tsx"))).toBe(true)
+    expect(buscarRuta("/estudiante/actividades")?.estado).toBe("implementada")
+  })
+
+  it("el acceso depende de la matrícula y es solo del rol postulante/estudiante", () => {
+    expect(puedeAcceder("/estudiante/actividades/a1", "postulante", estudianteConMatricula)).toBe(true)
+    expect(puedeAcceder("/estudiante/actividades/a1", "postulante", sinMatricula)).toBe(false)
+    expect(puedeAcceder("/estudiante/actividades/a1", "postulante")).toBe(false)
+    for (const rol of ["admin", "coordinador", "tutor"] as const) expect(puedeAcceder("/estudiante/actividades/a1", rol), rol).toBe(false)
+  })
+
+  it("no es un comodín", () => {
+    for (const ruta of ["/estudiante/actividades/", "/estudiante/actividades/a/b", "/estudiante/actividades/..", "/estudiante/actividades/%2e%2e", "/estudiante/actividades//evil.example", "/estudiante/actividades/a b", "/estudiante/actividadesX/a"]) {
+      expect(buscarRuta(ruta)?.id, ruta).not.toBe("estudiante-actividades-detalle")
+    }
+    expect(buscarRuta("/estudiante/actividades/" + "a".repeat(41))).toBeUndefined()
+    expect(esRutaPublica("/estudiante/actividades/a1")).toBe(false)
+  })
+})
+
+describe("consulta de actividades de gestión /cursos/<id>/actividades/<actividadId>", () => {
+  it("se registra para administrador y coordinador y con su propia página", () => {
+    const r = buscarRuta("/cursos/cm1abc/actividades/cmx6gnja000035fij3kxvcmr4")
+    expect(r?.id).toBe("cursos-actividad-detalle")
+    expect(r?.roles).toEqual(["admin", "coordinador"])
+    expect(buscarRuta("/cursos/cm1abc/actividades/a1/")?.id).toBe("cursos-actividad-detalle")
+    expect(existsSync(join(raiz, "app", "(app)", "cursos", "[id]", "actividades", "[actividadId]", "page.tsx"))).toBe(true)
+  })
+
+  it("el tutor y el estudiante no entran; /cursos/<id> sigue siendo el detalle del curso", () => {
+    const ruta = "/cursos/cm1abc/actividades/a1"
+    expect(puedeAcceder(ruta, "admin")).toBe(true)
+    expect(puedeAcceder(ruta, "coordinador")).toBe(true)
+    expect(puedeAcceder(ruta, "tutor")).toBe(false)
+    expect(puedeAcceder(ruta, "postulante", estudianteConMatricula)).toBe(false)
+    expect(buscarRuta("/cursos/cm1abc")?.id).toBe("cursos-detalle")
+  })
+
+  it("no es un comodín", () => {
+    const malas = ["/cursos/a/actividades", "/cursos/a/actividades/", "/cursos/a/actividades/b/c", "/cursos/a/otra/b", "/cursos//actividades/b", "/cursos/../actividades/b", "/cursos/a/actividades/..", "/cursos/a/actividades/%2e%2e", "/cursos/a/actividades//evil.example", "/cursos/a b/actividades/c", "/cursosX/a/actividades/b"]
+    for (const ruta of malas) expect(buscarRuta(ruta)?.id, ruta).not.toBe("cursos-actividad-detalle")
+    expect(buscarRuta("/cursos/a/actividades/" + "b".repeat(41))).toBeUndefined()
+    expect(buscarRuta("/cursos/" + "a".repeat(41) + "/actividades/b")).toBeUndefined()
+    expect(esRutaPublica("/cursos/a/actividades/b")).toBe(false)
+  })
+})
+
+describe("descargas y subidas de actividades", () => {
+  it("existen los route handlers y solo la subida exporta POST", () => {
+    for (const ruta of [["descargas", "actividades", "[actividadId]", "adjuntos", "[archivoId]"], ["descargas", "intentos", "[intentoId]", "[archivoId]"]]) {
+      expect(existsSync(join(raiz, "app", ...ruta, "route.ts")), ruta.join("/")).toBe(true)
+    }
+    for (const ruta of [["subidas", "actividades", "[actividadId]", "intentos"], ["subidas", "actividades", "[actividadId]", "adjuntos"]]) {
+      const archivo = join(raiz, "app", ...ruta, "route.ts")
+      expect(existsSync(archivo), ruta.join("/")).toBe(true)
+      const texto = readFileSync(archivo, "utf-8")
+      expect(texto).toMatch(/export async function POST/)
+      expect(texto).not.toMatch(/export async function (GET|PUT|PATCH|DELETE)/)
+    }
+  })
+
+  it("el proxy no se ejecuta en /subidas/<…> (no copia el cuerpo, tope de 10 MB) pero sí en el resto", async () => {
+    const { config } = await import("@/proxy")
+    const { unstable_doesMiddlewareMatch: coincide } = await import("next/experimental/testing/server")
+    const c = (url: string) => coincide({ config, url })
+    expect(c("/subidas/a/intentos")).toBe(false)
+    expect(c("/subidas/actividades/a1/adjuntos")).toBe(false)
+    expect(c("/subidas/postulaciones/p1/r1")).toBe(false)
+    for (const url of ["/subidas", "/subidasX/a", "/x/subidas/a", "/descargas/intentos/i1/f1", "/descargas/actividades/a1/adjuntos/f1", "/postulante/postulaciones", "/tutor/actividades"]) expect(c(url), url).toBe(true)
+  })
+
+  it("nada bajo app/subidas es una página (solo manejadores POST sin sesión previa del proxy)", () => {
+    const paginas = listarPaginas(join(raiz, "app", "subidas"))
+    expect(paginas).toEqual([])
+    for (const g of grupos) expect(existsSync(join(raiz, "app", g, "subidas")), g).toBe(false)
   })
 })

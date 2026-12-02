@@ -40,9 +40,10 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "dashboard", ruta: "/dashboard", titulo: "Panel ejecutivo", descripcion: "Visión consolidada de retención, riesgo académico y vencimientos próximos.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   { id: "estudiantes", ruta: "/estudiantes", titulo: "Estudiantes y seguimiento", descripcion: "Prioriza intervenciones según el nivel de riesgo.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   { id: "tutor", ruta: "/tutor", titulo: "Mis estudiantes", descripcion: "Seguimiento de los estudiantes de tus cursos (próximamente).", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
-  { id: "tutor-entregas", ruta: "/tutor/entregas", titulo: "Entregas por revisar", descripcion: "Revisión de las entregas de actividades de tus estudiantes.", roles: ["tutor"], estado: "implementada", modulo: "10. Actividades y entregas" },
+  { id: "tutor-entregas", ruta: "/tutor/entregas", titulo: "Entregas por revisar", descripcion: "Bandeja de revisión de entregas (ejemplo): llegará con la revisión y la calificación.", roles: ["tutor"], estado: "implementada", modulo: "10. Actividades y entregas",
+    pendientes: ["Datos reales de la bandeja, revisión y calificación de entregas (fase B, D-141). Por ahora ves las entregas de cada actividad en Actividades"] },
   { id: "estudiante", ruta: "/estudiante", titulo: "Mi curso", descripcion: "Estado de tu matrícula, avance y próximas entregas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "7. Matrículas" },
-  { id: "estudiante-actividades", ruta: "/estudiante/actividades", titulo: "Mis actividades", descripcion: "Entrega tus actividades antes de la fecha límite.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "10. Actividades y entregas" },
+  { id: "estudiante-actividades", ruta: "/estudiante/actividades", titulo: "Mis actividades", descripcion: "Consulta tus actividades y entrégalas antes del vencimiento.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "10. Actividades y entregas" },
   { id: "sin-acceso", ruta: "/sin-acceso", titulo: "Sin acceso", descripcion: "No tienes permiso para ver esta sección.", roles: TODOS, estado: "implementada" },
 
   // ---------------------------------------------------------------- administración y gestión
@@ -83,8 +84,9 @@ export const RUTAS: DefinicionRuta[] = [
   // ---------------------------------------------------------------- tutor
   { id: "tutor-cursos", ruta: "/tutor/cursos", titulo: "Mis cursos y asignaturas", descripcion: "Cursos y asignaturas que tienes asignados.", roles: ["tutor"], estado: "implementada", modulo: "8. Cursos, módulos y asignaturas",
     incluira: ["Consulta de los cursos y asignaturas asignados", "Estudiantes matriculados en cada uno"] },
-  { id: "tutor-actividades", ruta: "/tutor/actividades", titulo: "Actividades", descripcion: "Crea y administra las actividades de tus asignaturas.", roles: ["tutor"], estado: "provisional", modulo: "10. Actividades y entregas",
-    incluira: ["Actividades con fechas, instrucciones y adjuntos", "Revisión y calificación de entregas", "Extensiones y reaperturas"] },
+  { id: "tutor-actividades", ruta: "/tutor/actividades", titulo: "Actividades", descripcion: "Crea y administra las actividades de tus asignaturas y consulta sus entregas.", roles: ["tutor"], estado: "implementada", modulo: "10. Actividades y entregas",
+    incluira: ["Actividades individuales o por grupo, con fechas, instrucciones y adjuntos", "Entregas de los estudiantes con sus intentos y archivos, y quién falta por entregar"],
+    pendientes: ["Revisión y calificación de entregas (fase B)", "Extensiones y reaperturas (fase C)"] },
   { id: "tutor-evaluaciones", ruta: "/tutor/evaluaciones", titulo: "Evaluaciones", descripcion: "Evaluaciones en línea y banco de preguntas.", roles: ["tutor"], estado: "provisional", modulo: "11. Evaluaciones en línea",
     incluira: ["Evaluaciones con tiempo e intentos", "Banco de preguntas por asignatura y tema", "Calificación de los intentos"] },
   { id: "tutor-calificaciones", ruta: "/tutor/calificaciones", titulo: "Calificaciones", descripcion: "Calificaciones de tus asignaturas.", roles: ["tutor"], estado: "provisional", modulo: "12. Calificaciones y ponderaciones",
@@ -136,6 +138,26 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
     prefijo: "/tutor/cursos/",
     segmento: /^[A-Za-z0-9_-]{1,40}$/,
     definicion: { id: "tutor-cursos-detalle", titulo: "Curso", descripcion: "Estructura del curso y estudiantes matriculados, según tu asignación.", roles: ["tutor"], estado: "implementada", modulo: "8. Cursos, módulos y asignaturas" },
+  },
+  {
+    prefijo: "/tutor/actividades/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "tutor-actividades-asignatura", titulo: "Actividades de la asignatura", descripcion: "Actividades de una asignatura que tienes asignada.", roles: ["tutor"], estado: "implementada", modulo: "10. Actividades y entregas" },
+  },
+  {
+    prefijo: "/tutor/actividades/",
+    segmento: /^[A-Za-z0-9_-]{1,40}\/[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "tutor-actividades-detalle", titulo: "Actividad", descripcion: "Datos de la actividad, sus adjuntos, entregas e historial.", roles: ["tutor"], estado: "implementada", modulo: "10. Actividades y entregas" },
+  },
+  {
+    prefijo: "/cursos/",
+    segmento: /^[A-Za-z0-9_-]{1,40}\/actividades\/[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "cursos-actividad-detalle", titulo: "Actividad", descripcion: "Consulta de una actividad del curso y sus entregas.", roles: GESTION, estado: "implementada", modulo: "10. Actividades y entregas" },
+  },
+  {
+    prefijo: "/estudiante/actividades/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "estudiante-actividades-detalle", titulo: "Actividad", descripcion: "Instrucciones, adjuntos e intentos de una actividad de tu curso.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "10. Actividades y entregas" },
   },
   {
     prefijo: "/tutor/grupos/",

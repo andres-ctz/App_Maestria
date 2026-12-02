@@ -52,5 +52,7 @@ function irAlLogin(request: NextRequest, pathname: string) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)"],
+  // `/subidas/` queda fuera: con el proxy activo Next copia el cuerpo de cada petición en memoria (tope de 10 MB) y recortaría
+  // los envíos de archivos. Esos manejadores comprueban origen, sesión y rol por sí mismos (lib/actividades/reenvio.ts).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|subidas/|.*\\..*).*)"],
 }

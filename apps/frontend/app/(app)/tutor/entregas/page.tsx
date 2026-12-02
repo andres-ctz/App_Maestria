@@ -1,4 +1,6 @@
 import type { Metadata } from "next"
+import { Info } from "lucide-react"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { PageHeader } from "@/components/page-header"
 import { EntregasInbox } from "@/components/entregas/entregas-inbox"
 import { requerirSesion } from "@/lib/auth/session"
@@ -15,13 +17,16 @@ export default async function EntregasPage() {
     <>
       <PageHeader
         title="Entregas por revisar"
-        description="Aprueba, solicita corrección o rechaza con retroalimentación. Cada decisión queda versionada y auditada."
+        description="Así se verá la bandeja de revisión. La revisión y la calificación de las entregas llegan después (D-141)."
       />
-      <EntregasInbox
-        initial={entregas.filter((e) => ids.has(e.estudianteId))}
-        estudiantes={mine}
-        revisor={cuenta.nombre}
-      />
+      <Alert role="note">
+        <Info />
+        <AlertTitle>Datos de ejemplo</AlertTitle>
+        <AlertDescription>
+          Esta bandeja es un ejemplo y todavía no revisa nada. Las entregas reales de tus estudiantes, con sus intentos y archivos, las ves en cada actividad, en Actividades.
+        </AlertDescription>
+      </Alert>
+      <EntregasInbox initial={entregas.filter((e) => ids.has(e.estudianteId))} estudiantes={mine} />
     </>
   )
 }
