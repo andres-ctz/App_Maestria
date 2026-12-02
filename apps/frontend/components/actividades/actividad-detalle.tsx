@@ -9,7 +9,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { ToneBadge } from "@/components/status/status-badge"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { DisponibilidadBadge, TextoLargo, useDialogos } from "@/components/actividades/comunes"
-import { DialogoAgregarAdjunto, DialogoEntrega, DialogoEstadoActividad, DialogoQuitarAdjunto } from "@/components/actividades/dialogos-tutor"
+import { DialogoAgregarAdjunto, DialogoEntrega, DialogoEstadoActividad, DialogoPublicarCalificaciones, DialogoQuitarAdjunto, DialogoSinEntrega } from "@/components/actividades/dialogos-tutor"
 import { EntregasActividad } from "@/components/actividades/entregas-actividad"
 import { DialogoActividad } from "@/components/actividades/formulario-actividad"
 import {
@@ -27,7 +27,14 @@ import {
   type SujetoEntregaApi,
 } from "@/lib/actividades/tipos"
 
-type Dialogo = { t: "editar" } | { t: "estado"; accion: AccionActividad } | { t: "agregarAdjunto" } | { t: "quitarAdjunto"; adjunto: AdjuntoApi } | { t: "entrega"; sujeto: SujetoEntregaApi }
+type Dialogo =
+  | { t: "editar" }
+  | { t: "estado"; accion: AccionActividad }
+  | { t: "agregarAdjunto" }
+  | { t: "quitarAdjunto"; adjunto: AdjuntoApi }
+  | { t: "entrega"; sujeto: SujetoEntregaApi }
+  | { t: "publicarCalificaciones" }
+  | { t: "sinEntrega"; sujeto: SujetoEntregaApi | null }
 
 const claseResumen = "flex cursor-pointer items-center gap-2 rounded-sm text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 const claseEnlace = "inline-flex min-w-0 items-center gap-1.5 rounded-sm text-sm font-medium break-all text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
@@ -223,7 +230,12 @@ export function ActividadDetalle({
           ) : entregas && (a.disponibilidad === "borrador" || a.disponibilidad === "programada") && entregas.sujetos.every((s) => s.intentosUsados === 0) ? (
             <p className="text-sm text-muted-foreground">La actividad todavía no es visible: aún no recibe entregas.</p>
           ) : entregas ? (
-            <EntregasActividad entregas={entregas} onVer={(s) => dlg.abrir({ t: "entrega", sujeto: s })} />
+            <EntregasActividad
+              entregas={entregas}
+              onVer={(s) => dlg.abrir({ t: "entrega", sujeto: s })}
+              onPublicar={gestiona && entregas.calificaciones.puedeCalificar ? dlg.abrir({ t: "publicarCalificaciones" }) : undefined}
+              onSinEntrega={gestiona && entregas.calificaciones.puedeCalificar ? (s) => dlg.abrir({ t: "sinEntrega", sujeto: s }) : undefined}
+            />
           ) : null}
         </CardContent>
       </Card>
@@ -289,6 +301,24 @@ export function ActividadDetalle({
           {d?.t === "agregarAdjunto" && <DialogoAgregarAdjunto key={dlg.ultimo?.n} actividad={a} onCerrar={dlg.cerrar} onOcupado={setOcupado} />}
           {d?.t === "quitarAdjunto" && <DialogoQuitarAdjunto key={dlg.ultimo?.n} actividad={a} adjunto={d.adjunto} onCerrar={dlg.cerrar} />}
           {d?.t === "entrega" && <DialogoEntrega key={dlg.ultimo?.n} sujeto={d.sujeto} onCerrar={dlg.cerrar} />}
+          {d?.t === "publicarCalificaciones" && entregas && (
+            <DialogoPublicarCalificaciones
+              key={dlg.ultimo?.n}
+              actividadId={a.id}
+              calificadas={entregas.calificaciones.calificadas}
+              pendientesDeCalificar={entregas.sujetos.filter((s) => s.intentosUsados > 0 && !s.calificacion).length}
+              onCerrar={dlg.cerrar}
+            />
+          )}
+          {d?.t === "sinEntrega" && entregas && (
+            <DialogoSinEntrega
+              key={dlg.ultimo?.n}
+              actividadId={a.id}
+              sujeto={d.sujeto}
+              faltan={entregas.sujetos.filter((s) => s.intentosUsados === 0 && !s.calificacion && !s.grupoArchivado && !s.retirado).length}
+              onCerrar={dlg.cerrar}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </article>

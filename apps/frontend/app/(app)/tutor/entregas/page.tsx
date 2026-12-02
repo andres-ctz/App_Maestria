@@ -1,32 +1,20 @@
 import type { Metadata } from "next"
-import { Info } from "lucide-react"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { PageHeader } from "@/components/page-header"
-import { EntregasInbox } from "@/components/entregas/entregas-inbox"
-import { requerirSesion } from "@/lib/auth/session"
-import { entregas, estudiantes } from "@/lib/mock-data"
+import { EntregasPorRevisar } from "@/components/actividades/entregas-por-revisar"
+import { entregasPorRevisar } from "@/lib/actividades/api"
+import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
 
 export const metadata: Metadata = { title: "Entregas por revisar" }
 
+/** Bandeja del tutor (D-141): entregas sin calificar o con un intento posterior al que cuenta, en las asignaturas que alcanza. */
 export default async function EntregasPage() {
-  const { cuenta } = await requerirSesion()
-  const mine = estudiantes.filter((e) => e.tutorId === cuenta.id)
-  const ids = new Set(mine.map((e) => e.id))
-
+  const contexto = await prepararPagina("/tutor/entregas")
+  if (!contexto) return <Provisional ruta="/tutor/entregas" />
+  const r = await entregasPorRevisar()
   return (
     <>
-      <PageHeader
-        title="Entregas por revisar"
-        description="Así se verá la bandeja de revisión. La revisión y la calificación de las entregas llegan después (D-141)."
-      />
-      <Alert role="note">
-        <Info />
-        <AlertTitle>Datos de ejemplo</AlertTitle>
-        <AlertDescription>
-          Esta bandeja es un ejemplo y todavía no revisa nada. Las entregas reales de tus estudiantes, con sus intentos y archivos, las ves en cada actividad, en Actividades.
-        </AlertDescription>
-      </Alert>
-      <EntregasInbox initial={entregas.filter((e) => ids.has(e.estudianteId))} estudiantes={mine} />
+      <PageHeader title="Entregas por revisar" description="Entregas de tus estudiantes que esperan calificación. Abre la actividad para calificarlas." />
+      {r.ok ? <EntregasPorRevisar entregas={r.datos.entregas} /> : <ErrorCarga mensaje={r.mensaje} />}
     </>
   )
 }

@@ -1,4 +1,4 @@
-/** Tipos, adaptadores, mensajes y fechas de las actividades y entregas (§10, D-131…D-159). Sin dependencias de servidor. */
+/** Tipos, adaptadores, mensajes y fechas de las actividades, entregas y calificaciones (§10, D-131…D-167). Sin dependencias de servidor. */
 import { fechaDiaLegible, fechaHoraLegible } from "@/lib/admisiones/tipos"
 import type { EstadoCursoApi } from "@/lib/cursos/tipos"
 import { TAMANO_MAXIMO_MB } from "@/lib/postulaciones/tipos"
@@ -160,6 +160,7 @@ export interface SujetoEntregaApi {
   retirado: boolean
   /** El grupo está archivado. */
   grupoArchivado: boolean
+  calificacion: CalificacionResumenApi | null
 }
 
 export interface EntregasDeActividadApi {
@@ -169,6 +170,7 @@ export interface EntregasDeActividadApi {
   sujetos: SujetoEntregaApi[]
   sinGrupo: (PersonaApi & { matriculaId: string })[]
   gruposPorDebajoDelMinimo: { grupoId: string; nombre: string; totalIntegrantes: number; capacidadMinima: number }[]
+  calificaciones: CalificacionesDeActividadApi
 }
 
 export interface DetalleEntregaApi {
@@ -177,6 +179,8 @@ export interface DetalleEntregaApi {
     actividad: { id: string; titulo: string; asignaturaId: string; modalidad: ModalidadApi }
     sujeto: SujetoEntregaApi
     intentos: IntentoApi[]
+    calificacion: CalificacionDetalleApi | null
+    calificaciones: CalificacionesDeActividadApi
   }
 }
 
@@ -199,6 +203,8 @@ export interface ResumenEstudianteApi {
   sinGrupo: boolean
   /** Solo si la actividad se editó estando visible (D-153). */
   actualizadaEn: FechaHoraApi | null
+  /** Solo con las calificaciones publicadas (D-161). */
+  nota: number | null
 }
 
 export interface MisActividadesApi {
@@ -225,11 +231,114 @@ export interface ActividadEstudianteApi extends ResumenEstudianteApi {
   avisos: string[]
   /** Del más antiguo al más reciente. */
   intentos: IntentoApi[]
+  /** Solo con las calificaciones publicadas (D-161). */
+  calificacion: CalificacionEstudianteApi | null
 }
 
 export interface IntentoEnviadoApi {
   intento: IntentoApi
   actividad: ActividadEstudianteApi
+}
+
+// ------------------------------------------------------------------ calificación (fase B, D-160…D-167)
+export type TipoCambioCalificacionApi =
+  | "calificada"
+  | "nota_modificada"
+  | "intento_cambiado"
+  | "retroalimentacion"
+  | "penalizacion"
+  | "ajuste_individual"
+  | "sin_entrega"
+  | "archivo_agregado"
+  | "archivo_retirado"
+
+export interface CalificacionResumenApi {
+  id: string
+  /** Nota resultante (§10.6). */
+  nota: number
+  notaOriginal: number
+  penalizacion: number
+  sinEntrega: boolean
+  intentoNumero: number | null
+  ajustes: number
+  /** Llegó un intento después del que cuenta. */
+  hayIntentoPosterior: boolean
+}
+
+export interface IntegranteCalificacionApi extends PersonaApi {
+  matriculaId: string
+  notaAjustada: number | null
+  justificacion: string | null
+  nota: number
+  retirado: boolean
+}
+
+export interface CambioCalificacionApi {
+  version: number
+  tipo: TipoCambioCalificacionApi
+  etiqueta: string
+  cambiadoPor: PersonaApi
+  cambiadoEn: FechaHoraApi
+  motivo: string | null
+  detalle: string | null
+}
+
+export interface CalificacionDetalleApi extends CalificacionResumenApi {
+  intentoId: string | null
+  motivoPenalizacion: string | null
+  retroalimentacion: string | null
+  calificadoPor: PersonaApi
+  actualizadaEn: FechaHoraApi
+  integrantes: IntegranteCalificacionApi[]
+  archivos: AdjuntoApi[]
+  historial: CambioCalificacionApi[]
+}
+
+export interface CalificacionesDeActividadApi {
+  publicadasEn: FechaHoraApi | null
+  calificadas: number
+  puedeCalificar: boolean
+  puedePublicar: boolean
+  puedeRegistrarSinEntrega: boolean
+  avisoSoloLectura: string | null
+}
+
+export interface CalificacionEstudianteApi {
+  calificacionId: string
+  nota: number
+  notaOriginal: number
+  penalizacion: number
+  motivoPenalizacion: string | null
+  ajustada: boolean
+  justificacionAjuste: string | null
+  sinEntrega: boolean
+  intentoNumero: number | null
+  grupoNombre: string | null
+  retroalimentacion: string | null
+  archivos: AdjuntoApi[]
+  publicadaEn: FechaHoraApi
+}
+
+export interface EntregaPorRevisarApi {
+  entregaId: string
+  actividad: { id: string; titulo: string; modalidad: ModalidadApi; fechaVencimiento: FechaHoraApi }
+  asignatura: { id: string; nombre: string }
+  curso: CursoActividadesApi
+  sujeto: string
+  intentos: number
+  ultimoEnvio: FechaHoraApi
+  motivo: "sin-calificar" | "intento-posterior"
+}
+
+export interface EntregasPorRevisarApi {
+  entregas: EntregaPorRevisarApi[]
+}
+
+export interface DatosCalificacion {
+  intentoId: string
+  nota: number
+  retroalimentacion: string | null
+  motivo?: string | null
 }
 
 // ------------------------------------------------------------------ administrador y coordinador
@@ -242,7 +351,17 @@ export interface ActividadesDeCursoApi {
 const lista = <T>(valor: T[] | null | undefined): T[] => (Array.isArray(valor) ? valor : [])
 
 export const aIntento = (i: IntentoApi): IntentoApi => ({ ...i, archivos: lista(i.archivos), integrantes: lista(i.integrantes), comentario: i.comentario ?? null })
-const aSujeto = (s: SujetoEntregaApi): SujetoEntregaApi => ({ ...s, integrantes: lista(s.integrantes), retirado: Boolean(s.retirado), grupoArchivado: Boolean(s.grupoArchivado), ultimoEnvio: s.ultimoEnvio ?? null })
+const aSujeto = (s: SujetoEntregaApi): SujetoEntregaApi => ({ ...s, integrantes: lista(s.integrantes), retirado: Boolean(s.retirado), grupoArchivado: Boolean(s.grupoArchivado), ultimoEnvio: s.ultimoEnvio ?? null, calificacion: s.calificacion ?? null })
+
+const SIN_PERMISOS_CALIFICACION: CalificacionesDeActividadApi = { publicadasEn: null, calificadas: 0, puedeCalificar: false, puedePublicar: false, puedeRegistrarSinEntrega: false, avisoSoloLectura: null }
+const aCalificaciones = (c: CalificacionesDeActividadApi | null | undefined): CalificacionesDeActividadApi => ({ ...SIN_PERMISOS_CALIFICACION, ...(c ?? {}) })
+
+export const aCalificacionDetalle = (c: CalificacionDetalleApi | null | undefined): CalificacionDetalleApi | null =>
+  c ? { ...c, integrantes: lista(c.integrantes), archivos: lista(c.archivos), historial: lista(c.historial) } : null
+
+const aCalificacionEstudiante = (c: CalificacionEstudianteApi | null | undefined): CalificacionEstudianteApi | null => (c ? { ...c, archivos: lista(c.archivos) } : null)
+
+export const aEntregasPorRevisar = (r: EntregasPorRevisarApi): EntregasPorRevisarApi => ({ entregas: lista(r.entregas) })
 
 export function aActividadTutor(a: ActividadTutorApi): ActividadTutorApi {
   return { ...a, adjuntos: lista(a.adjuntos), avisos: lista(a.avisos), historial: lista(a.historial).map((h) => ({ ...h, campos: lista(h.campos) })), registroDisponibilidad: lista(a.registroDisponibilidad) }
@@ -252,11 +371,21 @@ export const aIndiceActividades = (r: IndiceActividadesApi): IndiceActividadesAp
 
 export const aActividadesDeAsignatura = (r: ActividadesDeAsignaturaApi): ActividadesDeAsignaturaApi => ({ ...r, actividades: lista(r.actividades), conjuntosDisponibles: lista(r.conjuntosDisponibles) })
 
-export const aEntregasDeActividad = (r: EntregasDeActividadApi): EntregasDeActividadApi => ({ ...r, sujetos: lista(r.sujetos).map(aSujeto), sinGrupo: lista(r.sinGrupo), gruposPorDebajoDelMinimo: lista(r.gruposPorDebajoDelMinimo) })
+export const aEntregasDeActividad = (r: EntregasDeActividadApi): EntregasDeActividadApi => ({
+  ...r,
+  sujetos: lista(r.sujetos).map(aSujeto),
+  sinGrupo: lista(r.sinGrupo),
+  gruposPorDebajoDelMinimo: lista(r.gruposPorDebajoDelMinimo),
+  calificaciones: aCalificaciones(r.calificaciones),
+})
 
-export const aDetalleEntrega = (r: DetalleEntregaApi): DetalleEntregaApi => ({ entrega: { ...r.entrega, sujeto: aSujeto(r.entrega.sujeto), intentos: lista(r.entrega.intentos).map(aIntento) } })
+export const aDetalleEntrega = (r: DetalleEntregaApi): DetalleEntregaApi => ({
+  entrega: { ...r.entrega, sujeto: aSujeto(r.entrega.sujeto), intentos: lista(r.entrega.intentos).map(aIntento), calificacion: aCalificacionDetalle(r.entrega.calificacion), calificaciones: aCalificaciones(r.entrega.calificaciones) },
+})
 
-export const aMisActividades = (r: MisActividadesApi): MisActividadesApi => ({ cursos: lista(r.cursos).map((c) => ({ ...c, asignaturas: lista(c.asignaturas).map((a) => ({ ...a, actividades: lista(a.actividades) })) })) })
+export const aMisActividades = (r: MisActividadesApi): MisActividadesApi => ({
+  cursos: lista(r.cursos).map((c) => ({ ...c, asignaturas: lista(c.asignaturas).map((a) => ({ ...a, actividades: lista(a.actividades).map((x) => ({ ...x, nota: x.nota ?? null })) })) })),
+})
 
 export const aActividadEstudiante = (a: ActividadEstudianteApi): ActividadEstudianteApi => ({
   ...a,
@@ -265,6 +394,8 @@ export const aActividadEstudiante = (a: ActividadEstudianteApi): ActividadEstudi
   intentos: lista(a.intentos).map(aIntento),
   miGrupo: a.miGrupo ? { ...a.miGrupo, integrantes: lista(a.miGrupo.integrantes) } : null,
   actualizadaEn: a.actualizadaEn ?? null,
+  nota: a.nota ?? null,
+  calificacion: aCalificacionEstudiante(a.calificacion),
 })
 
 export const aIntentoEnviado = (r: IntentoEnviadoApi): IntentoEnviadoApi => ({ intento: aIntento(r.intento), actividad: aActividadEstudiante(r.actividad) })
@@ -461,6 +592,32 @@ export function validarArchivosEntrega(archivos: { name: string; size: number }[
 // ------------------------------------------------------------------ enlaces de descarga
 export const urlDescargaAdjunto = (actividadId: string, archivoId: string) => `/descargas/actividades/${encodeURIComponent(actividadId)}/adjuntos/${encodeURIComponent(archivoId)}`
 export const urlDescargaIntento = (intentoId: string, archivoId: string) => `/descargas/intentos/${encodeURIComponent(intentoId)}/${encodeURIComponent(archivoId)}`
+export const urlDescargaRetroalimentacion = (calificacionId: string, archivoId: string) => `/descargas/calificaciones/${encodeURIComponent(calificacionId)}/${encodeURIComponent(archivoId)}`
+
+// ------------------------------------------------------------------ notas (D-163)
+export const NOTA_MINIMA = 70
+export const MAX_RETROALIMENTACION = 5000
+export const MAX_ARCHIVOS_RETROALIMENTACION = 5
+
+/** 0 a 100 con hasta 2 decimales. */
+export function notaValida(n: unknown): n is number {
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > 100) return false
+  return Math.abs(Math.round(n * 100) - n * 100) < 1e-6
+}
+
+/** Lee lo que se escribe en el campo de la nota: admite coma o punto decimal. `null` si no es una nota válida. */
+export function leerNota(texto: string): number | null {
+  const limpio = texto.trim().replace(",", ".")
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(limpio)) return null
+  const n = Number(limpio)
+  return notaValida(n) ? n : null
+}
+
+/** «85,5» en formato de Ecuador, sin ceros de relleno. */
+export const notaLegible = (n: number) => n.toLocaleString("es-EC", { maximumFractionDigits: 2 })
+
+/** Escala de 0 a 100 y nota mínima de 70 (D-014, D-015). */
+export const aprueba = (n: number) => n >= NOTA_MINIMA
 
 // ------------------------------------------------------------------ mensajes de error
 const MENSAJES_ERROR: Record<string, string> = {
@@ -504,6 +661,22 @@ const MENSAJES_ERROR: Record<string, string> = {
   "intentos-agotados": "Ya se usaron todos los intentos de esta actividad.",
   "matricula-no-vigente": "La matrícula ya no está vigente. Actualiza la página.",
   "asignatura-con-actividades": "La asignatura tiene actividades y no se puede quitar del curso.",
+  // Calificación (fase B)
+  "nota-invalida": "La nota va de 0 a 100, con hasta 2 decimales.",
+  "penalizacion-invalida": "La penalización va de 0 a 100 puntos, con hasta 2 decimales.",
+  "intento-invalido": "El intento elegido no es de esta entrega. Actualiza la página.",
+  "sin-intentos": "Esta entrega no tiene intentos: registra «Sin entrega» en su lugar.",
+  "sin-calificacion": "Primero califica la entrega.",
+  "ajuste-solo-grupal": "Los ajustes individuales son para actividades grupales.",
+  "calificaciones-solo-lectura": "Con el curso en este estado las calificaciones son de solo consulta. Actualiza la página.",
+  "calificaciones-ya-publicadas": "Las calificaciones de esta actividad ya están publicadas. Actualiza la página.",
+  "sin-calificaciones": "Todavía no hay calificaciones que publicar.",
+  "actividad-no-publicada": "La actividad no está publicada.",
+  "actividad-abierta": "«Sin entrega» se registra cuando la actividad ya venció.",
+  "ya-entrego": "Ya entregó: califica su entrega en lugar de registrar «Sin entrega».",
+  "ya-calificada": "Esa entrega ya tiene calificación. Actualiza la página.",
+  "grupo-vacio": "El grupo no tiene integrantes.",
+  "sujeto-invalido": "Indica a quién registrar. Actualiza la página.",
   // Del propio sitio
   "origen-no-permitido": "La petición no viene de esta aplicación. Recarga la página e inténtalo de nuevo.",
   "no-autorizado": "Tu sesión no tiene permiso para esta operación.",

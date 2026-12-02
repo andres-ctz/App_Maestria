@@ -7,7 +7,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { ToneBadge } from "@/components/status/status-badge"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { DisponibilidadBadge, EstadoEntregaBadge } from "@/components/actividades/comunes"
-import { etiquetaModalidad, proximasEntregas, textoIntentos, textoMotivoSinEntrega, textoVencimiento, type MisActividadesApi, type ResumenEstudianteApi } from "@/lib/actividades/tipos"
+import { aprueba, etiquetaModalidad, notaLegible, proximasEntregas, textoIntentos, textoMotivoSinEntrega, textoVencimiento, type MisActividadesApi, type ResumenEstudianteApi } from "@/lib/actividades/tipos"
 
 const href = (id: string) => `/estudiante/actividades/${encodeURIComponent(id)}`
 
@@ -78,6 +78,11 @@ function FilaActividad({ a, ahora }: { a: ResumenEstudianteApi; ahora: Date }) {
           </h4>
           <EstadoEntregaBadge estado={a.estado} />
           <DisponibilidadBadge disponibilidad={a.disponibilidad} />
+          {a.nota !== null && (
+            <ToneBadge tone={aprueba(a.nota) ? "success" : "warning"}>
+              <span className="tabular-nums">Nota {notaLegible(a.nota)}</span>
+            </ToneBadge>
+          )}
           <ToneBadge tone={a.modalidad === "grupal" ? "info" : "neutral"}>{etiquetaModalidad[a.modalidad]}</ToneBadge>
         </div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">

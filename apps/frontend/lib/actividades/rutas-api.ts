@@ -40,14 +40,32 @@ export function rutaBackendArchivoIntento(rol: Role, intentoId: unknown, archivo
   }
 }
 
+/** Archivo de la retroalimentación de una calificación (D-165). */
+export function rutaBackendArchivoRetroalimentacion(rol: Role, calificacionId: unknown, archivoId: unknown): string | null {
+  if (!idValido(calificacionId) || !idValido(archivoId)) return null
+  switch (rol) {
+    case "tutor":
+      return `/tutor/calificaciones/${id(calificacionId)}/archivos/${id(archivoId)}`
+    case "postulante":
+      return `/mi-curso/actividades/calificaciones/${id(calificacionId)}/archivos/${id(archivoId)}`
+    case "admin":
+    case "coordinador":
+      return `/calificaciones/${id(calificacionId)}/archivos/${id(archivoId)}`
+    default:
+      return null
+  }
+}
+
 /** Subidas permitidas: quién puede y adónde van. Lista cerrada: ninguna parte de la URL del backend viene del navegador. */
-export type TipoSubida = "intento" | "adjunto" | "postulacion"
+export type TipoSubida = "intento" | "adjunto" | "retroalimentacion" | "postulacion"
 const MB = 1024 * 1024
 export const SUBIDAS: Record<TipoSubida, { roles: Role[]; /** Cantidad de ids de la ruta. */ ids: number; ruta: (ids: string[]) => string; maxBytes: number }> = {
   // Hasta cinco archivos del tamaño máximo más el margen del multipart (D-137, D-150).
   intento: { roles: ["postulante"], ids: 1, ruta: ([a]) => `/mi-curso/actividades/${id(a)}/intentos`, maxBytes: MAX_ARCHIVOS_INTENTO * TAMANO_MAXIMO_MB * MB + MB },
   // Un archivo por petición.
   adjunto: { roles: ["tutor"], ids: 1, ruta: ([a]) => `/tutor/actividades/${id(a)}/adjuntos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
+  // Archivo de la retroalimentación de una entrega (D-165): un archivo por petición.
+  retroalimentacion: { roles: ["tutor"], ids: 1, ruta: ([e]) => `/tutor/entregas/${id(e)}/retroalimentacion/archivos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
   // Documento de una postulación (§6.4): un archivo por petición.
   postulacion: { roles: ["postulante"], ids: 2, ruta: ([p, r]) => `/mis-postulaciones/${id(p)}/documentos/${id(r)}/archivos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
 }

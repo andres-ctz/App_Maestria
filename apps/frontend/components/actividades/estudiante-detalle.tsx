@@ -11,7 +11,20 @@ import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { DisponibilidadBadge, EstadoEntregaBadge, ListaArchivos, ListaPersonas, TextoLargo, useDialogos } from "@/components/actividades/comunes"
 import { DialogoEntregaIntento } from "@/components/actividades/dialogo-entrega"
 import { IntentosLista } from "@/components/actividades/intentos"
-import { etiquetaModalidad, textoIntentos, textoMotivoSinEntrega, textoRestantes, textoVencimiento, urlDescargaAdjunto, type ActividadEstudianteApi, type IntentoApi } from "@/lib/actividades/tipos"
+import {
+  aprueba,
+  etiquetaModalidad,
+  notaLegible,
+  textoIntentos,
+  textoMotivoSinEntrega,
+  textoRestantes,
+  textoVencimiento,
+  urlDescargaAdjunto,
+  urlDescargaRetroalimentacion,
+  type ActividadEstudianteApi,
+  type CalificacionEstudianteApi,
+  type IntentoApi,
+} from "@/lib/actividades/tipos"
 
 /** Una actividad vista por el estudiante: instrucciones, adjuntos vigentes, sus intentos y el envío de un nuevo intento. */
 /** `ahoraIso` lo fija el servidor: así el servidor y el navegador muestran los mismos «días que faltan». */
@@ -114,6 +127,8 @@ export function MiActividadDetalle({ actividad: a, ahoraIso }: { actividad: Acti
         </CardContent>
       </Card>
 
+      {a.calificacion && <TuCalificacion c={a.calificacion} grupal={a.modalidad === "grupal"} />}
+
       {a.modalidad === "grupal" && a.miGrupo && (
         <Card>
           <CardHeader>
@@ -182,5 +197,49 @@ function Dato({ t, v }: { t: string; v: string }) {
       <dt className="text-xs text-muted-foreground">{t}</dt>
       <dd className="text-sm font-medium break-words tabular-nums">{v}</dd>
     </div>
+  )
+}
+
+/** La calificación publicada (D-161): la nota que le corresponde (D-160, D-167), la penalización y la retroalimentación. */
+function TuCalificacion({ c, grupal }: { c: CalificacionEstudianteApi; grupal: boolean }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Tu calificación</h2>
+        </CardTitle>
+        <CardDescription>Publicada el {c.publicadaEn.texto}. Escala de 0 a 100; la nota mínima de aprobación es 70.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-3xl font-semibold tabular-nums">{notaLegible(c.nota)}</span>
+          <span className="text-sm text-muted-foreground">de 100</span>
+          {c.sinEntrega ? <ToneBadge tone="neutral">Sin entrega</ToneBadge> : <ToneBadge tone={aprueba(c.nota) ? "success" : "warning"}>{aprueba(c.nota) ? "Alcanza la nota mínima" : "Por debajo de la nota mínima"}</ToneBadge>}
+        </div>
+        <ul className="flex flex-col gap-1 text-sm">
+          {c.sinEntrega && <li>No se registró ninguna entrega antes del vencimiento.</li>}
+          {!c.sinEntrega && c.intentoNumero !== null && <li>Se calificó tu intento {c.intentoNumero}.</li>}
+          {grupal && c.grupoNombre && <li>Calificación de tu grupo «{c.grupoNombre}».</li>}
+          {c.penalizacion > 0 && (
+            <li className="break-words">
+              Nota original {notaLegible(c.notaOriginal)}, con una penalización de {notaLegible(c.penalizacion)} puntos{c.motivoPenalizacion ? `: ${c.motivoPenalizacion}` : "."}
+            </li>
+          )}
+          {c.ajustada && <li className="break-words">Tu tutor ajustó tu nota individualmente{c.justificacionAjuste ? `: ${c.justificacionAjuste}` : "."}</li>}
+        </ul>
+        {c.retroalimentacion && (
+          <div className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium">Retroalimentación</h3>
+            <TextoLargo>{c.retroalimentacion}</TextoLargo>
+          </div>
+        )}
+        {c.archivos.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium">Archivos de tu tutor</h3>
+            <ListaArchivos archivos={c.archivos} urlDe={(x) => urlDescargaRetroalimentacion(c.calificacionId, x.archivoId)} etiqueta="Archivos de la retroalimentación" />
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }

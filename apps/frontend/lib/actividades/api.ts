@@ -6,6 +6,7 @@ import {
   aActividadTutor,
   aDetalleEntrega,
   aEntregasDeActividad,
+  aEntregasPorRevisar,
   aIndiceActividades,
   aMisActividades,
   type ActividadEstudianteApi,
@@ -14,7 +15,9 @@ import {
   type AccionActividad,
   type ActividadTutorApi,
   type DatosActividad,
+  type DatosCalificacion,
   type DetalleEntregaApi,
+  type EntregasPorRevisarApi,
   type EntregasDeActividadApi,
   type IndiceActividadesApi,
   type MisActividadesApi,
@@ -55,6 +58,19 @@ export const quitarAdjunto = (actividadId: string, archivoId: string, motivo?: s
 export const entregasDeActividad = (actividadId: string, tutor: boolean) =>
   conAdaptador(llamarApi<EntregasDeActividadApi>(`${tutor ? "/tutor" : ""}/actividades/${id(actividadId)}/entregas`), aEntregasDeActividad)
 export const verEntrega = (entregaId: string, tutor: boolean) => conAdaptador(llamarApi<DetalleEntregaApi>(`${tutor ? "/tutor" : ""}/entregas/${id(entregaId)}`), aDetalleEntrega)
+
+// ------------------------------------------------------------------ calificación (tutor, fase B)
+export const entregasPorRevisar = () => conAdaptador(llamarApi<EntregasPorRevisarApi>("/tutor/entregas-por-revisar"), aEntregasPorRevisar)
+export const calificarEntrega = (entregaId: string, datos: DatosCalificacion) => enviarApi<unknown>(`/tutor/entregas/${id(entregaId)}/calificacion`, "PUT", datos)
+export const penalizarEntrega = (entregaId: string, puntos: number, motivo: string) => enviarApi<unknown>(`/tutor/entregas/${id(entregaId)}/penalizacion`, "POST", { puntos, motivo })
+export const ajustarIntegrante = (entregaId: string, matriculaId: string, nota: number | null, justificacion: string) =>
+  enviarApi<unknown>(`/tutor/entregas/${id(entregaId)}/ajustes/${id(matriculaId)}`, "POST", { nota, justificacion })
+export const quitarArchivoRetroalimentacion = (entregaId: string, archivoId: string, motivo?: string) =>
+  enviarApi<unknown>(`/tutor/entregas/${id(entregaId)}/retroalimentacion/archivos/${id(archivoId)}/quitar`, "POST", motivo ? { motivo } : {})
+/** «Sin entrega» (D-162): a todos los que faltan o a un sujeto (estudiante en la individual, grupo en la grupal). */
+export const registrarSinEntrega = (actividadId: string, sujeto: { todos: true } | { matriculaId: string } | { grupoId: string }) =>
+  enviarApi<unknown>(`/tutor/actividades/${id(actividadId)}/sin-entrega`, "POST", sujeto)
+export const publicarCalificaciones = (actividadId: string) => enviarApi<unknown>(`/tutor/actividades/${id(actividadId)}/publicar-calificaciones`, "POST", {})
 
 // ------------------------------------------------------------------ administrador y coordinador (solo consulta)
 export const actividadesDeCurso = (cursoId: string) => conAdaptador(llamarApi<ActividadesDeCursoApi>(`/cursos/${id(cursoId)}/actividades`), aActividadesDeCurso)

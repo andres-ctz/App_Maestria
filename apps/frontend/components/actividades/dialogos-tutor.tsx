@@ -11,8 +11,9 @@ import { Input } from "@/components/ui/input"
 import { ErrorForm, Pie } from "@/components/cursos/curso-detalle"
 import { CampoMotivo } from "@/components/cursos/tutores-curso"
 import { CorreoEnlace, ListaPersonas } from "@/components/actividades/comunes"
+import { CalificacionEntrega } from "@/components/actividades/calificacion-entrega"
 import { IntentosLista } from "@/components/actividades/intentos"
-import { cambiarEstadoActividadAction, cargarEntregaAction, quitarAdjuntoAction, type ResultadoAccion } from "@/lib/actividades/actions"
+import { cambiarEstadoActividadAction, cargarEntregaAction, publicarCalificacionesAction, quitarAdjuntoAction, registrarSinEntregaAction, type ResultadoAccion } from "@/lib/actividades/actions"
 import { subirAdjunto } from "@/lib/actividades/subida-cliente"
 import { ACCEPT_ENTREGA, MAX_ADJUNTOS, TEXTO_FORMATOS, motivoValido, problemaDeArchivo, tamanoLegible, type AccionActividad, type ActividadTutorApi, type AdjuntoApi, type DetalleEntregaApi, type SujetoEntregaApi } from "@/lib/actividades/tipos"
 import { TAMANO_MAXIMO_MB } from "@/lib/postulaciones/tipos"
@@ -179,12 +180,76 @@ export function DialogoQuitarAdjunto({ actividad, adjunto, onCerrar }: { activid
   )
 }
 
+// ------------------------------------------------------------------ calificaciones (fase B)
+/** D-161: publicar las calificaciones de la actividad. No se retira: después, cada cambio exige motivo. */
+export function DialogoPublicarCalificaciones({ actividadId, calificadas, pendientesDeCalificar, onCerrar }: { actividadId: string; calificadas: number; pendientesDeCalificar: number; onCerrar: Cerrar }) {
+  const { error, pendiente, ejecutar } = useAccion(onCerrar)
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        ejecutar(() => publicarCalificacionesAction(actividadId), "Calificaciones publicadas")
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Publicar las calificaciones</DialogTitle>
+        <DialogDescription>
+          Los estudiantes verán su nota y la retroalimentación de {calificadas === 1 ? "la entrega calificada" : `las ${calificadas} entregas calificadas`}. La publicación no se retira: después, cambiar una nota exige motivo y queda en el historial.
+          {pendientesDeCalificar > 0 ? ` Quedan ${pendientesDeCalificar === 1 ? "1 entrega" : `${pendientesDeCalificar} entregas`} sin calificar: sus notas se verán en cuanto las guardes.` : ""}
+        </DialogDescription>
+      </DialogHeader>
+      <ErrorForm mensaje={error} />
+      <Pie pendiente={pendiente} etiqueta="Publicar calificaciones" onVolver={() => onCerrar(false)} />
+    </form>
+  )
+}
+
+/** D-162: «Sin entrega» (nota 0) para un sujeto o para todos los que faltan. Solo tras el vencimiento. */
+export function DialogoSinEntrega({ actividadId, sujeto, faltan, onCerrar }: { actividadId: string; sujeto: SujetoEntregaApi | null; faltan: number; onCerrar: Cerrar }) {
+  const { error, pendiente, ejecutar } = useAccion(onCerrar)
+  const destino = sujeto ? (sujeto.tipo === "grupo" && sujeto.grupoId ? { grupoId: sujeto.grupoId } : sujeto.matriculaId ? { matriculaId: sujeto.matriculaId } : null) : ({ todos: true } as const)
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!destino) return
+        ejecutar(async () => {
+          const r = await registrarSinEntregaAction(actividadId, destino)
+          if (!r.ok) return r
+          if (!sujeto && r.registradas === 0) return { ok: false, mensaje: "No quedaba nadie a quien registrar: quienes faltan ya tienen calificación." }
+          return { ok: true }
+        }, sujeto ? "Registrado «Sin entrega»" : "Registrado «Sin entrega» a quienes faltaban")
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Registrar «Sin entrega»</DialogTitle>
+        <DialogDescription>
+          {sujeto
+            ? `${sujeto.nombre} recibirá un 0 «Sin entrega» en esta actividad.`
+            : `Quienes faltan por entregar y aún no tienen calificación (${faltan}) recibirán un 0 «Sin entrega».`}{" "}
+          {sujeto?.tipo === "grupo" || (!sujeto && faltan > 0) ? "En los grupos, la nota se aplica a sus integrantes actuales. " : ""}
+          Queda en el historial; la verán cuando las calificaciones estén publicadas.
+        </DialogDescription>
+      </DialogHeader>
+      <ErrorForm mensaje={error} />
+      <Pie pendiente={pendiente} deshabilitado={!destino} etiqueta="Registrar «Sin entrega»" destructivo onVolver={() => onCerrar(false)} />
+    </form>
+  )
+}
+
 // ------------------------------------------------------------------ detalle de una entrega
 type Estado = { fase: "cargando" } | { fase: "error"; mensaje: string } | { fase: "listo"; entrega: DetalleEntregaApi["entrega"] }
 
-/** Entrega de una persona o de un grupo con todos sus intentos. Se pide al abrir (el backend filtra por alcance). */
+/**
+ * Entrega de una persona o de un grupo con todos sus intentos y su calificación (fase B). Se pide al abrir (el backend filtra por
+ * alcance). Las escrituras de la calificación devuelven la entrega actualizada y refrescan la lista de detrás.
+ */
 export function DialogoEntrega({ sujeto, onCerrar }: { sujeto: SujetoEntregaApi; onCerrar: Cerrar }) {
+  const router = useRouter()
   const [estado, setEstado] = useState<Estado>({ fase: "cargando" })
+
   useEffect(() => {
     let vigente = true
     if (!sujeto.entregaId) return
@@ -215,7 +280,22 @@ export function DialogoEntrega({ sujeto, onCerrar }: { sujeto: SujetoEntregaApi;
         )}
       </div>
       {estado.fase === "error" && <ErrorForm mensaje={estado.mensaje} />}
-      {e && <IntentosLista intentos={e.intentos} modalidad={e.actividad.modalidad} />}
+      {e && (
+        <CalificacionEntrega
+          entrega={e}
+          onActualizada={(nueva) => {
+            setEstado({ fase: "listo", entrega: nueva })
+            // La lista de detrás (notas, totales) se actualiza sin cerrar el diálogo: el estado del cliente se conserva.
+            router.refresh()
+          }}
+        />
+      )}
+      {e && (
+        <section aria-label="Intentos" className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Intentos</h3>
+          <IntentosLista intentos={e.intentos} modalidad={e.actividad.modalidad} nivel={4} />
+        </section>
+      )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onCerrar(false)}>
           Cerrar

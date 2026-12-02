@@ -338,8 +338,18 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
 - **Sin verificar:** una subida válida de postulación de unos 15 MB (el seed no tiene postulaciones en borrador), el tema oscuro y el foco con lector de pantalla.
 - **Datos locales:** quedan las actividades «Ensayo de prueba HTTP» e «Informe grupal de lectura», con entregas de Valeria.
 
+## Calificación de entregas, fase B (§10.6–§10.8) — 02/12/2026
+Decisiones D-160…D-167; D-142…D-159 quedaron confirmadas.
+- **Tutor:** en el diálogo de la entrega elige el intento que cuenta, pone la nota (0 a 100, con coma o punto y hasta 2 decimales) y la retroalimentación. También aplica penalizaciones en puntos con motivo, ajusta la nota de un integrante con justificación, sube hasta 5 archivos de retroalimentación y consulta el historial.
+- **Lista de entregas:** muestra la nota de cada sujeto, el botón «Publicar calificaciones» y la opción «Sin entrega» (para uno o para todos los que faltan, tras el vencimiento).
+- **«Entregas por revisar»** (`/tutor/entregas`) usa datos reales: entregas sin calificar o con un intento posterior al que cuenta. Se borró la bandeja de ejemplo.
+- **Estudiante:** la tarjeta «Tu calificación» (nota, penalización, ajuste, retroalimentación y archivos) y la nota en la lista aparecen solo con las calificaciones publicadas.
+- **Rutas nuevas:** `/descargas/calificaciones/[calificacionId]/[archivoId]` y `/subidas/entregas/[entregaId]/retroalimentacion`.
+- **Verificado en el navegador** con el tutor y el estudiante: calificar, penalizar, subir un archivo (analizado con ClamAV), publicar, la vista del estudiante con su descarga y 360 px sin desbordamiento.
+- **Sin verificar en el navegador:** ajustes grupales, «Sin entrega» y la consulta del administrador y del coordinador; están cubiertos por las pruebas de integración.
+
 ## Siguiente paso
-Fase B de §10: calificación, retroalimentación, publicación de la nota, intento que cuenta, ajustes grupales y penalizaciones manuales; «Entregas por revisar» real. Antes hay que confirmar las provisionales D-142…D-159 y decidir qué entrega cuenta si el estudiante cambió de grupo.
+Fase C de §10: extensiones y reaperturas con autorización (§10.4, §10.5).
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
