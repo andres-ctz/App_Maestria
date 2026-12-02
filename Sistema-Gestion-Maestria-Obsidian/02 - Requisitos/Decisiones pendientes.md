@@ -31,7 +31,7 @@ Detectadas al comparar ambos documentos. «No lo menciona» significa que el v0.
 | Prioridad y lectura de notificaciones | §10.3: prioridades y marcado automático como leída | No lo menciona | ¿Se mantiene? | Módulo 14, Notificaciones |
 
 ## C. Vacíos detectados en el v0.3
-- **Asignación de tutores:** §2.3 da al coordinador la «asignación y seguimiento de tutores» y §2.5 deja las reasignaciones al administrador. Falta delimitar quién asigna y quién reasigna. *(Módulo 9)*
+- ~~**Asignación de tutores:**~~ resuelto con D-084 (02/12/2026): asigna y reasigna el administrador; el coordinador hace el seguimiento.
 - **Recordatorios:** §14 no define anticipación ni frecuencia. *(Módulo 14)*
 - **Horario de envío de recordatorios:** sin definir. La zona horaria ya está definida (D-009). *(Módulo 14)*
 - **Nivel de riesgo para el estudiante:** el v0.3 no dice si lo ve. *(Módulo 13)*
@@ -52,7 +52,7 @@ Surgieron al construir la navegación y las pantallas. No se resolvieron: el fro
 |---|---|---|---|---|
 | Calificaciones del coordinador | La matriz de permisos dice «Por definir» para plantillas, planes, cierre y publicación | La ruta `/calificaciones` solo se habilita al administrador | Definir su papel | Módulo 12 |
 | Grupos | La matriz dice «Por definir» para el coordinador (el administrador tiene acceso global, D-037) | `/tutor/grupos` solo para el tutor | Definir | Módulo 9 |
-| Reasignaciones | Quién reasigna programas, cursos y asignaturas: «Por definir» para el coordinador | No hay pantalla | Definir | Módulo 9 |
+| ~~Reasignaciones~~ | Resuelto con D-084 (02/12/2026) para cursos y asignaturas: solo el administrador | — | — | — |
 | Indicadores del panel ejecutivo | El v0.3 no los define | El panel muestra datos de demostración | Definir indicadores y fórmulas | Módulo 13 |
 | Recordatorios | No hay anticipación definida | Se quitó del código la secuencia 15·10·5·3·1 | Definir | Módulo 14 |
 | Reglas de riesgo, tamaño y tipos de archivo | Siguen pendientes (§23) | Se muestran marcados como «Ejemplo · pendiente de definición institucional» | Definir | Módulos 13 y 15 |
