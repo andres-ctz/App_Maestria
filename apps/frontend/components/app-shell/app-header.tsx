@@ -35,7 +35,7 @@ export function AppHeader() {
           </BreadcrumbItem>
           {segments.map((seg, i) => {
             const href = `/${segments.slice(0, i + 1).join("/")}`
-            const title = titulosPorSegmento[seg] ?? seg
+            const title = titulosPorSegmento[seg] ?? buscarRuta(href)?.titulo ?? seg
             const isLast = i === segments.length - 1
             return (
               <Fragment key={href}>

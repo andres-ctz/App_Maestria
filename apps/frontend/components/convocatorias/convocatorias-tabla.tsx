@@ -208,6 +208,7 @@ export function ConvocatoriasTabla({
       <p className="text-xs text-muted-foreground">
         Mostrando {filas.length} de {convocatorias.length} convocatorias. La apertura y el paso a Preparación ocurren solos en las fechas de
         postulación (hora de Ecuador).
+        {esAdmin && " Duplicar una convocatoria también copia la estructura de su curso (módulos y asignaturas)."}
       </p>
 
       <ConvocatoriaDialog convocatoria={editando} programas={programas} onClose={() => setEditando(null)} />

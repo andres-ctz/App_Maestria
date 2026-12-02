@@ -53,11 +53,11 @@ export const convocatorias: Convocatoria[] = [
 ]
 
 export const cursos: Curso[] = [
-  { id: "c-1", convocatoriaId: "cv-1", nombre: "Redacción Académica", docente: "Dra. Elena Campos", creditos: 2, actividades: 4 },
-  { id: "c-2", convocatoriaId: "cv-1", nombre: "Metodología de la Investigación", docente: "Dr. Raúl Medina", creditos: 3, actividades: 5 },
-  { id: "c-3", convocatoriaId: "cv-2", nombre: "Estadística Aplicada", docente: "Mg. Sofía Lara", creditos: 3, actividades: 4 },
-  { id: "c-4", convocatoriaId: "cv-3", nombre: "Fundamentos de Arquitectura de Software", docente: "Dr. Iván Torres", creditos: 2, actividades: 3 },
-  { id: "c-5", convocatoriaId: "cv-2", nombre: "Pensamiento Crítico", docente: "Dra. Elena Campos", creditos: 2, actividades: 3 },
+  { id: "c-1", convocatoriaId: "cv-1", nombre: "Redacción Académica", actividades: 4 },
+  { id: "c-2", convocatoriaId: "cv-1", nombre: "Metodología de la Investigación", actividades: 5 },
+  { id: "c-3", convocatoriaId: "cv-2", nombre: "Estadística Aplicada", actividades: 4 },
+  { id: "c-4", convocatoriaId: "cv-3", nombre: "Fundamentos de Arquitectura de Software", actividades: 3 },
+  { id: "c-5", convocatoriaId: "cv-2", nombre: "Pensamiento Crítico", actividades: 3 },
 ]
 
 export const estudiantes: Estudiante[] = [

@@ -120,8 +120,6 @@ export interface Curso {
   id: string
   convocatoriaId: string
   nombre: string
-  docente: string
-  creditos: number
   actividades: number
 }
 

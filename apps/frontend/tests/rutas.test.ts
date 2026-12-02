@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs"
 import { join, relative, sep } from "node:path"
 import { describe, expect, it } from "vitest"
-import { destinoSeguro } from "@/lib/access"
+import { destinoSeguro, puedeAcceder } from "@/lib/access"
 import { RUTAS, buscarRuta, esRutaPublica } from "@/lib/modules"
 
 const raiz = process.cwd()
@@ -108,5 +108,31 @@ describe("verificación pública del comprobante", () => {
     expect(m?.estado).toBe("implementada")
     expect(m?.roles).toEqual(["admin", "coordinador"])
     expect(m?.pendientes).toBeUndefined()
+  })
+})
+
+describe("ruta con parámetro /cursos/<id>", () => {
+  it("se registra solo para gestión y con su propia página", () => {
+    const r = buscarRuta("/cursos/cm1abcdefghij0123456789")
+    expect(r?.roles).toEqual(["admin", "coordinador"])
+    expect(r?.ruta).toBe("/cursos/cm1abcdefghij0123456789")
+    expect(buscarRuta("/cursos/cm1abc/")?.id).toBe("cursos-detalle")
+    expect(existsSync(join(raiz, "app", "(app)", "cursos", "[id]", "page.tsx"))).toBe(true)
+  })
+
+  it("no es un comodín ni es pública", () => {
+    for (const ruta of ["/cursos/", "/cursos/a/b", "/cursos/..", "/cursos/%2e%2e", "/cursos//evil.example", "/cursos/A B", "/cursosX/abc", "/otra/cursos/abc"]) {
+      expect(buscarRuta(ruta)?.id, ruta).not.toBe("cursos-detalle")
+    }
+    expect(buscarRuta("/cursos/" + "a".repeat(41))).toBeUndefined()
+    expect(esRutaPublica("/cursos/cm1abc")).toBe(false)
+  })
+
+  it("el acceso es el de /cursos: tutor y postulante quedan fuera", () => {
+    expect(puedeAcceder("/cursos/cm1abc", "admin")).toBe(true)
+    expect(puedeAcceder("/cursos/cm1abc", "coordinador")).toBe(true)
+    expect(puedeAcceder("/cursos/cm1abc", "tutor")).toBe(false)
+    expect(puedeAcceder("/cursos/cm1abc", "postulante")).toBe(false)
+    expect(destinoSeguro("//evil.example/cursos/abc", "admin")).toBeNull()
   })
 })

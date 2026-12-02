@@ -69,8 +69,8 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Decisiones de admisión con responsable, fecha y observaciones", "Cupos de la convocatoria: asignados, reservados por ofertas y disponibles, sin doble asignación", "Lista de espera por fecha de validación", "Ofertas de vacante con plazo de respuesta: el postulante las acepta o rechaza (rechazar es desistir) y el coordinador las anula o ofrece la vacante a la siguiente persona"] },
   { id: "matriculas", ruta: "/matriculas", titulo: "Matrículas", descripcion: "Matrículas de los estudiantes admitidos.", roles: GESTION, estado: "implementada", modulo: "7. Matrículas",
     incluira: ["Matrícula registrada a mano desde una postulación admitida con cupo vigente", "Comprobante en PDF con código de verificación público (D-033)", "Retiro con motivo e historial de estados (D-035)"] },
-  { id: "cursos", ruta: "/cursos", titulo: "Cursos y asignaturas", descripcion: "Cursos preparatorios, módulos y asignaturas.", roles: GESTION, estado: "provisional", modulo: "8. Cursos, módulos y asignaturas",
-    incluira: ["Cursos con módulos opcionales y asignaturas", "Fechas del curso dentro del período"] },
+  { id: "cursos", ruta: "/cursos", titulo: "Cursos y asignaturas", descripcion: "Cursos preparatorios, módulos y asignaturas.", roles: GESTION, estado: "implementada", modulo: "8. Cursos, módulos y asignaturas",
+    incluira: ["Un curso por convocatoria, con módulos opcionales y asignaturas", "La estructura se edita según el estado del curso: libre antes de empezar, parcial En curso y de solo lectura al cerrar (D-080)"] },
   { id: "tutores", ruta: "/tutores", titulo: "Tutores y asignaciones", descripcion: "Asignación y seguimiento de tutores.", roles: GESTION, estado: "provisional", modulo: "9. Tutores, coordinadores y grupos",
     incluira: ["Asignación de tutores a cursos y asignaturas", "Historial de asignaciones con motivo"],
     pendientes: ["Alcance del coordinador en la asignación de tutores (Decisiones pendientes, sección C)"] },
@@ -125,6 +125,23 @@ export const RUTAS: DefinicionRuta[] = [
 ]
 
 /**
+ * Rutas privadas con un parámetro (`/cursos/<id>`). No son comodines: solo se acepta un único segmento con
+ * el formato de un identificador. La ruta base (`/cursos`) sigue en `RUTAS`; el acceso es el de la base.
+ */
+const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit<DefinicionRuta, "ruta"> }[] = [
+  {
+    prefijo: "/cursos/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "cursos-detalle", titulo: "Curso", descripcion: "Datos del curso y su estructura de módulos y asignaturas.", roles: GESTION, estado: "implementada", modulo: "8. Cursos, módulos y asignaturas" },
+  },
+]
+
+function buscarRutaConParametro(ruta: string): DefinicionRuta | undefined {
+  const r = RUTAS_CON_PARAMETRO.find((p) => ruta.startsWith(p.prefijo) && p.segmento.test(ruta.slice(p.prefijo.length)))
+  return r && { ...r.definicion, ruta }
+}
+
+/**
  * Prefijos públicos explícitos. No son comodines: solo se acepta un único segmento con el formato de un
  * código de comprobante (`/verificar/<código>`). Ni `/verificar` sola ni `/verificarX` ni rutas más
  * profundas quedan cubiertas por esta lista.
@@ -142,7 +159,7 @@ export function normalizarRuta(pathname: string): string {
 
 export function buscarRuta(pathname: string): DefinicionRuta | undefined {
   const ruta = normalizarRuta(pathname)
-  return RUTAS.find((r) => r.ruta === ruta)
+  return RUTAS.find((r) => r.ruta === ruta) ?? buscarRutaConParametro(ruta)
 }
 
 export function esRutaPublica(pathname: string): boolean {

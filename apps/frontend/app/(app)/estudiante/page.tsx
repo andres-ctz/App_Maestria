@@ -11,8 +11,10 @@ import { PageHeader } from "@/components/page-header"
 import { DeadlineBadge } from "@/components/status/deadline-badge"
 import { RevisionBadge } from "@/components/status/status-badge"
 import { MiMatricula } from "@/components/matriculas/mi-matricula"
+import { MiCursoEstructura } from "@/components/cursos/mi-curso-estructura"
 import { modoAuth } from "@/lib/auth/constants"
 import { requerirSesion } from "@/lib/auth/session"
+import { listarMisCursos } from "@/lib/cursos/api"
 import { listarMisMatriculas } from "@/lib/matriculas/api"
 import { actividadesEstudiante, cursos, entregas, getConvocatoria, getEstudiante, getPrograma, getTutor } from "@/lib/mock-data"
 import { ErrorCarga } from "@/lib/institucional/pagina"
@@ -30,6 +32,10 @@ export default async function MiCursoPage() {
   if (reales && !reales.ok) {
     return <ErrorCarga mensaje={reales.mensaje} />
   }
+  // La estructura (módulos y asignaturas) también es real (§9). Si falla, se avisa sin tirar el resto de la página.
+  const estructura = modoAuth() === "backend" ? await listarMisCursos() : null
+  const misCursos = estructura?.ok ? estructura.datos.cursos : []
+  const errorEstructura = estructura && !estructura.ok ? estructura.mensaje : null
 
   if (!me && matriculas.length === 0) {
     return (
@@ -51,6 +57,10 @@ export default async function MiCursoPage() {
         <PageHeader title="Mi curso" description="Este es el estado de tu matrícula." />
         <div className="grid gap-4 lg:grid-cols-3">
           <MiMatricula matriculas={matriculas} className="lg:col-span-2" />
+        </div>
+        {errorEstructura && <ErrorCarga mensaje={errorEstructura} />}
+        <div className="grid gap-4 lg:grid-cols-3">
+          <MiCursoEstructura cursos={misCursos} className="lg:col-span-2" />
         </div>
         <AvisoEjemplo matriculaReal />
       </>
@@ -84,6 +94,13 @@ export default async function MiCursoPage() {
       />
 
       <AvisoEjemplo matriculaReal={matriculas.length > 0} />
+
+      {errorEstructura && <ErrorCarga mensaje={errorEstructura} />}
+      {misCursos.length > 0 && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <MiCursoEstructura cursos={misCursos} className="lg:col-span-2" />
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         {matriculas.length > 0 ? (
