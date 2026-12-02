@@ -79,6 +79,7 @@ function servicio() {
     },
     archivo: { create: jest.fn(async () => ({ id: 'ar1' })) },
     historialMatricula: { create: jest.fn() },
+    pertenenciaGrupo: { findMany: jest.fn(async () => [] as unknown[]), updateMany: jest.fn(async () => ({ count: 1 })) },
   };
   const cierres: string[] = [];
   const prisma = {

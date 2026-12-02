@@ -39,7 +39,7 @@ Detectadas al comparar ambos documentos. «No lo menciona» significa que el v0.
 
 ## E. Detectadas durante la Fase 2 (backend)
 > [!todo] Confirmar con el usuario
-> D-113…D-122 (grupos, 02/12/2026) se aplicaron como provisionales por indicación del usuario de no consultar cada duda. También queda por decidir si un grupo con historial se archiva (D-115) y, para §10, si se pueden editar o mover grupos de un conjunto que ya tiene entregas.
+> D-113…D-126 (grupos, 02/12/2026) se aplicaron como provisionales por indicación del usuario de no consultar cada duda. También queda por decidir si un grupo con historial se archiva (D-115) y, para §10, si se pueden editar o mover grupos de un conjunto que ya tiene entregas.
 
 | Tema | Qué se encontró | Qué se hizo | Acción | Se resuelve en |
 |---|---|---|---|---|

@@ -4,6 +4,7 @@ import type { Readable } from 'node:stream';
 import { bloquearConvocatoria } from '../admisiones/cupos.js';
 import { ArchivosService, type ArchivoPreparado } from '../archivos/archivos.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { cerrarPertenenciasDeMatricula } from '../grupos/pertenencias.js';
 import { Prisma, type EstadoConvocatoria, type EstadoMatricula } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -288,6 +289,8 @@ export class MatriculasService {
       });
       if (count !== 1) throw conflicto('matricula-no-vigente', 'Solo se retira una matrícula vigente.');
       await tx.historialMatricula.create({ data: { matriculaId: id, estadoAnterior: 'vigente', estadoNuevo: 'retirada', actorId: actor.id, motivo: motivoLimpio } });
+      // D-108: sale de sus grupos y la pertenencia queda en el historial.
+      await cerrarPertenenciasDeMatricula(tx, this.auditoria, id, motivoLimpio, actor);
       await this.auditoria.registrar(
         {
           actorId: actor.id,
@@ -331,6 +334,9 @@ export class MatriculasService {
    * Se llama dentro de la misma transacción de la cancelación. No libera cupos (D-071). Devuelve cuántas se retiraron.
    */
   async retirarVigentesPorCancelacion(tx: Cliente, convocatoriaId: string, actorId: string, direccionIp?: string | null): Promise<number> {
+    // Todas las matrículas vigentes se bloquean antes de tocar ningún grupo: así un retiro individual simultáneo (que bloquea
+    // su matrícula y luego sus grupos) nunca se cruza con este bucle (sin 40P01).
+    await tx.$queryRaw`SELECT id FROM matriculas WHERE convocatoria_id = ${convocatoriaId} AND estado = 'vigente' ORDER BY id FOR UPDATE`;
     const vigentes = await tx.matricula.findMany({ where: { convocatoriaId, estado: 'vigente' }, select: { id: true }, orderBy: { id: 'asc' } });
     let retiradas = 0;
     const motivo = 'Convocatoria cancelada';
@@ -346,6 +352,8 @@ export class MatriculasService {
         { actorId, accion: 'matricula.retirada', recurso: 'matricula', recursoId: id, valorAnterior: { estado: 'vigente' }, valorNuevo: { estado: 'retirada', origen: 'cancelacion-convocatoria' }, motivo, direccionIp },
         tx,
       );
+      // D-108: también salen de sus grupos, con el motivo de la cancelación.
+      await cerrarPertenenciasDeMatricula(tx, this.auditoria, id, motivo, { id: actorId, direccionIp });
     }
     return retiradas;
   }

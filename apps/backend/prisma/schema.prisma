@@ -82,6 +82,10 @@ model Usuario {
   asignacionesHechas      AsignacionCoordinador[] @relation("asignacionHechaPor")
   asignacionesTutor       AsignacionTutor[]       @relation("tutorAsignado")
   asignacionesTutorHechas AsignacionTutor[]       @relation("asignacionTutorHechaPor")
+  conjuntosGruposCreados  ConjuntoGrupos[]        @relation("conjuntoCreadoPor")
+  pertenenciasGrupo       PertenenciaGrupo[]      @relation("pertenenciaEstudiante")
+  pertenenciasRegistradas PertenenciaGrupo[]      @relation("pertenenciaRegistradaPor")
+  pertenenciasFinalizadas PertenenciaGrupo[]      @relation("pertenenciaFinalizadaPor")
   roles                   UsuarioRol[]            @relation("rolesDelUsuario")
   rolesAsignados          UsuarioRol[]            @relation("rolesAsignadosPor")
   contactosEmergencia     ContactoEmergencia[]
@@ -719,17 +723,20 @@ model Matricula {
   creadoEn         DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn    DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  postulacion    Postulacion          @relation(fields: [postulacionId, convocatoriaId, estudianteId], references: [id, convocatoriaId, postulanteId], onDelete: Restrict)
-  convocatoria   Convocatoria         @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
-  estudiante     Usuario              @relation("matriculaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
-  asignacionCupo AsignacionCupo       @relation(fields: [asignacionCupoId], references: [id], onDelete: Restrict)
-  responsable    Usuario              @relation("matriculaResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
-  comprobante    Archivo              @relation(fields: [comprobanteId], references: [id], onDelete: Restrict)
-  retiradaPor    Usuario?             @relation("matriculaRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
-  historial      HistorialMatricula[]
+  postulacion       Postulacion          @relation(fields: [postulacionId, convocatoriaId, estudianteId], references: [id, convocatoriaId, postulanteId], onDelete: Restrict)
+  convocatoria      Convocatoria         @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  estudiante        Usuario              @relation("matriculaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  asignacionCupo    AsignacionCupo       @relation(fields: [asignacionCupoId], references: [id], onDelete: Restrict)
+  responsable       Usuario              @relation("matriculaResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
+  comprobante       Archivo              @relation(fields: [comprobanteId], references: [id], onDelete: Restrict)
+  retiradaPor       Usuario?             @relation("matriculaRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
+  historial         HistorialMatricula[]
+  pertenenciasGrupo PertenenciaGrupo[]
 
   /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
   @@unique([postulacionId, convocatoriaId, estudianteId])
+  /// Necesario para la clave foránea compuesta de las pertenencias a grupos (la persona de la pertenencia es la de la matrícula).
+  @@unique([id, estudianteId])
   @@index([convocatoriaId, estado])
   @@index([estudianteId, estado])
   @@index([responsableId])
@@ -767,9 +774,9 @@ model Curso {
   creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn  DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  convocatoria Convocatoria  @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
-  origen       Curso?        @relation("cursosDuplicados", fields: [origenId], references: [id], onDelete: Restrict)
-  duplicados   Curso[]       @relation("cursosDuplicados")
+  convocatoria Convocatoria      @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  origen       Curso?            @relation("cursosDuplicados", fields: [origenId], references: [id], onDelete: Restrict)
+  duplicados   Curso[]           @relation("cursosDuplicados")
   modulos      ModuloCurso[]
   asignaturas  Asignatura[]
   tutores      AsignacionTutor[]
@@ -810,9 +817,10 @@ model Asignatura {
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  curso  Curso        @relation(fields: [cursoId], references: [id], onDelete: Restrict)
-  modulo ModuloCurso? @relation(fields: [moduloId, cursoId], references: [id, cursoId], onDelete: Restrict)
-  tutores AsignacionTutor[]
+  curso           Curso             @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  modulo          ModuloCurso?      @relation(fields: [moduloId, cursoId], references: [id, cursoId], onDelete: Restrict)
+  tutores         AsignacionTutor[]
+  conjuntosGrupos ConjuntoGrupos[]
 
   /// Necesario para la clave foránea compuesta de las asignaciones de tutor (D-085).
   @@unique([id, cursoId])
@@ -848,4 +856,108 @@ model AsignacionTutor {
   @@index([cursoId, estado])
   @@index([tutorId, estado])
   @@map("asignaciones_tutor")
+}
+
+/// Cómo se forma un conjunto de grupos (D-104). Fijo una vez creado (D-116).
+enum ModoConjunto {
+  manual
+  inscripcion
+
+  @@map("modo_conjunto")
+}
+
+/// Quién puso al estudiante en el grupo.
+enum OrigenPertenencia {
+  inscripcion
+  tutor
+  reparto
+
+  @@map("origen_pertenencia")
+}
+
+/// Por qué terminó una pertenencia (D-108, D-114).
+enum CausaFinPertenencia {
+  movido
+  retiro_matricula
+  quitado
+
+  @@map("causa_fin_pertenencia")
+}
+
+/// Conjunto de grupos de una asignatura (D-102), p. ej. «Grupos del ensayo final». Reglas en la migración 20261202180000:
+/// nombre único por asignatura sin distinguir mayúsculas (D-120, índice de expresión) y CHECK de que solo el modo
+/// «inscripcion» puede tener la inscripción abierta. `fechaLimiteInscripcion` es una fecha: vence al terminar el día en
+/// Ecuador (D-117). Una futura `Actividad.conjuntoGruposId` (§10.8) apuntará aquí con FK RESTRICT.
+model ConjuntoGrupos {
+  id                     String       @id @default(cuid())
+  asignaturaId           String       @map("asignatura_id")
+  nombre                 String
+  descripcion            String?
+  modo                   ModoConjunto
+  inscripcionAbierta     Boolean      @default(false) @map("inscripcion_abierta")
+  fechaLimiteInscripcion DateTime?    @map("fecha_limite_inscripcion") @db.Date
+  creadoPorId            String       @map("creado_por_id")
+  creadoEn               DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn          DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  asignatura   Asignatura         @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  creadoPor    Usuario            @relation("conjuntoCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  grupos       Grupo[]
+  pertenencias PertenenciaGrupo[]
+
+  @@index([asignaturaId])
+  @@map("conjuntos_grupos")
+}
+
+/// Grupo de un conjunto con su capacidad (D-106, D-113). `integrantes` es un contador que mantiene un disparador de la
+/// base a partir de las pertenencias vigentes; el CHECK `integrantes <= capacidad_maxima` lo hace cumplir.
+model Grupo {
+  id              String   @id @default(cuid())
+  conjuntoId      String   @map("conjunto_id")
+  nombre          String
+  orden           Int      @default(0)
+  capacidadMaxima Int      @map("capacidad_maxima")
+  capacidadMinima Int?     @map("capacidad_minima")
+  integrantes     Int      @default(0)
+  creadoEn        DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn   DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  conjunto     ConjuntoGrupos     @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
+  pertenencias PertenenciaGrupo[]
+
+  /// Necesario para la clave foránea compuesta de las pertenencias.
+  @@unique([id, conjuntoId])
+  @@index([conjuntoId, orden])
+  @@map("grupos")
+}
+
+/// Pertenencia de una matrícula Vigente a un grupo, con historial (D-107, D-108): se cierra, no se borra. Reglas en la
+/// migración: único vigente por conjunto y matrícula (índice parcial), `fecha_fin` ⇔ `causa_fin`, y el conjunto y la
+/// persona copiados deben coincidir con los del grupo y la matrícula (claves compuestas).
+model PertenenciaGrupo {
+  id              String               @id @default(cuid())
+  grupoId         String               @map("grupo_id")
+  conjuntoId      String               @map("conjunto_id")
+  matriculaId     String               @map("matricula_id")
+  estudianteId    String               @map("estudiante_id")
+  fechaInicio     DateTime             @default(now()) @map("fecha_inicio") @db.Timestamptz(3)
+  fechaFin        DateTime?            @map("fecha_fin") @db.Timestamptz(3)
+  origen          OrigenPertenencia
+  causaFin        CausaFinPertenencia? @map("causa_fin")
+  motivoInicio    String?              @map("motivo_inicio")
+  motivoFin       String?              @map("motivo_fin")
+  registradoPorId String               @map("registrado_por_id")
+  finalizadoPorId String?              @map("finalizado_por_id")
+
+  grupo         Grupo          @relation(fields: [grupoId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
+  conjunto      ConjuntoGrupos @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
+  matricula     Matricula      @relation(fields: [matriculaId, estudianteId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
+  estudiante    Usuario        @relation("pertenenciaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  registradoPor Usuario        @relation("pertenenciaRegistradaPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
+  finalizadoPor Usuario?       @relation("pertenenciaFinalizadaPor", fields: [finalizadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([grupoId, fechaFin])
+  @@index([matriculaId])
+  @@index([conjuntoId, fechaFin])
+  @@map("pertenencias_grupo")
 }

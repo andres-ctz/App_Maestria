@@ -93,6 +93,7 @@ async function main(): Promise<void> {
   await sembrarEstructuraInstitucional();
   await sembrarConvocatorias();
   await sembrarMatricula();
+  await sembrarGrupos();
 
   const total = await prisma.usuario.count();
   console.log(
@@ -300,6 +301,53 @@ async function sembrarTutoresCurso(cursoId: string, adminId: string): Promise<vo
   await crear(quishpe?.id, null, null);
   if (redaccion) await crear(villacis?.id, redaccion.id, null);
   if (estadistica) await crear(paredes?.id, estadistica.id, { estado: 'finalizada', fechaFin: new Date('2026-11-09T15:00:00Z'), motivo: 'Cambio de carga docente. Datos ficticios.' });
+}
+
+/**
+ * Grupos de estudiantes (§9.4) en «Redacción Académica» del curso de Valeria: un conjunto manual con Valeria en el Grupo 1
+ * y una pertenencia anterior ya cerrada (historial), y un conjunto por inscripción con la inscripción abierta. Idempotente.
+ */
+async function sembrarGrupos(): Promise<void> {
+  const valeria = await prisma.usuario.findUnique({ where: { correo: 'valeria.gutierrez@correo.example' }, select: { id: true } });
+  const quishpe = await prisma.usuario.findUnique({ where: { correo: 'lquishpe@posgrado.example' }, select: { id: true } });
+  const matricula =
+    valeria && (await prisma.matricula.findFirst({ where: { estudianteId: valeria.id, estado: 'vigente' }, select: { id: true, convocatoria: { select: { curso: { select: { id: true } } } } } }));
+  const cursoId = matricula?.convocatoria.curso?.id;
+  if (!valeria || !quishpe || !matricula || !cursoId) return;
+  const asignatura = await prisma.asignatura.findFirst({ where: { cursoId, nombre: { equals: 'Redacción Académica', mode: 'insensitive' } }, select: { id: true } });
+  if (!asignatura) return;
+  const existe = (nombre: string) => prisma.conjuntoGrupos.findFirst({ where: { asignaturaId: asignatura.id, nombre: { equals: nombre, mode: 'insensitive' } }, select: { id: true } });
+  const grupos = (capacidadMaxima: number, cantidad: number, capacidadMinima: number | null) =>
+    Array.from({ length: cantidad }, (_, i) => ({ nombre: `Grupo ${i + 1}`, orden: i + 1, capacidadMaxima, capacidadMinima }));
+
+  if (!(await existe('Grupos de lectura'))) {
+    const conjunto = await prisma.conjuntoGrupos.create({
+      data: { asignaturaId: asignatura.id, nombre: 'Grupos de lectura', descripcion: 'Conjunto manual de ejemplo. Datos ficticios.', modo: 'manual', creadoPorId: quishpe.id, grupos: { create: grupos(5, 2, 2) } },
+      select: { id: true, grupos: { select: { id: true, nombre: true }, orderBy: { orden: 'asc' } } },
+    });
+    const [g1, g2] = conjunto.grupos;
+    const inicio = new Date('2026-11-09T15:00:00Z');
+    const fin = new Date('2026-11-16T15:00:00Z');
+    const base = { conjuntoId: conjunto.id, matriculaId: matricula.id, estudianteId: valeria.id, origen: 'tutor' as const, registradoPorId: quishpe.id };
+    // Historial: primero estuvo en el Grupo 2 y la movieron al Grupo 1.
+    await prisma.pertenenciaGrupo.create({
+      data: { ...base, grupoId: g2!.id, fechaInicio: inicio, fechaFin: fin, causaFin: 'movido', motivoFin: 'Equilibrar los grupos. Datos ficticios.', finalizadoPorId: quishpe.id },
+    });
+    await prisma.pertenenciaGrupo.create({ data: { ...base, grupoId: g1!.id, fechaInicio: fin, motivoInicio: 'Equilibrar los grupos. Datos ficticios.' } });
+  }
+  if (!(await existe('Grupos del ensayo final'))) {
+    await prisma.conjuntoGrupos.create({
+      data: {
+        asignaturaId: asignatura.id,
+        nombre: 'Grupos del ensayo final',
+        descripcion: 'Inscripción abierta de ejemplo: cada estudiante elige un grupo. Datos ficticios.',
+        modo: 'inscripcion',
+        inscripcionAbierta: true,
+        creadoPorId: quishpe.id,
+        grupos: { create: grupos(3, 3, null) },
+      },
+    });
+  }
 }
 
 /**

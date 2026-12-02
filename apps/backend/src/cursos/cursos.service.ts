@@ -382,10 +382,17 @@ export class CursosService {
       // D-091: con asignaciones de tutor (vigentes o finalizadas) no se quita, para no perder el historial.
       const tutores = await tx.asignacionTutor.count({ where: { asignaturaId: id } });
       if (tutores > 0) throw this.asignaturaConTutores();
+      // D-121: con conjuntos de grupos tampoco, para no perder el historial.
+      if ((await tx.conjuntoGrupos.count({ where: { asignaturaId: id } })) > 0) throw this.asignaturaConGrupos();
       try {
         await tx.asignatura.delete({ where: { id } });
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw this.asignaturaConTutores();
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+          // Una clave foránea que aparece entre la comprobación y el borrado: se distingue por la tabla que la causa.
+          throw JSON.stringify(error.meta ?? {}).includes('conjuntos_grupos') || error.message.includes('conjuntos_grupos')
+            ? this.asignaturaConGrupos()
+            : this.asignaturaConTutores();
+        }
         throw error;
       }
       await this.auditoria.registrar(
@@ -458,6 +465,10 @@ export class CursosService {
 
   private asignaturaConTutores() {
     return conflicto('asignatura-con-tutores', 'La asignatura tiene asignaciones de tutor (vigentes o finalizadas): no se puede quitar para conservar el historial.');
+  }
+
+  private asignaturaConGrupos() {
+    return conflicto('asignatura-con-grupos', 'La asignatura tiene conjuntos de grupos: no se puede quitar para conservar el historial.');
   }
 
   private moduloConAsignaturas(cantidad?: number) {

@@ -50,6 +50,7 @@ function servicio() {
     },
     matricula: { findMany: jest.fn(async () => [] as unknown[]) },
     asignacionTutor: { count: jest.fn(async () => 0), findMany: jest.fn(async () => [] as unknown[]) },
+    conjuntoGrupos: { count: jest.fn(async () => 0) },
     // El estado se lee con SELECT … FOR SHARE: aquí sale de la entidad que acaba de devolver su findUnique.
     $queryRaw: jest.fn(async () => {
       const lecturas = [db.curso.findUnique, db.moduloCurso.findUnique, db.asignatura.findUnique].filter((f) => f.mock.calls.length);
@@ -520,6 +521,17 @@ describe('/mi-curso (D-082)', () => {
     expect(db.asignatura.delete).not.toHaveBeenCalled();
     db.asignatura.delete.mockRejectedValueOnce(error('P2003'));
     await expect(codigo(s.quitarAsignatura(admin, 'a1'))).resolves.toBe('asignatura-con-tutores');
+  });
+
+  it('D-121: con conjuntos de grupos no se quita (409 asignatura-con-grupos), también si lo detecta la clave foránea', async () => {
+    const { s, db } = servicio();
+    db.asignatura.findUnique.mockResolvedValue(asignaturaDe());
+    db.conjuntoGrupos.count.mockResolvedValueOnce(1);
+    await expect(codigo(s.quitarAsignatura(admin, 'a1'))).resolves.toBe('asignatura-con-grupos');
+    expect(db.asignatura.delete).not.toHaveBeenCalled();
+    const fk = new Prisma.PrismaClientKnownRequestError('FK', { code: 'P2003', clientVersion: 'test', meta: { constraint: 'conjuntos_grupos_asignatura_id_fkey' } });
+    db.asignatura.delete.mockRejectedValueOnce(fk);
+    await expect(codigo(s.quitarAsignatura(admin, 'a1'))).resolves.toBe('asignatura-con-grupos');
   });
 
   it('una convocatoria sin curso se omite en lugar de fallar', async () => {
