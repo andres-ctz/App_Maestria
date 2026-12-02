@@ -51,7 +51,7 @@ Surgieron al construir la navegación y las pantallas. No se resolvieron: el fro
 | Tema | Qué se encontró | Qué hizo el frontend | Acción | Se resuelve en |
 |---|---|---|---|---|
 | Calificaciones del coordinador | La matriz de permisos dice «Por definir» para plantillas, planes, cierre y publicación | La ruta `/calificaciones` solo se habilita al administrador | Definir su papel | Módulo 12 |
-| Grupos | La matriz dice «Por definir» para el coordinador (el administrador tiene acceso global, D-037) | `/tutor/grupos` solo para el tutor | Definir | Módulo 9 |
+| ~~Grupos~~ | Resuelto con D-102…D-112 (02/12/2026): el coordinador y el administrador consultan; gestiona el tutor | — | — | — |
 | ~~Reasignaciones~~ | Resuelto con D-084 (02/12/2026) para cursos y asignaturas: solo el administrador | — | — | — |
 | Indicadores del panel ejecutivo | El v0.3 no los define | El panel muestra datos de demostración | Definir indicadores y fórmulas | Módulo 13 |
 | Recordatorios | No hay anticipación definida | Se quitó del código la secuencia 15·10·5·3·1 | Definir | Módulo 14 |
