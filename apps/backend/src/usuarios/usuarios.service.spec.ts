@@ -32,6 +32,8 @@ function crear() {
     usuario: { update: jest.fn(), create: jest.fn(async () => ({ id: 'nuevo' })) },
     usuarioRol: { deleteMany: jest.fn(), createMany: jest.fn() },
     sesion: { updateMany: jest.fn(async () => ({ count: 2 })) },
+    asignacionTutor: { findMany: jest.fn(async () => [] as unknown[]), updateMany: jest.fn(async () => ({ count: 1 })) },
+    $queryRaw: jest.fn(),
   };
   const prisma = {
     usuario: { findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn() },
@@ -106,6 +108,28 @@ describe('UsuariosService', () => {
         }),
         tx,
       );
+    });
+
+    it('D-092: al quitar el rol tutor finaliza sus asignaciones vigentes con motivo y auditoría, antes de quitar el rol', async () => {
+      const { prisma, tx, auditoria, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(fila());
+      tx.asignacionTutor.findMany.mockResolvedValue([{ id: 'at1', estado: 'suspendida', tutorId: 'u2', cursoId: 'k1', asignaturaId: 'a1' }]);
+
+      await servicio.actualizarRoles(admin, 'u2', ['coordinador']);
+
+      expect(tx.$queryRaw).toHaveBeenCalled();
+      expect(tx.asignacionTutor.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'at1', estado: { in: ['activa', 'suspendida'] } }, data: expect.objectContaining({ estado: 'finalizada', motivo: 'Se retiró el rol de tutor' }) }),
+      );
+      expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'asignacion_tutor.finalizada', recursoId: 'at1' }), tx);
+      expect(tx.asignacionTutor.updateMany.mock.invocationCallOrder[0]).toBeLessThan(tx.usuarioRol.deleteMany.mock.invocationCallOrder[0]!);
+    });
+
+    it('si no se quita el rol tutor no toca las asignaciones', async () => {
+      const { prisma, tx, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(fila());
+      await servicio.actualizarRoles(admin, 'u2', ['tutor', 'coordinador']);
+      expect(tx.asignacionTutor.findMany).not.toHaveBeenCalled();
     });
 
     it('no escribe nada si los roles no cambian', async () => {

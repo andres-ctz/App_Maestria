@@ -5,6 +5,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { normalizarIdentificacion } from '../auth/registro/registro.service.js';
 import { normalizarCorreo } from '../auth/credenciales.js';
 import { HORAS_VIGENCIA_ACTIVACION, TokensCuentaService } from '../auth/tokens-cuenta.service.js';
+import { finalizarAsignacionesVigentes } from '../cursos/alcance-tutor.js';
 import { CorreoService } from '../correo/correo.service.js';
 import { correoActivacion } from '../correo/plantillas.js';
 import type { CrearUsuarioDto, ListarUsuariosDto } from './dto/usuarios.dto.js';
@@ -231,6 +232,11 @@ export class UsuariosService {
     if (quitar.length === 0 && anadir.length === 0) return actual;
 
     await this.prisma.$transaction(async (tx) => {
+      // D-092: sin el rol tutor sus asignaciones vigentes se finalizan. El bloqueo FOR UPDATE coincide con el FOR SHARE de quien lo asigna.
+      if (quitar.includes('tutor')) {
+        await tx.$queryRaw`SELECT id FROM usuarios WHERE id = ${usuarioId} FOR UPDATE`;
+        await finalizarAsignacionesVigentes(tx, this.auditoria, { tutorId: usuarioId }, 'Se retiró el rol de tutor', actor);
+      }
       if (quitar.length) await tx.usuarioRol.deleteMany({ where: { usuarioId, rol: { in: quitar } } });
       if (anadir.length) {
         await tx.usuarioRol.createMany({ data: anadir.map((rol) => ({ usuarioId, rol, asignadoPorId: actor.id })) });
@@ -285,6 +291,11 @@ export class UsuariosService {
       );
     });
     return this.buscar(usuarioId);
+  }
+
+  /** D-092: desactivar no bloquea; el controlador avisa cuántas asignaciones de tutor vigentes (activas o suspendidas) tiene la cuenta. */
+  async asignacionesTutorVigentes(usuarioId: string): Promise<number> {
+    return this.prisma.asignacionTutor.count({ where: { tutorId: usuarioId, estado: { in: ['activa', 'suspendida'] } } });
   }
 
   /** Reactivar no restaura asignaciones suspendidas o finalizadas (§2.10); solo devuelve el acceso. */

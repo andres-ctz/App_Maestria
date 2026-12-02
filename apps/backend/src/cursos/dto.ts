@@ -58,3 +58,34 @@ export class AsignaturaDto extends ModuloDto {
   @MaxLength(40)
   moduloId?: string | null;
 }
+
+export class AsignarTutorDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  tutorId!: string;
+
+  /** Sin asignatura (falta o `null`), la asignación es del curso completo (D-085). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  asignaturaId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  motivo?: string;
+}
+
+/** Reasignar: finaliza la asignación y crea otra igual para otro tutor; el motivo es obligatorio (D-093). */
+export class ReasignarTutorDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  nuevoTutorId!: string;
+
+  @IsString()
+  @MinLength(3, { message: 'Escribe el motivo.' })
+  @MaxLength(500)
+  motivo!: string;
+}

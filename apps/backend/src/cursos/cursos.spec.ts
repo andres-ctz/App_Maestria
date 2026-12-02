@@ -49,6 +49,7 @@ function servicio() {
       delete: jest.fn(),
     },
     matricula: { findMany: jest.fn(async () => [] as unknown[]) },
+    asignacionTutor: { count: jest.fn(async () => 0), findMany: jest.fn(async () => [] as unknown[]) },
     // El estado se lee con SELECT … FOR SHARE: aquí sale de la entidad que acaba de devolver su findUnique.
     $queryRaw: jest.fn(async () => {
       const lecturas = [db.curso.findUnique, db.moduloCurso.findUnique, db.asignatura.findUnique].filter((f) => f.mock.calls.length);
@@ -491,6 +492,34 @@ describe('/mi-curso (D-082)', () => {
     expect(c!.asignaturasDirectas).toHaveLength(1);
     expect(c).not.toHaveProperty('origenId');
     expect(c).not.toHaveProperty('edicion');
+  });
+
+  it('D-088 y D-096: tutores del curso aparecen una vez y en cada asignatura solo los específicos; solo activas y con cuenta activa, sin más datos', async () => {
+    const { s, db } = servicio();
+    db.matricula.findMany.mockResolvedValue([fila()]);
+    db.asignacionTutor.findMany.mockResolvedValue([
+      { cursoId: 'k1', asignaturaId: null, tutor: { nombres: 'Lucía', apellidos: 'Quishpe', correo: 'lquishpe@posgrado.example' } },
+      { cursoId: 'k1', asignaturaId: 'a1', tutor: { nombres: 'Andrés', apellidos: 'Villacís', correo: 'avillacis@posgrado.example' } },
+    ]);
+    const [c] = await s.misCursos('u-valeria');
+    expect(db.asignacionTutor.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { cursoId: { in: ['k1'] }, estado: 'activa', tutor: { estado: 'activo' } },
+        select: { cursoId: true, asignaturaId: true, tutor: { select: { nombres: true, apellidos: true, correo: true } } },
+      }),
+    );
+    expect(c!.tutoresCurso).toEqual([{ nombres: 'Lucía', apellidos: 'Quishpe', correo: 'lquishpe@posgrado.example' }]);
+    expect(c!.asignaturasDirectas[0]!.tutores).toEqual([{ nombres: 'Andrés', apellidos: 'Villacís', correo: 'avillacis@posgrado.example' }]);
+  });
+
+  it('D-091: una asignatura con asignaciones de tutor no se quita (409 asignatura-con-tutores), también si lo detecta la clave foránea', async () => {
+    const { s, db } = servicio();
+    db.asignatura.findUnique.mockResolvedValue(asignaturaDe());
+    db.asignacionTutor.count.mockResolvedValueOnce(2);
+    await expect(codigo(s.quitarAsignatura(admin, 'a1'))).resolves.toBe('asignatura-con-tutores');
+    expect(db.asignatura.delete).not.toHaveBeenCalled();
+    db.asignatura.delete.mockRejectedValueOnce(error('P2003'));
+    await expect(codigo(s.quitarAsignatura(admin, 'a1'))).resolves.toBe('asignatura-con-tutores');
   });
 
   it('una convocatoria sin curso se omite en lugar de fallar', async () => {

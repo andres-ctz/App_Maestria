@@ -37,10 +37,18 @@ export class UsuariosController {
     return { usuario: await this.usuarios.actualizarRoles(actor(solicitud), id, dto.roles) };
   }
 
+  /** D-092: aviso previo a desactivar. Cuenta las asignaciones de tutor activas y suspendidas. */
+  @Get(':id/asignaciones-tutor-vigentes')
+  async asignacionesTutorVigentes(@Param('id') id: string) {
+    return { total: await this.usuarios.asignacionesTutorVigentes(id) };
+  }
+
   @Post(':id/desactivar')
   @HttpCode(200)
   async desactivar(@Req() solicitud: SolicitudAutenticada, @Param('id') id: string, @Body() dto: CambioEstadoDto) {
-    return { usuario: await this.usuarios.desactivar(actor(solicitud), id, dto.motivo) };
+    const usuario = await this.usuarios.desactivar(actor(solicitud), id, dto.motivo);
+    // D-092: se avisa cuántas asignaciones de tutor vigentes conserva (mientras esté inactivo no aparece en «Mi curso»).
+    return { usuario, asignacionesTutorVigentes: await this.usuarios.asignacionesTutorVigentes(id) };
   }
 
   @Post(':id/reactivar')

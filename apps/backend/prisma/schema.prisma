@@ -80,6 +80,8 @@ model Usuario {
   auditorias              Auditoria[]
   asignacionesCoordinador AsignacionCoordinador[] @relation("coordinadorAsignado")
   asignacionesHechas      AsignacionCoordinador[] @relation("asignacionHechaPor")
+  asignacionesTutor       AsignacionTutor[]       @relation("tutorAsignado")
+  asignacionesTutorHechas AsignacionTutor[]       @relation("asignacionTutorHechaPor")
   roles                   UsuarioRol[]            @relation("rolesDelUsuario")
   rolesAsignados          UsuarioRol[]            @relation("rolesAsignadosPor")
   contactosEmergencia     ContactoEmergencia[]
@@ -770,6 +772,7 @@ model Curso {
   duplicados   Curso[]       @relation("cursosDuplicados")
   modulos      ModuloCurso[]
   asignaturas  Asignatura[]
+  tutores      AsignacionTutor[]
 
   @@index([origenId])
   @@map("cursos")
@@ -809,8 +812,40 @@ model Asignatura {
 
   curso  Curso        @relation(fields: [cursoId], references: [id], onDelete: Restrict)
   modulo ModuloCurso? @relation(fields: [moduloId, cursoId], references: [id, cursoId], onDelete: Restrict)
+  tutores AsignacionTutor[]
 
+  /// Necesario para la clave foránea compuesta de las asignaciones de tutor (D-085).
+  @@unique([id, cursoId])
   /// Único por curso sin distinguir mayúsculas: índice de expresión creado por SQL (ver ModuloCurso).
   @@index([cursoId, moduloId, orden])
   @@map("asignaturas")
+}
+
+/// Tutor asignado a un curso completo (`asignaturaId` nulo) o a una asignatura concreta (D-085). Cambiar no
+/// borra: la asignación pasa a Finalizada y conserva fechas, responsable y motivo (D-093). Reglas en la migración
+/// 20261202120000: CHECK (finalizada ⇔ fecha_fin), único vigente (activa o suspendida) por tutor y curso completo,
+/// y por tutor y asignatura (índices únicos parciales). La clave compuesta (asignatura_id, curso_id) garantiza que
+/// la asignatura sea del mismo curso (§19, regla 6).
+model AsignacionTutor {
+  id            String           @id @default(cuid())
+  tutorId       String           @map("tutor_id")
+  cursoId       String           @map("curso_id")
+  asignaturaId  String?          @map("asignatura_id")
+  estado        EstadoAsignacion @default(activa)
+  fechaInicio   DateTime         @default(now()) @map("fecha_inicio") @db.Timestamptz(3)
+  fechaFin      DateTime?        @map("fecha_fin") @db.Timestamptz(3)
+  /// Administrador que hizo el último cambio. El historial completo está en la auditoría.
+  asignadoPorId String           @map("asignado_por_id")
+  motivo        String?
+  creadoEn      DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  tutor       Usuario     @relation("tutorAsignado", fields: [tutorId], references: [id], onDelete: Restrict)
+  asignadoPor Usuario     @relation("asignacionTutorHechaPor", fields: [asignadoPorId], references: [id], onDelete: Restrict)
+  curso       Curso       @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  asignatura  Asignatura? @relation(fields: [asignaturaId, cursoId], references: [id, cursoId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([cursoId, estado])
+  @@index([tutorId, estado])
+  @@map("asignaciones_tutor")
 }

@@ -31,7 +31,7 @@ export interface ModuloVista {
   asignaturas: AsignaturaVista[];
 }
 
-interface CursoBase {
+export interface CursoBase {
   id: string;
   nombre: string;
   descripcion: string | null;
@@ -67,17 +67,31 @@ function nombreDe(valor: string): string {
   return nombre;
 }
 
-/** Lo que ve el estudiante: la estructura, sin datos internos. */
+/** Tutor tal como lo ve el estudiante (D-088, D-096): solo nombre y correo. */
+export interface TutorPublico {
+  nombres: string;
+  apellidos: string;
+  correo: string;
+}
+
+/** Asignatura de «Mi curso»: con los tutores asignados solo a ella. */
+export interface MiAsignaturaVista extends AsignaturaVista {
+  tutores: TutorPublico[];
+}
+
+/** Lo que ve el estudiante: la estructura y sus tutores, sin datos internos. */
 export interface MiCursoVista extends CursoBase {
   matriculaId: string;
-  modulos: ModuloVista[];
-  asignaturasDirectas: AsignaturaVista[];
+  /** Tutores asignados al curso completo (D-096). */
+  tutoresCurso: TutorPublico[];
+  modulos: (Omit<ModuloVista, 'asignaturas'> & { asignaturas: MiAsignaturaVista[] })[];
+  asignaturasDirectas: MiAsignaturaVista[];
 }
 
 const ORDEN = [{ orden: 'asc' }, { nombre: 'asc' }, { id: 'asc' }] as const satisfies Prisma.AsignaturaOrderByWithRelationInput[];
 const selAsignatura = { id: true, moduloId: true, nombre: true, descripcion: true, orden: true } as const;
 
-const seleccionBase = {
+export const seleccionBase = {
   id: true,
   nombre: true,
   descripcion: true,
@@ -95,7 +109,7 @@ const seleccionBase = {
   },
 } as const satisfies Prisma.CursoSelect;
 
-const seleccionDetalle = {
+export const seleccionDetalle = {
   ...seleccionBase,
   modulos: {
     select: { id: true, nombre: true, descripcion: true, orden: true, asignaturas: { select: selAsignatura, orderBy: [...ORDEN] } },
@@ -115,7 +129,7 @@ type FilaResumen = Prisma.CursoGetPayload<{ select: typeof seleccionResumen }>;
 
 const fechaONulo = (f: Date | null) => (f ? deFecha(f) : null);
 
-function aBase(c: FilaBase): CursoBase {
+export function aBase(c: FilaBase): CursoBase {
   const estado = estadoDeCurso(c.convocatoria.estado);
   return {
     id: c.id,
@@ -198,10 +212,32 @@ export class CursosService {
       select: { id: true, convocatoria: { select: { curso: { select: seleccionDetalle } } } },
       orderBy: [{ matriculadaEn: 'desc' }, { id: 'asc' }],
     });
+    // D-088 y D-096: solo asignaciones activas de tutores con la cuenta activa; solo nombres y correo.
+    const cursoIds = filas.flatMap((m) => (m.convocatoria.curso ? [m.convocatoria.curso.id] : []));
+    const asignaciones = cursoIds.length
+      ? await this.prisma.asignacionTutor.findMany({
+          where: { cursoId: { in: cursoIds }, estado: 'activa', tutor: { estado: 'activo' } },
+          select: { cursoId: true, asignaturaId: true, tutor: { select: { nombres: true, apellidos: true, correo: true } } },
+          orderBy: [{ tutor: { apellidos: 'asc' } }, { tutor: { nombres: 'asc' } }, { id: 'asc' }],
+        })
+      : [];
+    const tutoresDe = (cursoId: string, asignaturaId: string | null): TutorPublico[] =>
+      asignaciones
+        .filter((a) => a.cursoId === cursoId && a.asignaturaId === asignaturaId)
+        .map((a) => ({ nombres: a.tutor.nombres, apellidos: a.tutor.apellidos, correo: a.tutor.correo }));
+    const conTutores = (cursoId: string, a: AsignaturaVista): MiAsignaturaVista => ({ ...a, tutores: tutoresDe(cursoId, a.id) });
+
     const cursos: MiCursoVista[] = [];
     for (const m of filas) {
       const c = m.convocatoria.curso;
-      if (c) cursos.push({ ...aBase(c), matriculaId: m.id, modulos: c.modulos, asignaturasDirectas: c.asignaturas });
+      if (!c) continue;
+      cursos.push({
+        ...aBase(c),
+        matriculaId: m.id,
+        tutoresCurso: tutoresDe(c.id, null),
+        modulos: c.modulos.map((mod) => ({ ...mod, asignaturas: mod.asignaturas.map((a) => conTutores(c.id, a)) })),
+        asignaturasDirectas: c.asignaturas.map((a) => conTutores(c.id, a)),
+      });
     }
     return cursos;
   }
@@ -343,7 +379,15 @@ export class CursosService {
     const cursoId = await this.prisma.$transaction(async (tx) => {
       const { asignatura, estado } = await this.contextoDeAsignatura(tx, id, programasCoordinador);
       this.exigir(estado, 'quitar');
-      await tx.asignatura.delete({ where: { id } });
+      // D-091: con asignaciones de tutor (vigentes o finalizadas) no se quita, para no perder el historial.
+      const tutores = await tx.asignacionTutor.count({ where: { asignaturaId: id } });
+      if (tutores > 0) throw this.asignaturaConTutores();
+      try {
+        await tx.asignatura.delete({ where: { id } });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw this.asignaturaConTutores();
+        throw error;
+      }
       await this.auditoria.registrar(
         { actorId: actor.id, accion: 'asignatura.quitada', recurso: 'asignatura', recursoId: id, valorAnterior: asignatura, direccionIp: actor.direccionIp },
         tx,
@@ -410,6 +454,10 @@ export class CursosService {
   private async siguienteOrdenAsignatura(tx: Prisma.TransactionClient, cursoId: string, moduloId: string | null): Promise<number> {
     const { _max } = await tx.asignatura.aggregate({ where: { cursoId, moduloId }, _max: { orden: true } });
     return (_max.orden ?? 0) + 1;
+  }
+
+  private asignaturaConTutores() {
+    return conflicto('asignatura-con-tutores', 'La asignatura tiene asignaciones de tutor (vigentes o finalizadas): no se puede quitar para conservar el historial.');
   }
 
   private moduloConAsignaturas(cantidad?: number) {

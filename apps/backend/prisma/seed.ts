@@ -277,6 +277,32 @@ async function sembrarEstructuraCurso(cursoId: string): Promise<void> {
 }
 
 /**
+ * Asignaciones de tutores del curso de Valeria (§9.3): Quishpe al curso completo, Villacís a una asignatura y una
+ * asignación finalizada de Paredes con su motivo, para ver el historial. Idempotente.
+ */
+async function sembrarTutoresCurso(cursoId: string, adminId: string): Promise<void> {
+  const tutor = (correo: string) => prisma.usuario.findUnique({ where: { correo }, select: { id: true } });
+  const asignatura = (nombre: string) => prisma.asignatura.findFirst({ where: { cursoId, nombre: { equals: nombre, mode: 'insensitive' } }, select: { id: true } });
+  const [quishpe, villacis, paredes, redaccion, estadistica] = await Promise.all([
+    tutor('lquishpe@posgrado.example'),
+    tutor('avillacis@posgrado.example'),
+    tutor('jparedes@posgrado.example'),
+    asignatura('Redacción Académica'),
+    asignatura('Estadística Básica'),
+  ]);
+  const crear = async (tutorId: string | undefined, asignaturaId: string | null, extra: { estado: 'finalizada'; fechaFin: Date; motivo: string } | null) => {
+    if (!tutorId) return;
+    if (await prisma.asignacionTutor.findFirst({ where: { tutorId, cursoId, asignaturaId, estado: extra ? 'finalizada' : { not: 'finalizada' } }, select: { id: true } })) return;
+    await prisma.asignacionTutor.create({
+      data: { tutorId, cursoId, asignaturaId, asignadoPorId: adminId, fechaInicio: new Date('2026-10-26T15:00:00Z'), ...extra },
+    });
+  };
+  await crear(quishpe?.id, null, null);
+  if (redaccion) await crear(villacis?.id, redaccion.id, null);
+  if (estadistica) await crear(paredes?.id, estadistica.id, { estado: 'finalizada', fechaFin: new Date('2026-11-09T15:00:00Z'), motivo: 'Cambio de carga docente. Datos ficticios.' });
+}
+
+/**
  * Valeria Gutiérrez: postulación admitida con su cupo y una matrícula vigente (§8), en una convocatoria
  * propia «En curso» del programa de Gestión Pública. Con SEED_CONTRASENA_DEMO ya puede iniciar sesión y
  * ver su comprobante. Idempotente. El código de verificación se imprime al crearla.
@@ -308,7 +334,10 @@ async function sembrarMatricula(): Promise<void> {
     select: { id: true },
   });
   const cursoId = await asegurarCurso(convocatoria.id);
-  if (cursoId) await sembrarEstructuraCurso(cursoId);
+  if (cursoId) {
+    await sembrarEstructuraCurso(cursoId);
+    await sembrarTutoresCurso(cursoId, admin.id);
+  }
 
   const postulacion = await prisma.postulacion.upsert({
     where: { convocatoriaId_postulanteId: { convocatoriaId: convocatoria.id, postulanteId: valeria.id } },

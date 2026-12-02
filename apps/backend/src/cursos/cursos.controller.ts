@@ -7,12 +7,12 @@ import type { Actor } from '../usuarios/usuarios.service.js';
 import { AsignaturaDto, CursoDto, FiltroCursosDto, ModuloDto } from './dto.js';
 import { CursosService } from './cursos.service.js';
 
-function actor(s: SolicitudAutenticada): Actor {
+export function actor(s: SolicitudAutenticada): Actor {
   return { id: s.usuario.id, direccionIp: s.ip };
 }
 
 /** Alcance: el administrador ve todo (`undefined`); el coordinador, solo sus programas. */
-async function alcance(s: SolicitudAutenticada, programas: ProgramasService): Promise<string[] | undefined> {
+export async function alcance(s: SolicitudAutenticada, programas: ProgramasService): Promise<string[] | undefined> {
   return s.usuario.roles.includes('administrador') ? undefined : programas.programasDeCoordinador(s.usuario.id);
 }
 

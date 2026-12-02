@@ -56,6 +56,7 @@ function servicio(ahora = '2026-11-30') {
     $queryRaw: jest.fn(async () => [{ id: 'c1', cupos: 30 }]),
     asignacionCupo: { count: jest.fn(async () => 0) },
     ofertaVacante: { count: jest.fn(async () => 0) },
+    asignacionTutor: { findMany: jest.fn(async () => [] as unknown[]), updateMany: jest.fn(async () => ({ count: 1 })) },
   };
   const prisma = {
     convocatoria: { findUnique: jest.fn(), findMany: jest.fn(async () => [] as { id: string }[]) },
@@ -183,6 +184,20 @@ describe('ConvocatoriasService', () => {
     await s.cambiarEstado(admin, 'c1', 'cancelar', 'Error de captura');
     expect(matriculas.retirarVigentesPorCancelacion).toHaveBeenCalledWith(tx, 'c1', 'u-admin', '::1');
     expect(matriculas.finalizarVigentes).not.toHaveBeenCalled();
+  });
+
+  it('D-090: al cancelar se finalizan las asignaciones de tutor vigentes en la misma transacción, con motivo y auditoría; suspender no las toca', async () => {
+    const { s, prisma, tx, auditoria } = servicio();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'en_curso' }));
+    await s.cambiarEstado(admin, 'c1', 'suspender', 'Falta de presupuesto');
+    expect(tx.asignacionTutor.findMany).not.toHaveBeenCalled();
+    tx.asignacionTutor.findMany.mockResolvedValue([{ id: 'at1', estado: 'activa', tutorId: 't1', cursoId: 'k1', asignaturaId: null }]);
+    await s.cambiarEstado(admin, 'c1', 'cancelar', 'Error de captura');
+    expect(tx.asignacionTutor.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { AND: [{ curso: { convocatoriaId: 'c1' } }, { estado: { in: ['activa', 'suspendida'] } }] } }));
+    expect(tx.asignacionTutor.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'at1', estado: { in: ['activa', 'suspendida'] } }, data: expect.objectContaining({ estado: 'finalizada', motivo: 'Convocatoria cancelada' }) }),
+    );
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'asignacion_tutor.finalizada', recursoId: 'at1', motivo: 'Convocatoria cancelada' }), tx);
   });
 
   it('si otra persona cambió el estado entretanto, responde con conflicto', async () => {

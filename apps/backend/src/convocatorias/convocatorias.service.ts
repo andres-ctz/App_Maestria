@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { finalizarAsignacionesVigentes } from '../cursos/alcance-tutor.js';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type EstadoCatalogo, type EstadoConvocatoria, type Modalidad } from '../generated/prisma/client.js';
 import { bloquearConvocatoria, contarOcupados } from '../admisiones/cupos.js';
@@ -459,7 +460,11 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
       // D-069: las matrículas vigentes pasan a Finalizada en la misma transacción del cierre.
       if (transicion === 'cerrar') await this.matriculas.finalizarVigentes(tx, id, actor.id, actor.direccionIp);
       // D-075: al cancelar, las matrículas vigentes pasan a Retirada; al suspender siguen vigentes.
-      if (transicion === 'cancelar') await this.matriculas.retirarVigentesPorCancelacion(tx, id, actor.id, actor.direccionIp);
+      if (transicion === 'cancelar') {
+        await this.matriculas.retirarVigentesPorCancelacion(tx, id, actor.id, actor.direccionIp);
+        // D-090: sus asignaciones de tutor vigentes se finalizan en la misma operación.
+        await finalizarAsignacionesVigentes(tx, this.auditoria, { curso: { convocatoriaId: id } }, 'Convocatoria cancelada', actor);
+      }
     });
     // Programar o reanudar con fechas ya alcanzadas la lleva al estado que le toca.
     if (transicion === 'programar' || transicion === 'reanudar') await this.sincronizar();
