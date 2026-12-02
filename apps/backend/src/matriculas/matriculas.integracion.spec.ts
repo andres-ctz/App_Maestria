@@ -7,6 +7,8 @@ import type { ConfigService } from '@nestjs/config';
 import dotenv from 'dotenv';
 import { ArchivosService } from '../archivos/archivos.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { AdmisionesService } from '../admisiones/admisiones.service.js';
+import type { CorreoService } from '../correo/correo.service.js';
 import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MatriculasService } from './matriculas.service.js';
@@ -23,13 +25,14 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
   let matriculas: MatriculasService;
   let archivos: ArchivosService;
   let convocatorias: ConvocatoriasService;
+  let admisiones: AdmisionesService;
   let carpeta: string;
   let actor: { id: string; direccionIp: string };
   const sufijo = randomBytes(4).toString('hex');
   const creados = { convocatorias: [] as string[], usuarios: [] as string[], postulaciones: [] as string[], matriculas: [] as string[] };
   let base: { facultadId: string; programaId: string; periodoId: string };
 
-  async function escenario(estadoConvocatoria: 'en_curso' | 'abierta' = 'en_curso') {
+  async function escenario(estadoConvocatoria: 'en_curso' | 'abierta' | 'preparacion' = 'en_curso') {
     const c = await prisma.convocatoria.create({
       data: {
         nombre: `Matrícula ${sufijo} ${creados.convocatorias.length}`,
@@ -77,6 +80,7 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     archivos = new ArchivosService(config, auditoria);
     matriculas = new MatriculasService(prisma, auditoria, archivos, config);
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
+    admisiones = new AdmisionesService(prisma, auditoria, { enviar: async () => true } as unknown as CorreoService, config);
 
     const admin = await prisma.usuario.findFirstOrThrow({ where: { correo: 'rsalazar@posgrado.example' }, select: { id: true } });
     actor = { id: admin.id, direccionIp: '::1' };
@@ -100,6 +104,7 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     await prisma.matricula.deleteMany({ where: { id: { in: porMatricula.map((m) => m.id) } } });
     await prisma.archivo.deleteMany({ where: { id: { in: porMatricula.map((m) => m.comprobanteId) } } });
     await prisma.asignacionCupo.deleteMany({ where: { convocatoriaId: { in: creados.convocatorias } } });
+    await prisma.decisionAdmision.deleteMany({ where: { postulacionId: { in: creados.postulaciones } } });
     // Solo se elimina una postulación en Borrador (D-030): se devuelve a Borrador antes de borrarla.
     await prisma.postulacion.updateMany({ where: { id: { in: creados.postulaciones } }, data: { estado: 'borrador' } });
     await prisma.postulacion.deleteMany({ where: { id: { in: creados.postulaciones } } });
@@ -183,5 +188,58 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     expect(m.estado).toBe('finalizada');
     expect(m.finalizadaEn).not.toBeNull();
     await expect(matriculas.retirar(actor, vista.id, 'Tarde')).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('D-070: con la matrícula retirada se cambia la decisión, se libera el cupo y la matrícula queda intacta', async () => {
+    const { postulacionId } = await escenario('preparacion');
+    const vista = await matriculas.registrar(actor, postulacionId);
+    await expect(admisiones.decidir(actor, postulacionId, { resultado: 'no_admitida', observaciones: 'Cambio de criterio' })).rejects.toBeInstanceOf(ConflictException);
+    await matriculas.retirar(actor, vista.id, 'Razones personales');
+    const antes = await prisma.matricula.findUniqueOrThrow({ where: { id: vista.id } });
+    await admisiones.decidir(actor, postulacionId, { resultado: 'no_admitida', observaciones: 'Cambio de criterio' });
+    expect((await prisma.postulacion.findUniqueOrThrow({ where: { id: postulacionId } })).estado).toBe('no_admitida');
+    expect(await prisma.asignacionCupo.count({ where: { postulacionId, liberadaEn: null } })).toBe(0);
+    expect(await prisma.matricula.findUniqueOrThrow({ where: { id: vista.id } })).toEqual(antes);
+  });
+
+  it('D-075: cancelar retira las vigentes con motivo y deja intactas las finalizadas y retiradas; suspender no cambia nada', async () => {
+    const { convocatoriaId, postulacionId } = await escenario();
+    const vigente = await matriculas.registrar(actor, postulacionId);
+    await convocatorias.cambiarEstado(actor, convocatoriaId, 'suspender', 'Pausa de prueba');
+    expect((await prisma.matricula.findUniqueOrThrow({ where: { id: vigente.id } })).estado).toBe('vigente');
+    await convocatorias.cambiarEstado(actor, convocatoriaId, 'reanudar');
+
+    // Otra matrícula, ya retirada antes de la cancelación.
+    const extra = await prisma.usuario.create({
+      data: {
+        tipoIdentificacion: 'cedula',
+        numeroIdentificacion: `99${String(randomInt(0, 100_000_000)).padStart(8, '0')}`,
+        nombres: 'Prueba',
+        apellidos: 'Cancelación',
+        correo: `can-${sufijo}@correo.example`,
+        telefono: '+593990000097',
+      },
+      select: { id: true },
+    });
+    creados.usuarios.push(extra.id);
+    const p2 = await prisma.postulacion.create({
+      data: { convocatoriaId, postulanteId: extra.id, estado: 'admitida', datosEnviados: {}, enviadaEn: new Date(), validadaEn: new Date() },
+      select: { id: true },
+    });
+    creados.postulaciones.push(p2.id);
+    await prisma.asignacionCupo.create({ data: { convocatoriaId, postulacionId: p2.id, asignadoPorId: actor.id } });
+    const previa = await matriculas.registrar(actor, p2.id);
+    await matriculas.retirar(actor, previa.id, 'Retiro previo');
+    const retiradaAntes = await prisma.matricula.findUniqueOrThrow({ where: { id: previa.id } });
+
+    await convocatorias.cambiarEstado(actor, convocatoriaId, 'cancelar', 'Cancelación de prueba');
+    const m = await prisma.matricula.findUniqueOrThrow({ where: { id: vigente.id } });
+    expect(m.estado).toBe('retirada');
+    expect(m.motivoRetiro).toBe('Convocatoria cancelada');
+    expect(m.retiradaPorId).toBe(actor.id);
+    expect(m.retiradaEn).not.toBeNull();
+    const historial = await prisma.historialMatricula.findMany({ where: { matriculaId: vigente.id }, orderBy: { creadoEn: 'asc' } });
+    expect(historial.at(-1)).toMatchObject({ estadoAnterior: 'vigente', estadoNuevo: 'retirada', motivo: 'Convocatoria cancelada' });
+    expect(await prisma.matricula.findUniqueOrThrow({ where: { id: previa.id } })).toEqual(retiradaAntes);
   });
 });

@@ -281,6 +281,26 @@ describe('MatriculasService — retiro (D-065, D-073)', () => {
   });
 });
 
+describe('MatriculasService — cancelación de convocatoria (D-075)', () => {
+  it('retira las vigentes con motivo, historial y auditoría, sin tocar cupos ni postulaciones', async () => {
+    const { s, tx, auditoria } = servicio();
+    tx.matricula.findMany.mockResolvedValue([{ id: 'm1' }, { id: 'm2' }]);
+    tx.matricula.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    expect(await s.retirarVigentesPorCancelacion(tx as never, 'c1', 'u-admin', '::1')).toBe(1);
+    expect(tx.matricula.updateMany).toHaveBeenCalledWith({
+      where: { id: 'm1', estado: 'vigente' },
+      data: { estado: 'retirada', retiradaEn: expect.any(Date), motivoRetiro: 'Convocatoria cancelada', retiradaPorId: 'u-admin' },
+    });
+    expect(tx.historialMatricula.create).toHaveBeenCalledTimes(1);
+    expect(tx.historialMatricula.create).toHaveBeenCalledWith({
+      data: { matriculaId: 'm1', estadoAnterior: 'vigente', estadoNuevo: 'retirada', actorId: 'u-admin', motivo: 'Convocatoria cancelada' },
+    });
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'matricula.retirada', recursoId: 'm1', motivo: 'Convocatoria cancelada' }), tx);
+    expect(tx.asignacionCupo.updateMany).not.toHaveBeenCalled();
+    expect(tx.postulacion.updateMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('MatriculasService — cierre de convocatoria (D-069)', () => {
   it('finaliza las vigentes con historial y auditoría, sin actor de sesión ajeno', async () => {
     const { s, tx, auditoria } = servicio();

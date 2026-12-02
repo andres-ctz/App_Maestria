@@ -64,7 +64,7 @@ function servicio(ahora = '2026-11-30') {
   };
   const auditoria = { registrar: jest.fn() };
   const config = { get: () => 'America/Guayaquil' } as unknown as ConfigService;
-  const matriculas = { finalizarVigentes: jest.fn(async () => 0) };
+  const matriculas = { finalizarVigentes: jest.fn(async () => 0), retirarVigentesPorCancelacion: jest.fn(async () => 0) };
   const s = new ConvocatoriasService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, config, matriculas as unknown as MatriculasService);
   s.hoy = () => f(ahora);
   return { s, prisma, tx, auditoria, matriculas };
@@ -168,6 +168,17 @@ describe('ConvocatoriasService', () => {
     matriculas.finalizarVigentes.mockClear();
     prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'preparacion' }));
     await s.cambiarEstado(admin, 'c1', 'iniciar');
+    expect(matriculas.finalizarVigentes).not.toHaveBeenCalled();
+  });
+
+  it('D-075: al cancelar se retiran las matrículas vigentes en la misma transacción; suspender no las toca', async () => {
+    const { s, prisma, tx, matriculas } = servicio();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'en_curso' }));
+    await s.cambiarEstado(admin, 'c1', 'suspender', 'Falta de presupuesto');
+    expect(matriculas.retirarVigentesPorCancelacion).not.toHaveBeenCalled();
+    expect(matriculas.finalizarVigentes).not.toHaveBeenCalled();
+    await s.cambiarEstado(admin, 'c1', 'cancelar', 'Error de captura');
+    expect(matriculas.retirarVigentesPorCancelacion).toHaveBeenCalledWith(tx, 'c1', 'u-admin', '::1');
     expect(matriculas.finalizarVigentes).not.toHaveBeenCalled();
   });
 

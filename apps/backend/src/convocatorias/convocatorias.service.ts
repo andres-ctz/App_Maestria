@@ -451,6 +451,8 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
       );
       // D-069: las matrículas vigentes pasan a Finalizada en la misma transacción del cierre.
       if (transicion === 'cerrar') await this.matriculas.finalizarVigentes(tx, id, actor.id, actor.direccionIp);
+      // D-075: al cancelar, las matrículas vigentes pasan a Retirada; al suspender siguen vigentes.
+      if (transicion === 'cancelar') await this.matriculas.retirarVigentesPorCancelacion(tx, id, actor.id, actor.direccionIp);
     });
     // Programar o reanudar con fechas ya alcanzadas la lleva al estado que le toca.
     if (transicion === 'programar' || transicion === 'reanudar') await this.sincronizar();

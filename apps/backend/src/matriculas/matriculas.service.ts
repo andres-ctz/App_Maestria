@@ -326,6 +326,30 @@ export class MatriculasService {
     return finalizadas;
   }
 
+  /**
+   * D-075: al cancelar la convocatoria, las matrículas vigentes pasan a Retirada con el motivo «Convocatoria cancelada».
+   * Se llama dentro de la misma transacción de la cancelación. No libera cupos (D-071). Devuelve cuántas se retiraron.
+   */
+  async retirarVigentesPorCancelacion(tx: Cliente, convocatoriaId: string, actorId: string, direccionIp?: string | null): Promise<number> {
+    const vigentes = await tx.matricula.findMany({ where: { convocatoriaId, estado: 'vigente' }, select: { id: true }, orderBy: { id: 'asc' } });
+    let retiradas = 0;
+    const motivo = 'Convocatoria cancelada';
+    for (const { id } of vigentes) {
+      const { count } = await tx.matricula.updateMany({
+        where: { id, estado: 'vigente' },
+        data: { estado: 'retirada', retiradaEn: new Date(), motivoRetiro: motivo, retiradaPorId: actorId },
+      });
+      if (count !== 1) continue;
+      retiradas += 1;
+      await tx.historialMatricula.create({ data: { matriculaId: id, estadoAnterior: 'vigente', estadoNuevo: 'retirada', actorId, motivo } });
+      await this.auditoria.registrar(
+        { actorId, accion: 'matricula.retirada', recurso: 'matricula', recursoId: id, valorAnterior: { estado: 'vigente' }, valorNuevo: { estado: 'retirada', origen: 'cancelacion-convocatoria' }, motivo, direccionIp },
+        tx,
+      );
+    }
+    return retiradas;
+  }
+
   async comprobante(id: string, programasCoordinador?: string[]): Promise<ComprobanteDescarga> {
     await this.buscar(id, programasCoordinador);
     return this.descarga({ id });

@@ -224,9 +224,11 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
 
     await this.prisma.$transaction(async (tx) => {
       const { cupos } = await bloquearConvocatoria(tx, p.convocatoriaId);
-      // D-070: con matrícula (en cualquier estado) la decisión no se cambia; antes hay que retirarla.
-      if (await tx.matricula.findUnique({ where: { postulacionId: p.id }, select: { id: true } })) {
-        throw conflicto('tiene-matricula', 'Esta postulación tiene una matrícula: la decisión de admisión ya no se puede cambiar.');
+      // D-070: con matrícula vigente o finalizada la decisión no se cambia; antes hay que retirarla.
+      // Con la matrícula retirada sí se puede (se conserva como historial).
+      const matricula = await tx.matricula.findUnique({ where: { postulacionId: p.id }, select: { id: true, estado: true } });
+      if (matricula && matricula.estado !== 'retirada') {
+        throw conflicto('tiene-matricula', 'Esta postulación tiene una matrícula vigente o finalizada: antes hay que retirarla para cambiar la decisión.');
       }
       await this.comprobarEstadoConvocatoria(tx, p.convocatoriaId);
       await this.vencer(tx, { convocatoriaId: p.convocatoriaId });
