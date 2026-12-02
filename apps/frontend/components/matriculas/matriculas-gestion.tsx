@@ -417,7 +417,7 @@ function DialogoRetirar({ matricula, onCerrar }: { matricula: MatriculaApi; onCe
         <DialogTitle>Retirar la matrícula</DialogTitle>
         <DialogDescription>
           {nombreCompleto(matricula.estudiante)} · {matricula.estudiante.identificacion}. El retiro no libera el cupo ni cambia la postulación; queda en el
-          historial con tu nombre y el motivo. El retiro es definitivo y no admite reincorporación (D-033): quien vuelva debe matricularse en otra convocatoria.
+          historial con tu nombre y el motivo. El retiro es definitivo y no admite reincorporación: quien vuelva debe matricularse en otra convocatoria.
         </DialogDescription>
       </DialogHeader>
       <Field>
