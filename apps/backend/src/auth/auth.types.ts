@@ -10,6 +10,8 @@ export interface UsuarioSesion {
   roles: Rol[];
   estado: EstadoUsuario;
   protegida: boolean;
+  /** Solo en cuentas con rol postulante: lo que el frontend necesita para mostrar el menú. */
+  situacion?: { tieneMatricula: boolean };
 }
 
 /** Códigos de error del inicio de sesión. Coinciden con `ErrorInicioSesion` del frontend. */

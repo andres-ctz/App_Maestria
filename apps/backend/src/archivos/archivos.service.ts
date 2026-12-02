@@ -96,6 +96,27 @@ export class ArchivosService {
     };
   }
 
+  /**
+   * Guarda un archivo que genera el propio sistema (p. ej. el comprobante de matrícula en PDF): no
+   * pasa por el antivirus porque no viene de fuera. Mismo contrato que `preparar`: el llamador crea la
+   * fila en su transacción y, si esta falla, llama a `descartar`.
+   */
+  async guardarGenerado(contenido: Buffer, nombre: string, tipoMime: string): Promise<ArchivoPreparado> {
+    const ahora = new Date();
+    const clave = `${ahora.getUTCFullYear()}/${String(ahora.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}`;
+    const ruta = this.ruta(clave);
+    await mkdir(dirname(ruta), { recursive: true });
+    await writeFile(ruta, contenido, { flag: 'wx', mode: 0o640 });
+    return {
+      claveAlmacenamiento: clave,
+      nombreOriginal: nombreSeguro(nombre),
+      tamano: contenido.length,
+      formato: nombre.split('.').pop()!.toLowerCase(),
+      tipoMime,
+      checksum: createHash('sha256').update(contenido).digest('hex'),
+    };
+  }
+
   /** Solo para deshacer un archivo recién preparado cuya fila no llegó a crearse. */
   async descartar(clave: string): Promise<void> {
     await rm(this.ruta(clave), { force: true }).catch((e: unknown) => this.logger.warn(`No se pudo descartar ${clave}: ${String(e)}`));

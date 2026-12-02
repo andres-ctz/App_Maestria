@@ -10,10 +10,14 @@
  *
  * Uso: `pnpm prisma:seed` (desde apps/backend, con la base levantada y migrada).
  */
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, resolve } from 'node:path';
 import dotenv from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type Rol, type EstadoUsuario } from '../src/generated/prisma/client.js';
 import { cumplePoliticaContrasena, hashContrasena } from '../src/auth/credenciales.js';
+import { formatearCodigo, generarComprobante, nuevoCodigo } from '../src/matriculas/comprobante.js';
 
 dotenv.config({ path: '../../.env' });
 dotenv.config({ path: '.env', override: true });
@@ -88,6 +92,7 @@ async function main(): Promise<void> {
 
   await sembrarEstructuraInstitucional();
   await sembrarConvocatorias();
+  await sembrarMatricula();
 
   const total = await prisma.usuario.count();
   console.log(
@@ -231,6 +236,107 @@ async function sembrarConvocatorias(): Promise<void> {
       },
     });
   }
+}
+
+/**
+ * Valeria Gutiérrez: postulación admitida con su cupo y una matrícula vigente (§8), en una convocatoria
+ * propia «En curso» del programa de Gestión Pública. Con SEED_CONTRASENA_DEMO ya puede iniciar sesión y
+ * ver su comprobante. Idempotente. El código de verificación se imprime al crearla.
+ */
+async function sembrarMatricula(): Promise<void> {
+  const admin = await prisma.usuario.findUnique({ where: { correo: 'rsalazar@posgrado.example' }, select: { id: true } });
+  const valeria = await prisma.usuario.findUnique({ where: { correo: 'valeria.gutierrez@correo.example' }, select: { id: true, nombres: true, apellidos: true, numeroIdentificacion: true } });
+  const programa = await prisma.programa.findUnique({ where: { codigo: 'MGP' }, select: { id: true, nombre: true } });
+  const periodo = await prisma.periodoAcademico.findUnique({ where: { codigo: '2026-II' }, select: { id: true } });
+  if (!admin || !valeria || !programa || !periodo) return;
+
+  const nombre = 'Curso preparatorio de Gestión Pública 2026-II (en curso)';
+  const f = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  let convocatoria = await prisma.convocatoria.findFirst({ where: { programaId: programa.id, nombre }, select: { id: true } });
+  convocatoria ??= await prisma.convocatoria.create({
+    data: {
+      nombre,
+      descripcion: 'Convocatoria de ejemplo para el entorno local.',
+      informacionPublica: 'Curso preparatorio ya iniciado. Datos ficticios.',
+      programaId: programa.id,
+      periodoId: periodo.id,
+      estado: 'en_curso',
+      cupos: 20,
+      aperturaPostulaciones: f('2026-09-14'),
+      cierrePostulaciones: f('2026-10-16'),
+      fechaInicio: f('2026-11-02'),
+      fechaFin: f('2027-01-29'),
+    },
+    select: { id: true },
+  });
+
+  const postulacion = await prisma.postulacion.upsert({
+    where: { convocatoriaId_postulanteId: { convocatoriaId: convocatoria.id, postulanteId: valeria.id } },
+    create: {
+      convocatoriaId: convocatoria.id,
+      postulanteId: valeria.id,
+      estado: 'admitida',
+      datosEnviados: {},
+      enviadaEn: new Date('2026-10-05T15:00:00Z'),
+      validadaEn: new Date('2026-10-20T15:00:00Z'),
+    },
+    update: {},
+    select: { id: true },
+  });
+  if (await prisma.matricula.findUnique({ where: { postulacionId: postulacion.id }, select: { id: true } })) return;
+
+  let asignacion = await prisma.asignacionCupo.findFirst({ where: { postulacionId: postulacion.id, liberadaEn: null }, select: { id: true } });
+  asignacion ??= await prisma.asignacionCupo.create({
+    data: { convocatoriaId: convocatoria.id, postulacionId: postulacion.id, asignadoPorId: admin.id },
+    select: { id: true },
+  });
+
+  const codigo = nuevoCodigo();
+  const matriculadaEn = new Date('2026-11-02T14:00:00Z');
+  const pdf = await generarComprobante({
+    codigo,
+    estudiante: { nombres: valeria.nombres, apellidos: valeria.apellidos, identificacion: valeria.numeroIdentificacion },
+    programa: programa.nombre,
+    convocatoria: nombre,
+    matriculadaEn,
+    urlVerificacion: `${(process.env.URL_FRONTEND ?? 'http://localhost:3000').replace(/\/+$/, '')}/verificar/${formatearCodigo(codigo)}`,
+    zona: process.env.TIME_ZONE ?? 'America/Guayaquil',
+  });
+  const dir = process.env.ALMACENAMIENTO_DIR ?? 'storage';
+  const raiz = isAbsolute(dir) ? dir : resolve(process.cwd(), dir);
+  const clave = `${matriculadaEn.getUTCFullYear()}/${String(matriculadaEn.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}`;
+  await mkdir(dirname(resolve(raiz, clave)), { recursive: true });
+  await writeFile(resolve(raiz, clave), pdf, { flag: 'wx', mode: 0o640 });
+
+  await prisma.$transaction(async (tx) => {
+    const comprobante = await tx.archivo.create({
+      data: {
+        claveAlmacenamiento: clave,
+        nombreOriginal: `comprobante-matricula-${codigo}.pdf`,
+        tamano: pdf.length,
+        formato: 'pdf',
+        tipoMime: 'application/pdf',
+        checksum: createHash('sha256').update(pdf).digest('hex'),
+        subidoPorId: admin.id,
+      },
+      select: { id: true },
+    });
+    const m = await tx.matricula.create({
+      data: {
+        codigo,
+        postulacionId: postulacion.id,
+        convocatoriaId: convocatoria.id,
+        estudianteId: valeria.id,
+        asignacionCupoId: asignacion.id,
+        matriculadaEn,
+        responsableId: admin.id,
+        comprobanteId: comprobante.id,
+      },
+      select: { id: true },
+    });
+    await tx.historialMatricula.create({ data: { matriculaId: m.id, estadoAnterior: null, estadoNuevo: 'vigente', actorId: admin.id } });
+  });
+  console.log(`Matrícula de ejemplo creada. Código de verificación: ${formatearCodigo(codigo)}`);
 }
 
 main()

@@ -60,6 +60,7 @@ function servicio(cupos = 2) {
       findUnique: jest.fn(async () => ({ estado: 'lista_espera' }) as { estado: string } | null),
       findFirst: jest.fn(async () => ({ id: 'p1' }) as { id: string } | null) },
     historialPostulacion: { create: jest.fn() },
+    matricula: { findUnique: jest.fn(async () => null as { id: string } | null) },
     decisionAdmision: { create: jest.fn() },
     asignacionCupo: { count: marca('asignacion.count', 0), create: jest.fn(), updateMany: jest.fn(async () => ({ count: 1 })) },
     ofertaVacante: {
@@ -192,6 +193,16 @@ describe('AdmisionesService — decisiones', () => {
       where: { id: 'o9', estado: 'pendiente' },
       data: { estado: 'anulada', motivoAnulacion: expect.stringContaining('Ya no continúa'), anuladaPorId: 'u-coord' },
     });
+  });
+
+  it('D-070: con una matrícula (en cualquier estado) la decisión no se cambia y no se escribe nada', async () => {
+    const { s, tx } = servicio();
+    tx.matricula.findUnique.mockResolvedValue({ id: 'm1' });
+    await expect(codigo(s.decidir(admin, 'p1', { resultado: 'no_admitida', observaciones: 'Cambio de criterio' }))).resolves.toBe('tiene-matricula');
+    expect(tx.matricula.findUnique).toHaveBeenCalledWith({ where: { postulacionId: 'p1' }, select: { id: true } });
+    expect(tx.postulacion.updateMany).not.toHaveBeenCalled();
+    expect(tx.asignacionCupo.updateMany).not.toHaveBeenCalled();
+    expect(tx.decisionAdmision.create).not.toHaveBeenCalled();
   });
 
   it('la fecha de validación nunca se toca al decidir (D-053)', async () => {

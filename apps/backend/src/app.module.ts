@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { ConvocatoriasModule } from './convocatorias/convocatorias.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InstitucionalModule } from './institucional/institucional.module.js';
+import { MatriculasModule } from './matriculas/matriculas.module.js';
 import { PostulacionesModule } from './postulaciones/postulaciones.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
 
@@ -45,6 +46,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     ConvocatoriasModule,
     PostulacionesModule,
     AdmisionesModule,
+    MatriculasModule,
   ],
 })
 export class AppModule {}

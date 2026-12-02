@@ -93,6 +93,10 @@ model Usuario {
   ofertasCreadas          OfertaVacante[]         @relation("ofertaCreadaPor")
   ofertasAnuladas         OfertaVacante[]         @relation("ofertaAnuladaPor")
   asignacionesCupoHechas  AsignacionCupo[]        @relation("cupoAsignadoPor")
+  matriculas              Matricula[]             @relation("matriculaEstudiante")
+  matriculasRegistradas   Matricula[]             @relation("matriculaResponsable")
+  matriculasRetiradas     Matricula[]             @relation("matriculaRetiradaPor")
+  historialMatriculas     HistorialMatricula[]    @relation("historialMatriculaActor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -398,6 +402,7 @@ model Convocatoria {
   duplicadas    Convocatoria[]          @relation("duplicadas")
   requisitos    RequisitoConvocatoria[]
   postulaciones Postulacion[]
+  matriculas    Matricula[]
 
   @@index([programaId, estado])
   @@index([periodoId])
@@ -453,6 +458,7 @@ model Archivo {
 
   subidoPor Usuario            @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
   usos      ArchivoDocumento[]
+  matricula Matricula?
 
   @@index([subidoPorId])
   @@map("archivos")
@@ -502,10 +508,13 @@ model Postulacion {
   decisiones   DecisionAdmision[]
   ofertas      OfertaVacante[]
   asignaciones AsignacionCupo[]
+  matricula    Matricula?
 
   @@unique([convocatoriaId, postulanteId])
   /// Destino de las claves foráneas compuestas de ofertas y asignaciones: la postulación es de esa convocatoria.
   @@unique([id, convocatoriaId])
+  /// Destino de la clave foránea compuesta de la matrícula: la postulación es de esa persona y esa convocatoria.
+  @@unique([id, convocatoriaId, postulanteId])
   @@index([postulanteId])
   @@index([convocatoriaId, estado])
   @@index([convocatoriaId, estado, validadaEn])
@@ -663,9 +672,83 @@ model AsignacionCupo {
   postulacion Postulacion    @relation(fields: [postulacionId, convocatoriaId], references: [id, convocatoriaId], onDelete: Restrict)
   oferta      OfertaVacante? @relation(fields: [ofertaId], references: [id], onDelete: Restrict)
   asignadoPor Usuario?       @relation("cupoAsignadoPor", fields: [asignadoPorId], references: [id], onDelete: Restrict)
+  matricula   Matricula?
 
   @@index([convocatoriaId, liberadaEn])
   @@index([postulacionId])
   @@index([asignadoPorId])
   @@map("asignaciones_cupo")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Matrículas (§8, D-065 a D-074)
+// ---------------------------------------------------------------------------------------------
+
+/// Estados de la matrícula (D-065). Finalizada y Retirada son definitivas.
+enum EstadoMatricula {
+  vigente
+  finalizada
+  retirada
+
+  @@map("estado_matricula")
+}
+
+/// Matrícula de una persona admitida en una convocatoria (§8, D-068). Una por postulación (D-071):
+/// retirarla no libera el cupo ni cambia la postulación. El código del comprobante es público solo para verificar.
+model Matricula {
+  id               String          @id @default(cuid())
+  /// Código aleatorio del comprobante (D-066), 16 caracteres Crockford en mayúsculas, sin guiones.
+  codigo           String          @unique
+  postulacionId    String          @unique @map("postulacion_id")
+  convocatoriaId   String          @map("convocatoria_id")
+  /// La persona matriculada (la cuenta que se postuló).
+  estudianteId     String          @map("estudiante_id")
+  asignacionCupoId String          @unique @map("asignacion_cupo_id")
+  estado           EstadoMatricula @default(vigente)
+  matriculadaEn    DateTime        @default(now()) @map("matriculada_en") @db.Timestamptz(3)
+  responsableId    String          @map("responsable_id")
+  comprobanteId    String          @unique @map("comprobante_id")
+  /// Fecha del retiro = momento del registro (D-073).
+  retiradaEn       DateTime?       @map("retirada_en") @db.Timestamptz(3)
+  motivoRetiro     String?         @map("motivo_retiro")
+  retiradaPorId    String?         @map("retirada_por_id")
+  finalizadaEn     DateTime?       @map("finalizada_en") @db.Timestamptz(3)
+  creadoEn         DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn    DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  postulacion    Postulacion          @relation(fields: [postulacionId, convocatoriaId, estudianteId], references: [id, convocatoriaId, postulanteId], onDelete: Restrict)
+  convocatoria   Convocatoria         @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  estudiante     Usuario              @relation("matriculaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  asignacionCupo AsignacionCupo       @relation(fields: [asignacionCupoId], references: [id], onDelete: Restrict)
+  responsable    Usuario              @relation("matriculaResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
+  comprobante    Archivo              @relation(fields: [comprobanteId], references: [id], onDelete: Restrict)
+  retiradaPor    Usuario?             @relation("matriculaRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
+  historial      HistorialMatricula[]
+
+  /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
+  @@unique([postulacionId, convocatoriaId, estudianteId])
+  @@index([convocatoriaId, estado])
+  @@index([estudianteId, estado])
+  @@index([responsableId])
+  @@index([retiradaPorId])
+  @@map("matriculas")
+}
+
+/// Historial de estados de la matrícula. Solo se inserta (un disparador impide modificarlo).
+model HistorialMatricula {
+  id             String           @id @default(cuid())
+  matriculaId    String           @map("matricula_id")
+  estadoAnterior EstadoMatricula? @map("estado_anterior")
+  estadoNuevo    EstadoMatricula  @map("estado_nuevo")
+  /// Nulo en los cambios automáticos (cierre de la convocatoria, D-069).
+  actorId        String?          @map("actor_id")
+  motivo         String?
+  creadoEn       DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  matricula Matricula @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  actor     Usuario?  @relation("historialMatriculaActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([matriculaId, creadoEn])
+  @@index([actorId])
+  @@map("historial_matriculas")
 }

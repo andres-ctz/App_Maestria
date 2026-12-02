@@ -8,6 +8,7 @@ const jest = import.meta.jest;
 function crearPrismaMock() {
   return {
     usuario: { findUnique: jest.fn(), update: jest.fn() },
+    matricula: { count: jest.fn(async () => 0) },
     sesion: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     $transaction: jest.fn(async (ops: unknown[]) => ops),
   };
@@ -115,6 +116,29 @@ describe('AuthService', () => {
         tipo: 'ForbiddenException',
         error: 'correo-no-verificado',
       });
+    });
+  });
+
+  describe('situación del postulante', () => {
+    const postulante = { ...usuarioBase, id: 'u9', roles: [{ rol: 'postulante' }] };
+
+    it('al iniciar sesión y al validarla, un postulante recibe si tiene una matrícula vigente', async () => {
+      prisma.matricula.count.mockResolvedValue(1);
+      prisma.usuario.findUnique.mockResolvedValue({ ...postulante, contrasenaHash: hashValido });
+      const { usuario } = await servicio.iniciarSesion(postulante.correo, 'Maestria2026');
+      expect(usuario.situacion).toEqual({ tieneMatricula: true });
+      expect(prisma.matricula.count).toHaveBeenCalledWith({ where: { estudianteId: 'u9', estado: 'vigente' } });
+
+      prisma.matricula.count.mockResolvedValue(0);
+      prisma.sesion.findUnique.mockResolvedValue({ id: 's1', revocadaEn: null, ultimaActividadEn: new Date(), usuario: postulante });
+      expect((await servicio.validarSesion('token')).usuario.situacion).toEqual({ tieneMatricula: false });
+    });
+
+    it('sin rol de postulante no se consulta ni se devuelve la situación', async () => {
+      prisma.sesion.findUnique.mockResolvedValue({ id: 's1', revocadaEn: null, ultimaActividadEn: new Date(), usuario: usuarioBase });
+      const { usuario } = await servicio.validarSesion('token');
+      expect(usuario).not.toHaveProperty('situacion');
+      expect(prisma.matricula.count).not.toHaveBeenCalled();
     });
   });
 

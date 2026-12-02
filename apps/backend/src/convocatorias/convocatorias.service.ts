@@ -4,6 +4,7 @@ import { Prisma, type EstadoCatalogo, type EstadoConvocatoria, type Modalidad } 
 import { bloquearConvocatoria, contarOcupados } from '../admisiones/cupos.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
+import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { ConvocatoriaDto, FiltroConvocatoriasDto, RequisitoDto } from './dto.js';
@@ -192,6 +193,7 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     config: ConfigService,
+    private readonly matriculas: MatriculasService,
   ) {
     this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
   }
@@ -447,6 +449,8 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
         },
         tx,
       );
+      // D-069: las matrículas vigentes pasan a Finalizada en la misma transacción del cierre.
+      if (transicion === 'cerrar') await this.matriculas.finalizarVigentes(tx, id, actor.id, actor.direccionIp);
     });
     // Programar o reanudar con fechas ya alcanzadas la lleva al estado que le toca.
     if (transicion === 'programar' || transicion === 'reanudar') await this.sincronizar();

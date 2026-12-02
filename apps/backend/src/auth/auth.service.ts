@@ -115,7 +115,7 @@ export class AuthService implements OnModuleInit {
       this.prisma.usuario.update({ where: { id: encontrado.id }, data: { ultimoAccesoEn: ahora } }),
     ]);
 
-    return { token, usuario: aUsuarioSesion(encontrado) };
+    return { token, usuario: await this.conSituacion(aUsuarioSesion(encontrado)) };
   }
 
   /**
@@ -145,7 +145,14 @@ export class AuthService implements OnModuleInit {
       await this.prisma.sesion.update({ where: { id: sesion.id }, data: { ultimaActividadEn: new Date(ahora) } });
     }
 
-    return { sesionId: sesion.id, usuario: aUsuarioSesion(sesion.usuario) };
+    return { sesionId: sesion.id, usuario: await this.conSituacion(aUsuarioSesion(sesion.usuario)) };
+  }
+
+  /** Para quien tiene el rol postulante: si tiene una matrícula vigente (D-065). */
+  private async conSituacion(usuario: UsuarioSesion): Promise<UsuarioSesion> {
+    if (!usuario.roles.includes('postulante')) return usuario;
+    const vigentes = await this.prisma.matricula.count({ where: { estudianteId: usuario.id, estado: 'vigente' } });
+    return { ...usuario, situacion: { tieneMatricula: vigentes > 0 } };
   }
 
   /** Cierra la sesión del token indicado. No falla si el token no existe o ya estaba cerrada. */

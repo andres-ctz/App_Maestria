@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { MatriculasService } from '../matriculas/matriculas.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { CatalogoService } from './catalogo.service.js';
 import { ConvocatoriasService, hoyEnZona, validarFechas } from './convocatorias.service.js';
@@ -63,9 +64,10 @@ function servicio(ahora = '2026-11-30') {
   };
   const auditoria = { registrar: jest.fn() };
   const config = { get: () => 'America/Guayaquil' } as unknown as ConfigService;
-  const s = new ConvocatoriasService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, config);
+  const matriculas = { finalizarVigentes: jest.fn(async () => 0) };
+  const s = new ConvocatoriasService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, config, matriculas as unknown as MatriculasService);
   s.hoy = () => f(ahora);
-  return { s, prisma, tx, auditoria };
+  return { s, prisma, tx, auditoria, matriculas };
 }
 
 const dto = (extra: Record<string, unknown> = {}) => ({
@@ -155,6 +157,18 @@ describe('ConvocatoriasService', () => {
     await expect(codigo(s.cambiarEstado(admin, 'c1', 'cancelar', 'Error'))).resolves.toBe('cambio-no-permitido');
     prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'preparacion' }));
     await expect(codigo(s.cambiarEstado(admin, 'c1', 'cerrar'))).resolves.toBe('cambio-no-permitido');
+  });
+
+  it('D-069: al cerrar, las matrículas vigentes se finalizan en la misma transacción', async () => {
+    const { s, prisma, tx, matriculas } = servicio();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'en_curso' }));
+    await s.cambiarEstado(admin, 'c1', 'cerrar');
+    expect(matriculas.finalizarVigentes).toHaveBeenCalledWith(tx, 'c1', 'u-admin', '::1');
+    // Otras transiciones no tocan matrículas.
+    matriculas.finalizarVigentes.mockClear();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'preparacion' }));
+    await s.cambiarEstado(admin, 'c1', 'iniciar');
+    expect(matriculas.finalizarVigentes).not.toHaveBeenCalled();
   });
 
   it('si otra persona cambió el estado entretanto, responde con conflicto', async () => {
