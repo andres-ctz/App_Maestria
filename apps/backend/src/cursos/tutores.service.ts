@@ -241,18 +241,22 @@ export class TutoresService {
       orderBy: [{ creadoEn: 'desc' }, { id: 'asc' }],
     });
     const conteo = await this.prisma.matricula.groupBy({
-      by: ['convocatoriaId'],
-      where: { convocatoriaId: { in: cursos.map((c) => c.convocatoria.id) }, estado: 'vigente' },
+      by: ['convocatoriaId', 'estado'],
+      where: { convocatoriaId: { in: cursos.map((c) => c.convocatoria.id) }, estado: { in: ['vigente', 'finalizada'] } },
       _count: { _all: true },
     });
-    const estudiantes = new Map(conteo.map((c) => [c.convocatoriaId, c._count._all]));
+    const estadoDe = new Map(cursos.map((c) => [c.convocatoria.id, matriculasVisibles(aBase(c).estado)]));
+    const estudiantes = new Map<string, number>();
+    for (const g of conteo) {
+      if (estadoDe.get(g.convocatoriaId) === g.estado) estudiantes.set(g.convocatoriaId, g._count._all);
+    }
     return cursos.map((c) => {
       const a = alcance.get(c.id)!;
       const base = aBase(c);
       return {
         ...base,
         alcanceCompleto: a.completo,
-        soloLectura: base.estado === 'finalizado',
+        soloLectura: esSoloLectura(base.estado),
         totalAsignaturasAlcanzadas: a.completo ? c._count.asignaturas : a.asignaturaIds.length,
         totalEstudiantes: estudiantes.get(c.convocatoria.id) ?? 0,
       };
@@ -266,7 +270,7 @@ export class TutoresService {
     const c = await this.prisma.curso.findUnique({ where: { id: cursoId }, select: seleccionDetalle });
     if (!c) throw noEncontrado('El curso no existe.');
     const matriculas = await this.prisma.matricula.findMany({
-      where: { convocatoriaId: c.convocatoria.id, estado: 'vigente' },
+      where: { convocatoriaId: c.convocatoria.id, estado: matriculasVisibles(aBase(c).estado) },
       select: { id: true, estudiante: { select: { nombres: true, apellidos: true, correo: true } } },
       orderBy: [{ estudiante: { apellidos: 'asc' } }, { estudiante: { nombres: 'asc' } }, { id: 'asc' }],
     });
@@ -275,7 +279,7 @@ export class TutoresService {
     return {
       ...base,
       alcanceCompleto: alcance.completo,
-      soloLectura: base.estado === 'finalizado',
+      soloLectura: esSoloLectura(base.estado),
       modulos: c.modulos.map((m) => ({ ...m, asignaturas: m.asignaturas.map(marcar) })),
       asignaturasDirectas: c.asignaturas.map(marcar),
       estudiantes: matriculas.map((m) => ({ matriculaId: m.id, nombres: m.estudiante.nombres, apellidos: m.estudiante.apellidos, correo: m.estudiante.correo })),
@@ -341,4 +345,15 @@ export class TutoresService {
   private cambiada() {
     return conflicto('estado-cambiado', 'La asignación cambió de estado mientras tanto. Vuelve a cargarla.');
   }
+}
+
+
+/** D-089 y D-098: el tutor solo consulta los cursos Finalizados y Suspendidos. */
+export function esSoloLectura(estado: string): boolean {
+  return estado === 'finalizado' || estado === 'suspendido';
+}
+
+/** D-094 y D-100: en un curso Finalizado el tutor ve las matrículas Finalizadas; si no, las Vigentes. */
+export function matriculasVisibles(estado: string): 'vigente' | 'finalizada' {
+  return estado === 'finalizado' ? 'finalizada' : 'vigente';
 }

@@ -6,7 +6,7 @@ import { Prisma, type EstadoAsignacion, type EstadoConvocatoria } from '../gener
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { cursosDeTutor, tutorAlcanzaAsignatura } from './alcance-tutor.js';
 import { CursoTutoresController, AsignacionesTutorController, TutorCursosController } from './tutores.controller.js';
-import { TutoresService } from './tutores.service.js';
+import { TutoresService, esSoloLectura, matriculasVisibles } from './tutores.service.js';
 
 const jest = import.meta.jest;
 const admin = { id: 'u-admin', direccionIp: '::1' };
@@ -339,7 +339,7 @@ describe('alcance del tutor (D-085, D-089)', () => {
     expect(c.asignaturasDirectas.map((a) => [a.id, a.alcanzada])).toEqual([['a1', true], ['a2', false]]);
     expect(c.estudiantes).toEqual([{ matriculaId: 'm1', nombres: 'Valeria', apellidos: 'Gutiérrez', correo: 'valeria@correo.example' }]);
     expect(db.matricula.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { convocatoriaId: 'c1', estado: 'vigente' }, select: { id: true, estudiante: { select: { nombres: true, apellidos: true, correo: true } } } }),
+      expect.objectContaining({ where: { convocatoriaId: 'c1', estado: 'finalizada' }, select: { id: true, estudiante: { select: { nombres: true, apellidos: true, correo: true } } } }),
     );
   });
 
@@ -395,5 +395,20 @@ describe('roles de las rutas (RolesGuard con los metadatos reales)', () => {
     expect(pasa(['administrador'], TutorCursosController, metodo)).toBe(false);
     expect(pasa(['coordinador'], TutorCursosController, metodo)).toBe(false);
     expect(pasa(['postulante'], TutorCursosController, metodo)).toBe(false);
+  });
+});
+
+describe('vista del tutor según el estado del curso (D-089, D-098, D-100)', () => {
+  it('solo lectura en Finalizado y Suspendido', () => {
+    expect(esSoloLectura('finalizado')).toBe(true);
+    expect(esSoloLectura('suspendido')).toBe(true);
+    expect(esSoloLectura('en_curso')).toBe(false);
+    expect(esSoloLectura('en_preparacion')).toBe(false);
+  });
+
+  it('en Finalizado ve las matrículas Finalizadas; en el resto, las Vigentes', () => {
+    expect(matriculasVisibles('finalizado')).toBe('finalizada');
+    expect(matriculasVisibles('en_curso')).toBe('vigente');
+    expect(matriculasVisibles('suspendido')).toBe('vigente');
   });
 });
