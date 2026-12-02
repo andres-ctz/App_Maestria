@@ -67,9 +67,8 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Revisión documental por requisito", "Solicitudes de corrección", "Los ocho estados de la postulación del v0.3 (§6.3) y su historial"] },
   { id: "admisiones", ruta: "/admisiones", titulo: "Admisiones y lista de espera", descripcion: "Decisiones de admisión, cupos y lista de espera.", roles: GESTION, estado: "implementada", modulo: "6. Admisiones y listas de espera",
     incluira: ["Decisiones de admisión con responsable, fecha y observaciones", "Cupos de la convocatoria: asignados, reservados por ofertas y disponibles, sin doble asignación", "Lista de espera por fecha de validación", "Ofertas de vacante con plazo de respuesta: el postulante las acepta o rechaza (rechazar es desistir) y el coordinador las anula o ofrece la vacante a la siguiente persona"] },
-  { id: "matriculas", ruta: "/matriculas", titulo: "Matrículas", descripcion: "Matrículas de los estudiantes admitidos.", roles: GESTION, estado: "provisional", modulo: "7. Matrículas",
-    incluira: ["Matrícula del estudiante en un curso, con su postulación de origen", "Estados e historial de la matrícula"],
-    pendientes: ["Comprobante de matrícula y retiros: sin decisión definitiva (Decisiones pendientes, sección B)"] },
+  { id: "matriculas", ruta: "/matriculas", titulo: "Matrículas", descripcion: "Matrículas de los estudiantes admitidos.", roles: GESTION, estado: "implementada", modulo: "7. Matrículas",
+    incluira: ["Matrícula registrada a mano desde una postulación admitida con cupo vigente", "Comprobante en PDF con código de verificación público (D-033)", "Retiro con motivo e historial de estados (D-035)"] },
   { id: "cursos", ruta: "/cursos", titulo: "Cursos y asignaturas", descripcion: "Cursos preparatorios, módulos y asignaturas.", roles: GESTION, estado: "provisional", modulo: "8. Cursos, módulos y asignaturas",
     incluira: ["Cursos con módulos opcionales y asignaturas", "Fechas del curso dentro del período"] },
   { id: "tutores", ruta: "/tutores", titulo: "Tutores y asignaciones", descripcion: "Asignación y seguimiento de tutores.", roles: GESTION, estado: "provisional", modulo: "9. Tutores, coordinadores y grupos",
@@ -121,7 +120,20 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Confirmación del correo del postulante después del registro"] },
   { id: "catalogo", ruta: "/catalogo", titulo: "Convocatorias disponibles", descripcion: "Catálogo público de convocatorias.", roles: [], estado: "implementada", publica: true, modulo: "4. Convocatorias",
     incluira: ["Catálogo público de convocatorias", "Detalle de requisitos y documentos públicos"] },
+  { id: "verificar", ruta: "/verificar", titulo: "Verificar comprobante", descripcion: "Comprueba un comprobante de matrícula con su código.", roles: [], estado: "implementada", publica: true, modulo: "7. Matrículas",
+    incluira: ["Verificación pública del comprobante: solo validez, estado, programa, convocatoria y fecha, sin datos personales"] },
 ]
+
+/**
+ * Prefijos públicos explícitos. No son comodines: solo se acepta un único segmento con el formato de un
+ * código de comprobante (`/verificar/<código>`). Ni `/verificar` sola ni `/verificarX` ni rutas más
+ * profundas quedan cubiertas por esta lista.
+ */
+const PREFIJOS_PUBLICOS: { prefijo: string; segmento: RegExp }[] = [{ prefijo: "/verificar/", segmento: /^[A-Za-z0-9-]{1,64}$/ }]
+
+function coincidePrefijoPublico(ruta: string): boolean {
+  return PREFIJOS_PUBLICOS.some((p) => ruta.startsWith(p.prefijo) && p.segmento.test(ruta.slice(p.prefijo.length)))
+}
 
 export function normalizarRuta(pathname: string): string {
   const limpia = pathname.split("?")[0].split("#")[0]
@@ -135,7 +147,7 @@ export function buscarRuta(pathname: string): DefinicionRuta | undefined {
 
 export function esRutaPublica(pathname: string): boolean {
   const ruta = normalizarRuta(pathname)
-  return ruta === "/salir" || RUTAS.some((r) => r.publica && r.ruta === ruta)
+  return ruta === "/salir" || RUTAS.some((r) => r.publica && r.ruta === ruta) || coincidePrefijoPublico(ruta)
 }
 
 /** Títulos para las migas de pan: el último segmento de cada ruta registrada. */

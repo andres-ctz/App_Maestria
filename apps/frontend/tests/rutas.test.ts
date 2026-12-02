@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, statSync } from "node:fs"
 import { join, relative, sep } from "node:path"
 import { describe, expect, it } from "vitest"
-import { RUTAS, buscarRuta } from "@/lib/modules"
+import { destinoSeguro } from "@/lib/access"
+import { RUTAS, buscarRuta, esRutaPublica } from "@/lib/modules"
 
 const raiz = process.cwd()
 const grupos = ["(app)", "(auth)", "(public)"]
@@ -66,5 +67,46 @@ describe("registro de rutas", () => {
 
   it("las pantallas provisionales describen qué incluirán", () => {
     for (const r of RUTAS.filter((x) => x.estado === "provisional")) expect(r.incluira?.length ?? 0, r.ruta).toBeGreaterThan(0)
+  })
+})
+
+describe("verificación pública del comprobante", () => {
+  it("/verificar/<código> es pública por prefijo, con o sin barra final", () => {
+    expect(esRutaPublica("/verificar/ABCD-EFGH-JKMN-PQRS")).toBe(true)
+    expect(esRutaPublica("/verificar/abcdefghjkmnpqrs/")).toBe(true)
+    expect(esRutaPublica("/verificar/ABCD?x=1")).toBe(true)
+  })
+
+  it("/verificar (formulario) es pública y se registra", () => {
+    expect(esRutaPublica("/verificar")).toBe(true)
+    expect(buscarRuta("/verificar")?.publica).toBe(true)
+    expect(paginaPropia("/verificar")).toBe(true)
+    expect(existsSync(join(raiz, "app", "(public)", "verificar", "[codigo]", "page.tsx"))).toBe(true)
+  })
+
+  it("el prefijo no es un comodín", () => {
+    for (const ruta of ["/verificarX", "/verificar-x", "/verificar/", "/verificar/A/B", "/verificar/A/../login", "/verificar/..", "/verificar/%2e%2e", "/verificar//evil.example", "/verificar/A B", "/otra/verificar/ABCD"]) {
+      expect(esRutaPublica(ruta), ruta).toBe(ruta === "/verificar/")
+    }
+    expect(esRutaPublica("/verificar/" + "A".repeat(65))).toBe(false)
+    // Las rutas privadas siguen sin sesión fuera del registro.
+    expect(esRutaPublica("/matriculas")).toBe(false)
+    expect(esRutaPublica("/descargas/matriculas/x")).toBe(false)
+  })
+
+  it("destinoSeguro no abre redirecciones a través del prefijo", () => {
+    expect(destinoSeguro("/verificar/ABCD-EFGH", "admin")).toBe("/verificar/ABCD-EFGH")
+    expect(destinoSeguro("//evil.example/verificar/ABCD", "admin")).toBeNull()
+    expect(destinoSeguro("/verificar//evil.example", "admin")).toBeNull()
+    expect(destinoSeguro("/verificar/..//evil.example", "admin")).toBeNull()
+    expect(destinoSeguro("/verificar/A/../../login", "admin")).toBeNull()
+    expect(destinoSeguro("/verificarX", "admin")).toBeNull()
+  })
+
+  it("/matriculas está implementada, es de gestión y no menciona decisiones pendientes", () => {
+    const m = buscarRuta("/matriculas")
+    expect(m?.estado).toBe("implementada")
+    expect(m?.roles).toEqual(["admin", "coordinador"])
+    expect(m?.pendientes).toBeUndefined()
   })
 })

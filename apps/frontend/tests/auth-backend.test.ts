@@ -77,6 +77,15 @@ describe("cuenta del backend en el frontend", () => {
     expect(u.id).toBe("cuid-x")
     expect(u.situacion).toEqual({ tienePostulaciones: true, tieneMatricula: false })
   })
+
+  it("la matrícula del postulante viene del backend y no de los datos de demostración", () => {
+    const conMatricula = { ...jorge, id: "cuid-x", correo: "nueva@correo.example", roles: ["postulante" as const], situacion: { tieneMatricula: true } }
+    expect(aUsuarioFrontend(conMatricula).situacion?.tieneMatricula).toBe(true)
+    // Misma persona que una cuenta demo con matrícula, pero el backend dice que no la tiene.
+    const demoConMatricula = { ...conMatricula, correo: "valeria.gutierrez@correo.example", situacion: { tieneMatricula: false } }
+    expect(aUsuarioFrontend(demoConMatricula).situacion?.tieneMatricula).toBe(false)
+    expect(aUsuarioFrontend({ ...demoConMatricula, situacion: undefined }).situacion?.tieneMatricula).toBe(false)
+  })
 })
 
 describe("cliente del backend", () => {

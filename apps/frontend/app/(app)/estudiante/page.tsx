@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ArrowRight, GraduationCap, Mail, MessageSquareText } from "lucide-react"
+import { ArrowRight, GraduationCap, Mail, MessageSquareText, Info } from "lucide-react"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -9,8 +10,12 @@ import { Progress } from "@/components/ui/progress"
 import { PageHeader } from "@/components/page-header"
 import { DeadlineBadge } from "@/components/status/deadline-badge"
 import { RevisionBadge } from "@/components/status/status-badge"
+import { MiMatricula } from "@/components/matriculas/mi-matricula"
+import { modoAuth } from "@/lib/auth/constants"
 import { requerirSesion } from "@/lib/auth/session"
+import { listarMisMatriculas } from "@/lib/matriculas/api"
 import { actividadesEstudiante, cursos, entregas, getConvocatoria, getEstudiante, getPrograma, getTutor } from "@/lib/mock-data"
+import { ErrorCarga } from "@/lib/institucional/pagina"
 import { daysUntil, formatDate } from "@/lib/format"
 
 export const metadata: Metadata = { title: "Mi curso" }
@@ -18,8 +23,15 @@ export const metadata: Metadata = { title: "Mi curso" }
 export default async function MiCursoPage() {
   const { cuenta } = await requerirSesion()
   const me = getEstudiante(cuenta.id)
+  // Con el backend, la matrícula es real (§8). Lo demás de esta página sigue con datos de ejemplo.
+  const reales = modoAuth() === "backend" ? await listarMisMatriculas() : null
+  const matriculas = reales?.ok ? reales.datos.matriculas : []
 
-  if (!me) {
+  if (reales && !reales.ok) {
+    return <ErrorCarga mensaje={reales.mensaje} />
+  }
+
+  if (!me && matriculas.length === 0) {
     return (
       <Empty className="border">
         <EmptyHeader>
@@ -30,6 +42,18 @@ export default async function MiCursoPage() {
           <EmptyDescription>Cuando tu admisión se complete, aquí verás tu curso, tu avance y tus entregas.</EmptyDescription>
         </EmptyHeader>
       </Empty>
+    )
+  }
+
+  if (!me) {
+    return (
+      <>
+        <PageHeader title="Mi curso" description="Este es el estado de tu matrícula." />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <MiMatricula matriculas={matriculas} className="lg:col-span-2" />
+        </div>
+        <AvisoEjemplo matriculaReal />
+      </>
     )
   }
 
@@ -59,7 +83,14 @@ export default async function MiCursoPage() {
         }
       />
 
+      <AvisoEjemplo matriculaReal={matriculas.length > 0} />
+
       <div className="grid gap-4 lg:grid-cols-3">
+        {matriculas.length > 0 ? (
+          <div className="flex flex-col gap-4 lg:col-span-2">
+            <MiMatricula matriculas={matriculas} />
+          </div>
+        ) : (
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Mi matrícula</CardTitle>
@@ -86,6 +117,7 @@ export default async function MiCursoPage() {
             </dl>
           </CardContent>
         </Card>
+        )}
 
         <Card>
           <CardHeader>
@@ -163,5 +195,18 @@ export default async function MiCursoPage() {
         </Card>
       </div>
     </>
+  )
+}
+
+/** El avance, las entregas y el tutor todavía no leen del backend. */
+function AvisoEjemplo({ matriculaReal }: { matriculaReal: boolean }) {
+  return (
+    <Alert>
+      <Info />
+      <AlertTitle>Datos de ejemplo</AlertTitle>
+      <AlertDescription>
+        El avance del curso, las próximas entregas y el tutor que ves en esta página son de ejemplo: todavía no vienen del sistema.{matriculaReal && " Tu matrícula sí es real."}
+      </AlertDescription>
+    </Alert>
   )
 }

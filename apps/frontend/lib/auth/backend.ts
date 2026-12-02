@@ -16,6 +16,8 @@ export interface UsuarioBackend {
   roles: ("administrador" | "coordinador" | "tutor" | "postulante")[]
   estado: "activo" | "inactivo"
   protegida: boolean
+  /** Solo en cuentas con rol postulante. */
+  situacion?: { tieneMatricula: boolean }
 }
 
 export type ErrorBackend =
@@ -63,10 +65,10 @@ export function aUsuarioFrontend(u: UsuarioBackend): Usuario {
     ultimoAcceso: demo?.ultimoAcceso ?? "",
     iniciales: iniciales(u.nombres, u.apellidos),
     protegida: u.protegida,
-    // Con el backend, «Mis postulaciones» está siempre disponible (puede estar vacía). La matrícula
-    // sigue saliendo de los datos de ejemplo hasta que exista ese módulo.
+    // Con el backend, «Mis postulaciones» está siempre disponible (puede estar vacía) y la matrícula
+    // la informa el propio backend (§8): ya no sale de los datos de ejemplo.
     situacion: u.roles.includes("postulante")
-      ? { tienePostulaciones: true, tieneMatricula: demo?.situacion?.tieneMatricula ?? false }
+      ? { tienePostulaciones: true, tieneMatricula: u.situacion?.tieneMatricula ?? false }
       : undefined,
   }
 }
