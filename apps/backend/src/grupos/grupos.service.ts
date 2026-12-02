@@ -50,6 +50,9 @@ export interface GrupoVista {
   /** D-106: la mínima solo marca el grupo; no impide nada. */
   porDebajoDelMinimo: boolean;
   integrantes: IntegranteVista[];
+  /** D-127: archivado = no admite integrantes; conserva su historial. */
+  archivado: boolean;
+  archivadoEn: string | null;
 }
 
 /** Pertenencia terminada (D-108, D-122). */
@@ -81,6 +84,9 @@ export interface ConjuntoVista {
   /** AAAA-MM-DD; vence al terminar ese día, hora de Ecuador (D-117). */
   fechaLimiteInscripcion: string | null;
   inscripcionVencida: boolean;
+  /** D-127: un conjunto archivado deja de admitir integrantes en todos sus grupos. */
+  archivado: boolean;
+  archivadoEn: string | null;
   grupos: GrupoVista[];
   /** Estudiantes del curso sin grupo en este conjunto. */
   sinGrupo: EstudianteSinGrupo[];
@@ -230,6 +236,7 @@ interface ContextoConjunto {
 }
 
 interface FilaConjunto {
+  archivadoEn: Date | null;
   id: string;
   asignaturaId: string;
   nombre: string;
@@ -238,7 +245,7 @@ interface FilaConjunto {
   fechaLimiteInscripcion: Date | null;
 }
 
-const seleccionConjunto = { id: true, asignaturaId: true, nombre: true, modo: true, inscripcionAbierta: true, fechaLimiteInscripcion: true } as const;
+const seleccionConjunto = { archivadoEn: true, id: true, asignaturaId: true, nombre: true, modo: true, inscripcionAbierta: true, fechaLimiteInscripcion: true } as const;
 
 /**
  * Grupos de estudiantes (§9.4, D-102…D-122).
@@ -529,7 +536,7 @@ export class GruposService {
       const { grupo } = await this.contextoDeGrupo(tx, actor.id, grupoId, true);
       await bloquearGrupos(tx, [grupoId]);
       if ((await tx.pertenenciaGrupo.count({ where: { grupoId } })) > 0) throw this.conHistorial('grupo-con-historial', 'El grupo tiene o tuvo integrantes: no se borra para conservar el historial.');
-      if ((await tx.grupo.count({ where: { conjuntoId: grupo.conjuntoId } })) <= 1) {
+      if ((await tx.grupo.count({ where: { conjuntoId: grupo.conjuntoId, archivadoEn: null, id: { not: grupoId } } })) < 1) {
         throw conflicto('ultimo-grupo', 'Un conjunto necesita al menos un grupo. Borra el conjunto si ya no hace falta.');
       }
       try {
@@ -575,7 +582,9 @@ export class GruposService {
   async asignar(actor: Actor, grupoId: string, dto: AsignarIntegranteDto): Promise<ConjuntoVista> {
     const motivo = textoOpcional(dto.motivo) ?? null;
     const conjuntoId = await this.prisma.$transaction(async (tx) => {
-      const { grupo, contexto } = await this.contextoDeGrupo(tx, actor.id, grupoId, true);
+      const { grupo, conjunto, contexto } = await this.contextoDeGrupo(tx, actor.id, grupoId, true);
+      if (conjunto.archivadoEn) throw this.conjuntoArchivado();
+      if (grupo.archivadoEn) throw this.grupoArchivado();
       const m = await tx.matricula.findFirst({ where: { id: dto.matriculaId, convocatoriaId: contexto.convocatoriaId }, select: { id: true, estudianteId: true } });
       if (!m) throw noEncontrado('La matrícula no existe en este curso.');
       if (!(await bloquearMatriculasVigentes(tx, [m.id])).has(m.id)) throw conflicto('matricula-no-vigente', 'Solo se ubica a estudiantes con matrícula vigente.');
@@ -605,9 +614,11 @@ export class GruposService {
   async mover(actor: Actor, pertenenciaId: string, dto: MoverIntegranteDto): Promise<ConjuntoVista> {
     const motivo = motivoObligatorio(dto.motivo);
     const conjuntoId = await this.prisma.$transaction(async (tx) => {
-      const { pertenencia } = await this.contextoDePertenencia(tx, actor.id, pertenenciaId);
-      const destino = await tx.grupo.findFirst({ where: { id: dto.grupoDestinoId, conjuntoId: pertenencia.conjuntoId }, select: { id: true } });
+      const { pertenencia, conjunto } = await this.contextoDePertenencia(tx, actor.id, pertenenciaId);
+      const destino = await tx.grupo.findFirst({ where: { id: dto.grupoDestinoId, conjuntoId: pertenencia.conjuntoId }, select: { id: true, archivadoEn: true } });
       if (!destino) throw solicitudIncorrecta('grupo-invalido', 'El grupo no existe o no es de este conjunto.');
+      if (conjunto.archivadoEn) throw this.conjuntoArchivado();
+      if (destino.archivadoEn) throw this.grupoArchivado();
       if (destino.id === pertenencia.grupoId) throw conflicto('mismo-grupo', 'El estudiante ya está en ese grupo.');
       if (!(await bloquearMatriculasVigentes(tx, [pertenencia.matriculaId])).has(pertenencia.matriculaId)) {
         throw conflicto('matricula-no-vigente', 'Solo se mueve a estudiantes con matrícula vigente.');
@@ -678,13 +689,122 @@ export class GruposService {
   }
 
   /**
+   * D-127: archiva un grupo sin integrantes vigentes (conserva su historial). No se archiva el último grupo no archivado de
+   * un conjunto (D-124). El nombre sigue ocupado (D-120).
+   */
+  async archivarGrupo(actor: Actor, grupoId: string): Promise<ConjuntoVista> {
+    const conjuntoId = await this.prisma.$transaction(async (tx) => {
+      const { grupo, conjunto } = await this.contextoDeGrupo(tx, actor.id, grupoId, true);
+      if (conjunto.archivadoEn) throw this.conjuntoArchivado();
+      if (grupo.archivadoEn) throw conflicto('grupo-ya-archivado', 'El grupo ya está archivado.');
+      const bloqueado = (await bloquearGrupos(tx, [grupoId])).get(grupoId);
+      if (!bloqueado) throw noEncontrado('El grupo no existe.');
+      if (bloqueado.integrantes > 0) throw conflicto('grupo-con-integrantes', 'El grupo tiene integrantes vigentes: muévelos o quítalos antes de archivarlo.');
+      if ((await tx.grupo.count({ where: { conjuntoId: grupo.conjuntoId, archivadoEn: null, id: { not: grupoId } } })) < 1) {
+        throw conflicto('ultimo-grupo-activo', 'Un conjunto necesita al menos un grupo sin archivar. Archiva el conjunto si ya no hace falta.');
+      }
+      const { count } = await tx.grupo.updateMany({ where: { id: grupoId, archivadoEn: null }, data: { archivadoEn: new Date(), archivadoPorId: actor.id } });
+      if (count !== 1) throw conflicto('grupo-ya-archivado', 'El grupo ya está archivado.');
+      await this.auditoria.registrar(
+        {
+          actorId: actor.id,
+          accion: 'grupo.archivado',
+          recurso: 'grupo',
+          recursoId: grupoId,
+          valorAnterior: { archivado: false },
+          valorNuevo: { archivado: true, conjuntoId: grupo.conjuntoId, nombre: grupo.nombre },
+          direccionIp: actor.direccionIp,
+        },
+        tx,
+      );
+      return grupo.conjuntoId;
+    }, OPCIONES_TX);
+    return this.conjunto(conjuntoId);
+  }
+
+  /** D-127: restaura un grupo archivado; si su conjunto sigue archivado, primero se restaura el conjunto. */
+  async restaurarGrupo(actor: Actor, grupoId: string): Promise<ConjuntoVista> {
+    const conjuntoId = await this.prisma.$transaction(async (tx) => {
+      const { grupo, conjunto } = await this.contextoDeGrupo(tx, actor.id, grupoId, true);
+      if (conjunto.archivadoEn) throw this.conjuntoArchivado();
+      if (!grupo.archivadoEn) throw conflicto('grupo-no-archivado', 'El grupo no está archivado.');
+      const { count } = await tx.grupo.updateMany({ where: { id: grupoId, archivadoEn: { not: null } }, data: { archivadoEn: null, archivadoPorId: null } });
+      if (count !== 1) throw conflicto('grupo-no-archivado', 'El grupo no está archivado.');
+      await this.auditoria.registrar(
+        {
+          actorId: actor.id,
+          accion: 'grupo.restaurado',
+          recurso: 'grupo',
+          recursoId: grupoId,
+          valorAnterior: { archivado: true },
+          valorNuevo: { archivado: false, conjuntoId: grupo.conjuntoId, nombre: grupo.nombre },
+          direccionIp: actor.direccionIp,
+        },
+        tx,
+      );
+      return grupo.conjuntoId;
+    }, OPCIONES_TX);
+    return this.conjunto(conjuntoId);
+  }
+
+  /** D-127: archiva un conjunto sin integrantes vigentes en ningún grupo; sus grupos dejan de usarse (no se tocan uno a uno). */
+  async archivarConjunto(actor: Actor, conjuntoId: string): Promise<ConjuntoVista> {
+    await this.prisma.$transaction(async (tx) => {
+      const { conjunto } = await this.contextoDeConjunto(tx, actor.id, conjuntoId, true);
+      if (conjunto.archivadoEn) throw conflicto('conjunto-ya-archivado', 'El conjunto ya está archivado.');
+      // Con el conjunto bloqueado nadie incorpora integrantes: solo pueden salir.
+      if ((await tx.pertenenciaGrupo.count({ where: { conjuntoId, fechaFin: null } })) > 0) {
+        throw conflicto('conjunto-con-integrantes', 'El conjunto tiene integrantes vigentes: muévelos o quítalos antes de archivarlo.');
+      }
+      const { count } = await tx.conjuntoGrupos.updateMany({ where: { id: conjuntoId, archivadoEn: null }, data: { archivadoEn: new Date(), archivadoPorId: actor.id } });
+      if (count !== 1) throw conflicto('conjunto-ya-archivado', 'El conjunto ya está archivado.');
+      await this.auditoria.registrar(
+        {
+          actorId: actor.id,
+          accion: 'conjunto_grupos.archivado',
+          recurso: 'conjunto_grupos',
+          recursoId: conjuntoId,
+          valorAnterior: { archivado: false },
+          valorNuevo: { archivado: true, asignaturaId: conjunto.asignaturaId, nombre: conjunto.nombre },
+          direccionIp: actor.direccionIp,
+        },
+        tx,
+      );
+    }, OPCIONES_TX);
+    return this.conjunto(conjuntoId);
+  }
+
+  async restaurarConjunto(actor: Actor, conjuntoId: string): Promise<ConjuntoVista> {
+    await this.prisma.$transaction(async (tx) => {
+      const { conjunto } = await this.contextoDeConjunto(tx, actor.id, conjuntoId, true);
+      if (!conjunto.archivadoEn) throw conflicto('conjunto-no-archivado', 'El conjunto no está archivado.');
+      const { count } = await tx.conjuntoGrupos.updateMany({ where: { id: conjuntoId, archivadoEn: { not: null } }, data: { archivadoEn: null, archivadoPorId: null } });
+      if (count !== 1) throw conflicto('conjunto-no-archivado', 'El conjunto no está archivado.');
+      await this.auditoria.registrar(
+        {
+          actorId: actor.id,
+          accion: 'conjunto_grupos.restaurado',
+          recurso: 'conjunto_grupos',
+          recursoId: conjuntoId,
+          valorAnterior: { archivado: true },
+          valorNuevo: { archivado: false, asignaturaId: conjunto.asignaturaId, nombre: conjunto.nombre },
+          direccionIp: actor.direccionIp,
+        },
+        tx,
+      );
+    }, OPCIONES_TX);
+    return this.conjunto(conjuntoId);
+  }
+
+  /**
    * D-111, D-119: distribuye al azar a los estudiantes Vigentes sin grupo en el conjunto, de forma equilibrada (siempre al
    * grupo con menos integrantes que tenga plaza; el desempate es aleatorio con `crypto.randomInt`). Los que no caben quedan sin
    * grupo y se devuelven en `noUbicados`. Se permite con la inscripción abierta.
    */
   async repartirFaltantes(actor: Actor, conjuntoId: string): Promise<RepartoResultado> {
     const { asignados, noUbicados } = await this.prisma.$transaction(async (tx) => {
-      const { contexto } = await this.contextoDeConjunto(tx, actor.id, conjuntoId, true);
+      const { conjunto, contexto } = await this.contextoDeConjunto(tx, actor.id, conjuntoId, true);
+      if (conjunto.archivadoEn) throw this.conjuntoArchivado();
       // Matrículas Vigentes del curso, bloqueadas por id: un retiro o una inscripción simultánea espera o ya no cuenta.
       const vigentes = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM matriculas WHERE convocatoria_id = ${contexto.convocatoriaId} AND estado = 'vigente' ORDER BY id FOR SHARE`;
@@ -695,7 +815,7 @@ export class GruposService {
         where: { id: { in: vigentes.map((v) => v.id).filter((id) => !ubicados.has(id)) } },
         select: { id: true, estudianteId: true, estudiante: { select: { nombres: true, apellidos: true, correo: true } } },
       });
-      const grupos = await tx.grupo.findMany({ where: { conjuntoId }, select: { id: true, nombre: true }, orderBy: [{ orden: 'asc' }, { id: 'asc' }] });
+      const grupos = await tx.grupo.findMany({ where: { conjuntoId, archivadoEn: null }, select: { id: true, nombre: true }, orderBy: [{ orden: 'asc' }, { id: 'asc' }] });
       const bloqueados = await bloquearGrupos(tx, grupos.map((g) => g.id));
       const cupo = new Map(grupos.map((g) => [g.id, { ...bloqueados.get(g.id)!, nombre: g.nombre }]));
 
@@ -750,12 +870,16 @@ export class GruposService {
 
   // ================================================================================ estudiante
 
-  /** D-110: su grupo y sus compañeros; con la inscripción abierta, los grupos con plazas (D-118). Solo matrículas Vigentes propias. */
+  /**
+   * D-110: su grupo y sus compañeros; con la inscripción abierta, los grupos con plazas (D-118). Matrículas propias Vigentes y,
+   * en solo consulta, Finalizadas (D-126); nunca Retiradas. Los archivados no se muestran (D-127).
+   */
   async misGrupos(usuarioId: string): Promise<MisGruposVista> {
     const matriculas = await this.prisma.matricula.findMany({
-      where: { estudianteId: usuarioId, estado: 'vigente' },
+      where: { estudianteId: usuarioId, estado: { in: ['vigente', 'finalizada'] } },
       select: {
         id: true,
+        estado: true,
         convocatoria: {
           select: {
             estado: true,
@@ -764,12 +888,13 @@ export class GruposService {
                 id: true,
                 nombre: true,
                 asignaturas: {
-                  where: { conjuntosGrupos: { some: {} } },
+                  where: { conjuntosGrupos: { some: { archivadoEn: null } } },
                   orderBy: [{ orden: 'asc' }, { nombre: 'asc' }, { id: 'asc' }],
                   select: {
                     id: true,
                     nombre: true,
                     conjuntosGrupos: {
+                      where: { archivadoEn: null },
                       orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }],
                       select: {
                         id: true,
@@ -778,7 +903,7 @@ export class GruposService {
                         modo: true,
                         inscripcionAbierta: true,
                         fechaLimiteInscripcion: true,
-                        grupos: { orderBy: [{ orden: 'asc' }, { id: 'asc' }], select: { id: true, nombre: true, capacidadMaxima: true, capacidadMinima: true, integrantes: true } },
+                        grupos: { where: { archivadoEn: null }, orderBy: [{ orden: 'asc' }, { id: 'asc' }], select: { id: true, nombre: true, capacidadMaxima: true, capacidadMinima: true, integrantes: true } },
                       },
                     },
                   },
@@ -807,10 +932,10 @@ export class GruposService {
       const c = m.convocatoria.curso;
       if (!c || !c.asignaturas.length) continue;
       const estado = m.convocatoria.estado;
-      const gestion = estadoGestionGrupos(estado) === 'gestion';
+      const lectura = estadoGestionGrupos(estado) !== 'gestion' || m.estado === 'finalizada';
       cursos.push({
         ...resumenDeCurso(c.id, c.nombre, estado),
-        soloLectura: !gestion,
+        soloLectura: lectura,
         asignaturas: c.asignaturas.map((a) => ({
           id: a.id,
           nombre: a.nombre,
@@ -818,7 +943,7 @@ export class GruposService {
             const mia = propias.find((p) => p.matriculaId === m.id && p.conjuntoId === cj.id);
             const grupo = mia ? cj.grupos.find((g) => g.id === mia.grupoId) : undefined;
             const vencida = inscripcionVencida(cj.fechaLimiteInscripcion);
-            const puedeUnirse = gestion && cj.modo === 'inscripcion' && cj.inscripcionAbierta && !vencida && !mia;
+            const puedeUnirse = !lectura && cj.modo === 'inscripcion' && cj.inscripcionAbierta && !vencida && !mia;
             return {
               id: cj.id,
               nombre: cj.nombre,
@@ -857,7 +982,7 @@ export class GruposService {
     await this.prisma.$transaction(async (tx) => {
       const g = await tx.grupo.findUnique({
         where: { id: grupoId },
-        select: { id: true, conjuntoId: true, conjunto: { select: { asignatura: { select: { curso: { select: { convocatoriaId: true } } } } } } },
+        select: { id: true, conjuntoId: true, archivadoEn: true, conjunto: { select: { asignatura: { select: { curso: { select: { convocatoriaId: true } } } } } } },
       });
       const convocatoriaId = g?.conjunto.asignatura.curso.convocatoriaId;
       const propia = convocatoriaId
@@ -870,7 +995,7 @@ export class GruposService {
       if (gestion === 'lectura') throw this.soloLectura(estado);
       await tx.$queryRaw`SELECT id FROM conjuntos_grupos WHERE id = ${g.conjuntoId} FOR UPDATE`;
       const conjunto = await tx.conjuntoGrupos.findUnique({ where: { id: g.conjuntoId }, select: seleccionConjunto });
-      if (!conjunto) throw noEncontrado('El grupo no existe.');
+      if (!conjunto || conjunto.archivadoEn || g.archivadoEn) throw noEncontrado('El grupo no existe.'); // D-127: el estudiante nunca ve lo archivado
       if (conjunto.modo !== 'inscripcion') throw conflicto('conjunto-manual', 'Este conjunto lo arma el tutor: no admite inscripción.');
       if (!conjunto.inscripcionAbierta) throw conflicto('inscripcion-cerrada', 'La inscripción está cerrada.');
       if (inscripcionVencida(conjunto.fechaLimiteInscripcion)) throw conflicto('inscripcion-vencida', 'La fecha límite de inscripción ya pasó.');
@@ -926,7 +1051,7 @@ export class GruposService {
     const previo = await tx.grupo.findUnique({ where: { id: grupoId }, select: { conjuntoId: true } });
     if (!previo) throw noEncontrado('El grupo no existe.');
     const { conjunto, contexto } = await this.contextoDeConjunto(tx, usuarioId, previo.conjuntoId, escritura);
-    const grupo = await tx.grupo.findFirst({ where: { id: grupoId, conjuntoId: conjunto.id }, select: { id: true, conjuntoId: true, nombre: true, capacidadMaxima: true, capacidadMinima: true } });
+    const grupo = await tx.grupo.findFirst({ where: { id: grupoId, conjuntoId: conjunto.id }, select: { id: true, conjuntoId: true, nombre: true, capacidadMaxima: true, capacidadMinima: true, archivadoEn: true } });
     if (!grupo) throw noEncontrado('El grupo no existe.');
     return { grupo, conjunto, contexto };
   }
@@ -969,7 +1094,7 @@ export class GruposService {
       select: {
         ...seleccionConjunto,
         descripcion: true,
-        grupos: { orderBy: [{ orden: 'asc' }, { id: 'asc' }], select: { id: true, nombre: true, orden: true, capacidadMaxima: true, capacidadMinima: true, integrantes: true } },
+        grupos: { orderBy: [{ orden: 'asc' }, { id: 'asc' }], select: { id: true, nombre: true, orden: true, capacidadMaxima: true, capacidadMinima: true, integrantes: true, archivadoEn: true } },
         pertenencias: {
           orderBy: [{ fechaInicio: 'asc' }, { id: 'asc' }],
           select: {
@@ -1007,6 +1132,8 @@ export class GruposService {
         inscripcionAbierta: c.inscripcionAbierta,
         fechaLimiteInscripcion: c.fechaLimiteInscripcion ? deFecha(c.fechaLimiteInscripcion) : null,
         inscripcionVencida: inscripcionVencida(c.fechaLimiteInscripcion),
+        archivado: !!c.archivadoEn,
+        archivadoEn: c.archivadoEn ? c.archivadoEn.toISOString() : null,
         grupos: c.grupos.map((g) => {
           const integrantes = vigentes
             .filter((p) => p.grupoId === g.id)
@@ -1020,8 +1147,10 @@ export class GruposService {
             capacidadMinima: g.capacidadMinima,
             totalIntegrantes: g.integrantes,
             plazasLibres: Math.max(g.capacidadMaxima - g.integrantes, 0),
-            porDebajoDelMinimo: g.capacidadMinima !== null && g.integrantes < g.capacidadMinima,
+            porDebajoDelMinimo: !g.archivadoEn && g.capacidadMinima !== null && g.integrantes < g.capacidadMinima,
             integrantes,
+            archivado: !!g.archivadoEn,
+            archivadoEn: g.archivadoEn ? g.archivadoEn.toISOString() : null,
           };
         }),
         sinGrupo: matriculas
@@ -1111,6 +1240,14 @@ export class GruposService {
       }
       throw error;
     }
+  }
+
+  private conjuntoArchivado() {
+    return conflicto('conjunto-archivado', 'El conjunto está archivado: restáuralo para usarlo.');
+  }
+
+  private grupoArchivado() {
+    return conflicto('grupo-archivado', 'El grupo está archivado: restáuralo para usarlo.');
   }
 
   private grupoLleno() {

@@ -13,6 +13,8 @@ import { CampoMotivo } from "@/components/cursos/tutores-curso"
 import type { Dialogo } from "@/components/grupos/comunes"
 import {
   agregarGrupoAction,
+  archivarConjuntoAction,
+  archivarGrupoAction,
   asignarIntegranteAction,
   borrarConjuntoAction,
   borrarGrupoAction,
@@ -80,7 +82,7 @@ function CampoSelect({ id, etiqueta, items, valor, setValor, placeholder }: { id
 
 const gruposComoOpciones = (c: ConjuntoApi, excluir?: string) =>
   c.grupos
-    .filter((g) => g.id !== excluir)
+    .filter((g) => g.id !== excluir && !g.archivado)
     .map((g) => ({ value: g.id, label: g.plazasLibres === 0 ? `${g.nombre} · lleno` : `${g.nombre} · ${textoPlazas(g.plazasLibres)}`, disabled: g.plazasLibres === 0 }))
 
 // ------------------------------------------------------------------ crear y editar conjunto
@@ -319,7 +321,10 @@ export function DialogoQuitar({ integrante, grupoActual, onCerrar }: { integrant
 }
 
 // ------------------------------------------------------------------ confirmaciones
-type Confirmar = Extract<Dialogo, { tipo: "cerrarInscripcion" | "repartir" | "borrarConjunto" | "borrarGrupo" }>
+type Confirmar = Extract<
+  Dialogo,
+  { tipo: "cerrarInscripcion" | "repartir" | "borrarConjunto" | "borrarGrupo" | "archivarConjunto" | "restaurarConjunto" | "archivarGrupo" | "restaurarGrupo" }
+>
 
 /** Confirmación de acciones con consecuencias. El reparto devuelve su resumen para anunciarlo en la página. */
 export function DialogoConfirmar({ dialogo, onCerrar, onReparto }: { dialogo: Confirmar; onCerrar: Cerrar; onReparto: (r: Extract<ResultadoReparto, { ok: true }>["reparto"], conjunto: string) => void }) {
@@ -363,6 +368,34 @@ export function DialogoConfirmar({ dialogo, onCerrar, onReparto }: { dialogo: Co
       boton = "Borrar grupo"
       exito = "Grupo borrado"
       accion = () => borrarGrupoAction(dialogo.grupo.id)
+      break
+    case "archivarConjunto":
+      titulo = "Archivar el conjunto"
+      texto = `«${c.nombre}» dejará de mostrarse a los estudiantes y de admitir integrantes (no se podrá asignar, mover, repartir ni unirse). Conserva su historial y se puede restaurar. Solo se puede si ningún grupo tiene integrantes vigentes.`
+      boton = "Archivar conjunto"
+      exito = "Conjunto archivado"
+      accion = () => archivarConjuntoAction(c.id, "archivar")
+      break
+    case "restaurarConjunto":
+      titulo = "Restaurar el conjunto"
+      texto = `«${c.nombre}» volverá a mostrarse y a admitir integrantes. Sus grupos archivados por separado siguen archivados.`
+      boton = "Restaurar conjunto"
+      exito = "Conjunto restaurado"
+      accion = () => archivarConjuntoAction(c.id, "restaurar")
+      break
+    case "archivarGrupo":
+      titulo = "Archivar el grupo"
+      texto = `«${dialogo.grupo.nombre}» dejará de admitir integrantes y de mostrarse a los estudiantes; conserva su historial y se puede restaurar. Solo se puede si no tiene integrantes vigentes, y el conjunto conserva al menos un grupo sin archivar. Su nombre no se podrá reutilizar.`
+      boton = "Archivar grupo"
+      exito = "Grupo archivado"
+      accion = () => archivarGrupoAction(dialogo.grupo.id, "archivar")
+      break
+    case "restaurarGrupo":
+      titulo = "Restaurar el grupo"
+      texto = `«${dialogo.grupo.nombre}» volverá a mostrarse y a admitir integrantes.`
+      boton = "Restaurar grupo"
+      exito = "Grupo restaurado"
+      accion = () => archivarGrupoAction(dialogo.grupo.id, "restaurar")
       break
   }
   return (

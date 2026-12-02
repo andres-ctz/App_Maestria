@@ -82,6 +82,8 @@ export interface MiAsignaturaVista extends AsignaturaVista {
 /** Lo que ve el estudiante: la estructura y sus tutores, sin datos internos. */
 export interface MiCursoVista extends CursoBase {
   matriculaId: string;
+  /** D-126: con la matrícula Finalizada (curso Finalizado), o con el curso Suspendido, el estudiante solo consulta. */
+  soloLectura: boolean;
   /** Tutores asignados al curso completo (D-096). */
   tutoresCurso: TutorPublico[];
   modulos: (Omit<ModuloVista, 'asignaturas'> & { asignaturas: MiAsignaturaVista[] })[];
@@ -205,11 +207,11 @@ export class CursosService {
     return aVistaDetalle(c);
   }
 
-  /** Cursos de las matrículas vigentes de la persona (D-082). Retiradas y finalizadas no dan acceso. */
+  /** Cursos de las matrículas Vigentes de la persona (D-082) y, en solo consulta, Finalizadas (D-126). Las Retiradas no dan acceso. */
   async misCursos(usuarioId: string): Promise<MiCursoVista[]> {
     const filas = await this.prisma.matricula.findMany({
-      where: { estudianteId: usuarioId, estado: 'vigente' },
-      select: { id: true, convocatoria: { select: { curso: { select: seleccionDetalle } } } },
+      where: { estudianteId: usuarioId, estado: { in: ['vigente', 'finalizada'] } },
+      select: { id: true, estado: true, convocatoria: { select: { curso: { select: seleccionDetalle } } } },
       orderBy: [{ matriculadaEn: 'desc' }, { id: 'asc' }],
     });
     // D-088 y D-096: solo asignaciones activas de tutores con la cuenta activa; solo nombres y correo.
@@ -234,6 +236,7 @@ export class CursosService {
       cursos.push({
         ...aBase(c),
         matriculaId: m.id,
+        soloLectura: m.estado === 'finalizada' || c.convocatoria.estado === 'cerrada' || c.convocatoria.estado === 'suspendida',
         tutoresCurso: tutoresDe(c.id, null),
         modulos: c.modulos.map((mod) => ({ ...mod, asignaturas: mod.asignaturas.map((a) => conTutores(c.id, a)) })),
         asignaturasDirectas: c.asignaturas.map((a) => conTutores(c.id, a)),

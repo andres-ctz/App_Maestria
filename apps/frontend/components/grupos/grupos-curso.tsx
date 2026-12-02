@@ -1,5 +1,5 @@
 import { Users } from "lucide-react"
-import { ConjuntoTarjeta } from "@/components/grupos/comunes"
+import { ConjuntosLista } from "@/components/grupos/comunes"
 import type { GruposDeCursoApi } from "@/lib/grupos/tipos"
 
 /** Grupos del curso para el administrador y el coordinador: solo consulta, con historial y motivos (D-103, D-122). */
@@ -17,13 +17,7 @@ export function GruposCurso({ datos }: { datos: GruposDeCursoApi }) {
         datos.asignaturas.map((a) => (
           <div key={a.id} className="flex flex-col gap-3">
             <h3 className="font-medium break-words">{a.nombre}</h3>
-            <ul className="flex flex-col gap-4">
-              {a.conjuntos.map((c) => (
-                <li key={c.id}>
-                  <ConjuntoTarjeta conjunto={c} nivel={4} />
-                </li>
-              ))}
-            </ul>
+            <ConjuntosLista conjuntos={a.conjuntos} nivel={4} />
           </div>
         ))
       )}

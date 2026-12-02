@@ -77,32 +77,34 @@ model Usuario {
   creadoEn           DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  auditorias              Auditoria[]
-  asignacionesCoordinador AsignacionCoordinador[] @relation("coordinadorAsignado")
-  asignacionesHechas      AsignacionCoordinador[] @relation("asignacionHechaPor")
-  asignacionesTutor       AsignacionTutor[]       @relation("tutorAsignado")
-  asignacionesTutorHechas AsignacionTutor[]       @relation("asignacionTutorHechaPor")
-  conjuntosGruposCreados  ConjuntoGrupos[]        @relation("conjuntoCreadoPor")
-  pertenenciasGrupo       PertenenciaGrupo[]      @relation("pertenenciaEstudiante")
-  pertenenciasRegistradas PertenenciaGrupo[]      @relation("pertenenciaRegistradaPor")
-  pertenenciasFinalizadas PertenenciaGrupo[]      @relation("pertenenciaFinalizadaPor")
-  roles                   UsuarioRol[]            @relation("rolesDelUsuario")
-  rolesAsignados          UsuarioRol[]            @relation("rolesAsignadosPor")
-  contactosEmergencia     ContactoEmergencia[]
-  sesiones                Sesion[]
-  tokens                  TokenCuenta[]
-  postulaciones           Postulacion[]           @relation("postulante")
-  archivosSubidos         Archivo[]               @relation("archivoSubidoPor")
-  revisionesDocumento     RevisionDocumento[]     @relation("revisor")
-  historialPostulaciones  HistorialPostulacion[]  @relation("historialActor")
-  decisionesAdmision      DecisionAdmision[]      @relation("decisionResponsable")
-  ofertasCreadas          OfertaVacante[]         @relation("ofertaCreadaPor")
-  ofertasAnuladas         OfertaVacante[]         @relation("ofertaAnuladaPor")
-  asignacionesCupoHechas  AsignacionCupo[]        @relation("cupoAsignadoPor")
-  matriculas              Matricula[]             @relation("matriculaEstudiante")
-  matriculasRegistradas   Matricula[]             @relation("matriculaResponsable")
-  matriculasRetiradas     Matricula[]             @relation("matriculaRetiradaPor")
-  historialMatriculas     HistorialMatricula[]    @relation("historialMatriculaActor")
+  auditorias                Auditoria[]
+  asignacionesCoordinador   AsignacionCoordinador[] @relation("coordinadorAsignado")
+  asignacionesHechas        AsignacionCoordinador[] @relation("asignacionHechaPor")
+  asignacionesTutor         AsignacionTutor[]       @relation("tutorAsignado")
+  asignacionesTutorHechas   AsignacionTutor[]       @relation("asignacionTutorHechaPor")
+  conjuntosGruposCreados    ConjuntoGrupos[]        @relation("conjuntoCreadoPor")
+  pertenenciasGrupo         PertenenciaGrupo[]      @relation("pertenenciaEstudiante")
+  pertenenciasRegistradas   PertenenciaGrupo[]      @relation("pertenenciaRegistradaPor")
+  pertenenciasFinalizadas   PertenenciaGrupo[]      @relation("pertenenciaFinalizadaPor")
+  conjuntosGruposArchivados ConjuntoGrupos[]        @relation("conjuntoArchivadoPor")
+  gruposArchivados          Grupo[]                 @relation("grupoArchivadoPor")
+  roles                     UsuarioRol[]            @relation("rolesDelUsuario")
+  rolesAsignados            UsuarioRol[]            @relation("rolesAsignadosPor")
+  contactosEmergencia       ContactoEmergencia[]
+  sesiones                  Sesion[]
+  tokens                    TokenCuenta[]
+  postulaciones             Postulacion[]           @relation("postulante")
+  archivosSubidos           Archivo[]               @relation("archivoSubidoPor")
+  revisionesDocumento       RevisionDocumento[]     @relation("revisor")
+  historialPostulaciones    HistorialPostulacion[]  @relation("historialActor")
+  decisionesAdmision        DecisionAdmision[]      @relation("decisionResponsable")
+  ofertasCreadas            OfertaVacante[]         @relation("ofertaCreadaPor")
+  ofertasAnuladas           OfertaVacante[]         @relation("ofertaAnuladaPor")
+  asignacionesCupoHechas    AsignacionCupo[]        @relation("cupoAsignadoPor")
+  matriculas                Matricula[]             @relation("matriculaEstudiante")
+  matriculasRegistradas     Matricula[]             @relation("matriculaResponsable")
+  matriculasRetiradas       Matricula[]             @relation("matriculaRetiradaPor")
+  historialMatriculas       HistorialMatricula[]    @relation("historialMatriculaActor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -897,11 +899,15 @@ model ConjuntoGrupos {
   inscripcionAbierta     Boolean      @default(false) @map("inscripcion_abierta")
   fechaLimiteInscripcion DateTime?    @map("fecha_limite_inscripcion") @db.Date
   creadoPorId            String       @map("creado_por_id")
+  /// D-127: archivado = no admite integrantes y deja de mostrarse; conserva su historial. Se restaura.
+  archivadoEn            DateTime?    @map("archivado_en") @db.Timestamptz(3)
+  archivadoPorId         String?      @map("archivado_por_id")
   creadoEn               DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn          DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   asignatura   Asignatura         @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
   creadoPor    Usuario            @relation("conjuntoCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  archivadoPor Usuario?           @relation("conjuntoArchivadoPor", fields: [archivadoPorId], references: [id], onDelete: Restrict)
   grupos       Grupo[]
   pertenencias PertenenciaGrupo[]
 
@@ -912,17 +918,21 @@ model ConjuntoGrupos {
 /// Grupo de un conjunto con su capacidad (D-106, D-113). `integrantes` es un contador que mantiene un disparador de la
 /// base a partir de las pertenencias vigentes; el CHECK `integrantes <= capacidad_maxima` lo hace cumplir.
 model Grupo {
-  id              String   @id @default(cuid())
-  conjuntoId      String   @map("conjunto_id")
+  id              String    @id @default(cuid())
+  conjuntoId      String    @map("conjunto_id")
   nombre          String
-  orden           Int      @default(0)
-  capacidadMaxima Int      @map("capacidad_maxima")
-  capacidadMinima Int?     @map("capacidad_minima")
-  integrantes     Int      @default(0)
-  creadoEn        DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
-  actualizadoEn   DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  orden           Int       @default(0)
+  capacidadMaxima Int       @map("capacidad_maxima")
+  capacidadMinima Int?      @map("capacidad_minima")
+  integrantes     Int       @default(0)
+  /// D-127: ver `ConjuntoGrupos.archivadoEn`.
+  archivadoEn     DateTime? @map("archivado_en") @db.Timestamptz(3)
+  archivadoPorId  String?   @map("archivado_por_id")
+  creadoEn        DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn   DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   conjunto     ConjuntoGrupos     @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
+  archivadoPor Usuario?           @relation("grupoArchivadoPor", fields: [archivadoPorId], references: [id], onDelete: Restrict)
   pertenencias PertenenciaGrupo[]
 
   /// Necesario para la clave foránea compuesta de las pertenencias.

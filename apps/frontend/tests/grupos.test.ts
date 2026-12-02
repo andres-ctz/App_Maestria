@@ -36,6 +36,8 @@ const conjuntoReal: ConjuntoApi = {
   inscripcionAbierta: true,
   fechaLimiteInscripcion: "2026-12-20",
   inscripcionVencida: false,
+  archivado: false,
+  archivadoEn: null,
   grupos: [
     {
       id: "g1",
@@ -46,9 +48,11 @@ const conjuntoReal: ConjuntoApi = {
       totalIntegrantes: 1,
       plazasLibres: 1,
       porDebajoDelMinimo: true,
+      archivado: false,
+      archivadoEn: null,
       integrantes: [{ pertenenciaId: "p1", matriculaId: "m1", nombres: "Ana", apellidos: "Pérez", correo: "ana.perez@mail.example", desde: "2026-12-02T15:00:00.000Z", origen: "inscripcion", motivo: null }],
     },
-    { id: "g2", nombre: "Grupo 2", orden: 2, capacidadMaxima: 2, capacidadMinima: null, totalIntegrantes: 0, plazasLibres: 2, porDebajoDelMinimo: false, integrantes: [] },
+    { id: "g2", nombre: "Grupo 2", orden: 2, capacidadMaxima: 2, capacidadMinima: null, totalIntegrantes: 0, plazasLibres: 2, porDebajoDelMinimo: false, archivado: true, archivadoEn: "2026-12-02T15:00:00.000Z", integrantes: [] },
   ],
   sinGrupo: [{ matriculaId: "m2", nombres: "Luis", apellidos: "Mora", correo: "luis.mora@mail.example" }],
   historial: [
@@ -190,10 +194,20 @@ describe("mensajes de error de grupos", () => {
     "inscripcion-ya-abierta", "inscripcion-ya-cerrada", "conjunto-manual", "nombre-duplicado", "capacidad-menor-que-integrantes", "grupo-con-historial", "conjunto-con-historial",
     "ultimo-grupo", "asignatura-con-grupos", "motivo-obligatorio", "capacidad-invalida", "grupos-requeridos", "grupo-invalido", "fecha-limite-pasada",
     "fecha-limite-solo-inscripcion", "fecha-invalida", "nombre-vacio", "no-encontrado",
+    // D-127
+    "grupo-con-integrantes", "conjunto-con-integrantes", "ultimo-grupo-activo", "grupo-ya-archivado", "grupo-no-archivado", "conjunto-ya-archivado", "conjunto-no-archivado",
+    "grupo-archivado", "conjunto-archivado",
   ]
   it("traduce todos los códigos del contrato", () => {
     for (const codigo of codigos) expect(mensajeErrorGrupo(codigo, "x"), codigo).not.toBe("x")
     expect(mensajeErrorGrupo("otro", "mensaje del servidor")).toBe("mensaje del servidor")
+  })
+
+  it("D-127: un grupo archivado se lee con su marca y los adaptadores completan `archivado` si falta", () => {
+    expect(conjuntoReal.grupos[1].archivado).toBe(true)
+    const sinMarca = aConjunto({ ...conjuntoReal, archivado: undefined, grupos: [{ ...conjuntoReal.grupos[0], archivado: undefined }] } as unknown as ConjuntoApi)
+    expect(sinMarca.archivado).toBe(false)
+    expect(sinMarca.grupos[0].archivado).toBe(false)
   })
 
   it("traduce asignatura-con-grupos también al quitar una asignatura", () => {
@@ -219,8 +233,8 @@ describe("respuestas reales del backend (sincronizar con tests/fixtures/grupos-b
   it("GET tutor/asignaturas/:id/conjuntos-grupos", () => {
     expect(claves(asig)).toEqual(["asignatura", "conjuntos", "curso", "soloLectura"])
     const c = aGruposDeAsignatura(asig).conjuntos[0]
-    expect(claves(c)).toEqual(["asignaturaId", "descripcion", "fechaLimiteInscripcion", "grupos", "historial", "id", "inscripcionAbierta", "inscripcionVencida", "modo", "nombre", "sinGrupo"])
-    expect(claves(c.grupos[0])).toEqual(["capacidadMaxima", "capacidadMinima", "id", "integrantes", "nombre", "orden", "plazasLibres", "porDebajoDelMinimo", "totalIntegrantes"])
+    expect(claves(c)).toEqual(["archivado", "archivadoEn", "asignaturaId", "descripcion", "fechaLimiteInscripcion", "grupos", "historial", "id", "inscripcionAbierta", "inscripcionVencida", "modo", "nombre", "sinGrupo"])
+    expect(claves(c.grupos[0])).toEqual(["archivado", "archivadoEn", "capacidadMaxima", "capacidadMinima", "id", "integrantes", "nombre", "orden", "plazasLibres", "porDebajoDelMinimo", "totalIntegrantes"])
     const i = c.grupos.flatMap((g) => g.integrantes)[0]
     expect(claves(i)).toEqual(["apellidos", "correo", "desde", "matriculaId", "motivo", "nombres", "origen", "pertenenciaId"])
     const h = c.historial[0]

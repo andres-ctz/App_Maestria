@@ -83,6 +83,8 @@ export interface ModuloMiCursoApi extends Omit<ModuloApi, "asignaturas"> {
 /** Lo que ve el estudiante con matrícula vigente (D-082). */
 export interface MiCursoApi extends CursoBaseApi {
   matriculaId: string
+  /** D-126: con la matrícula Finalizada (curso Finalizado) o el curso Suspendido, solo consulta. */
+  soloLectura: boolean
   modulos: ModuloMiCursoApi[]
   asignaturasDirectas: AsignaturaMiCursoApi[]
   tutoresCurso: TutorPublicoApi[]

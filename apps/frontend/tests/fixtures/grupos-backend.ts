@@ -42,6 +42,8 @@ export const asignaturaTutor: unknown = {
       "inscripcionAbierta": false,
       "fechaLimiteInscripcion": null,
       "inscripcionVencida": false,
+      "archivado": false,
+      "archivadoEn": null,
       "grupos": [
         {
           "id": "cmx68i0zk000jf6ijmcbi7osn",
@@ -52,6 +54,8 @@ export const asignaturaTutor: unknown = {
           "totalIntegrantes": 0,
           "plazasLibres": 5,
           "porDebajoDelMinimo": true,
+          "archivado": false,
+          "archivadoEn": null,
           "integrantes": []
         },
         {
@@ -63,6 +67,8 @@ export const asignaturaTutor: unknown = {
           "totalIntegrantes": 1,
           "plazasLibres": 4,
           "porDebajoDelMinimo": true,
+          "archivado": false,
+          "archivadoEn": null,
           "integrantes": [
             {
               "pertenenciaId": "cmx695u8c00017xijw8v2guta",
@@ -124,6 +130,8 @@ export const asignaturaTutor: unknown = {
       "inscripcionAbierta": true,
       "fechaLimiteInscripcion": null,
       "inscripcionVencida": false,
+      "archivado": false,
+      "archivadoEn": null,
       "grupos": [
         {
           "id": "cmx68i102000of6ijayoyb4x1",
@@ -134,6 +142,8 @@ export const asignaturaTutor: unknown = {
           "totalIntegrantes": 0,
           "plazasLibres": 3,
           "porDebajoDelMinimo": false,
+          "archivado": false,
+          "archivadoEn": null,
           "integrantes": []
         },
         {
@@ -145,6 +155,8 @@ export const asignaturaTutor: unknown = {
           "totalIntegrantes": 1,
           "plazasLibres": 2,
           "porDebajoDelMinimo": false,
+          "archivado": false,
+          "archivadoEn": null,
           "integrantes": [
             {
               "pertenenciaId": "cmx696yig00047xijkuyjm35j",
@@ -167,6 +179,8 @@ export const asignaturaTutor: unknown = {
           "totalIntegrantes": 0,
           "plazasLibres": 3,
           "porDebajoDelMinimo": false,
+          "archivado": false,
+          "archivadoEn": null,
           "integrantes": []
         }
       ],
@@ -255,6 +269,8 @@ export const cursoGrupos: unknown = {
           "inscripcionAbierta": false,
           "fechaLimiteInscripcion": null,
           "inscripcionVencida": false,
+          "archivado": false,
+          "archivadoEn": null,
           "grupos": [
             {
               "id": "cmx68i0zk000jf6ijmcbi7osn",
@@ -265,6 +281,8 @@ export const cursoGrupos: unknown = {
               "totalIntegrantes": 0,
               "plazasLibres": 5,
               "porDebajoDelMinimo": true,
+              "archivado": false,
+              "archivadoEn": null,
               "integrantes": []
             },
             {
@@ -276,6 +294,8 @@ export const cursoGrupos: unknown = {
               "totalIntegrantes": 1,
               "plazasLibres": 4,
               "porDebajoDelMinimo": true,
+              "archivado": false,
+              "archivadoEn": null,
               "integrantes": [
                 {
                   "pertenenciaId": "cmx695u8c00017xijw8v2guta",
@@ -337,6 +357,8 @@ export const cursoGrupos: unknown = {
           "inscripcionAbierta": true,
           "fechaLimiteInscripcion": null,
           "inscripcionVencida": false,
+          "archivado": false,
+          "archivadoEn": null,
           "grupos": [
             {
               "id": "cmx68i102000of6ijayoyb4x1",
@@ -347,6 +369,8 @@ export const cursoGrupos: unknown = {
               "totalIntegrantes": 0,
               "plazasLibres": 3,
               "porDebajoDelMinimo": false,
+              "archivado": false,
+              "archivadoEn": null,
               "integrantes": []
             },
             {
@@ -358,6 +382,8 @@ export const cursoGrupos: unknown = {
               "totalIntegrantes": 1,
               "plazasLibres": 2,
               "porDebajoDelMinimo": false,
+              "archivado": false,
+              "archivadoEn": null,
               "integrantes": [
                 {
                   "pertenenciaId": "cmx696yig00047xijkuyjm35j",
@@ -380,6 +406,8 @@ export const cursoGrupos: unknown = {
               "totalIntegrantes": 0,
               "plazasLibres": 3,
               "porDebajoDelMinimo": false,
+              "archivado": false,
+              "archivadoEn": null,
               "integrantes": []
             }
           ],

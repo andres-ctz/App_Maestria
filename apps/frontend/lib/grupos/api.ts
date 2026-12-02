@@ -69,6 +69,10 @@ export const repartirFaltantes = (conjuntoId: string) => conLista(enviarApi<Repa
 export const agregarGrupo = (conjuntoId: string, datos: DatosGrupo) => enviarApi<Conjunto>(`/tutor/conjuntos-grupos/${id(conjuntoId)}/grupos`, "POST", datos)
 export const borrarConjunto = (conjuntoId: string) => enviarApi<GruposDeAsignaturaApi>(`/tutor/conjuntos-grupos/${id(conjuntoId)}/borrar`, "POST")
 export const editarGrupo = (grupoId: string, datos: DatosEditarGrupo) => enviarApi<Conjunto>(`/tutor/grupos/${id(grupoId)}`, "PUT", datos)
+/** Rutas cerradas de archivar y restaurar (D-127): ninguna parte de la URL viene del usuario. */
+export type AccionArchivo = "archivar" | "restaurar"
+export const archivarConjunto = (conjuntoId: string, accion: AccionArchivo) => enviarApi<Conjunto>(`/tutor/conjuntos-grupos/${id(conjuntoId)}/${accion === "archivar" ? "archivar" : "restaurar"}`, "POST")
+export const archivarGrupo = (grupoId: string, accion: AccionArchivo) => enviarApi<Conjunto>(`/tutor/grupos/${id(grupoId)}/${accion === "archivar" ? "archivar" : "restaurar"}`, "POST")
 export const borrarGrupo = (grupoId: string) => enviarApi<Conjunto>(`/tutor/grupos/${id(grupoId)}/borrar`, "POST")
 export const asignarIntegrante = (grupoId: string, matriculaId: string, motivo?: string) =>
   enviarApi<Conjunto>(`/tutor/grupos/${id(grupoId)}/integrantes`, "POST", { matriculaId, ...(motivo ? { motivo } : {}) })

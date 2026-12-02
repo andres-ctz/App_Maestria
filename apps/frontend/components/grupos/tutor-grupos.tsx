@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
-import { ConjuntoTarjeta, type Dialogo } from "@/components/grupos/comunes"
+import { ConjuntosLista, type Dialogo } from "@/components/grupos/comunes"
 import {
   DialogoAbrirInscripcion,
   DialogoAsignar,
@@ -171,13 +171,7 @@ export function TutorGruposAsignatura({ datos }: { datos: GruposDeAsignaturaApi 
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="flex flex-col gap-4">
-          {conjuntos.map((c) => (
-            <li key={c.id}>
-              <ConjuntoTarjeta conjunto={c} abrir={gestionar} nivel={2} />
-            </li>
-          ))}
-        </ul>
+        <ConjuntosLista conjuntos={conjuntos} abrir={gestionar} nivel={2} />
       )}
 
       <Dialog open={abierto} onOpenChange={(o) => !o && cerrar()}>
@@ -190,7 +184,14 @@ export function TutorGruposAsignatura({ datos }: { datos: GruposDeAsignaturaApi 
           {d?.tipo === "asignar" && <DialogoAsignar key={ultimo?.n} conjunto={d.conjunto} persona={d.persona} onCerrar={cerrar} />}
           {d?.tipo === "mover" && <DialogoMover key={ultimo?.n} conjunto={d.conjunto} integrante={d.integrante} grupoActual={d.grupo} onCerrar={cerrar} />}
           {d?.tipo === "quitar" && <DialogoQuitar key={ultimo?.n} integrante={d.integrante} grupoActual={d.grupo} onCerrar={cerrar} />}
-          {(d?.tipo === "cerrarInscripcion" || d?.tipo === "repartir" || d?.tipo === "borrarConjunto" || d?.tipo === "borrarGrupo") && (
+          {(d?.tipo === "cerrarInscripcion" ||
+            d?.tipo === "repartir" ||
+            d?.tipo === "borrarConjunto" ||
+            d?.tipo === "borrarGrupo" ||
+            d?.tipo === "archivarConjunto" ||
+            d?.tipo === "restaurarConjunto" ||
+            d?.tipo === "archivarGrupo" ||
+            d?.tipo === "restaurarGrupo") && (
             <DialogoConfirmar key={ultimo?.n} dialogo={d} onCerrar={cerrar} onReparto={(r, conjunto) => setReparto({ conjunto, reparto: r })} />
           )}
         </DialogContent>

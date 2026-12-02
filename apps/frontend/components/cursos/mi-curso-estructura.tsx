@@ -1,11 +1,12 @@
-import { Mail } from "lucide-react"
+import { Info, Mail } from "lucide-react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { MisGrupos } from "@/components/grupos/mis-grupos"
 import type { MisGruposApi } from "@/lib/grupos/tipos"
 import { nombreCompleto, rangoFechasCurso, type AsignaturaMiCursoApi, type MiCursoApi, type TutorPublicoApi } from "@/lib/cursos/tipos"
 
-/** Estructura del curso del estudiante con matrícula vigente (§9, D-082): módulos y asignaturas, solo lectura. */
+/** Estructura del curso del estudiante con matrícula Vigente o Finalizada (§9, D-082, D-126): módulos y asignaturas, solo lectura. */
 export function MiCursoEstructura({ cursos, gruposPorCurso, className }: { cursos: MiCursoApi[]; gruposPorCurso?: Map<string, MisGruposApi["cursos"][number]>; className?: string }) {
   return (
     <>
@@ -23,6 +24,12 @@ export function MiCursoEstructura({ cursos, gruposPorCurso, className }: { curso
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+              {c.soloLectura && (
+                <Alert>
+                  <Info />
+                  <AlertDescription>Con el curso en estado «{c.estadoEtiqueta}» lo ves en solo consulta: estructura, tutores y grupos.</AlertDescription>
+                </Alert>
+              )}
               {c.descripcion && <p className="text-sm break-words">{c.descripcion}</p>}
               {c.tutoresCurso.length > 0 && (
                 <div className="flex flex-col gap-2">

@@ -470,10 +470,20 @@ describe('/mi-curso (D-082)', () => {
     },
   });
 
-  it('sin matrícula vigente devuelve una lista vacía y solo consulta las vigentes del propio usuario', async () => {
+  it('sin matrícula devuelve una lista vacía y solo consulta las Vigentes y Finalizadas (nunca Retiradas) del propio usuario (D-126)', async () => {
     const { s, db } = servicio();
     await expect(s.misCursos('u-valeria')).resolves.toEqual([]);
-    expect(db.matricula.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { estudianteId: 'u-valeria', estado: 'vigente' } }));
+    expect(db.matricula.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { estudianteId: 'u-valeria', estado: { in: ['vigente', 'finalizada'] } } }));
+  });
+
+  it('D-126: con la matrícula Finalizada y el curso Finalizado marca soloLectura; Vigente en curso, no', async () => {
+    const { s, db } = servicio();
+    db.matricula.findMany.mockResolvedValue([{ ...fila('cerrada'), estado: 'finalizada' }]);
+    const [fin] = await s.misCursos('u-valeria');
+    expect(fin).toMatchObject({ estado: 'finalizado', soloLectura: true });
+    db.matricula.findMany.mockResolvedValue([{ ...fila('en_curso'), estado: 'vigente' }]);
+    const [vig] = await s.misCursos('u-valeria');
+    expect(vig).toMatchObject({ estado: 'en_curso', soloLectura: false });
   });
 
   it('con matrícula vigente devuelve la estructura, el estado derivado y fechas ISO, sin datos internos', async () => {

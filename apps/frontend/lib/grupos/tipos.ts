@@ -37,6 +37,10 @@ export interface GrupoApi {
   plazasLibres: number
   porDebajoDelMinimo: boolean
   integrantes: IntegranteApi[]
+  /** D-127: archivado = no admite integrantes; conserva su historial. */
+  archivado: boolean
+  /** ISO UTC; `null` si no está archivado. */
+  archivadoEn: string | null
 }
 
 export interface SinGrupoApi {
@@ -75,6 +79,9 @@ export interface ConjuntoApi {
   /** AAAA-MM-DD. */
   fechaLimiteInscripcion: string | null
   inscripcionVencida: boolean
+  /** D-127: un conjunto archivado deja de admitir integrantes en todos sus grupos. */
+  archivado: boolean
+  archivadoEn: string | null
   grupos: GrupoApi[]
   sinGrupo: SinGrupoApi[]
   historial: HistorialApi[]
@@ -139,7 +146,7 @@ export interface GruposDeCursoApi {
 const lista = <T>(valor: T[] | null | undefined): T[] => (Array.isArray(valor) ? valor : [])
 
 export function aConjunto(c: ConjuntoApi): ConjuntoApi {
-  return { ...c, grupos: lista(c.grupos).map((g) => ({ ...g, integrantes: lista(g.integrantes) })), sinGrupo: lista(c.sinGrupo), historial: lista(c.historial) }
+  return { ...c, archivado: Boolean(c.archivado), grupos: lista(c.grupos).map((g) => ({ ...g, archivado: Boolean(g.archivado), integrantes: lista(g.integrantes) })), sinGrupo: lista(c.sinGrupo), historial: lista(c.historial) }
 }
 
 export function aGruposDeAsignatura(r: GruposDeAsignaturaApi): GruposDeAsignaturaApi {
@@ -235,6 +242,15 @@ const MENSAJES_ERROR: Record<string, string> = {
   "fecha-invalida": "La fecha no es válida. Usa el formato DD/MM/AAAA.",
   "nombre-vacio": "Escribe el nombre.",
   "no-encontrado": "El elemento ya no existe o no está a tu alcance. Actualiza la página.",
+  "grupo-con-integrantes": "El grupo tiene integrantes vigentes. Muévelos o quítalos antes de archivarlo.",
+  "conjunto-con-integrantes": "El conjunto tiene integrantes vigentes. Muévelos o quítalos antes de archivarlo.",
+  "ultimo-grupo-activo": "Un conjunto conserva siempre al menos un grupo sin archivar. Para dejar de usarlo, archiva el conjunto entero.",
+  "grupo-ya-archivado": "El grupo ya estaba archivado. Actualiza la página.",
+  "grupo-no-archivado": "El grupo no estaba archivado. Actualiza la página.",
+  "conjunto-ya-archivado": "El conjunto ya estaba archivado. Actualiza la página.",
+  "conjunto-no-archivado": "El conjunto no estaba archivado. Actualiza la página.",
+  "grupo-archivado": "El grupo está archivado y no admite integrantes. Restáuralo primero.",
+  "conjunto-archivado": "El conjunto está archivado y no admite integrantes. Restáuralo primero.",
 }
 
 export function mensajeErrorGrupo(codigo: string, mensajeBackend: string): string {

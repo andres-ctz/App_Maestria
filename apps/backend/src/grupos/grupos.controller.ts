@@ -61,6 +61,18 @@ export class TutorGruposController {
     return { conjunto: await this.grupos.agregarGrupo(actor(s), id, dto) };
   }
 
+  @Post('conjuntos-grupos/:id/archivar')
+  @HttpCode(200)
+  async archivarConjunto(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    return { conjunto: await this.grupos.archivarConjunto(actor(s), id) };
+  }
+
+  @Post('conjuntos-grupos/:id/restaurar')
+  @HttpCode(200)
+  async restaurarConjunto(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    return { conjunto: await this.grupos.restaurarConjunto(actor(s), id) };
+  }
+
   @Post('conjuntos-grupos/:id/borrar')
   @HttpCode(200)
   borrarConjunto(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
@@ -76,6 +88,18 @@ export class TutorGruposController {
   @HttpCode(200)
   async borrarGrupo(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
     return { conjunto: await this.grupos.borrarGrupo(actor(s), id) };
+  }
+
+  @Post('grupos/:id/archivar')
+  @HttpCode(200)
+  async archivarGrupo(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    return { conjunto: await this.grupos.archivarGrupo(actor(s), id) };
+  }
+
+  @Post('grupos/:id/restaurar')
+  @HttpCode(200)
+  async restaurarGrupo(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    return { conjunto: await this.grupos.restaurarGrupo(actor(s), id) };
   }
 
   @Post('grupos/:id/integrantes')

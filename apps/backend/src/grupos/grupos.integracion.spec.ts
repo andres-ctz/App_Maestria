@@ -502,6 +502,120 @@ describeBd('Grupos — restricciones de PostgreSQL, servicios y concurrencia (ba
     expect((await grupos.misGrupos(est.id)).cursos[0]!.asignaturas[0]!.conjuntos[0]).toMatchObject({ inscripcionVencida: true, puedeUnirse: false, gruposDisponibles: [] });
   });
 
+  // ------------------------------------------------------------------------------- archivar (D-127)
+
+  it('D-127 y D-124: un grupo se archiva solo sin integrantes vigentes, conserva su historial, no admite a nadie, mantiene su nombre y se restaura', async () => {
+    const e = await escenario(2);
+    const c = await crearConjunto(e, 'manual', 3, 5);
+    const [g0, g1, g2] = idsDeGrupos(c) as [string, string, string];
+    const [a, b] = e.estudiantes as [(typeof e.estudiantes)[0], (typeof e.estudiantes)[0]];
+    const colocado = await grupos.asignar(e.tutor, g0, { matriculaId: a.matriculaId });
+    await expect(codigo(grupos.archivarGrupo(e.tutor, g0))).resolves.toBe('grupo-con-integrantes');
+    await grupos.quitar(e.tutor, colocado.grupos[0]!.integrantes[0]!.pertenenciaId, 'Cambio de plan');
+    const archivado = await grupos.archivarGrupo(e.tutor, g0);
+    expect(archivado.grupos[0]).toMatchObject({ id: g0, archivado: true });
+    expect(archivado.grupos[0]!.archivadoEn).not.toBeNull();
+    expect(archivado.historial).toHaveLength(1); // conserva su historial
+    expect(await prisma.grupo.findUniqueOrThrow({ where: { id: g0 } })).toMatchObject({ archivadoPorId: e.tutor.id });
+    await expect(codigo(grupos.archivarGrupo(e.tutor, g0))).resolves.toBe('grupo-ya-archivado');
+    // No admite integrantes: ni asignar, ni mover hacia él.
+    await expect(codigo(grupos.asignar(e.tutor, g0, { matriculaId: b.matriculaId }))).resolves.toBe('grupo-archivado');
+    const enG1 = await grupos.asignar(e.tutor, g1, { matriculaId: b.matriculaId });
+    const pb = enG1.grupos[1]!.integrantes[0]!.pertenenciaId;
+    await expect(codigo(grupos.mover(e.tutor, pb, { grupoDestinoId: g0, motivo: 'Prueba' }))).resolves.toBe('grupo-archivado');
+    // D-120: el nombre sigue ocupado; D-124: el último grupo sin archivar no se archiva ni se borra.
+    await expect(codigo(grupos.agregarGrupo(e.tutor, c.id, { nombre: archivado.grupos[0]!.nombre.toUpperCase(), capacidadMaxima: 2 }))).resolves.toBe('nombre-duplicado');
+    await grupos.quitar(e.tutor, pb, 'Libera el grupo');
+    await grupos.archivarGrupo(e.tutor, g1);
+    await expect(codigo(grupos.archivarGrupo(e.tutor, g2))).resolves.toBe('ultimo-grupo-activo');
+    await expect(codigo(grupos.borrarGrupo(e.tutor, g2))).resolves.toBe('ultimo-grupo');
+    // El reparto solo usa grupos sin archivar.
+    const reparto = await grupos.repartirFaltantes(e.tutor, c.id);
+    expect(reparto.asignados.map((x) => x.grupoId)).toEqual([g2, g2]);
+    await contadoresCuadran(c.id);
+    // Restaurar.
+    const restaurado = await grupos.restaurarGrupo(e.tutor, g0);
+    expect(restaurado.grupos[0]).toMatchObject({ archivado: false, archivadoEn: null });
+    await expect(codigo(grupos.restaurarGrupo(e.tutor, g0))).resolves.toBe('grupo-no-archivado');
+    expect(await prisma.auditoria.count({ where: { accion: { in: ['grupo.archivado', 'grupo.restaurado'] }, recursoId: g0 } })).toBe(2);
+  });
+
+  it('D-127: un conjunto se archiva sin integrantes, el estudiante no lo ve ni se une, y al restaurarlo vuelve a funcionar', async () => {
+    const e = await escenario(1);
+    const c = await crearConjunto(e, 'inscripcion', 1, 3, 'Ensayo archivable');
+    await grupos.abrirInscripcion(e.tutor, c.id, {});
+    const est = { id: e.estudiantes[0]!.estudianteId, direccionIp: '::1' };
+    const dentro = await grupos.unirse(est, c.grupos[0]!.id);
+    expect(dentro.cursos[0]!.asignaturas[0]!.conjuntos[0]!.miGrupo).not.toBeNull();
+    await expect(codigo(grupos.archivarConjunto(e.tutor, c.id))).resolves.toBe('conjunto-con-integrantes');
+    const lleno = await grupos.deAsignaturaParaTutor(e.tutor.id, e.asignaturaId);
+    await grupos.quitar(e.tutor, lleno.conjuntos[0]!.grupos[0]!.integrantes[0]!.pertenenciaId, 'Cambio de plan');
+
+    const archivado = await grupos.archivarConjunto(e.tutor, c.id);
+    expect(archivado).toMatchObject({ id: c.id, archivado: true });
+    expect(archivado.historial).toHaveLength(1);
+    await expect(codigo(grupos.archivarConjunto(e.tutor, c.id))).resolves.toBe('conjunto-ya-archivado');
+    // Al estudiante nunca se le muestra; al tutor y al administrador, sí (con la marca).
+    expect(JSON.stringify(await grupos.misGrupos(est.id))).not.toContain(c.id);
+    await expect(codigo(grupos.unirse(est, c.grupos[0]!.id))).resolves.toBe('no-encontrado');
+    expect((await grupos.deAsignaturaParaTutor(e.tutor.id, e.asignaturaId)).conjuntos[0]).toMatchObject({ id: c.id, archivado: true });
+    expect((await grupos.deCurso(e.cursoId)).asignaturas[0]!.conjuntos[0]).toMatchObject({ id: c.id, archivado: true });
+    // Sin integrantes nuevos: asignar, repartir; y el grupo no se toca aparte.
+    await expect(codigo(grupos.asignar(e.tutor, c.grupos[0]!.id, { matriculaId: e.estudiantes[0]!.matriculaId }))).resolves.toBe('conjunto-archivado');
+    await expect(codigo(grupos.repartirFaltantes(e.tutor, c.id))).resolves.toBe('conjunto-archivado');
+    await expect(codigo(grupos.restaurarGrupo(e.tutor, c.grupos[0]!.id))).resolves.toBe('conjunto-archivado');
+    expect(await abiertas(c.id)).toBe(0);
+    // D-120: el nombre sigue ocupado.
+    await expect(codigo(grupos.crearConjunto(e.tutor, e.asignaturaId, { nombre: 'ENSAYO ARCHIVABLE', modo: 'manual', cantidadGrupos: 1, capacidadMaxima: 1 }))).resolves.toBe('nombre-duplicado');
+    // Restaurar.
+    expect(await grupos.restaurarConjunto(e.tutor, c.id)).toMatchObject({ archivado: false, archivadoEn: null });
+    await expect(codigo(grupos.restaurarConjunto(e.tutor, c.id))).resolves.toBe('conjunto-no-archivado');
+    expect((await grupos.unirse(est, c.grupos[0]!.id)).cursos[0]!.asignaturas[0]!.conjuntos[0]!.miGrupo).not.toBeNull();
+    expect(await prisma.auditoria.count({ where: { accion: { in: ['conjunto_grupos.archivado', 'conjunto_grupos.restaurado'] }, recursoId: c.id } })).toBe(2);
+  });
+
+  it('D-127: archivar es del tutor con alcance y con el curso en gestión (404 y 409 de solo lectura)', async () => {
+    const e = await escenario(0);
+    const c = await crearConjunto(e, 'manual', 2, 3);
+    const ajeno = { id: await usuario(['tutor'], 'Ajeno'), direccionIp: '::1' };
+    await expect(codigo(grupos.archivarGrupo(ajeno, c.grupos[0]!.id))).resolves.toBe('no-encontrado');
+    await expect(codigo(grupos.archivarConjunto(ajeno, c.id))).resolves.toBe('no-encontrado');
+    await expect(codigo(grupos.restaurarConjunto(ajeno, c.id))).resolves.toBe('no-encontrado');
+    await convocatorias.cambiarEstado(admin, e.convocatoriaId, 'cerrar', 'Fin del curso');
+    await expect(codigo(grupos.archivarGrupo(e.tutor, c.grupos[0]!.id))).resolves.toBe('grupos-solo-lectura');
+    await expect(codigo(grupos.archivarConjunto(e.tutor, c.id))).resolves.toBe('grupos-solo-lectura');
+  });
+
+  // ------------------------------------------------------------------------------- D-126
+
+  it('D-126: con el curso Finalizado el estudiante sigue viendo su curso, tutores y grupo en solo consulta; sin «Unirme»; el retirado no ve nada', async () => {
+    const e = await escenario(2);
+    const c = await crearConjunto(e, 'inscripcion', 2, 3);
+    await grupos.abrirInscripcion(e.tutor, c.id, {});
+    const est = { id: e.estudiantes[0]!.estudianteId, direccionIp: '::1' };
+    const retirado = { id: e.estudiantes[1]!.estudianteId, direccionIp: '::1' };
+    await grupos.unirse(est, c.grupos[0]!.id);
+    await matriculas.retirar(admin, e.estudiantes[1]!.matriculaId, 'Prueba D-126');
+    expect((await cursos.misCursos(est.id))[0]).toMatchObject({ soloLectura: false });
+
+    await convocatorias.cambiarEstado(admin, e.convocatoriaId, 'cerrar', 'Fin del curso');
+    expect((await prisma.matricula.findUniqueOrThrow({ where: { id: e.estudiantes[0]!.matriculaId } })).estado).toBe('finalizada');
+    const [curso] = await cursos.misCursos(est.id);
+    expect(curso).toMatchObject({ id: e.cursoId, estado: 'finalizado', soloLectura: true });
+    expect(curso!.tutoresCurso).toHaveLength(1); // asignación activa (D-088)
+    expect(curso!.asignaturasDirectas.map((a) => a.id)).toContain(e.asignaturaId);
+    const mis = (await grupos.misGrupos(est.id)).cursos[0]!;
+    expect(mis).toMatchObject({ id: e.cursoId, soloLectura: true });
+    const vista = mis.asignaturas[0]!.conjuntos[0]!;
+    expect(vista).toMatchObject({ puedeUnirse: false, gruposDisponibles: [] });
+    expect(vista.miGrupo?.id).toBe(c.grupos[0]!.id);
+    await expect(codigo(grupos.unirse(est, c.grupos[1]!.id))).resolves.toBe('no-encontrado'); // unirse exige Vigente
+    // La matrícula Retirada sigue sin ver nada.
+    // (los estudiantes de prueba son fijos y pueden tener matrículas de otras pruebas: se comprueba este curso)
+    expect((await cursos.misCursos(retirado.id)).map((x) => x.id)).not.toContain(e.cursoId);
+    expect(JSON.stringify(await grupos.misGrupos(retirado.id))).not.toContain(c.id);
+  });
+
   it('D-112: con el curso Suspendido o Finalizado los grupos solo se consultan; Cancelado no da acceso', async () => {
     const e = await escenario(1);
     const c = await crearConjunto(e, 'inscripcion', 1, 3);

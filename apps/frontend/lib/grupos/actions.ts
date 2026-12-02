@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache"
 import type { ResultadoApi } from "@/lib/api/servidor"
 import {
   agregarGrupo,
+  archivarConjunto,
+  archivarGrupo,
   asignarIntegrante,
   borrarConjunto,
   borrarGrupo,
@@ -20,6 +22,7 @@ import {
   unirseAGrupo,
   MAX_CAPACIDAD,
   MAX_GRUPOS,
+  type AccionArchivo,
   type AccionInscripcion,
   type DatosCrearConjunto,
   type DatosEditarConjunto,
@@ -125,6 +128,19 @@ export async function repartirAction(conjuntoId: string): Promise<ResultadoRepar
 export async function borrarConjuntoAction(conjuntoId: string): Promise<ResultadoAccion> {
   if (!idValido(conjuntoId)) return ID_INVALIDO
   return ejecutar(() => borrarConjunto(conjuntoId), TUTOR)
+}
+
+/** D-127: archivar o restaurar un conjunto o un grupo. El backend valida alcance, estado del curso e integrantes. */
+const accionArchivoValida = (a: unknown): a is AccionArchivo => a === "archivar" || a === "restaurar"
+
+export async function archivarConjuntoAction(conjuntoId: string, accion: AccionArchivo): Promise<ResultadoAccion> {
+  if (!idValido(conjuntoId) || !accionArchivoValida(accion)) return ID_INVALIDO
+  return ejecutar(() => archivarConjunto(conjuntoId, accion), TUTOR)
+}
+
+export async function archivarGrupoAction(grupoId: string, accion: AccionArchivo): Promise<ResultadoAccion> {
+  if (!idValido(grupoId) || !accionArchivoValida(accion)) return ID_INVALIDO
+  return ejecutar(() => archivarGrupo(grupoId, accion), TUTOR)
 }
 
 // ------------------------------------------------------------------ grupos

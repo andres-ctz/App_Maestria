@@ -30,13 +30,13 @@ interface Opciones {
   estado?: EstadoConvocatoria;
   /** Asignaciones activas del tutor (`cursosDeTutor`). */
   asignaciones?: { cursoId: string; asignaturaId: string | null }[];
-  conjunto?: Partial<{ modo: 'manual' | 'inscripcion'; inscripcionAbierta: boolean; fechaLimiteInscripcion: Date | null }>;
+  conjunto?: Partial<{ modo: 'manual' | 'inscripcion'; inscripcionAbierta: boolean; fechaLimiteInscripcion: Date | null; archivadoEn: Date | null }>;
   grupo?: { integrantes: number; capacidadMaxima: number };
 }
 
 function servicio(o: Opciones = {}) {
   const estado = o.estado ?? 'en_curso';
-  const conjunto = { id: 'cj1', asignaturaId: 'a1', nombre: 'Ensayo', modo: 'inscripcion', inscripcionAbierta: true, fechaLimiteInscripcion: null as Date | null, ...o.conjunto };
+  const conjunto = { id: 'cj1', asignaturaId: 'a1', nombre: 'Ensayo', modo: 'inscripcion', inscripcionAbierta: true, fechaLimiteInscripcion: null as Date | null, archivadoEn: null as Date | null, ...o.conjunto };
   const grupo = o.grupo ?? { integrantes: 0, capacidadMaxima: 3 };
   const db = {
     asignatura: { findUnique: jest.fn(async () => ({ id: 'a1', nombre: 'Redacción', cursoId: 'k1', curso: { id: 'k1', nombre: 'Curso', convocatoriaId: 'c1', convocatoria: { id: 'c1', estado } } }) as unknown) },
@@ -48,7 +48,9 @@ function servicio(o: Opciones = {}) {
     },
     grupo: {
       findUnique: jest.fn(async (): Promise<unknown> => ({ id: 'g1', conjuntoId: 'cj1', conjunto: { asignatura: { curso: { convocatoriaId: 'c1' } } } })),
-      findFirst: jest.fn(async () => ({ id: 'g1', conjuntoId: 'cj1', nombre: 'Grupo 1', capacidadMaxima: 3, capacidadMinima: null }) as unknown),
+      findFirst: jest.fn(async () => ({ id: 'g1', conjuntoId: 'cj1', nombre: 'Grupo 1', capacidadMaxima: 3, capacidadMinima: null, archivadoEn: null }) as unknown),
+      count: jest.fn(async () => 1),
+      updateMany: jest.fn(async () => ({ count: 1 })),
     },
     matricula: { findFirst: jest.fn(async (): Promise<unknown> => ({ id: 'm1', estudianteId: 'e1' })), findMany: jest.fn(async () => [] as unknown[]) },
     pertenenciaGrupo: {
@@ -319,7 +321,97 @@ describe('«Mi curso»: datos mínimos (D-110, D-118)', () => {
     expect(c.miGrupo?.companeros).toEqual([{ nombres: 'Ana', apellidos: 'Compañera', correo: 'ana@correo.example' }]); // nadie de g2
     const consultas = JSON.stringify([db.matricula.findMany.mock.calls, db.pertenenciaGrupo.findMany.mock.calls]);
     expect(consultas).not.toMatch(/telefono|numeroIdentificacion|tipoIdentificacion|fechaNacimiento|direccion/);
-    expect(db.matricula.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { estudianteId: 'e1', estado: 'vigente' } }));
+    // D-126: Vigentes y Finalizadas (nunca Retiradas); D-127: nunca lo archivado.
+    expect(db.matricula.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { estudianteId: 'e1', estado: { in: ['vigente', 'finalizada'] } } }));
+    expect(JSON.stringify(db.matricula.findMany.mock.calls)).toContain('"archivadoEn":null');
+  });
+});
+
+describe('archivar y restaurar (D-127, D-124, D-120)', () => {
+  const archivado = new Date('2026-12-02T10:00:00Z');
+
+  it('archiva un grupo sin integrantes con auditoría, y no uno con integrantes vigentes', async () => {
+    const { s, db, auditoria } = servicio({ grupo: { integrantes: 0, capacidadMaxima: 3 } });
+    await s.archivarGrupo(tutor, 'g1');
+    expect(db.grupo.updateMany).toHaveBeenCalledWith({ where: { id: 'g1', archivadoEn: null }, data: { archivadoEn: expect.any(Date), archivadoPorId: 't1' } });
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'grupo.archivado', recursoId: 'g1' }), db);
+    const con = servicio({ grupo: { integrantes: 1, capacidadMaxima: 3 } });
+    await expect(codigo(con.s.archivarGrupo(tutor, 'g1'))).resolves.toBe('grupo-con-integrantes');
+    expect(con.db.grupo.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('D-124: no se archiva el último grupo sin archivar de un conjunto', async () => {
+    const { s, db } = servicio();
+    db.grupo.count.mockResolvedValueOnce(0);
+    await expect(codigo(s.archivarGrupo(tutor, 'g1'))).resolves.toBe('ultimo-grupo-activo');
+    expect(db.grupo.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('un grupo ya archivado o de un conjunto archivado no se vuelve a archivar; restaurar exige el conjunto activo', async () => {
+    const a = servicio();
+    a.db.grupo.findFirst.mockResolvedValueOnce({ id: 'g1', conjuntoId: 'cj1', nombre: 'G', capacidadMaxima: 3, capacidadMinima: null, archivadoEn: archivado });
+    await expect(codigo(a.s.archivarGrupo(tutor, 'g1'))).resolves.toBe('grupo-ya-archivado');
+    const b = servicio({ conjunto: { archivadoEn: archivado } });
+    await expect(codigo(b.s.archivarGrupo(tutor, 'g1'))).resolves.toBe('conjunto-archivado');
+    await expect(codigo(b.s.restaurarGrupo(tutor, 'g1'))).resolves.toBe('conjunto-archivado');
+  });
+
+  it('restaura un grupo archivado y rechaza restaurar uno que no lo está', async () => {
+    const { s, db, auditoria } = servicio();
+    await expect(codigo(s.restaurarGrupo(tutor, 'g1'))).resolves.toBe('grupo-no-archivado');
+    db.grupo.findFirst.mockResolvedValueOnce({ id: 'g1', conjuntoId: 'cj1', nombre: 'G', capacidadMaxima: 3, capacidadMinima: null, archivadoEn: archivado });
+    await s.restaurarGrupo(tutor, 'g1');
+    expect(db.grupo.updateMany).toHaveBeenCalledWith({ where: { id: 'g1', archivadoEn: { not: null } }, data: { archivadoEn: null, archivadoPorId: null } });
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'grupo.restaurado' }), db);
+  });
+
+  it('archiva un conjunto sin integrantes vigentes (auditoría) y rechaza uno con integrantes', async () => {
+    const { s, db, auditoria } = servicio();
+    db.pertenenciaGrupo.count = jest.fn(async () => 0);
+    await s.archivarConjunto(tutor, 'cj1');
+    expect(db.conjuntoGrupos.updateMany).toHaveBeenCalledWith({ where: { id: 'cj1', archivadoEn: null }, data: { archivadoEn: expect.any(Date), archivadoPorId: 't1' } });
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'conjunto_grupos.archivado' }), db);
+    const con = servicio();
+    con.db.pertenenciaGrupo.count = jest.fn(async () => 2);
+    await expect(codigo(con.s.archivarConjunto(tutor, 'cj1'))).resolves.toBe('conjunto-con-integrantes');
+    expect(con.db.conjuntoGrupos.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('restaura un conjunto archivado; uno activo es 409; ya archivado también', async () => {
+    const a = servicio();
+    await expect(codigo(a.s.restaurarConjunto(tutor, 'cj1'))).resolves.toBe('conjunto-no-archivado');
+    const b = servicio({ conjunto: { archivadoEn: archivado } });
+    await b.s.restaurarConjunto(tutor, 'cj1');
+    expect(b.auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'conjunto_grupos.restaurado' }), b.db);
+    await expect(codigo(b.s.archivarConjunto(tutor, 'cj1'))).resolves.toBe('conjunto-ya-archivado');
+  });
+
+  it('archivar y restaurar respetan el alcance (404) y el estado de gestión (409 de solo lectura)', async () => {
+    const sin = servicio({ asignaciones: [] });
+    for (const f of [sin.s.archivarGrupo(tutor, 'g1'), sin.s.restaurarGrupo(tutor, 'g1'), sin.s.archivarConjunto(tutor, 'cj1'), sin.s.restaurarConjunto(tutor, 'cj1')]) {
+      await expect(codigo(f)).resolves.toBe('no-encontrado');
+    }
+    const lectura = servicio({ estado: 'cerrada' });
+    await expect(codigo(lectura.s.archivarGrupo(tutor, 'g1'))).resolves.toBe('grupos-solo-lectura');
+    await expect(codigo(lectura.s.archivarConjunto(tutor, 'cj1'))).resolves.toBe('grupos-solo-lectura');
+  });
+
+  it('un grupo o conjunto archivado no admite integrantes: asignar, mover, repartir (409) y unirse (404)', async () => {
+    const g = servicio();
+    g.db.grupo.findFirst.mockResolvedValueOnce({ id: 'g1', conjuntoId: 'cj1', nombre: 'G', capacidadMaxima: 3, capacidadMinima: null, archivadoEn: archivado });
+    await expect(codigo(g.s.asignar(tutor, 'g1', { matriculaId: 'm1' }))).resolves.toBe('grupo-archivado');
+    const c = servicio({ conjunto: { archivadoEn: archivado } });
+    await expect(codigo(c.s.asignar(tutor, 'g1', { matriculaId: 'm1' }))).resolves.toBe('conjunto-archivado');
+    await expect(codigo(c.s.repartirFaltantes(tutor, 'cj1'))).resolves.toBe('conjunto-archivado');
+    await expect(codigo(c.s.unirse(est, 'g1'))).resolves.toBe('no-encontrado');
+    const m = servicio();
+    m.db.grupo.findFirst.mockResolvedValueOnce({ id: 'g2', archivadoEn: archivado });
+    await expect(codigo(m.s.mover(tutor, 'p1', { grupoDestinoId: 'g2', motivo: 'Motivo' }))).resolves.toBe('grupo-archivado');
+    expect(c.db.pertenenciaGrupo.create).not.toHaveBeenCalled();
+    expect(m.db.pertenenciaGrupo.updateMany).not.toHaveBeenCalled();
+    const u = servicio();
+    u.db.grupo.findUnique.mockResolvedValueOnce({ id: 'g1', conjuntoId: 'cj1', archivadoEn: archivado, conjunto: { asignatura: { curso: { convocatoriaId: 'c1' } } } });
+    await expect(codigo(u.s.unirse(est, 'g1'))).resolves.toBe('no-encontrado');
   });
 });
 
