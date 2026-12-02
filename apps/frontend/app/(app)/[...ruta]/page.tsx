@@ -15,7 +15,7 @@ function resolver(segmentos: string[]) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { ruta } = await params
-  return { title: resolver(ruta)?.titulo ?? "No encontrado" }
+  return { title: resolver(ruta)?.titulo ?? "Página no encontrada" }
 }
 
 export default async function ProvisionalPage({ params }: Props) {

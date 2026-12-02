@@ -41,7 +41,7 @@ export function GlobalSearch() {
     <>
       <Button
         variant="outline"
-        className="w-full justify-start text-muted-foreground sm:w-64"
+        className="min-w-0 flex-1 justify-start text-muted-foreground sm:w-64 sm:flex-none"
         onClick={() => setOpen(true)}
       >
         <Search data-icon="inline-start" />

@@ -257,9 +257,13 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
   - sin desbordes a 320, 360 y 390 px;
   - el coordinador de otro programa solo ve su curso y recibe 404 en el de Gestión Pública;
   - Valeria ve en «Mi curso» la estructura real (módulo Fundamentos con 2 asignaturas y Estadística Básica directa) junto a su matrícula, y al abrir `/cursos/<id>` la envían a `/sin-acceso`.
-- **Pendientes menores:**
-  - no existe una página 404 propia: sale la de Next en inglés («This page could not be found»); es anterior a este módulo y afecta a toda la app;
-  - a 360 px sigue el solape del icono del menú con «Buscar…» (anterior).
+- **Pendientes menores (resueltos el 02/12/2026):**
+  - **Página 404 propia en español.** Hay dos:
+    - `app/(app)/not-found.tsx`, dentro de la aplicación, con menú y cabecera. La usan las rutas desconocidas, porque caen en `(app)/[...ruta]`, y los registros inexistentes, como `/cursos/<id>`;
+    - `app/not-found.tsx`, para las páginas públicas y de acceso que llaman a `notFound()`. Se pinta dentro del layout de su grupo y ofrece «Iniciar sesión» o «Volver al inicio», además de «Ver convocatorias».
+  - **Cabecera a 360 px.** «Buscar…» usaba `w-full` y se desbordaba sobre el botón del menú lateral. Ahora se encoge (`min-w-0 flex-1`), y el separador vertical se centra y se oculta en móvil.
+  - **Botón del menú lateral.** Su nombre accesible pasa de «Toggle Sidebar» a «Mostrar u ocultar el menú lateral».
+  - **Aviso que sigue en desarrollo:** en la 404 de los grupos públicos, la consola muestra «Encountered a script tag…». Viene de next-themes y salía igual con la 404 por defecto de Next.
 
 ## Siguiente paso
 Propuesta, por confirmar con el usuario: fase B, asignaciones de tutores a cursos y asignaturas. Requiere decidir antes los pendientes C y D de [[Decisiones pendientes]] (quién asigna y reasigna, alcance tutor-curso frente a tutor-asignatura, tutor y estudiante) y los tres pendientes nuevos de D-080 y D-078.
