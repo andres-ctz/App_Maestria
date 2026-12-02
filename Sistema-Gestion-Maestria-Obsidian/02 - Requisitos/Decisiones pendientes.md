@@ -38,6 +38,9 @@ Detectadas al comparar ambos documentos. «No lo menciona» significa que el v0.
 - **Cierre y publicación de calificaciones:** §12 solo menciona al administrador; falta definir el papel del coordinador. *(Módulo 12)*
 
 ## E. Detectadas durante la Fase 2 (backend)
+> [!todo] Confirmar con el usuario
+> D-113…D-122 (grupos, 02/12/2026) se aplicaron como provisionales por indicación del usuario de no consultar cada duda. También queda por decidir si un grupo con historial se archiva (D-115) y, para §10, si se pueden editar o mover grupos de un conjunto que ya tiene entregas.
+
 | Tema | Qué se encontró | Qué se hizo | Acción | Se resuelve en |
 |---|---|---|---|---|
 | Documentos adjuntos de la convocatoria (§5.3) | Públicos y privados, con versiones y archivo lógico | No se implementaron: dependen del módulo de archivos y del tamaño máximo (sección A) | Implementar con el módulo de archivos | Módulos 4 y 15 |
