@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, type EstadoCatalogo, type EstadoConvocatoria, type Modalidad } from '../generated/prisma/client.js';
 import { bloquearConvocatoria, contarOcupados } from '../admisiones/cupos.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { copiarEstructura, crearCursoDeConvocatoria } from '../cursos/estructura.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -262,6 +263,12 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
       const c = await tx.convocatoria.create({ data: datos, select: { id: true } });
       await this.auditoria.registrar(
         { actorId: actor.id, accion: 'convocatoria.creada', recurso: 'convocatoria', recursoId: c.id, valorNuevo: this.paraAuditoria(dto), direccionIp: actor.direccionIp },
+        tx,
+      );
+      // D-076: el curso nace con la convocatoria, en la misma transacción.
+      const cursoId = await crearCursoDeConvocatoria(tx, { id: c.id, nombre: datos.nombre, descripcion: datos.descripcion });
+      await this.auditoria.registrar(
+        { actorId: actor.id, accion: 'curso.creado', recurso: 'curso', recursoId: cursoId, valorNuevo: { convocatoriaId: c.id, nombre: datos.nombre }, direccionIp: actor.direccionIp },
         tx,
       );
       return c.id;
@@ -534,6 +541,21 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
         },
         select: { id: true },
       });
+      // D-076 y D-079: el curso de la copia nace con ella y recibe la estructura del curso de origen (sin matrículas ni tutores).
+      const cursoOrigen = await tx.curso.findUnique({ where: { convocatoriaId: origen.id }, select: { id: true } });
+      const cursoId = await crearCursoDeConvocatoria(tx, { id: c.id, nombre, descripcion: origen.descripcion }, cursoOrigen?.id ?? null);
+      const copiados = cursoOrigen ? await copiarEstructura(tx, cursoOrigen.id, cursoId) : { modulos: 0, asignaturas: 0 };
+      await this.auditoria.registrar(
+        {
+          actorId: actor.id,
+          accion: 'curso.creado',
+          recurso: 'curso',
+          recursoId: cursoId,
+          valorNuevo: { convocatoriaId: c.id, nombre, origenId: cursoOrigen?.id ?? null, ...copiados },
+          direccionIp: actor.direccionIp,
+        },
+        tx,
+      );
       await this.auditoria.registrar(
         {
           actorId: actor.id,

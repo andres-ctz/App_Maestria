@@ -50,6 +50,9 @@ function servicio(ahora = '2026-11-30') {
   const tx = {
     convocatoria: { create: jest.fn(async () => ({ id: 'c2' })), update: jest.fn(), updateMany: jest.fn(async () => ({ count: 1 })) },
     requisitoConvocatoria: { create: jest.fn(async () => ({ id: 'r1' })), update: jest.fn(), delete: jest.fn() },
+    curso: { create: jest.fn(async () => ({ id: 'k2' })), findUnique: jest.fn(async () => null as { id: string } | null) },
+    moduloCurso: { findMany: jest.fn(async () => [] as unknown[]), create: jest.fn(async () => ({ id: 'mn1' })) },
+    asignatura: { findMany: jest.fn(async () => [] as unknown[]), createMany: jest.fn() },
     $queryRaw: jest.fn(async () => [{ id: 'c1', cupos: 30 }]),
     asignacionCupo: { count: jest.fn(async () => 0) },
     ofertaVacante: { count: jest.fn(async () => 0) },
@@ -248,6 +251,52 @@ describe('ConvocatoriasService', () => {
     expect(data).not.toHaveProperty('aperturaPostulaciones');
     expect(data).not.toHaveProperty('estado');
     expect(data.requisitos).toEqual({ create: [{ tipoDocumentoId: 't1', obligatorio: true, variosArchivos: false, indicaciones: null, orden: 1 }] });
+  });
+
+  it('duplicar crea el curso de la copia con origenId y copia módulos y asignaturas con ids nuevos (D-079)', async () => {
+    const { s, prisma, tx, auditoria } = servicio();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'cerrada', descripcion: 'Descripción' }));
+    tx.curso.findUnique.mockResolvedValue({ id: 'k1' });
+    tx.moduloCurso.findMany.mockResolvedValue([{ id: 'm1', nombre: 'Fundamentos', descripcion: null, orden: 1 }]);
+    tx.asignatura.findMany.mockResolvedValue([
+      { moduloId: 'm1', nombre: 'Redacción', descripcion: null, orden: 1 },
+      { moduloId: null, nombre: 'Estadística', descripcion: null, orden: 1 },
+    ]);
+    await s.duplicar(admin, 'c1');
+    expect(tx.curso.create).toHaveBeenCalledWith({
+      data: { convocatoriaId: 'c2', nombre: 'Curso preparatorio (copia)', descripcion: 'Descripción', origenId: 'k1' },
+      select: { id: true },
+    });
+    expect(tx.moduloCurso.create).toHaveBeenCalledWith({ data: { cursoId: 'k2', nombre: 'Fundamentos', descripcion: null, orden: 1 }, select: { id: true } });
+    expect(tx.asignatura.createMany).toHaveBeenCalledWith({
+      data: [
+        { cursoId: 'k2', moduloId: 'mn1', nombre: 'Redacción', descripcion: null, orden: 1 },
+        { cursoId: 'k2', moduloId: null, nombre: 'Estadística', descripcion: null, orden: 1 },
+      ],
+    });
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ accion: 'curso.creado', valorNuevo: expect.objectContaining({ origenId: 'k1', modulos: 1, asignaturas: 2 }) }),
+      tx,
+    );
+  });
+
+  it('duplicar una convocatoria sin curso de origen crea igualmente el curso de la copia', async () => {
+    const { s, prisma, tx } = servicio();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'cerrada' }));
+    await s.duplicar(admin, 'c1');
+    expect(tx.curso.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ origenId: null }) }));
+    expect(tx.moduloCurso.findMany).not.toHaveBeenCalled();
+  });
+
+  it('crear una convocatoria crea su curso en la misma transacción con su nombre y descripción (D-076, D-078)', async () => {
+    const { s, prisma, tx, auditoria } = servicio();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila());
+    await s.crear(admin, dto({ descripcion: 'Texto' }));
+    expect(tx.curso.create).toHaveBeenCalledWith({
+      data: { convocatoriaId: 'c2', nombre: 'Curso preparatorio', descripcion: 'Texto', origenId: null },
+      select: { id: true },
+    });
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'curso.creado', recurso: 'curso' }), tx);
   });
 
   it('el cambio automático abre el día de apertura y pasa a Preparación al día siguiente del cierre', async () => {

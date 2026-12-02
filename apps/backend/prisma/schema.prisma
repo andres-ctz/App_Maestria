@@ -403,6 +403,7 @@ model Convocatoria {
   requisitos    RequisitoConvocatoria[]
   postulaciones Postulacion[]
   matriculas    Matricula[]
+  curso         Curso?
 
   @@index([programaId, estado])
   @@index([periodoId])
@@ -751,4 +752,64 @@ model HistorialMatricula {
   @@index([matriculaId, creadoEn])
   @@index([actorId])
   @@map("historial_matriculas")
+}
+
+/// Curso de una convocatoria (§9.1, D-076): uno por convocatoria. Programa, período, fechas y estado se derivan de ella.
+model Curso {
+  id             String   @id @default(cuid())
+  convocatoriaId String   @unique @map("convocatoria_id")
+  nombre         String
+  descripcion    String?
+  /// Curso del que se duplicó la estructura (D-079).
+  origenId       String?  @map("origen_id")
+  creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  convocatoria Convocatoria  @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  origen       Curso?        @relation("cursosDuplicados", fields: [origenId], references: [id], onDelete: Restrict)
+  duplicados   Curso[]       @relation("cursosDuplicados")
+  modulos      ModuloCurso[]
+  asignaturas  Asignatura[]
+
+  @@index([origenId])
+  @@map("cursos")
+}
+
+/// Módulo de un curso (§9.1). Agrupa asignaturas; el nombre es único dentro del curso (D-081).
+model ModuloCurso {
+  id            String   @id @default(cuid())
+  cursoId       String   @map("curso_id")
+  nombre        String
+  descripcion   String?
+  orden         Int      @default(0)
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  curso       Curso        @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  asignaturas Asignatura[]
+
+  /// Necesario para la clave foránea compuesta de las asignaturas (§19, regla 6).
+  @@unique([id, cursoId])
+  @@unique([cursoId, nombre])
+  @@index([cursoId, orden])
+  @@map("modulos_curso")
+}
+
+/// Asignatura de un curso (§9.2): dentro de un módulo del mismo curso o directa del curso (módulo vacío).
+model Asignatura {
+  id            String   @id @default(cuid())
+  cursoId       String   @map("curso_id")
+  moduloId      String?  @map("modulo_id")
+  nombre        String
+  descripcion   String?
+  orden         Int      @default(0)
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  curso  Curso        @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  modulo ModuloCurso? @relation(fields: [moduloId, cursoId], references: [id, cursoId], onDelete: Restrict)
+
+  @@unique([cursoId, nombre])
+  @@index([cursoId, moduloId, orden])
+  @@map("asignaturas")
 }

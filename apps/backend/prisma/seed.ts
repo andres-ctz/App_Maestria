@@ -219,8 +219,11 @@ async function sembrarConvocatorias(): Promise<void> {
     const programa = await prisma.programa.findUnique({ where: { codigo: c.programa }, select: { id: true } });
     if (!programa) continue;
     const existe = await prisma.convocatoria.findFirst({ where: { programaId: programa.id, nombre: c.nombre }, select: { id: true } });
-    if (existe) continue;
-    await prisma.convocatoria.create({
+    if (existe) {
+      await asegurarCurso(existe.id);
+      continue;
+    }
+    const creada = await prisma.convocatoria.create({
       data: {
         nombre: c.nombre,
         descripcion: `Convocatoria de ejemplo para el entorno local.`,
@@ -234,7 +237,40 @@ async function sembrarConvocatorias(): Promise<void> {
           create: c.requisitos.map((codigo, i) => ({ tipoDocumentoId: idTipo[codigo], obligatorio: codigo !== 'CARTA-MOTIVACION', orden: i + 1 })),
         },
       },
+      select: { id: true },
     });
+    await asegurarCurso(creada.id);
+  }
+}
+
+/** Curso de la convocatoria (D-076), buscar-o-crear: nombre y descripción copiados de ella (D-078). */
+async function asegurarCurso(convocatoriaId: string): Promise<string | null> {
+  const convocatoria = await prisma.convocatoria.findUnique({ where: { id: convocatoriaId }, select: { id: true, nombre: true, descripcion: true } });
+  if (!convocatoria) return null;
+  const curso = await prisma.curso.upsert({
+    where: { convocatoriaId },
+    create: { convocatoriaId, nombre: convocatoria.nombre, descripcion: convocatoria.descripcion },
+    update: {},
+    select: { id: true },
+  });
+  return curso.id;
+}
+
+/** Estructura de ejemplo del curso de Valeria (§9): un módulo con dos asignaturas y una asignatura directa. Idempotente. */
+async function sembrarEstructuraCurso(cursoId: string): Promise<void> {
+  const modulo = await prisma.moduloCurso.upsert({
+    where: { cursoId_nombre: { cursoId, nombre: 'Fundamentos' } },
+    create: { cursoId, nombre: 'Fundamentos', descripcion: 'Bases de escritura y de investigación. Datos ficticios.', orden: 1 },
+    update: {},
+    select: { id: true },
+  });
+  const asignaturas = [
+    { nombre: 'Redacción Académica', moduloId: modulo.id, orden: 1, descripcion: 'Estructura de textos académicos y citación.' },
+    { nombre: 'Metodología de la Investigación', moduloId: modulo.id, orden: 2, descripcion: 'Diseño de una investigación y fuentes.' },
+    { nombre: 'Estadística Básica', moduloId: null, orden: 1, descripcion: 'Estadística descriptiva para el curso.' },
+  ];
+  for (const a of asignaturas) {
+    await prisma.asignatura.upsert({ where: { cursoId_nombre: { cursoId, nombre: a.nombre } }, create: { cursoId, ...a }, update: {}, select: { id: true } });
   }
 }
 
@@ -269,6 +305,8 @@ async function sembrarMatricula(): Promise<void> {
     },
     select: { id: true },
   });
+  const cursoId = await asegurarCurso(convocatoria.id);
+  if (cursoId) await sembrarEstructuraCurso(cursoId);
 
   const postulacion = await prisma.postulacion.upsert({
     where: { convocatoriaId_postulanteId: { convocatoriaId: convocatoria.id, postulanteId: valeria.id } },
