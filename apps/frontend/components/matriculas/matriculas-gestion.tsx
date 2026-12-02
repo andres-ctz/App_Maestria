@@ -37,7 +37,7 @@ export interface OpcionConvocatoria {
   programa: string
 }
 
-type Dialogo = { tipo: "retirar"; matricula: MatriculaApi } | { tipo: "historial"; matricula: MatriculaApi }
+type Dialogo = { tipo: "registrar"; candidata: CandidatasApi["candidatas"][number] } | { tipo: "retirar"; matricula: MatriculaApi } | { tipo: "historial"; matricula: MatriculaApi }
 
 const ERROR_RED = "No se pudo conectar con el servidor. Inténtalo de nuevo."
 
@@ -167,7 +167,7 @@ export function MatriculasGestion({
                   size="sm"
                   disabled={!admiteRegistro || registrando !== null}
                   aria-label={`Registrar matrícula de ${nombreCompleto(c.postulante)}`}
-                  onClick={() => registrar(c.postulacionId)}
+                  onClick={(e) => abrir({ tipo: "registrar", candidata: c }, e.currentTarget)}
                 >
                   {registrando === c.postulacionId ? <Loader2 data-icon="inline-start" className="animate-spin" /> : <UserPlus data-icon="inline-start" />}
                   Registrar matrícula
@@ -228,6 +228,18 @@ export function MatriculasGestion({
 
       <Dialog open={dialogo !== null} onOpenChange={(o) => !o && setDialogo(null)}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" finalFocus={enfocarFinal}>
+          {dialogo?.tipo === "registrar" && (
+            <DialogoRegistrar
+              key={dialogo.candidata.postulacionId}
+              persona={dialogo.candidata.postulante}
+              onCerrar={(confirmada) => {
+                // Al confirmar, la fila desaparece al refrescar: el foco pasa al encabezado.
+                volverAlTitulo.current = confirmada
+                setDialogo(null)
+                if (confirmada) registrar(dialogo.candidata.postulacionId)
+              }}
+            />
+          )}
           {dialogo?.tipo === "retirar" && (
             <DialogoRetirar
               key={dialogo.matricula.id}
@@ -345,6 +357,27 @@ function Persona({ persona }: { persona: PersonaApi }) {
 
 // ------------------------------------------------------------------ diálogos
 
+function DialogoRegistrar({ persona, onCerrar }: { persona: PersonaApi; onCerrar: (confirmada: boolean) => void }) {
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Registrar la matrícula</DialogTitle>
+        <DialogDescription>
+          {nombreCompleto(persona)} · {persona.identificacion}. Se generará el comprobante en PDF. La matrícula no se puede borrar: solo podrá retirarse después.
+        </DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={() => onCerrar(false)}>
+          Volver
+        </Button>
+        <Button type="button" onClick={() => onCerrar(true)}>
+          Registrar matrícula
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
 function DialogoRetirar({ matricula, onCerrar }: { matricula: MatriculaApi; onCerrar: (retirada: boolean) => void }) {
   const router = useRouter()
   const [motivo, setMotivo] = useState("")
@@ -384,7 +417,7 @@ function DialogoRetirar({ matricula, onCerrar }: { matricula: MatriculaApi; onCe
         <DialogTitle>Retirar la matrícula</DialogTitle>
         <DialogDescription>
           {nombreCompleto(matricula.estudiante)} · {matricula.estudiante.identificacion}. El retiro no libera el cupo ni cambia la postulación; queda en el
-          historial con tu nombre y el motivo.
+          historial con tu nombre y el motivo. El retiro es definitivo y no admite reincorporación (D-033): quien vuelva debe matricularse en otra convocatoria.
         </DialogDescription>
       </DialogHeader>
       <Field>

@@ -341,7 +341,7 @@ async function sembrarMatricula(): Promise<void> {
         },
         select: { id: true },
       });
-      await tx.historialMatricula.create({ data: { matriculaId: m.id, estadoAnterior: null, estadoNuevo: 'vigente', actorId: admin.id } });
+      await tx.historialMatricula.create({ data: { matriculaId: m.id, estadoAnterior: null, estadoNuevo: 'vigente', actorId: admin.id, creadoEn: matriculadaEn } });
     });
   } catch (error) {
     // Si la transacción falla, el PDF escrito no queda huérfano.
