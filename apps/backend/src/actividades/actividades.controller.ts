@@ -7,9 +7,10 @@ import { SesionGuard } from '../auth/sesion.guard.js';
 import { actor, alcance } from '../cursos/cursos.controller.js';
 import { ProgramasService } from '../institucional/programas.service.js';
 import { ActividadesService } from './actividades.service.js';
-import { AdjuntoCambioDto, ActividadDto, EnviarIntentoDto, MAX_ARCHIVOS_INTENTO, MotivoDto } from './dto.js';
+import { CalificacionesService } from './calificaciones.service.js';
+import { AdjuntoCambioDto, ActividadDto, AjusteDto, CalificarDto, EnviarIntentoDto, MAX_ARCHIVOS_INTENTO, MotivoDto, PenalizacionDto, SinEntregaDto } from './dto.js';
 import { EntregasService } from './entregas.service.js';
-import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, LimpiarTemporales, MensajeTamano, descarga } from './subida.js';
+import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentacion, LimpiarTemporales, MensajeTamano, descarga } from './subida.js';
 
 const NOSNIFF = ['X-Content-Type-Options', 'nosniff'] as const;
 const SIN_CACHE = ['Cache-Control', 'private, no-store'] as const;
@@ -25,6 +26,7 @@ export class TutorActividadesController {
   constructor(
     private readonly actividades: ActividadesService,
     private readonly entregas: EntregasService,
+    private readonly calificaciones: CalificacionesService,
   ) {}
 
   @Get('actividades')
@@ -107,6 +109,65 @@ export class TutorActividadesController {
   async descargarArchivo(@Req() s: SolicitudAutenticada, @Param('intentoId') intentoId: string, @Param('archivoId') archivoId: string) {
     return descarga(await this.entregas.archivoDeIntento(s.usuario.id, intentoId, archivoId, { tipo: 'tutor' }));
   }
+
+  // ------------------------------------------------------------------ calificación (fase B, D-160…D-167)
+
+  /** «Entregas por revisar» (D-141): sin calificar o con un intento posterior al que cuenta. */
+  @Get('entregas-por-revisar')
+  porRevisar(@Req() s: SolicitudAutenticada) {
+    return this.calificaciones.porRevisar(s.usuario.id);
+  }
+
+  @Put('entregas/:entregaId/calificacion')
+  async calificar(@Req() s: SolicitudAutenticada, @Param('entregaId') entregaId: string, @Body() dto: CalificarDto) {
+    return { calificacion: await this.calificaciones.calificar(actor(s), entregaId, dto) };
+  }
+
+  @Post('entregas/:entregaId/penalizacion')
+  @HttpCode(200)
+  async penalizar(@Req() s: SolicitudAutenticada, @Param('entregaId') entregaId: string, @Body() dto: PenalizacionDto) {
+    return { calificacion: await this.calificaciones.penalizar(actor(s), entregaId, dto) };
+  }
+
+  @Post('entregas/:entregaId/ajustes/:matriculaId')
+  @HttpCode(200)
+  async ajustar(@Req() s: SolicitudAutenticada, @Param('entregaId') entregaId: string, @Param('matriculaId') matriculaId: string, @Body() dto: AjusteDto) {
+    return { calificacion: await this.calificaciones.ajustar(actor(s), entregaId, matriculaId, dto) };
+  }
+
+  @Post('entregas/:entregaId/retroalimentacion/archivos')
+  @UseGuards(GuardiaSubidaRetroalimentacion)
+  @UseInterceptors(FileInterceptor('archivo'), MensajeTamano, LimpiarTemporales)
+  async agregarArchivoRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('entregaId') entregaId: string, @UploadedFile() archivo: ArchivoRecibido | undefined, @Body() dto: AdjuntoCambioDto) {
+    return { calificacion: await this.calificaciones.agregarArchivo(actor(s), entregaId, archivo, dto.motivo) };
+  }
+
+  @Post('entregas/:entregaId/retroalimentacion/archivos/:archivoId/quitar')
+  @HttpCode(200)
+  async quitarArchivoRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('entregaId') entregaId: string, @Param('archivoId') archivoId: string, @Body() dto: AdjuntoCambioDto) {
+    return { calificacion: await this.calificaciones.quitarArchivo(actor(s), entregaId, archivoId, dto.motivo) };
+  }
+
+  @Get('calificaciones/:calificacionId/archivos/:archivoId')
+  @Header(...NOSNIFF)
+  @Header(...SIN_CACHE)
+  async descargarRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('calificacionId') calificacionId: string, @Param('archivoId') archivoId: string) {
+    return descarga(await this.calificaciones.archivoParaDescargar(s.usuario.id, calificacionId, archivoId, { tipo: 'tutor' }));
+  }
+
+  @Post('actividades/:id/sin-entrega')
+  @HttpCode(200)
+  async sinEntrega(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Body() dto: SinEntregaDto) {
+    const resultado = await this.calificaciones.registrarSinEntrega(actor(s), id, dto);
+    return { ...resultado, entregas: await this.entregas.resumenDeActividad(id, { tipo: 'tutor', usuarioId: s.usuario.id }) };
+  }
+
+  @Post('actividades/:id/publicar-calificaciones')
+  @HttpCode(200)
+  async publicarCalificaciones(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    await this.calificaciones.publicar(actor(s), id);
+    return this.entregas.resumenDeActividad(id, { tipo: 'tutor', usuarioId: s.usuario.id });
+  }
 }
 
 /** «Mi curso»: las actividades y entregas propias del estudiante. La persona y la matrícula salen de la sesión, nunca del cuerpo. */
@@ -117,7 +178,16 @@ export class MisActividadesController {
   constructor(
     private readonly actividades: ActividadesService,
     private readonly entregas: EntregasService,
+    private readonly calificaciones: CalificacionesService,
   ) {}
+
+  /** Archivo de la retroalimentación: solo con las calificaciones publicadas y si la calificación se le aplica (D-161, D-165). */
+  @Get('calificaciones/:calificacionId/archivos/:archivoId')
+  @Header(...NOSNIFF)
+  @Header(...SIN_CACHE)
+  async descargarRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('calificacionId') calificacionId: string, @Param('archivoId') archivoId: string) {
+    return descarga(await this.calificaciones.archivoParaDescargar(s.usuario.id, calificacionId, archivoId, { tipo: 'estudiante' }));
+  }
 
   @Get()
   listar(@Req() s: SolicitudAutenticada) {
@@ -163,7 +233,15 @@ export class GestionActividadesController {
     private readonly actividades: ActividadesService,
     private readonly entregas: EntregasService,
     private readonly programas: ProgramasService,
+    private readonly calificaciones: CalificacionesService,
   ) {}
+
+  @Get('calificaciones/:calificacionId/archivos/:archivoId')
+  @Header(...NOSNIFF)
+  @Header(...SIN_CACHE)
+  async descargarRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('calificacionId') calificacionId: string, @Param('archivoId') archivoId: string) {
+    return descarga(await this.calificaciones.archivoParaDescargar(s.usuario.id, calificacionId, archivoId, { tipo: 'gestion', programas: await alcance(s, this.programas) }));
+  }
 
   @Get('cursos/:cursoId/actividades')
   async deCurso(@Req() s: SolicitudAutenticada, @Param('cursoId') cursoId: string) {

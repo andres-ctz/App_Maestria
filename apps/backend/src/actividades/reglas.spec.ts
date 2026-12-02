@@ -1,5 +1,10 @@
 import {
   admiteEntregas,
+  calificacionQueCuenta,
+  gestionCalificaciones,
+  notaDeIntegrante,
+  notaResultante,
+  notaValida,
   disponibilidad,
   edicionPermitida,
   estadoParaEstudiante,
@@ -73,5 +78,40 @@ describe('estado del curso (D-140)', () => {
     expect(motivoSinEntrega('abierta', 'preparacion', 0, 2)).toBe('curso-no-iniciado');
     expect(motivoSinEntrega('abierta', 'suspendida', 0, 2)).toBe('curso-solo-lectura');
     expect(motivoSinEntrega('cerrada', 'en_curso', 0, 2)).toBe('cerrada');
+  });
+});
+
+describe('calificación (fase B)', () => {
+  it('D-166: se califica En curso y Finalizado; Suspendido solo consulta; Cancelado sin acceso', () => {
+    expect(gestionCalificaciones('en_curso')).toBe('gestion');
+    expect(gestionCalificaciones('cerrada')).toBe('gestion');
+    expect(gestionCalificaciones('suspendida')).toBe('lectura');
+    expect(gestionCalificaciones('cancelada')).toBe('sin_acceso');
+  });
+
+  it('D-163: notas de 0 a 100 con hasta 2 decimales', () => {
+    for (const ok of [0, 70, 100, 85.5, 99.99, 0.01]) expect(notaValida(ok)).toBe(true);
+    for (const mal of [-1, 100.01, 85.555, Number.NaN, Infinity, '80', null]) expect(notaValida(mal)).toBe(false);
+  });
+
+  it('§10.6: la resultante resta la penalización sin bajar de 0 ni arrastrar errores de coma flotante', () => {
+    expect(notaResultante(85.5, 10)).toBe(75.5);
+    expect(notaResultante(0.3, 0.1)).toBe(0.2);
+    expect(notaResultante(5, 20)).toBe(0);
+  });
+
+  it('D-160: cuenta la entrega real más antigua; «Sin entrega» solo si no hay otra', () => {
+    const a = { calificacionId: 'a', sinEntrega: false, enviadoEn: new Date('2026-12-01T10:00:00Z') };
+    const b = { calificacionId: 'b', sinEntrega: false, enviadoEn: new Date('2026-12-02T10:00:00Z') };
+    const s = { calificacionId: 's', sinEntrega: true, enviadoEn: null };
+    expect(calificacionQueCuenta([b, a])?.calificacionId).toBe('a');
+    expect(calificacionQueCuenta([s, b])?.calificacionId).toBe('b');
+    expect(calificacionQueCuenta([s])?.calificacionId).toBe('s');
+    expect(calificacionQueCuenta([])).toBeNull();
+  });
+
+  it('D-167: el ajuste individual sustituye a la nota del grupo', () => {
+    expect(notaDeIntegrante(80, null)).toBe(80);
+    expect(notaDeIntegrante(80, 65)).toBe(65);
   });
 });

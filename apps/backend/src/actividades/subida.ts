@@ -18,6 +18,7 @@ import { catchError, finalize, throwError, type Observable } from 'rxjs';
 import type { SolicitudAutenticada } from '../auth/auth.types.js';
 import { MAX_ARCHIVOS_INTENTO } from './dto.js';
 import { ActividadesService } from './actividades.service.js';
+import { CalificacionesService } from './calificaciones.service.js';
 import { EntregasService } from './entregas.service.js';
 
 /**
@@ -99,6 +100,18 @@ export class GuardiaSubidaAdjunto implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<SolicitudAutenticada>();
     await this.actividades.comprobarGestionPrevia(req.usuario.id, String(req.params.id));
+    return true;
+  }
+}
+
+/** Guardia ANTES de multer: alcance del tutor sobre la entrega y estado del curso que admite calificar (D-166). */
+@Injectable()
+export class GuardiaSubidaRetroalimentacion implements CanActivate {
+  constructor(private readonly calificaciones: CalificacionesService) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const req = ctx.switchToHttp().getRequest<SolicitudAutenticada>();
+    await this.calificaciones.comprobarCalificacionPrevia(req.usuario.id, String(req.params.entregaId));
     return true;
   }
 }

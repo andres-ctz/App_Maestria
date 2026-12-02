@@ -16,6 +16,7 @@ import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ActividadesService } from './actividades.service.js';
 import type { ActividadDto } from './dto.js';
+import { CalificacionesService } from './calificaciones.service.js';
 import { EntregasService } from './entregas.service.js';
 
 /**
@@ -60,6 +61,7 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
   let archivosSrv: ArchivosService;
   let actividades: ActividadesService;
   let entregas: EntregasService;
+  let calificaciones: CalificacionesService;
   let admin: { id: string; direccionIp: string };
   let carpeta: string;
   const base: { facultadId?: string; programaId?: string; periodoId?: string } = {};
@@ -205,7 +207,8 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     matriculas = new MatriculasService(prisma, auditoria, archivosSrv, config);
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
     actividades = new ActividadesService(prisma, auditoria, archivosSrv);
-    entregas = new EntregasService(prisma, auditoria, archivosSrv);
+    calificaciones = new CalificacionesService(prisma, auditoria, archivosSrv);
+    entregas = new EntregasService(prisma, auditoria, archivosSrv, calificaciones);
 
     const facultad = await prisma.facultad.create({ data: { codigo: `ZA${sufijo}`, nombre: 'Facultad de integración (actividades)' }, select: { id: true } });
     base.facultadId = facultad.id;
@@ -231,10 +234,16 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
       const archivosDeActividad = (await prisma.archivoActividad.findMany({ where: { actividadId: { in: actividadesIds } }, select: { archivoId: true } })).map((x) => x.archivoId);
       const intentosIds = (await prisma.intentoEntrega.findMany({ where: { entrega: { actividadId: { in: actividadesIds } } }, select: { id: true } })).map((x) => x.id);
       const archivosDeIntento = (await prisma.archivoIntento.findMany({ where: { intentoId: { in: intentosIds } }, select: { archivoId: true } })).map((x) => x.archivoId);
+      const calificacionesIds = (await prisma.calificacion.findMany({ where: { entrega: { actividadId: { in: actividadesIds } } }, select: { id: true } })).map((x) => x.id);
+      const archivosDeRetro = (await prisma.archivoRetroalimentacion.findMany({ where: { calificacionId: { in: calificacionesIds } }, select: { archivoId: true } })).map((x) => x.archivoId);
       // Los envíos están protegidos contra borrado: solo la limpieza de las pruebas lo permite, dentro de su transacción.
       await paso(() =>
         prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT set_config('app.limpieza_pruebas', 'si', true)`;
+          await tx.archivoRetroalimentacion.deleteMany({ where: { calificacionId: { in: calificacionesIds } } });
+          await tx.versionCalificacion.deleteMany({ where: { calificacionId: { in: calificacionesIds } } });
+          await tx.integranteCalificacion.deleteMany({ where: { calificacionId: { in: calificacionesIds } } });
+          await tx.calificacion.deleteMany({ where: { id: { in: calificacionesIds } } });
           await tx.integranteIntento.deleteMany({ where: { intentoId: { in: intentosIds } } });
           await tx.archivoIntento.deleteMany({ where: { intentoId: { in: intentosIds } } });
           await tx.intentoEntrega.deleteMany({ where: { id: { in: intentosIds } } });
@@ -244,7 +253,7 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
       );
       await paso(() => prisma.archivoActividad.deleteMany({ where: { actividadId: { in: actividadesIds } } }));
       // También los adjuntos de borradores borrados (el archivo se conserva archivado): son de los usuarios fijos de esta suite.
-      await paso(() => prisma.archivo.deleteMany({ where: { OR: [{ id: { in: [...archivosDeActividad, ...archivosDeIntento] } }, { subidoPorId: { in: fijos } }] } }));
+      await paso(() => prisma.archivo.deleteMany({ where: { OR: [{ id: { in: [...archivosDeActividad, ...archivosDeIntento, ...archivosDeRetro] } }, { subidoPorId: { in: fijos } }] } }));
       await paso(() => prisma.versionActividad.deleteMany({ where: { actividadId: { in: actividadesIds } } }));
       await paso(() => prisma.actividad.deleteMany({ where: { id: { in: actividadesIds } } }));
       await paso(() => prisma.pertenenciaGrupo.deleteMany({ where: { conjuntoId: { in: conjuntosIds } } }));
@@ -972,5 +981,195 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     await expect(integrante({ pertenenciaId: deB.id, matriculaId: b!.matriculaId, estudianteId: b!.estudianteId })).rejects.toThrow(/no es del grupo/); // otro grupo
     await expect(integrante({ pertenenciaId: deB.id, matriculaId: a!.matriculaId, estudianteId: a!.estudianteId })).rejects.toThrow(); // matrícula ≠ pertenencia (clave compuesta)
     expect(deA.matriculaId).toBe(a!.matriculaId);
+  });
+
+  // ------------------------------------------------------------------------------- calificación (fase B, D-160…D-167)
+
+  /** Lleva el vencimiento al pasado sin tocar los intentos (la regla `enviado_en < plazo_aplicado` ya se cumplió al enviar). */
+  const vencer = (actividadId: string) => prisma.actividad.update({ where: { id: actividadId }, data: { fechaVencimiento: new Date(Date.now() - 1000), fechaPublicacion: new Date(Date.now() - 2 * DIA) } });
+
+  it('calificar individual: intento que cuenta, borrador sin motivo, publicar y luego motivo obligatorio; el estudiante solo ve lo publicado (D-161, D-164)', async () => {
+    const e = await escenario(2, 10);
+    const [a, b] = e.estudiantes;
+    const act = await publicada(e, { intentosMaximos: 3 });
+    const r1 = await enviar(a!, act.id, 0);
+    const r2 = await enviar(a!, act.id, 1);
+    const entregaId = (await prisma.entrega.findFirstOrThrow({ where: { actividadId: act.id, matriculaId: a!.matriculaId } })).id;
+
+    // Otro tutor no alcanza la entrega; el intento debe ser de esta entrega; nota con 3 decimales, 400.
+    await expect(codigo(calificaciones.calificar(e.otroTutor, entregaId, { intentoId: r2.intento.id, nota: 80 }))).resolves.toBe('no-encontrado');
+    await expect(codigo(calificaciones.calificar(e.tutor, entregaId, { intentoId: 'otro', nota: 80 }))).resolves.toBe('intento-invalido');
+    await expect(codigo(calificaciones.calificar(e.tutor, entregaId, { intentoId: r2.intento.id, nota: 80.555 }))).resolves.toBe('nota-invalida');
+
+    let c = await calificaciones.calificar(e.tutor, entregaId, { intentoId: r2.intento.id, nota: 80, retroalimentacion: 'Buen trabajo' });
+    expect(c).toMatchObject({ nota: 80, intentoNumero: 2, sinEntrega: false, retroalimentacion: 'Buen trabajo', hayIntentoPosterior: false });
+    // Antes de publicar: cambiar la nota no exige motivo; cambiar el intento, sí (D-164).
+    c = await calificaciones.calificar(e.tutor, entregaId, { intentoId: r2.intento.id, nota: 82.5, retroalimentacion: 'Buen trabajo' });
+    expect(c.nota).toBe(82.5);
+    await expect(codigo(calificaciones.calificar(e.tutor, entregaId, { intentoId: r1.intento.id, nota: 82.5 }))).resolves.toBe('motivo-obligatorio');
+    // El estudiante todavía no ve nada.
+    expect((await entregas.detalleParaEstudiante(a!.estudianteId, act.id)).calificacion).toBeNull();
+    expect((await miCurso(a!.estudianteId, e.cursoId))!.asignaturas[0]!.actividades[0]!.nota).toBeNull();
+
+    // Publicar (D-161): una sola vez; después cambiar la nota exige motivo.
+    await calificaciones.publicar(e.tutor, act.id);
+    await expect(codigo(calificaciones.publicar(e.tutor, act.id))).resolves.toBe('calificaciones-ya-publicadas');
+    const vista = await entregas.detalleParaEstudiante(a!.estudianteId, act.id);
+    expect(vista.calificacion).toMatchObject({ nota: 82.5, intentoNumero: 2, retroalimentacion: 'Buen trabajo', ajustada: false });
+    expect((await miCurso(a!.estudianteId, e.cursoId))!.asignaturas[0]!.actividades[0]!.nota).toBe(82.5);
+    await expect(codigo(calificaciones.calificar(e.tutor, entregaId, { intentoId: r2.intento.id, nota: 90, retroalimentacion: 'Buen trabajo' }))).resolves.toBe('motivo-obligatorio');
+    c = await calificaciones.calificar(e.tutor, entregaId, { intentoId: r2.intento.id, nota: 90, retroalimentacion: 'Buen trabajo', motivo: 'Revisión del ensayo' });
+    expect(c.historial.map((h) => h.tipo)).toEqual(['nota_modificada', 'nota_modificada', 'calificada']);
+    expect(c.historial[0]).toMatchObject({ motivo: 'Revisión del ensayo', detalle: 'Nota 82,5 → 90' });
+
+    // Penalización (§10.6): con motivo; la resultante nunca baja de 0; se guarda la original.
+    c = await calificaciones.penalizar(e.tutor, entregaId, { puntos: 15.25, motivo: 'Entrega fuera del acuerdo' });
+    expect(c).toMatchObject({ notaOriginal: 90, penalizacion: 15.25, nota: 74.75, motivoPenalizacion: 'Entrega fuera del acuerdo' });
+    c = await calificaciones.calificar(e.tutor, entregaId, { intentoId: r2.intento.id, nota: 10, retroalimentacion: 'Buen trabajo', motivo: 'Corrección' });
+    expect(c).toMatchObject({ notaOriginal: 10, penalizacion: 15.25, nota: 0 });
+    c = await calificaciones.penalizar(e.tutor, entregaId, { puntos: 0, motivo: 'Se retira la penalización' });
+    expect(c).toMatchObject({ penalizacion: 0, nota: 10, motivoPenalizacion: null });
+    // Individual: no hay ajustes.
+    await expect(codigo(calificaciones.ajustar(e.tutor, entregaId, a!.matriculaId, { nota: 50, justificacion: 'x y z' }))).resolves.toBe('ajuste-solo-grupal');
+
+    // Por revisar: B no entregó (no aparece); A ya está calificada. Un intento nuevo de A la vuelve a poner por revisar.
+    expect((await calificaciones.porRevisar(e.tutor.id)).entregas.some((x) => x.entregaId === entregaId)).toBe(false);
+    await enviar(a!, act.id, 2);
+    const pendientes = (await calificaciones.porRevisar(e.tutor.id)).entregas.filter((x) => x.entregaId === entregaId);
+    expect(pendientes).toEqual([expect.objectContaining({ motivo: 'intento-posterior', intentos: 3 })]);
+    expect((await calificaciones.detalleDeEntrega(entregaId))!.hayIntentoPosterior).toBe(true);
+
+    // «Sin entrega» solo tras el vencimiento (D-162), y no a quien entregó.
+    await expect(codigo(calificaciones.registrarSinEntrega(e.tutor, act.id, { todos: true }))).resolves.toBe('actividad-abierta');
+    await vencer(act.id);
+    await expect(codigo(calificaciones.registrarSinEntrega(e.tutor, act.id, { matriculaId: a!.matriculaId }))).resolves.toBe('ya-entrego');
+    expect(await calificaciones.registrarSinEntrega(e.tutor, act.id, { todos: true })).toEqual({ registradas: 1, omitidas: 1 });
+    expect(await calificaciones.registrarSinEntrega(e.tutor, act.id, { todos: true })).toEqual({ registradas: 0, omitidas: 2 });
+    const vistaB = await entregas.detalleParaEstudiante(b!.estudianteId, act.id);
+    expect(vistaB.calificacion).toMatchObject({ nota: 0, sinEntrega: true, intentoNumero: null }); // ya publicadas: se ve al momento
+    const resumen = await entregas.resumenDeActividad(act.id, { tipo: 'tutor', usuarioId: e.tutor.id });
+    expect(resumen.sujetos.map((s) => [s.estado, s.calificacion?.nota, s.calificacion?.sinEntrega])).toEqual(
+      expect.arrayContaining([['entregada', 10, false], ['vencida', 0, true]]),
+    );
+    expect(resumen.calificaciones).toMatchObject({ calificadas: 2, puedeCalificar: true, puedePublicar: false, puedeRegistrarSinEntrega: true });
+    expect(await auditorias('calificacion.publicadas', act.id)).toBe(1);
+  });
+
+  it('grupal: la nota se aplica a la fotografía, ajustes individuales y D-160 (conserva la del grupo anterior)', async () => {
+    const e = await escenario(3, 20);
+    const [a, b, c] = e.estudiantes;
+    const cj = await conjuntoDe(e, 'manual', 2);
+    const [g1, g2] = cj.grupos.map((g) => g.id);
+    await grupos.asignar(e.tutor, g1!, { matriculaId: a!.matriculaId });
+    await grupos.asignar(e.tutor, g1!, { matriculaId: b!.matriculaId });
+    await grupos.asignar(e.tutor, g2!, { matriculaId: c!.matriculaId });
+    const act = await publicada(e, { modalidad: 'grupal', conjuntoId: cj.id, intentosMaximos: 2 });
+    const r1 = await enviar(a!, act.id, 0);
+    // B se va al grupo 2 y el grupo 2 entrega con B en su fotografía.
+    const pertB = (await prisma.pertenenciaGrupo.findFirstOrThrow({ where: { matriculaId: b!.matriculaId, fechaFin: null } })).id;
+    await grupos.mover(e.tutor, pertB, { grupoDestinoId: g2!, motivo: 'Reubicación' });
+    const r2 = await enviar(c!, act.id, 0);
+    const e1 = (await prisma.entrega.findFirstOrThrow({ where: { actividadId: act.id, grupoId: g1 } })).id;
+    const e2 = (await prisma.entrega.findFirstOrThrow({ where: { actividadId: act.id, grupoId: g2 } })).id;
+
+    let c1 = await calificaciones.calificar(e.tutor, e1, { intentoId: r1.intento.id, nota: 90 });
+    expect(c1.integrantes.map((x) => [x.matriculaId, x.nota])).toEqual(expect.arrayContaining([[a!.matriculaId, 90], [b!.matriculaId, 90]]));
+    await calificaciones.calificar(e.tutor, e2, { intentoId: r2.intento.id, nota: 60 });
+    // Ajuste de A (D-167): con justificación; si cambia la nota del grupo, el ajuste se mantiene.
+    await expect(codigo(calificaciones.ajustar(e.tutor, e1, c!.matriculaId, { nota: 50, justificacion: 'No participó' }))).resolves.toBe('no-encontrado');
+    c1 = await calificaciones.ajustar(e.tutor, e1, a!.matriculaId, { nota: 75, justificacion: 'Participación parcial' });
+    c1 = await calificaciones.calificar(e.tutor, e1, { intentoId: r1.intento.id, nota: 95 });
+    expect(c1.ajustes).toBe(1);
+    expect(c1.integrantes.find((x) => x.matriculaId === a!.matriculaId)).toMatchObject({ nota: 75, notaAjustada: 75, justificacion: 'Participación parcial' });
+    expect(c1.integrantes.find((x) => x.matriculaId === b!.matriculaId)).toMatchObject({ nota: 95, notaAjustada: null });
+
+    await calificaciones.publicar(e.tutor, act.id);
+    expect((await entregas.detalleParaEstudiante(a!.estudianteId, act.id)).calificacion).toMatchObject({ nota: 75, ajustada: true, grupoNombre: 'Grupo 1' });
+    // D-160: B figura en las dos fotografías y conserva la del grupo anterior (la que se envió primero).
+    expect((await entregas.detalleParaEstudiante(b!.estudianteId, act.id)).calificacion).toMatchObject({ nota: 95, grupoNombre: 'Grupo 1' });
+    expect((await entregas.detalleParaEstudiante(c!.estudianteId, act.id)).calificacion).toMatchObject({ nota: 60, grupoNombre: 'Grupo 2' });
+    // Quitar el ajuste también exige justificación y queda en el historial.
+    c1 = await calificaciones.ajustar(e.tutor, e1, a!.matriculaId, { nota: null, justificacion: 'Se revisó la participación' });
+    expect(c1.historial[0]).toMatchObject({ tipo: 'ajuste_individual', motivo: 'Se revisó la participación' });
+    expect((await entregas.detalleParaEstudiante(a!.estudianteId, act.id)).calificacion).toMatchObject({ nota: 95, ajustada: false });
+  });
+
+  it('retroalimentación con archivos: hasta 5, motivo tras publicar; el estudiante descarga solo lo publicado y lo suyo', async () => {
+    const e = await escenario(2, 30);
+    const [a, b] = e.estudiantes;
+    const act = await publicada(e);
+    const r = await enviar(a!, act.id, 0);
+    const entregaId = (await prisma.entrega.findFirstOrThrow({ where: { actividadId: act.id, matriculaId: a!.matriculaId } })).id;
+    await expect(codigo(calificaciones.agregarArchivo(e.tutor, entregaId, pdf('corregido.pdf'), null))).resolves.toBe('sin-calificacion');
+    await calificaciones.calificar(e.tutor, entregaId, { intentoId: r.intento.id, nota: 70 });
+    let c = await calificaciones.agregarArchivo(e.tutor, entregaId, pdf('corregido.pdf'), null);
+    const archivoId = c.archivos[0]!.archivoId;
+    // Sin publicar: el estudiante no descarga.
+    await expect(codigo(calificaciones.archivoParaDescargar(a!.estudianteId, c.id, archivoId, { tipo: 'estudiante' }))).resolves.toBe('no-encontrado');
+    await calificaciones.publicar(e.tutor, act.id);
+    await expect(calificaciones.archivoParaDescargar(a!.estudianteId, c.id, archivoId, { tipo: 'estudiante' }).then((x) => { x.contenido.destroy(); })).resolves.toBeUndefined();
+    await expect(codigo(calificaciones.archivoParaDescargar(b!.estudianteId, c.id, archivoId, { tipo: 'estudiante' }))).resolves.toBe('no-encontrado');
+    await expect(codigo(calificaciones.archivoParaDescargar(e.otroTutor.id, c.id, archivoId, { tipo: 'tutor' }))).resolves.toBe('no-encontrado');
+    // Tras publicar: motivo obligatorio para agregar o quitar; quitar no borra (el tutor ve el historial).
+    await expect(codigo(calificaciones.agregarArchivo(e.tutor, entregaId, pdf('otro.pdf'), null))).resolves.toBe('motivo-obligatorio');
+    for (let i = 0; i < 4; i += 1) c = await calificaciones.agregarArchivo(e.tutor, entregaId, pdf(`extra${i}.pdf`), 'Material adicional');
+    await expect(codigo(calificaciones.agregarArchivo(e.tutor, entregaId, pdf('sexto.pdf'), 'Material adicional'))).resolves.toBe('demasiados-archivos');
+    c = await calificaciones.quitarArchivo(e.tutor, entregaId, archivoId, 'Versión equivocada');
+    expect(c.archivos.find((x) => x.archivoId === archivoId)).toMatchObject({ vigente: false });
+    expect((await entregas.detalleParaEstudiante(a!.estudianteId, act.id)).calificacion!.archivos).toHaveLength(4);
+    await expect(codigo(calificaciones.archivoParaDescargar(a!.estudianteId, c.id, archivoId, { tipo: 'estudiante' }))).resolves.toBe('no-encontrado');
+  });
+
+  it('estado del curso (D-166): Suspendido solo consulta; Finalizado califica; Cancelado sin acceso del tutor', async () => {
+    const e = await escenario(1, 40);
+    const [a] = e.estudiantes;
+    const act = await publicada(e);
+    const r = await enviar(a!, act.id, 0);
+    const entregaId = (await prisma.entrega.findFirstOrThrow({ where: { actividadId: act.id } })).id;
+    await prisma.convocatoria.update({ where: { id: e.convocatoriaId }, data: { estado: 'suspendida', estadoAnterior: 'en_curso' } });
+    await expect(codigo(calificaciones.calificar(e.tutor, entregaId, { intentoId: r.intento.id, nota: 80 }))).resolves.toBe('calificaciones-solo-lectura');
+    expect((await entregas.resumenDeActividad(act.id, { tipo: 'tutor', usuarioId: e.tutor.id })).calificaciones).toMatchObject({ puedeCalificar: false });
+    await prisma.convocatoria.update({ where: { id: e.convocatoriaId }, data: { estado: 'en_curso', estadoAnterior: null } });
+    await convocatorias.cambiarEstado(admin, e.convocatoriaId, 'cerrar');
+    await expect(calificaciones.calificar(e.tutor, entregaId, { intentoId: r.intento.id, nota: 80 })).resolves.toMatchObject({ nota: 80 });
+    // Cancelado (D-159): el tutor ya no alcanza la entrega.
+    const e2 = await escenario(1, 45);
+    const act2 = await publicada(e2);
+    const r2 = await enviar(e2.estudiantes[0]!, act2.id, 0);
+    const entrega2 = (await prisma.entrega.findFirstOrThrow({ where: { actividadId: act2.id } })).id;
+    await convocatorias.cambiarEstado(admin, e2.convocatoriaId, 'cancelar', 'Error');
+    await expect(codigo(calificaciones.calificar(e2.tutor, entrega2, { intentoId: r2.intento.id, nota: 85 }))).resolves.toBe('no-encontrado');
+  });
+
+  it('concurrencia: dos calificaciones a la vez de la misma entrega dejan versiones consecutivas; publicar no se duplica', async () => {
+    const e = await escenario(1, 70);
+    const [a] = e.estudiantes;
+    const act = await publicada(e);
+    const r = await enviar(a!, act.id, 0);
+    const entregaId = (await prisma.entrega.findFirstOrThrow({ where: { actividadId: act.id } })).id;
+    const res = await Promise.allSettled([70, 71, 72, 73].map((nota) => calificaciones.calificar(e.tutor, entregaId, { intentoId: r.intento.id, nota })));
+    expect(codigos(res)).toEqual(['ok', 'ok', 'ok', 'ok']);
+    const versiones = await prisma.versionCalificacion.findMany({ where: { calificacion: { entregaId } }, orderBy: { version: 'asc' }, select: { version: true } });
+    expect(versiones.map((v) => v.version)).toEqual([1, 2, 3, 4]);
+    expect(await prisma.calificacion.count({ where: { entregaId } })).toBe(1);
+    const pub = await Promise.allSettled([calificaciones.publicar(e.tutor, act.id), calificaciones.publicar(e.tutor, act.id)]);
+    expect(codigos(pub).sort()).toEqual(['calificaciones-ya-publicadas', 'ok']);
+  });
+
+  it('la base protege la calificación: notas, penalización con motivo, «Sin entrega» coherente, historial inmutable', async () => {
+    const e = await escenario(1, 60);
+    const [a] = e.estudiantes;
+    const act = await publicada(e);
+    const r = await enviar(a!, act.id, 0);
+    const entregaId = (await prisma.entrega.findFirstOrThrow({ where: { actividadId: act.id } })).id;
+    const c = await calificaciones.calificar(e.tutor, entregaId, { intentoId: r.intento.id, nota: 80 });
+    await expect(prisma.calificacion.update({ where: { id: c.id }, data: { nota: 50 } })).rejects.toThrow(); // nota ≠ original − penalización
+    await expect(prisma.calificacion.update({ where: { id: c.id }, data: { penalizacion: 5, nota: 75 } })).rejects.toThrow(); // sin motivo
+    await expect(prisma.calificacion.update({ where: { id: c.id }, data: { sinEntrega: true } })).rejects.toThrow(); // con intento
+    await expect(prisma.calificacion.update({ where: { id: c.id }, data: { notaOriginal: 101, nota: 101 } })).rejects.toThrow();
+    await expect(prisma.versionCalificacion.updateMany({ where: { calificacionId: c.id }, data: { motivo: 'x' } })).rejects.toThrow(/no se modifica/);
+    await expect(prisma.versionCalificacion.deleteMany({ where: { calificacionId: c.id } })).rejects.toThrow(/no se borra/);
+    await expect(prisma.calificacion.delete({ where: { id: c.id } })).rejects.toThrow(/no se borra/);
+    await expect(prisma.integranteCalificacion.updateMany({ where: { calificacionId: c.id }, data: { notaAjustada: 50, justificacion: 'x' } })).rejects.toThrow(/individual/);
   });
 });

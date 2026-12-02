@@ -12,6 +12,13 @@ import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { OPCIONES_TX, type PermisosActividadVista } from './actividades.service.js';
+import {
+  CalificacionesService,
+  type CalificacionDetalleVista,
+  type CalificacionEstudianteVista,
+  type CalificacionesDeActividadVista,
+  type CalificacionResumenVista,
+} from './calificaciones.service.js';
 import { MAX_ARCHIVOS_INTENTO, type EnviarIntentoDto } from './dto.js';
 import {
   admiteEntregas,
@@ -70,6 +77,8 @@ export interface ActividadEstudianteResumen {
   sinGrupo: boolean;
   /** D-153: «Actualizada el DD/MM/AAAA HH:mm»; nulo si nunca se editó tras crearse. */
   actualizadaEn: FechaHoraVista | null;
+  /** Nota que le corresponde, solo con las calificaciones publicadas (D-160, D-161, D-167). */
+  nota: number | null;
 }
 
 export interface MisActividadesVista {
@@ -101,6 +110,8 @@ export interface ActividadEstudianteDetalle extends ActividadEstudianteResumen {
   avisos: string[];
   /** Del más antiguo al más reciente. En una actividad grupal: los del grupo y aquellos en cuya fotografía figura el estudiante (D-145). */
   intentos: IntentoVista[];
+  /** Solo con las calificaciones publicadas (D-161). */
+  calificacion: CalificacionEstudianteVista | null;
 }
 
 export interface ResultadoEnvio {
@@ -132,6 +143,7 @@ export interface SujetoEntregaVista {
   intentosUsados: number;
   intentosPermitidos: number;
   ultimoEnvio: UltimoEnvioVista | null;
+  calificacion: CalificacionResumenVista | null;
 }
 
 export interface EntregasDeActividadVista {
@@ -153,6 +165,8 @@ export interface EntregasDeActividadVista {
   sinGrupo: (PersonaVista & { matriculaId: string })[];
   /** D-151: grupos por debajo de su capacidad mínima (solo aviso). */
   gruposPorDebajoDelMinimo: { grupoId: string; nombre: string; totalIntegrantes: number; capacidadMinima: number }[];
+  /** Fase B: publicación y permisos de calificación. */
+  calificaciones: CalificacionesDeActividadVista;
 }
 
 export interface EntregaDetalleVista {
@@ -161,6 +175,8 @@ export interface EntregaDetalleVista {
     actividad: { id: string; titulo: string; asignaturaId: string; modalidad: ModalidadActividad };
     sujeto: SujetoEntregaVista;
     intentos: IntentoVista[];
+    calificacion: CalificacionDetalleVista | null;
+    calificaciones: CalificacionesDeActividadVista;
   };
 }
 
@@ -211,6 +227,7 @@ export class EntregasService {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly archivos: ArchivosService,
+    private readonly calificaciones: CalificacionesService,
   ) {}
 
   // ================================================================================ estudiante
@@ -260,6 +277,9 @@ export class EntregasService {
         })
       : [];
     const versiones = actividadIds.length ? await this.prisma.versionActividad.findMany({ where: { actividadId: { in: actividadIds } }, select: { actividadId: true, cambiadoEn: true, antes: true, despues: true } }) : [];
+    const notas = new Map(
+      await Promise.all(validas.map(async (m) => [m.id, await this.calificaciones.paraEstudiante(m.id, m.convocatoria.curso!.asignaturas.flatMap((a) => a.actividades.map((x) => x.id)))] as const)),
+    );
     return {
       cursos: validas.map((m) => {
         const c = m.convocatoria.curso!;
@@ -276,7 +296,7 @@ export class EntregasService {
               actividades: a.actividades.map((x) => {
                 const miGrupo = x.conjuntoId ? pertenencias.find((p) => p.matriculaId === m.id && p.conjuntoId === x.conjuntoId) : undefined;
                 const entrega = entregas.find((e) => e.actividadId === x.id && (x.modalidad === 'individual' ? e.matriculaId === m.id : !!miGrupo && e.grupoId === miGrupo.grupoId));
-                return this.resumenEstudiante(x, estado, m.estado, entrega?.intentos ?? [], x.modalidad === 'grupal' && !miGrupo, ahora, ultimaEdicionVisible(versiones.filter((v) => v.actividadId === x.id), x.fechaPublicacion));
+                return this.resumenEstudiante(x, estado, m.estado, entrega?.intentos ?? [], x.modalidad === 'grupal' && !miGrupo, ahora, ultimaEdicionVisible(versiones.filter((v) => v.actividadId === x.id), x.fechaPublicacion), notas.get(m.id)?.get(x.id)?.nota ?? null);
               }),
             })),
         };
@@ -355,7 +375,8 @@ export class EntregasService {
       }
     }
     const versiones = await this.prisma.versionActividad.findMany({ where: { actividadId }, select: { actividadId: true, cambiadoEn: true, antes: true, despues: true } });
-    const resumen = this.resumenEstudiante(a, conv.estado, m.estado, entrega?.intentos ?? [], a.modalidad === 'grupal' && !pertenencia, ahora, ultimaEdicionVisible(versiones, a.fechaPublicacion));
+    const calificacion = (await this.calificaciones.paraEstudiante(m.id, [actividadId])).get(actividadId) ?? null;
+    const resumen = this.resumenEstudiante(a, conv.estado, m.estado, entrega?.intentos ?? [], a.modalidad === 'grupal' && !pertenencia, ahora, ultimaEdicionVisible(versiones, a.fechaPublicacion), calificacion?.nota ?? null);
     const avisos: string[] = [];
     if (estadoDeCurso(conv.estado) === 'en_preparacion') avisos.push('El curso aún no ha comenzado.');
     if (resumen.sinGrupo) avisos.push('Esta actividad es grupal y todavía no estás en ningún grupo: pídele a tu tutor que te ubique.');
@@ -380,6 +401,7 @@ export class EntregasService {
       miGrupo,
       avisos,
       intentos: filas.map(intentoVista),
+      calificacion,
     };
   }
 
@@ -523,6 +545,7 @@ export class EntregasService {
       where: { actividadId },
       select: { id: true, matriculaId: true, grupoId: true, intentos: { orderBy: { numero: 'desc' }, select: { id: true, numero: true, enviadoEn: true, enviadoPor: { select: { nombres: true, apellidos: true, correo: true } } } } },
     });
+    const notas = await this.calificaciones.resumenesDeActividad(actividadId);
     const sujetos: SujetoEntregaVista[] = [];
     const sinGrupo: EntregasDeActividadVista['sinGrupo'] = [];
     const porDebajo: EntregasDeActividadVista['gruposPorDebajoDelMinimo'] = [];
@@ -537,6 +560,7 @@ export class EntregasService {
         intentosUsados: e?.intentos.length ?? 0,
         intentosPermitidos: permitidos,
         ultimoEnvio: ultimo ? { intentoId: ultimo.id, numero: ultimo.numero, enviadoEn: fechaHoraVista(ultimo.enviadoEn), enviadoPor: ultimo.enviadoPor } : null,
+        calificacion: e ? (notas.get(e.id) ?? null) : null,
       };
     };
     const matriculas = await this.prisma.matricula.findMany({
@@ -583,6 +607,7 @@ export class EntregasService {
       sujetos,
       sinGrupo,
       gruposPorDebajoDelMinimo: porDebajo,
+      calificaciones: await this.calificaciones.deActividad(a, conv.estado, quien.tipo === 'tutor', ahora),
     };
   }
 
@@ -602,6 +627,7 @@ export class EntregasService {
         intentosUsados: intentos.length,
         intentosPermitidos: resumen.actividad.intentosMaximos,
         ultimoEnvio: ultimo ? { intentoId: ultimo.id, numero: ultimo.numero, enviadoEn: fechaHoraVista(ultimo.enviadoEn), enviadoPor: { nombres: ultimo.enviadoPor.nombres, apellidos: ultimo.enviadoPor.apellidos, correo: ultimo.enviadoPor.correo } } : null,
+        calificacion: (await this.calificaciones.resumenesDeActividad(e.actividadId)).get(entregaId) ?? null,
       };
       if (e.matriculaId) {
         const m = await this.prisma.matricula.findUniqueOrThrow({ where: { id: e.matriculaId }, select: { estudiante: { select: { nombres: true, apellidos: true, correo: true } } } });
@@ -620,6 +646,8 @@ export class EntregasService {
         actividad: { id: resumen.actividad.id, titulo: resumen.actividad.titulo, asignaturaId: resumen.actividad.asignaturaId, modalidad: resumen.actividad.modalidad },
         sujeto,
         intentos: intentos.map(intentoVista),
+        calificacion: await this.calificaciones.detalleDeEntrega(entregaId),
+        calificaciones: resumen.calificaciones,
       },
     };
   }
@@ -714,6 +742,7 @@ export class EntregasService {
         intentosMaximos: true,
         asignaturaId: true,
         conjuntoId: true,
+        calificacionesPublicadasEn: true,
         conjunto: { select: { id: true, nombre: true, archivadoEn: true } },
         asignatura: { select: { curso: { select: { id: true, nombre: true, convocatoria: { select: { id: true, estado: true, programaId: true } } } } } },
       },
@@ -737,6 +766,7 @@ export class EntregasService {
     sinGrupo: boolean,
     ahora: Date,
     actualizada: Date | null,
+    nota: number | null,
   ): ActividadEstudianteResumen {
     const d = disponibilidad(x, ahora);
     const usados = intentos.length;
@@ -760,6 +790,7 @@ export class EntregasService {
       motivoSinEntrega: motivo,
       sinGrupo,
       actualizadaEn: actualizada ? fechaHoraVista(actualizada) : null,
+      nota,
     };
   }
 

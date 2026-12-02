@@ -12,8 +12,9 @@ import { RolesGuard } from '../auth/roles.guard.js';
 import { ProgramasService } from '../institucional/programas.service.js';
 import { ActividadesService } from './actividades.service.js';
 import { GestionActividadesController, MisActividadesController, TutorActividadesController } from './actividades.controller.js';
+import { CalificacionesService } from './calificaciones.service.js';
 import { EntregasService } from './entregas.service.js';
-import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, LimpiarTemporales, MensajeTamano, opcionesMulter } from './subida.js';
+import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentacion, LimpiarTemporales, MensajeTamano, opcionesMulter } from './subida.js';
 
 const jest = import.meta.jest;
 
@@ -33,6 +34,14 @@ describe('controladores de actividades (HTTP real con servicios simulados)', () 
     misActividades: jest.fn(async () => ({ cursos: [] })),
   };
   const actividades = { comprobarGestionPrevia: jest.fn(), agregarAdjunto: jest.fn(), indiceDeTutor: jest.fn(async () => ({ cursos: [] })) };
+  const calificaciones = {
+    calificar: jest.fn(async () => ({})),
+    penalizar: jest.fn(async () => ({})),
+    ajustar: jest.fn(async () => ({})),
+    comprobarCalificacionPrevia: jest.fn(),
+    agregarArchivo: jest.fn(async () => ({})),
+    porRevisar: jest.fn(async () => ({ entregas: [] })),
+  };
 
   beforeAll(async () => {
     @Global()
@@ -46,11 +55,13 @@ describe('controladores de actividades (HTTP real con servicios simulados)', () 
         RolesGuard,
         GuardiaEnvioIntento,
         GuardiaSubidaAdjunto,
+        GuardiaSubidaRetroalimentacion,
         MensajeTamano,
         LimpiarTemporales,
         { provide: AuthService, useValue: { validarSesion: async (token: string) => ({ sesionId: 's', usuario: usuarios[token] }) } },
         { provide: ActividadesService, useValue: actividades },
         { provide: EntregasService, useValue: entregas },
+        { provide: CalificacionesService, useValue: calificaciones },
         { provide: ProgramasService, useValue: { programasDeCoordinador: async () => [] } },
       ],
     })
@@ -70,6 +81,7 @@ describe('controladores de actividades (HTTP real con servicios simulados)', () 
     entregas.comprobarEnvioPrevio.mockResolvedValue({ convocatoriaId: 'c', matriculaId: 'm' });
     entregas.enviarIntento.mockResolvedValue({ intento: {}, actividad: {} });
     actividades.comprobarGestionPrevia.mockResolvedValue(undefined);
+    calificaciones.comprobarCalificacionPrevia.mockResolvedValue(undefined);
   });
 
   const como = (rol: keyof typeof usuarios) => ({ Cookie: `am_sesion=${rol}` });
@@ -152,6 +164,36 @@ describe('controladores de actividades (HTTP real con servicios simulados)', () 
     const adj = await request(app.getHttpServer()).post('/tutor/actividades/act1/adjuntos').set(como('tutor')).attach('archivo', Buffer.from('%PDF-1.4'), 'a.pdf');
     expect(adj.status).toBe(404);
     expect(actividades.agregarAdjunto).not.toHaveBeenCalled();
+    expect(archivosTemporales()).toBe(antes);
+  });
+
+  it('calificar: solo el tutor; el estudiante recibe 403 y el servicio no se llama', async () => {
+    const http = request(app.getHttpServer());
+    expect((await http.put('/tutor/entregas/e1/calificacion').set(como('alumno')).send({ intentoId: 'i1', nota: 80 })).status).toBe(403);
+    expect((await http.post('/tutor/actividades/a1/publicar-calificaciones').set(como('alumno'))).status).toBe(403);
+    expect((await http.get('/tutor/entregas-por-revisar').set(como('alumno'))).status).toBe(403);
+    expect(calificaciones.calificar).not.toHaveBeenCalled();
+  });
+
+  it('calificar valida la nota (0 a 100, 2 decimales) y pasa la sesión y la entrega al servicio', async () => {
+    const http = request(app.getHttpServer());
+    for (const nota of [101, -1, 85.555, 'ochenta']) {
+      expect((await http.put('/tutor/entregas/e1/calificacion').set(como('tutor')).send({ intentoId: 'i1', nota })).status).toBe(400);
+    }
+    expect((await http.put('/tutor/entregas/e1/calificacion').set(como('tutor')).send({ intentoId: 'i1', nota: 85.5, extra: 1 })).status).toBe(400);
+    const ok = await http.put('/tutor/entregas/e1/calificacion').set(como('tutor')).send({ intentoId: 'i1', nota: 85.5, retroalimentacion: 'Bien' });
+    expect(ok.status).toBe(200);
+    expect(calificaciones.calificar).toHaveBeenCalledWith(expect.objectContaining({ id: 'u-tutor' }), 'e1', { intentoId: 'i1', nota: 85.5, retroalimentacion: 'Bien' });
+    expect((await http.post('/tutor/entregas/e1/penalizacion').set(como('tutor')).send({ puntos: 5 })).status).toBe(400); // sin motivo
+    expect((await http.post('/tutor/entregas/e1/ajustes/m1').set(como('tutor')).send({ nota: 70 })).status).toBe(400); // sin justificación
+  });
+
+  it('la guardia de la retroalimentación rechaza ANTES de multer', async () => {
+    const antes = archivosTemporales();
+    calificaciones.comprobarCalificacionPrevia.mockRejectedValue(new NotFoundException({ error: 'no-encontrado', mensaje: 'La entrega no existe.' }));
+    const r = await request(app.getHttpServer()).post('/tutor/entregas/e1/retroalimentacion/archivos').set(como('tutor')).attach('archivo', Buffer.from('%PDF-1.4'), 'a.pdf');
+    expect(r.status).toBe(404);
+    expect(calificaciones.agregarArchivo).not.toHaveBeenCalled();
     expect(archivosTemporales()).toBe(antes);
   });
 });

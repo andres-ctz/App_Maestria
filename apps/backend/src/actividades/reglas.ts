@@ -119,3 +119,62 @@ export function motivoSinEntrega(
   if (intentosUsados >= permitidos) return 'intentos-agotados';
   return null;
 }
+
+// ================================================================================ calificación (fase B, D-160…D-167)
+
+/** D-166: se califica con el curso En curso o Finalizado; Suspendido y En preparación solo se consultan; Cancelado, D-159. */
+export type GestionCalificaciones = 'gestion' | 'lectura' | 'sin_acceso';
+
+export function gestionCalificaciones(estado: EstadoConvocatoria): GestionCalificaciones {
+  switch (estadoDeCurso(estado)) {
+    case 'en_curso':
+    case 'finalizado':
+      return 'gestion';
+    case 'en_preparacion':
+    case 'suspendido':
+      return 'lectura';
+    case 'cancelado':
+      return 'sin_acceso';
+  }
+}
+
+/** D-163: de 0 a 100 con hasta 2 decimales. Trabaja en centésimas para no arrastrar errores de coma flotante. */
+export function notaValida(n: unknown): n is number {
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 100) return false;
+  return Math.abs(Math.round(n * 100) - n * 100) < 1e-6;
+}
+
+/** Puntos de penalización válidos: más de 0 y hasta 100, con hasta 2 decimales (0 quita la penalización). */
+export function penalizacionValida(n: unknown): n is number {
+  return notaValida(n);
+}
+
+/** §10.6: la nota resultante es la original menos la penalización, nunca por debajo de 0 (en centésimas). */
+export function notaResultante(original: number, penalizacion: number): number {
+  return Math.max(Math.round(original * 100) - Math.round(penalizacion * 100), 0) / 100;
+}
+
+/** Una calificación en la que figura el estudiante, para decidir cuál cuenta (D-160). */
+export interface CandidataNota {
+  calificacionId: string;
+  sinEntrega: boolean;
+  /** Instante del intento que cuenta (nulo en «Sin entrega»). */
+  enviadoEn: Date | null;
+}
+
+/**
+ * D-160 (§10.8): si el estudiante figura en calificaciones de dos grupos, conserva la del grupo anterior, es decir, la entrega real
+ * cuyo intento que cuenta se envió primero. «Sin entrega» solo cuenta si no hay ninguna entrega real.
+ */
+export function calificacionQueCuenta<T extends CandidataNota>(candidatas: T[]): T | null {
+  const reales = candidatas.filter((c) => !c.sinEntrega && c.enviadoEn);
+  if (reales.length) {
+    return [...reales].sort((a, b) => a.enviadoEn!.getTime() - b.enviadoEn!.getTime() || a.calificacionId.localeCompare(b.calificacionId))[0]!;
+  }
+  return candidatas[0] ?? null;
+}
+
+/** La nota de un integrante: su ajuste individual si lo tiene (D-167), si no la resultante de la calificación. */
+export function notaDeIntegrante(nota: number, notaAjustada: number | null): number {
+  return notaAjustada ?? nota;
+}

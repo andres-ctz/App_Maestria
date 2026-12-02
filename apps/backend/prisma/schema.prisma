@@ -110,6 +110,10 @@ model Usuario {
   adjuntosActividad         ArchivoActividad[]              @relation("adjuntoAgregadoPor")
   cambiosDisponibilidad     CambioDisponibilidadActividad[] @relation("cambioDisponibilidadActor")
   intentosEnviados          IntentoEntrega[]                @relation("intentoEnviadoPor")
+  calificacionesHechas      Calificacion[]                  @relation("calificacionPor")
+  versionesCalificacion     VersionCalificacion[]           @relation("versionCalificacionPor")
+  retroalimentacionAgregada ArchivoRetroalimentacion[]      @relation("retroalimentacionAgregadaPor")
+  calificacionesPublicadas  Actividad[]                     @relation("calificacionesPublicadasPor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -470,11 +474,12 @@ model Archivo {
   subidoEn            DateTime      @default(now()) @map("subido_en") @db.Timestamptz(3)
   estado              EstadoArchivo @default(activo)
 
-  subidoPor        Usuario            @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
-  usos             ArchivoDocumento[]
-  matricula        Matricula?
-  adjuntoActividad ArchivoActividad?
-  archivoIntento   ArchivoIntento?
+  subidoPor         Usuario                   @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
+  usos              ArchivoDocumento[]
+  matricula         Matricula?
+  adjuntoActividad  ArchivoActividad?
+  archivoIntento    ArchivoIntento?
+  retroalimentacion ArchivoRetroalimentacion?
 
   @@index([subidoPorId])
   @@map("archivos")
@@ -732,18 +737,19 @@ model Matricula {
   creadoEn         DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn    DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  postulacion        Postulacion          @relation(fields: [postulacionId, convocatoriaId, estudianteId], references: [id, convocatoriaId, postulanteId], onDelete: Restrict)
-  convocatoria       Convocatoria         @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
-  estudiante         Usuario              @relation("matriculaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
-  asignacionCupo     AsignacionCupo       @relation(fields: [asignacionCupoId], references: [id], onDelete: Restrict)
-  responsable        Usuario              @relation("matriculaResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
-  comprobante        Archivo              @relation(fields: [comprobanteId], references: [id], onDelete: Restrict)
-  retiradaPor        Usuario?             @relation("matriculaRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
-  historial          HistorialMatricula[]
-  pertenenciasGrupo  PertenenciaGrupo[]
-  entregas           Entrega[]
-  intentosEnviados   IntentoEntrega[]
-  integrantesIntento IntegranteIntento[]
+  postulacion             Postulacion              @relation(fields: [postulacionId, convocatoriaId, estudianteId], references: [id, convocatoriaId, postulanteId], onDelete: Restrict)
+  convocatoria            Convocatoria             @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  estudiante              Usuario                  @relation("matriculaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  asignacionCupo          AsignacionCupo           @relation(fields: [asignacionCupoId], references: [id], onDelete: Restrict)
+  responsable             Usuario                  @relation("matriculaResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
+  comprobante             Archivo                  @relation(fields: [comprobanteId], references: [id], onDelete: Restrict)
+  retiradaPor             Usuario?                 @relation("matriculaRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
+  historial               HistorialMatricula[]
+  pertenenciasGrupo       PertenenciaGrupo[]
+  entregas                Entrega[]
+  intentosEnviados        IntentoEntrega[]
+  integrantesIntento      IntegranteIntento[]
+  integrantesCalificacion IntegranteCalificacion[]
 
   /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
   @@unique([postulacionId, convocatoriaId, estudianteId])
@@ -1026,7 +1032,7 @@ enum OrigenCambioDisponibilidad {
   @@map("origen_cambio_disponibilidad")
 }
 
-/// Fase B añadirá otros estados (calificado, etc.).
+/// La calificación vive en `calificaciones` (fase B): el intento enviado no cambia.
 enum EstadoIntento {
   enviado
 
@@ -1037,31 +1043,35 @@ enum EstadoIntento {
 /// y `modalidad = grupal` ⇔ conjunto de grupos (de la misma asignatura, por clave compuesta). Sin ponderación (D-132).
 /// `fechaPublicacion` y `fechaVencimiento` son instantes (la API los interpreta en America/Guayaquil).
 model Actividad {
-  id               String             @id @default(cuid())
-  asignaturaId     String             @map("asignatura_id")
-  titulo           String
-  descripcion      String?
-  instrucciones    String?
-  fechaPublicacion DateTime           @map("fecha_publicacion") @db.Timestamptz(3)
-  fechaVencimiento DateTime           @map("fecha_vencimiento") @db.Timestamptz(3)
-  intentosMaximos  Int                @map("intentos_maximos")
-  modalidad        ModalidadActividad
-  conjuntoId       String?            @map("conjunto_id")
-  estado           EstadoActividad    @default(borrador)
-  creadoPorId      String             @map("creado_por_id")
+  id                            String             @id @default(cuid())
+  asignaturaId                  String             @map("asignatura_id")
+  titulo                        String
+  descripcion                   String?
+  instrucciones                 String?
+  fechaPublicacion              DateTime           @map("fecha_publicacion") @db.Timestamptz(3)
+  fechaVencimiento              DateTime           @map("fecha_vencimiento") @db.Timestamptz(3)
+  intentosMaximos               Int                @map("intentos_maximos")
+  modalidad                     ModalidadActividad
+  conjuntoId                    String?            @map("conjunto_id")
+  estado                        EstadoActividad    @default(borrador)
+  creadoPorId                   String             @map("creado_por_id")
   /// Sube con cada cambio (el historial está en `versiones_actividad`).
-  version          Int                @default(1)
-  creadoEn         DateTime           @default(now()) @map("creado_en") @db.Timestamptz(3)
-  actualizadoEn    DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  version                       Int                @default(1)
+  /// D-161: las calificaciones se publican por actividad y la publicación no se retira.
+  calificacionesPublicadasEn    DateTime?          @map("calificaciones_publicadas_en") @db.Timestamptz(3)
+  calificacionesPublicadasPorId String?            @map("calificaciones_publicadas_por_id")
+  creadoEn                      DateTime           @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn                 DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  asignatura         Asignatura                      @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
-  conjunto           ConjuntoGrupos?                 @relation(fields: [conjuntoId, asignaturaId], references: [id, asignaturaId], onDelete: Restrict, onUpdate: Restrict)
-  creadoPor          Usuario                         @relation("actividadCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
-  versiones          VersionActividad[]
-  adjuntos           ArchivoActividad[]
-  cambios            CambioDisponibilidadActividad[]
-  entregas           Entrega[]                       @relation("entregaDeActividad")
-  entregasDeConjunto Entrega[]                       @relation("entregaConjuntoActividad")
+  asignatura                  Asignatura                      @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  conjunto                    ConjuntoGrupos?                 @relation(fields: [conjuntoId, asignaturaId], references: [id, asignaturaId], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor                   Usuario                         @relation("actividadCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  calificacionesPublicadasPor Usuario?                        @relation("calificacionesPublicadasPor", fields: [calificacionesPublicadasPorId], references: [id], onDelete: Restrict)
+  versiones                   VersionActividad[]
+  adjuntos                    ArchivoActividad[]
+  cambios                     CambioDisponibilidadActividad[]
+  entregas                    Entrega[]                       @relation("entregaDeActividad")
+  entregasDeConjunto          Entrega[]                       @relation("entregaConjuntoActividad")
 
   /// Claves compuestas de las entregas: la modalidad y el conjunto de la entrega son los de la actividad.
   @@unique([id, modalidad])
@@ -1148,6 +1158,7 @@ model Entrega {
   grupo             Grupo?           @relation(fields: [grupoId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
   conjunto          ConjuntoGrupos?  @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
   intentos          IntentoEntrega[]
+  calificacion      Calificacion?
 
   @@unique([actividadId, matriculaId])
   @@unique([actividadId, grupoId])
@@ -1174,7 +1185,10 @@ model IntentoEntrega {
   matriculaEnvia Matricula           @relation(fields: [matriculaEnviaId, enviadoPorId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
   archivos       ArchivoIntento[]
   integrantes    IntegranteIntento[]
+  calificaciones Calificacion[]
 
+  /// Clave compuesta de la calificación: el intento que cuenta es de su misma entrega.
+  @@unique([id, entregaId])
   @@unique([entregaId, numero])
   @@index([enviadoPorId])
   @@index([matriculaEnviaId])
@@ -1211,4 +1225,111 @@ model IntegranteIntento {
   @@index([pertenenciaId])
   @@index([matriculaId])
   @@map("integrantes_intento")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Calificación de entregas (§10.6, §10.7, §10.8). Fase B de §10: D-160…D-167.
+// ---------------------------------------------------------------------------------------------
+
+enum TipoCambioCalificacion {
+  calificada
+  nota_modificada
+  intento_cambiado
+  retroalimentacion
+  penalizacion
+  ajuste_individual
+  sin_entrega
+  archivo_agregado
+  archivo_retirado
+
+  @@map("tipo_cambio_calificacion")
+}
+
+/// La calificación de una entrega (una por entrega). `sinEntrega` (D-162) ⇔ sin intento, con nota 0 y sin penalización.
+/// Reglas en la migración: notas de 0 a 100 con 2 decimales (D-163); `nota = GREATEST(notaOriginal − penalizacion, 0)`; la
+/// penalización lleva motivo; el intento es de la misma entrega (clave compuesta, D-164). No se borra.
+model Calificacion {
+  id                 String   @id @default(cuid())
+  entregaId          String   @unique @map("entrega_id")
+  intentoId          String?  @map("intento_id")
+  sinEntrega         Boolean  @default(false) @map("sin_entrega")
+  notaOriginal       Decimal  @map("nota_original") @db.Decimal(5, 2)
+  penalizacion       Decimal  @default(0) @db.Decimal(5, 2)
+  motivoPenalizacion String?  @map("motivo_penalizacion")
+  /// Nota resultante (§10.6).
+  nota               Decimal  @db.Decimal(5, 2)
+  retroalimentacion  String?
+  /// Sube con cada cambio (el historial está en `versiones_calificacion`).
+  version            Int      @default(1)
+  calificadoPorId    String   @map("calificado_por_id")
+  creadoEn           DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn      DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  entrega       Entrega                    @relation(fields: [entregaId], references: [id], onDelete: Restrict)
+  intento       IntentoEntrega?            @relation(fields: [intentoId, entregaId], references: [id, entregaId], onDelete: Restrict, onUpdate: Restrict)
+  calificadoPor Usuario                    @relation("calificacionPor", fields: [calificadoPorId], references: [id], onDelete: Restrict)
+  integrantes   IntegranteCalificacion[]
+  versiones     VersionCalificacion[]
+  archivos      ArchivoRetroalimentacion[]
+
+  @@index([intentoId])
+  @@index([calificadoPorId])
+  @@map("calificaciones")
+}
+
+/// A quién se aplica la calificación (§10.8, D-167): la matrícula de la entrega individual o los integrantes de la fotografía del
+/// intento que cuenta (o del grupo al registrar «Sin entrega»). `notaAjustada` es el ajuste individual, siempre con justificación.
+/// Se rehace al cambiar el intento; el historial queda en `versiones_calificacion`.
+model IntegranteCalificacion {
+  id             String   @id @default(cuid())
+  calificacionId String   @map("calificacion_id")
+  matriculaId    String   @map("matricula_id")
+  notaAjustada   Decimal? @map("nota_ajustada") @db.Decimal(5, 2)
+  justificacion  String?
+
+  calificacion Calificacion @relation(fields: [calificacionId], references: [id], onDelete: Restrict)
+  matricula    Matricula    @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+
+  @@unique([calificacionId, matriculaId])
+  @@index([matriculaId])
+  @@map("integrantes_calificacion")
+}
+
+/// Historial de la calificación (§10.7): cada cambio con su motivo y el estado antes y después. Inmutable.
+model VersionCalificacion {
+  id             String                 @id @default(cuid())
+  calificacionId String                 @map("calificacion_id")
+  version        Int
+  tipo           TipoCambioCalificacion
+  cambiadoPorId  String                 @map("cambiado_por_id")
+  cambiadoEn     DateTime               @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo         String?
+  antes          Json?
+  despues        Json
+
+  calificacion Calificacion @relation(fields: [calificacionId], references: [id], onDelete: Restrict)
+  cambiadoPor  Usuario      @relation("versionCalificacionPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([calificacionId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_calificacion")
+}
+
+/// Archivos de la retroalimentación (D-165): hasta 5 vigentes (lo comprueba el servicio). Retirar no borra.
+model ArchivoRetroalimentacion {
+  id             String    @id @default(cuid())
+  calificacionId String    @map("calificacion_id")
+  archivoId      String    @unique @map("archivo_id")
+  vigente        Boolean   @default(true)
+  agregadoPorId  String    @map("agregado_por_id")
+  creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  retiradoEn     DateTime? @map("retirado_en") @db.Timestamptz(3)
+
+  calificacion Calificacion @relation(fields: [calificacionId], references: [id], onDelete: Restrict)
+  archivo      Archivo      @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+  agregadoPor  Usuario      @relation("retroalimentacionAgregadaPor", fields: [agregadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([calificacionId, vigente])
+  @@index([agregadoPorId])
+  @@map("archivos_retroalimentacion")
 }

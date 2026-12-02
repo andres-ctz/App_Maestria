@@ -8,10 +8,11 @@ import { RolesGuard } from '../auth/roles.guard.js';
 import { InstitucionalModule } from '../institucional/institucional.module.js';
 import { ActividadesService } from './actividades.service.js';
 import { GestionActividadesController, MisActividadesController, TutorActividadesController } from './actividades.controller.js';
+import { CalificacionesService } from './calificaciones.service.js';
 import { EntregasService } from './entregas.service.js';
-import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, LimpiarTemporales, MensajeTamano, opcionesMulter } from './subida.js';
+import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentacion, LimpiarTemporales, MensajeTamano, opcionesMulter } from './subida.js';
 
-/** Actividades y entregas (§10), fase A: sin calificación ni extensiones. */
+/** Actividades y entregas (§10): fase A (actividades y entregas) y fase B (calificación); las extensiones llegan en la fase C. */
 @Module({
   imports: [
     AuthModule,
@@ -21,6 +22,6 @@ import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, LimpiarTemporales, MensajeTa
     MulterModule.registerAsync({ inject: [ConfigService], useFactory: (config: ConfigService) => opcionesMulter(config) }),
   ],
   controllers: [TutorActividadesController, MisActividadesController, GestionActividadesController],
-  providers: [ActividadesService, EntregasService, RolesGuard, GuardiaEnvioIntento, GuardiaSubidaAdjunto, MensajeTamano, LimpiarTemporales],
+  providers: [ActividadesService, EntregasService, CalificacionesService, RolesGuard, GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentacion, MensajeTamano, LimpiarTemporales],
 })
 export class ActividadesModule {}

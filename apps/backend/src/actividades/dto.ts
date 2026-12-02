@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { REGEX_FECHA_HORA_LOCAL } from '../comun/zona-horaria.js';
 
 /** Límites de D-146 (provisional). */
@@ -90,4 +90,82 @@ export class AdjuntoCambioDto {
   @IsString()
   @MaxLength(500)
   motivo?: string;
+}
+
+// ================================================================================ calificación (fase B)
+
+/** D-165: comentario de retroalimentación y archivos. */
+export const MAX_RETROALIMENTACION = 5000;
+export const MAX_ARCHIVOS_RETROALIMENTACION = 5;
+
+const MENSAJE_NOTA = 'La nota va de 0 a 100, con hasta 2 decimales.';
+
+/** Calificar (PUT): el intento que cuenta (D-164), la nota original y el comentario. Sin comentario, se quita. */
+export class CalificarDto {
+  @IsString()
+  @MaxLength(40)
+  intentoId!: string;
+
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false }, { message: MENSAJE_NOTA })
+  @Min(0, { message: MENSAJE_NOTA })
+  @Max(100, { message: MENSAJE_NOTA })
+  nota!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_RETROALIMENTACION)
+  retroalimentacion?: string | null;
+
+  /** Obligatorio tras publicar, al cambiar de intento o al reemplazar un «Sin entrega» (D-161, D-164); lo comprueba el servicio. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  motivo?: string | null;
+}
+
+/** §10.6: penalización en puntos, siempre con motivo. 0 la quita. */
+export class PenalizacionDto {
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false }, { message: 'La penalización va de 0 a 100 puntos, con hasta 2 decimales.' })
+  @Min(0, { message: 'La penalización no puede ser negativa.' })
+  @Max(100, { message: 'La penalización va de 0 a 100 puntos.' })
+  puntos!: number;
+
+  @IsString()
+  @MinLength(3, { message: 'Escribe el motivo.' })
+  @MaxLength(500)
+  motivo!: string;
+}
+
+/** D-167: nota individual en una actividad grupal; `nota: null` quita el ajuste. Siempre con justificación. */
+export class AjusteDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false }, { message: MENSAJE_NOTA })
+  @Min(0, { message: MENSAJE_NOTA })
+  @Max(100, { message: MENSAJE_NOTA })
+  nota?: number | null;
+
+  @IsString()
+  @MinLength(3, { message: 'Escribe la justificación.' })
+  @MaxLength(500)
+  justificacion!: string;
+}
+
+/** D-162: «Sin entrega» para todos los que faltan o para un sujeto (matrícula en la individual, grupo en la grupal). */
+export class SinEntregaDto {
+  @IsOptional()
+  @IsBoolean()
+  todos?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  matriculaId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  grupoId?: string;
 }

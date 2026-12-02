@@ -38,8 +38,8 @@ Detectadas al comparar ambos documentos. «No lo menciona» significa que el v0.
 - **Cierre y publicación de calificaciones:** §12 solo menciona al administrador; falta definir el papel del coordinador. *(Módulo 12)*
 
 ## E. Detectadas durante la Fase 2 (backend)
-> [!todo] Confirmar con el usuario
-> D-142…D-159 (actividades, fase A, 02/12/2026) se aplicaron como provisionales. Queda abierto para la fase B: si un estudiante cambia de grupo tras entregar y tiene entregas de dos grupos en la misma actividad, ¿cuál cuenta?
+> [!info] Resuelto el 02/12/2026
+> D-142…D-159 (actividades, fase A) quedaron confirmadas. La entrega que cuenta cuando un estudiante cambió de grupo se resolvió con D-160.
 
 Los tres pendientes del curso (Suspendida, ediciones En curso y nombre según el estado) se resolvieron con D-128…D-130 (02/12/2026).
 
