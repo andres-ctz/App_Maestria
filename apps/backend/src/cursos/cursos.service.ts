@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { conflicto, deFecha, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
+import { leerEstadoBloqueando } from './estructura.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { AsignaturaDto, CursoDto, FiltroCursosDto, ModuloDto } from './dto.js';
@@ -57,6 +58,13 @@ export interface CursoVista extends CursoBase {
   modulos: ModuloVista[];
   /** Asignaturas que no están en ningún módulo. */
   asignaturasDirectas: AsignaturaVista[];
+}
+
+/** Nombre normalizado; si solo eran espacios queda vacío y es un 400 (no un 500 de la base). */
+function nombreDe(valor: string): string {
+  const nombre = textoObligatorio(valor);
+  if (!nombre) throw solicitudIncorrecta('nombre-vacio', 'Escribe el nombre.');
+  return nombre;
 }
 
 /** Lo que ve el estudiante: la estructura, sin datos internos. */
@@ -205,7 +213,7 @@ export class CursosService {
       const ctx = await this.contextoDeCurso(tx, id, programasCoordinador);
       this.exigir(ctx.estado, 'editar');
       const actual = await tx.curso.findUniqueOrThrow({ where: { id }, select: { nombre: true, descripcion: true } });
-      const datos = { nombre: textoObligatorio(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null };
+      const datos = { nombre: nombreDe(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null };
       await tx.curso.update({ where: { id }, data: datos });
       await this.auditoria.registrar(
         { actorId: actor.id, accion: 'curso.editado', recurso: 'curso', recursoId: id, valorAnterior: actual, valorNuevo: datos, direccionIp: actor.direccionIp },
@@ -222,7 +230,7 @@ export class CursosService {
       const ctx = await this.contextoDeCurso(tx, cursoId, programasCoordinador);
       this.exigir(ctx.estado, 'crear');
       const orden = dto.orden ?? (await this.siguienteOrdenModulo(tx, cursoId));
-      const datos = { cursoId, nombre: textoObligatorio(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null, orden };
+      const datos = { cursoId, nombre: nombreDe(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null, orden };
       const m = await this.conNombreUnico(() => tx.moduloCurso.create({ data: datos, select: { id: true } }), 'módulo', datos.nombre);
       await this.auditoria.registrar(
         { actorId: actor.id, accion: 'modulo.creado', recurso: 'modulo', recursoId: m.id, valorNuevo: datos, direccionIp: actor.direccionIp },
@@ -237,7 +245,7 @@ export class CursosService {
     const cursoId = await this.prisma.$transaction(async (tx) => {
       const { modulo, estado } = await this.contextoDeModulo(tx, id, programasCoordinador);
       this.exigir(estado, 'editar');
-      const datos = { nombre: textoObligatorio(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null, orden: dto.orden ?? modulo.orden };
+      const datos = { nombre: nombreDe(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null, orden: dto.orden ?? modulo.orden };
       await this.conNombreUnico(() => tx.moduloCurso.update({ where: { id }, data: datos }), 'módulo', datos.nombre);
       await this.auditoria.registrar(
         {
@@ -292,7 +300,7 @@ export class CursosService {
       const moduloId = dto.moduloId ?? null;
       if (moduloId) await this.comprobarModulo(tx, moduloId, cursoId);
       const orden = dto.orden ?? (await this.siguienteOrdenAsignatura(tx, cursoId, moduloId));
-      const datos = { cursoId, moduloId, nombre: textoObligatorio(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null, orden };
+      const datos = { cursoId, moduloId, nombre: nombreDe(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null, orden };
       const a = await this.conNombreUnico(() => tx.asignatura.create({ data: datos, select: { id: true } }), 'asignatura', datos.nombre);
       await this.auditoria.registrar(
         { actorId: actor.id, accion: 'asignatura.creada', recurso: 'asignatura', recursoId: a.id, valorNuevo: datos, direccionIp: actor.direccionIp },
@@ -312,7 +320,7 @@ export class CursosService {
       this.exigir(estado, mueve ? 'mover' : 'editar');
       if (destino && mueve) await this.comprobarModulo(tx, destino, asignatura.cursoId);
       const orden = dto.orden ?? (mueve ? await this.siguienteOrdenAsignatura(tx, asignatura.cursoId, destino) : asignatura.orden);
-      const datos = { moduloId: destino, nombre: textoObligatorio(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null, orden };
+      const datos = { moduloId: destino, nombre: nombreDe(dto.nombre), descripcion: textoOpcional(dto.descripcion) ?? null, orden };
       await this.conNombreUnico(() => tx.asignatura.update({ where: { id }, data: datos }), 'asignatura', datos.nombre);
       await this.auditoria.registrar(
         {
@@ -363,29 +371,29 @@ export class CursosService {
   }
 
   private async contextoDeCurso(tx: Prisma.TransactionClient, id: string, alcance?: string[]): Promise<Contexto> {
-    const c = await tx.curso.findUnique({ where: { id }, select: { id: true, convocatoria: { select: { estado: true, programaId: true } } } });
+    const c = await tx.curso.findUnique({ where: { id }, select: { id: true, convocatoria: { select: { id: true, programaId: true } } } });
     if (!c || (alcance && !alcance.includes(c.convocatoria.programaId))) throw noEncontrado('El curso no existe.');
-    return { cursoId: c.id, estado: c.convocatoria.estado };
+    return { cursoId: c.id, estado: await leerEstadoBloqueando(tx, c.convocatoria.id) };
   }
 
   private async contextoDeModulo(tx: Prisma.TransactionClient, id: string, alcance?: string[]) {
     const m = await tx.moduloCurso.findUnique({
       where: { id },
-      select: { id: true, cursoId: true, nombre: true, descripcion: true, orden: true, curso: { select: { convocatoria: { select: { estado: true, programaId: true } } } } },
+      select: { id: true, cursoId: true, nombre: true, descripcion: true, orden: true, curso: { select: { convocatoria: { select: { id: true, programaId: true } } } } },
     });
     if (!m || (alcance && !alcance.includes(m.curso.convocatoria.programaId))) throw noEncontrado('El módulo no existe.');
     const { curso, ...modulo } = m;
-    return { modulo, estado: curso.convocatoria.estado };
+    return { modulo, estado: await leerEstadoBloqueando(tx, curso.convocatoria.id) };
   }
 
   private async contextoDeAsignatura(tx: Prisma.TransactionClient, id: string, alcance?: string[]) {
     const a = await tx.asignatura.findUnique({
       where: { id },
-      select: { id: true, cursoId: true, moduloId: true, nombre: true, descripcion: true, orden: true, curso: { select: { convocatoria: { select: { estado: true, programaId: true } } } } },
+      select: { id: true, cursoId: true, moduloId: true, nombre: true, descripcion: true, orden: true, curso: { select: { convocatoria: { select: { id: true, programaId: true } } } } },
     });
     if (!a || (alcance && !alcance.includes(a.curso.convocatoria.programaId))) throw noEncontrado('La asignatura no existe.');
     const { curso, ...asignatura } = a;
-    return { asignatura, estado: curso.convocatoria.estado };
+    return { asignatura, estado: await leerEstadoBloqueando(tx, curso.convocatoria.id) };
   }
 
   /** §19, regla 6: el módulo debe ser del mismo curso. La clave foránea compuesta lo garantiza también en la base. */

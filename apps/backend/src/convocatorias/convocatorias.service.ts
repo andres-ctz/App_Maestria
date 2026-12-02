@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, type EstadoCatalogo, type EstadoConvocatoria, type Modalidad } from '../generated/prisma/client.js';
 import { bloquearConvocatoria, contarOcupados } from '../admisiones/cupos.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { copiarEstructura, crearCursoDeConvocatoria } from '../cursos/estructura.js';
+import { copiarEstructura, crearCursoDeConvocatoria, leerEstadoBloqueando } from '../cursos/estructura.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -542,6 +542,7 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
         select: { id: true },
       });
       // D-076 y D-079: el curso de la copia nace con ella y recibe la estructura del curso de origen (sin matrículas ni tutores).
+      await leerEstadoBloqueando(tx, origen.id); // lectura consistente de la estructura de origen
       const cursoOrigen = await tx.curso.findUnique({ where: { convocatoriaId: origen.id }, select: { id: true } });
       const cursoId = await crearCursoDeConvocatoria(tx, { id: c.id, nombre, descripcion: origen.descripcion }, cursoOrigen?.id ?? null);
       const copiados = cursoOrigen ? await copiarEstructura(tx, cursoOrigen.id, cursoId) : { modulos: 0, asignaturas: 0 };

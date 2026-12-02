@@ -8,6 +8,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { AsignaturasController, CursosController, MiCursoController, ModulosController } from './cursos.controller.js';
 import { CursosService } from './cursos.service.js';
 import { edicionDeEstructura, estadoDeCurso } from './estado.js';
+import { copiarEstructura } from './estructura.js';
 
 const jest = import.meta.jest;
 const admin = { id: 'u-admin', direccionIp: '::1' };
@@ -25,7 +26,7 @@ async function codigo(promesa: Promise<unknown>): Promise<string> {
   throw new Error('Se esperaba un error');
 }
 
-const conv = (estado: EstadoConvocatoria = 'borrador', programaId = 'p1') => ({ estado, programaId });
+const conv = (estado: EstadoConvocatoria = 'borrador', programaId = 'p1') => ({ id: 'c1', estado, programaId });
 const sel = { id: true };
 
 function servicio() {
@@ -48,6 +49,13 @@ function servicio() {
       delete: jest.fn(),
     },
     matricula: { findMany: jest.fn(async () => [] as unknown[]) },
+    // El estado se lee con SELECT … FOR SHARE: aquí sale de la entidad que acaba de devolver su findUnique.
+    $queryRaw: jest.fn(async () => {
+      const lecturas = [db.curso.findUnique, db.moduloCurso.findUnique, db.asignatura.findUnique].filter((f) => f.mock.calls.length);
+      const ultima = lecturas.sort((a, b) => Math.max(...b.mock.invocationCallOrder) - Math.max(...a.mock.invocationCallOrder))[0]!;
+      const entidad = (await ultima.mock.results.at(-1)!.value) as { convocatoria?: { estado: EstadoConvocatoria }; curso?: { convocatoria: { estado: EstadoConvocatoria } } };
+      return [{ estado: (entidad.convocatoria ?? entidad.curso!.convocatoria).estado }];
+    }),
     $transaction: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(db)),
   };
   const auditoria = { registrar: jest.fn() };
@@ -331,6 +339,75 @@ describe('reglas de módulos y asignaturas (D-081, §19.6)', () => {
     db.asignatura.findUnique.mockResolvedValue(asignaturaDe('borrador', 'm1'));
     await s.editarAsignatura(admin, 'a1', { nombre: 'Redacción', moduloId: null });
     expect(db.asignatura.update).toHaveBeenCalledWith({ where: { id: 'a1' }, data: { moduloId: null, nombre: 'Redacción', descripcion: null, orden: 1 } });
+  });
+});
+
+describe('bloqueo de la convocatoria (carrera con cambiarEstado)', () => {
+  it('antes de comprobar el estado y de escribir, bloquea la convocatoria con FOR SHARE (nunca FOR UPDATE)', async () => {
+    const { s, db } = servicio();
+    db.curso.findUnique.mockResolvedValue(cursoDe('borrador'));
+    db.moduloCurso.findUnique.mockResolvedValue(moduloDe('borrador'));
+    db.asignatura.findUnique.mockResolvedValue(asignaturaDe('borrador'));
+    const orden = (f: { mock: { invocationCallOrder: number[] } }) => f.mock.invocationCallOrder[0]!;
+    const casos: [string, () => Promise<unknown>, { mock: { invocationCallOrder: number[] } }][] = [
+      ['crearModulo', () => s.crearModulo(admin, 'k1', { nombre: 'Nuevo' }), db.moduloCurso.create],
+      ['editarModulo', () => s.editarModulo(admin, 'm1', { nombre: 'Otro' }), db.moduloCurso.update],
+      ['crearAsignatura', () => s.crearAsignatura(admin, 'k1', { nombre: 'Nueva' }), db.asignatura.create],
+      ['editarAsignatura', () => s.editarAsignatura(admin, 'a1', { nombre: 'Otra' }), db.asignatura.update],
+      ['quitarAsignatura', () => s.quitarAsignatura(admin, 'a1'), db.asignatura.delete],
+    ];
+    for (const [, accion, escritura] of casos) {
+      db.$queryRaw.mockClear();
+      await accion();
+      expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(orden(db.$queryRaw)).toBeLessThan(orden(escritura));
+    }
+    const sql = (db.$queryRaw.mock.calls[0] as unknown as [string[]])[0].join(' ');
+    expect(sql).toContain('FOR SHARE');
+    expect(sql).not.toContain('FOR UPDATE');
+  });
+
+  it('si el estado leído con el bloqueo es solo lectura, rechaza sin escribir', async () => {
+    const { s, db } = servicio();
+    db.curso.findUnique.mockResolvedValue(cursoDe('cerrada'));
+    await expect(codigo(s.crearModulo(admin, 'k1', { nombre: 'Nuevo' }))).resolves.toBe('estructura-solo-lectura');
+    expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(db.moduloCurso.create).not.toHaveBeenCalled();
+  });
+
+  it('una convocatoria que desaparece entre la lectura y el bloqueo es 404', async () => {
+    const { s, db } = servicio();
+    db.curso.findUnique.mockResolvedValue(cursoDe());
+    db.$queryRaw.mockResolvedValueOnce([]);
+    await expect(codigo(s.crearModulo(admin, 'k1', { nombre: 'Nuevo' }))).resolves.toBe('no-encontrado');
+  });
+});
+
+describe('nombres en blanco (400, no 500)', () => {
+  it('un nombre de solo espacios es 400 nombre-vacio en curso, módulo y asignatura', async () => {
+    const { s, db } = servicio();
+    db.curso.findUnique.mockResolvedValue(cursoDe());
+    db.moduloCurso.findUnique.mockResolvedValue(moduloDe());
+    db.asignatura.findUnique.mockResolvedValue(asignaturaDe());
+    const vacio = ' \t  ';
+    await expect(codigo(s.editarCurso(admin, 'k1', { nombre: vacio }))).resolves.toBe('nombre-vacio');
+    await expect(codigo(s.crearModulo(admin, 'k1', { nombre: vacio }))).resolves.toBe('nombre-vacio');
+    await expect(codigo(s.editarModulo(admin, 'm1', { nombre: vacio }))).resolves.toBe('nombre-vacio');
+    await expect(codigo(s.crearAsignatura(admin, 'k1', { nombre: vacio }))).resolves.toBe('nombre-vacio');
+    await expect(codigo(s.editarAsignatura(admin, 'a1', { nombre: vacio }))).resolves.toBe('nombre-vacio');
+    expect(db.moduloCurso.create).not.toHaveBeenCalled();
+    expect(db.asignatura.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('copia de la estructura', () => {
+  it('una asignatura cuyo módulo no se copió es un 409 (no se deja sin módulo en silencio)', async () => {
+    const tx = {
+      moduloCurso: { findMany: jest.fn(async () => [{ id: 'm1', nombre: 'A', descripcion: null, orden: 1 }]), create: jest.fn(async () => ({ id: 'n1' })) },
+      asignatura: { findMany: jest.fn(async () => [{ moduloId: 'm2', nombre: 'X', descripcion: null, orden: 1 }]), createMany: jest.fn() },
+    };
+    await expect(codigo(copiarEstructura(tx as never, 'k1', 'k2'))).resolves.toBe('estructura-inconsistente');
+    expect(tx.asignatura.createMany).not.toHaveBeenCalled();
   });
 });
 

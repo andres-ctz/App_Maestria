@@ -790,7 +790,8 @@ model ModuloCurso {
 
   /// Necesario para la clave foránea compuesta de las asignaturas (§19, regla 6).
   @@unique([id, cursoId])
-  @@unique([cursoId, nombre])
+  /// El nombre es único por curso sin distinguir mayúsculas: índice único sobre (curso_id, lower(nombre)) creado por SQL en la migración
+  /// 20261201210000 (Prisma no modela índices de expresión; `migrate diff` los ignora).
   @@index([cursoId, orden])
   @@map("modulos_curso")
 }
@@ -809,7 +810,7 @@ model Asignatura {
   curso  Curso        @relation(fields: [cursoId], references: [id], onDelete: Restrict)
   modulo ModuloCurso? @relation(fields: [moduloId, cursoId], references: [id, cursoId], onDelete: Restrict)
 
-  @@unique([cursoId, nombre])
+  /// Único por curso sin distinguir mayúsculas: índice de expresión creado por SQL (ver ModuloCurso).
   @@index([cursoId, moduloId, orden])
   @@map("asignaturas")
 }

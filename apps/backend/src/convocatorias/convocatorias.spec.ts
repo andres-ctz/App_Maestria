@@ -280,6 +280,14 @@ describe('ConvocatoriasService', () => {
     );
   });
 
+  it('duplicar bloquea la convocatoria de origen (FOR SHARE) antes de leer su estructura', async () => {
+    const { s, prisma, tx } = servicio();
+    prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'cerrada' }));
+    await s.duplicar(admin, 'c1');
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.curso.findUnique.mock.invocationCallOrder[0]!);
+  });
+
   it('duplicar una convocatoria sin curso de origen crea igualmente el curso de la copia', async () => {
     const { s, prisma, tx } = servicio();
     prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'cerrada' }));

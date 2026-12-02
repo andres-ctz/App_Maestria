@@ -1,9 +1,20 @@
-import type { Prisma } from '../generated/prisma/client.js';
+import type { EstadoConvocatoria, Prisma } from '../generated/prisma/client.js';
+import { conflicto, noEncontrado } from '../institucional/comun.js';
 
 /**
  * Funciones compartidas con convocatorias (crear y duplicar): son funciones y no un servicio para que
  * `ConvocatoriasModule` no dependa de `CursosModule` (evita ciclos de módulos).
  */
+
+/**
+ * Bloquea la fila de la convocatoria con FOR SHARE (no impide otras escrituras de estructura, pero sí que
+ * `cambiarEstado` la actualice hasta terminar la transacción) y devuelve su estado leído en esa misma consulta.
+ */
+export async function leerEstadoBloqueando(tx: Prisma.TransactionClient, convocatoriaId: string): Promise<EstadoConvocatoria> {
+  const filas = await tx.$queryRaw<{ estado: EstadoConvocatoria }[]>`SELECT estado::text AS estado FROM convocatorias WHERE id = ${convocatoriaId} FOR SHARE`;
+  if (!filas[0]) throw noEncontrado('La convocatoria no existe.');
+  return filas[0].estado;
+}
 
 /** D-076 y D-078: el curso nace con la convocatoria y copia su nombre y descripción. */
 export async function crearCursoDeConvocatoria(
@@ -46,7 +57,7 @@ export async function copiarEstructura(
     await tx.asignatura.createMany({
       data: asignaturas.map((a) => ({
         cursoId: nuevoCursoId,
-        moduloId: a.moduloId ? (nuevoId.get(a.moduloId) ?? null) : null,
+        moduloId: a.moduloId ? moduloCopiado(nuevoId, a.moduloId) : null,
         nombre: a.nombre,
         descripcion: a.descripcion,
         orden: a.orden,
@@ -54,4 +65,13 @@ export async function copiarEstructura(
     });
   }
   return { modulos: modulos.length, asignaturas: asignaturas.length };
+}
+
+/** Una asignatura nunca se copia «sin módulo» por una lectura inconsistente: se avisa para reintentar. */
+function moduloCopiado(nuevoId: Map<string, string>, moduloId: string): string {
+  const copia = nuevoId.get(moduloId);
+  if (!copia) {
+    throw conflicto('estructura-inconsistente', 'La estructura del curso de origen cambió mientras se copiaba. Inténtalo de nuevo.');
+  }
+  return copia;
 }

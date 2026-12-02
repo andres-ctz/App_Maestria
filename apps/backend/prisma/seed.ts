@@ -258,19 +258,21 @@ async function asegurarCurso(convocatoriaId: string): Promise<string | null> {
 
 /** Estructura de ejemplo del curso de Valeria (§9): un módulo con dos asignaturas y una asignatura directa. Idempotente. */
 async function sembrarEstructuraCurso(cursoId: string): Promise<void> {
-  const modulo = await prisma.moduloCurso.upsert({
-    where: { cursoId_nombre: { cursoId, nombre: 'Fundamentos' } },
-    create: { cursoId, nombre: 'Fundamentos', descripcion: 'Bases de escritura y de investigación. Datos ficticios.', orden: 1 },
-    update: {},
-    select: { id: true },
-  });
+  // El único por nombre es un índice sin distinguir mayúsculas (D-081): Prisma no lo modela, por eso no hay upsert.
+  const modulo =
+    (await prisma.moduloCurso.findFirst({ where: { cursoId, nombre: { equals: 'Fundamentos', mode: 'insensitive' } }, select: { id: true } })) ??
+    (await prisma.moduloCurso.create({
+      data: { cursoId, nombre: 'Fundamentos', descripcion: 'Bases de escritura y de investigación. Datos ficticios.', orden: 1 },
+      select: { id: true },
+    }));
   const asignaturas = [
     { nombre: 'Redacción Académica', moduloId: modulo.id, orden: 1, descripcion: 'Estructura de textos académicos y citación.' },
     { nombre: 'Metodología de la Investigación', moduloId: modulo.id, orden: 2, descripcion: 'Diseño de una investigación y fuentes.' },
     { nombre: 'Estadística Básica', moduloId: null, orden: 1, descripcion: 'Estadística descriptiva para el curso.' },
   ];
   for (const a of asignaturas) {
-    await prisma.asignatura.upsert({ where: { cursoId_nombre: { cursoId, nombre: a.nombre } }, create: { cursoId, ...a }, update: {}, select: { id: true } });
+    const existe = await prisma.asignatura.findFirst({ where: { cursoId, nombre: { equals: a.nombre, mode: 'insensitive' } }, select: { id: true } });
+    if (!existe) await prisma.asignatura.create({ data: { cursoId, ...a }, select: { id: true } });
   }
 }
 

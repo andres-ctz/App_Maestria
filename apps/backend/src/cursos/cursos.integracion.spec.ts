@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import dotenv from 'dotenv';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
@@ -8,6 +8,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CursosService } from './cursos.service.js';
+import { leerEstadoBloqueando } from './estructura.js';
 
 /**
  * Cursos, módulos y asignaturas contra la base de datos local. Solo con PRUEBAS_BD=true:
@@ -237,5 +238,39 @@ describeBd('Cursos — restricciones de PostgreSQL y servicios (base local)', ()
     expect(await prisma.matricula.count({ where: { convocatoriaId: copia.id } })).toBe(0);
     const auditoria = await prisma.auditoria.findFirstOrThrow({ where: { accion: 'curso.creado', recursoId: cursoCopia.id } });
     expect(auditoria.valorNuevo).toMatchObject({ origenId: curso.id, modulos: 2, asignaturas: 4 });
+  });
+
+  it('el nombre es único por curso sin distinguir mayúsculas: «Estadística» y «estadística» es 409 (D-081)', async () => {
+    const { curso } = await nuevaConvocatoria();
+    await cursos.crearAsignatura(actor, curso.id, { nombre: 'Estadística' });
+    await expect(cursos.crearAsignatura(actor, curso.id, { nombre: 'estadística' })).rejects.toMatchObject({ response: { error: 'nombre-duplicado' } });
+    await cursos.crearModulo(actor, curso.id, { nombre: 'Fundamentos' });
+    await expect(cursos.crearModulo(actor, curso.id, { nombre: 'FUNDAMENTOS' })).rejects.toMatchObject({ response: { error: 'nombre-duplicado' } });
+    // Editarse a sí misma con otra capitalización sí se puede.
+    const propia = await prisma.asignatura.findFirstOrThrow({ where: { cursoId: curso.id }, select: { id: true } });
+    await expect(cursos.editarAsignatura(actor, propia.id, { nombre: 'ESTADÍSTICA' })).resolves.toBeDefined();
+  });
+
+  it('un nombre de solo espacios es 400 y no deja nada escrito', async () => {
+    const { curso } = await nuevaConvocatoria();
+    await expect(cursos.crearModulo(actor, curso.id, { nombre: '    ' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(cursos.crearAsignatura(actor, curso.id, { nombre: ' \t ' })).rejects.toBeInstanceOf(BadRequestException);
+    expect(await prisma.moduloCurso.count({ where: { cursoId: curso.id } })).toBe(0);
+  });
+
+  it('con el bloqueo compartido de la convocatoria, un cambio de estado espera a que termine la escritura de estructura', async () => {
+    const { convocatoriaId } = await nuevaConvocatoria();
+    let cambio: Promise<unknown> | undefined;
+    let terminoCambio = false;
+    await prisma.$transaction(async (tx) => {
+      expect(await leerEstadoBloqueando(tx, convocatoriaId)).toBe('borrador');
+      cambio = prisma.convocatoria.update({ where: { id: convocatoriaId }, data: { estado: 'cancelada' } }).then(() => {
+        terminoCambio = true;
+      });
+      await new Promise((r) => setTimeout(r, 400));
+      expect(terminoCambio).toBe(false); // sigue esperando el FOR SHARE
+    });
+    await cambio;
+    expect(terminoCambio).toBe(true);
   });
 });
