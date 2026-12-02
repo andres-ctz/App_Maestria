@@ -23,8 +23,9 @@ El alcance lo delimitan las asignaciones: el coordinador ve **sus programas**; e
 | Postulación: revisar documentos y pedir correcciones | Global | Sus programas | — | — | §6.5 |
 | Decisiones de admisión y cupos | Global | Sus programas | — | — | §2.3, §7 |
 | Ofertas de vacante | Global (D-037) | Gestiona, fija el plazo y anula con motivo (sus programas) | — | Acepta o rechaza las propias | §7.4, D-019, D-032 |
-| Matrículas | Global | Sus programas | — | Consulta la propia | §2.3, §8 |
+| Matrículas: registrar, consultar y descargar comprobante | Global | Sus programas (D-067) | — | Consulta y descarga solo las propias (lo ajeno es 404) | §2.3, §8, D-067 |
 | Retiro de matrícula | Global | Sus programas | — | — | D-033, D-035 |
+| Verificación pública del comprobante | Público, sin sesión | Ídem | Ídem | Ídem | D-066, D-074 |
 | Cursos, módulos y asignaturas | Global | Sus programas | Consulta los asignados | Consulta los matriculados | §2.3, §9 |
 | Grupos de estudiantes | Global (D-037) | Por definir | Gestiona; único que mueve estudiantes | Se incorpora si el tutor lo permite | §9.4 |
 | Actividades y entregas | Global | Sus programas; puede reabrir | Crea, revisa y califica las de sus asignaturas | Entrega las propias | §10 |
@@ -44,4 +45,5 @@ El alcance lo delimitan las asignaciones: el coordinador ve **sus programas**; e
 - El estudiante no accede a información de otros estudiantes (§2.3).
 - Revocar una asignación quita el acceso actual y conserva el historial (§2.4).
 - Hay dos cuentas administrativas protegidas, que no se pueden eliminar ni desactivar (§2.9).
+- La verificación pública de matrículas no muestra datos personales (solo validez, estado, programa, convocatoria y fecha: D-074) y admite 20 solicitudes por minuto.
 - El administrador no puede ver ni fijar la contraseña de otro usuario (§2.8).

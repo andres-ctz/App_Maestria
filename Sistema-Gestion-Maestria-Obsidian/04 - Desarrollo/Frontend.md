@@ -226,24 +226,35 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
   - en un navegador en inglés, `<input type="date">` muestra MM/DD/AAAA; el texto de ayuda repite la fecha en DD/MM/AAAA;
   - las server actions comprueban cualquier rol de la cuenta y la página comprueba el rol activo; es el mismo patrón que en postulaciones y quien decide es el backend.
 
-## Siguiente paso
-Matrículas (§8):
-- registro de la matrícula a partir de las postulaciones admitidas;
-- comprobante PDF con código verificable (D-033);
-- retiro de la matrícula (D-033, D-035);
-- acceso del estudiante.
+## Matrículas y verificación pública — 01/12/2026
+- **`/matriculas` (administrador y coordinador):** registro de la matrícula desde las postulaciones admitidas de una convocatoria, lista con estado, descarga del comprobante PDF y retiro con motivo (diálogo de confirmación).
+- **`/estudiante` («Mi matrícula»):** datos reales de la matrícula del estudiante y descarga de su comprobante.
+- **`/verificar` y `/verificar/<código>` (públicas):** formulario de código y resultado con validez, estado, programa, convocatoria y fecha, sin datos personales (D-074). Solo es pública la ruta con un código de forma válida (`PREFIJOS_PUBLICOS` en `lib/modules.ts`).
+- **Descargas:** `app/descargas/matriculas/[id]` y `app/descargas/mi-matricula/[id]` reenvían el PDF del backend.
+- **Código:** `lib/matriculas/{tipos,api,actions}.ts`, `components/matriculas/` y pruebas en `tests/rutas.test.ts` y `tests/auth-backend.test.ts`.
+- **Verificado el 01/12/2026:**
+  - typecheck, 113 pruebas con Vitest y build;
+  - en el navegador: la estudiante Valeria ve «Mi matrícula» con datos reales y descarga el PDF (200, `application/pdf`, `cache-control: private, no-store`; acentos y QR correctos);
+  - verificación pública: código válido, «no encontrado» con un código inexistente y estado «Retirada» tras retirar;
+  - el administrador registró y retiró una matrícula de prueba desde `/matriculas`;
+  - el foco vuelve al botón que abrió el diálogo al cerrarlo;
+  - sin desbordes a 320, 360 y 390 px;
+  - tema oscuro correcto.
+- **Pendientes menores:**
+  - a 360 px, el icono del menú lateral se solapa con «Buscar…» en la barra superior; es anterior a este módulo y no es de matrículas.
 
-Antes de empezar hay que confirmarlo con el usuario.
+## Siguiente paso
+Propuesta, por confirmar con el usuario: cursos, módulos y asignaturas (§9). Al existir el modelo Curso, la matrícula se vinculará también al curso (D-068) y «Mi curso» podrá usar datos reales.
 
 ## Pantallas por módulo
-Las desarrolladas son el panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
+Las desarrolladas incluyen matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
 
 - Acceso: login, registro de postulantes, recuperación de contraseña y verificación de correo.
 - Catálogo público de convocatorias.
 - Administración institucional: datos, tema, facultades, programas, períodos y usuarios.
 - Convocatorias, postulaciones y revisión documental.
 - Admisiones y lista de espera.
-- Matrículas.
+- Matrículas y verificación pública del comprobante.
 - Cursos, módulos, asignaturas y grupos.
 - Actividades, entregas y evaluaciones en línea, con banco de preguntas.
 - Calificaciones: planes, cierre y publicación.

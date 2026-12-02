@@ -201,7 +201,29 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
   - una persona de la lista con una oferta pendiente no se pasa a No admitida al terminar la revisión: se espera su respuesta o el vencimiento, y entonces el proceso automático la alcanza;
   - las notificaciones a los afectados por D-034 y D-058 siguen pendientes del módulo de notificaciones.
 
-**Siguiente módulo:** matrículas (§8). Debe partir de las asignaciones de cupo vigentes (`asignaciones_cupo` con `liberada_en` nulo).
-- **Mejora opcional:** que los rechazos automáticos (D-034, D-058) también queden en `decisiones_admision`, con un `responsable_id` anulable para las decisiones del sistema.
+**Mejora opcional (admisiones):** que los rechazos automáticos (D-034, D-058) también queden en `decisiones_admision`, con un `responsable_id` anulable para las decisiones del sistema.
+
+### Matrículas y comprobante verificable — 01/12/2026
+- **Migraciones `matriculas_comprobante_historial` y `matriculas_endurecer_inmutabilidad`:**
+  - tablas `matriculas` e `historial_matriculas` (enumeración `estado_matricula`: vigente, finalizada, retirada);
+  - únicos por postulación, por asignación de cupo, por código y por comprobante; clave foránea compuesta `(postulacion_id, convocatoria_id, estudiante_id)` (índice único nuevo en `postulaciones`);
+  - CHECK: retirada exige motivo, fecha y quién retiró; finalizada exige fecha; vigente no puede tener datos de cierre;
+  - disparadores: `matriculas_inmutable` (identidad y transiciones) y `historial_matriculas_inalterable` (solo inserción).
+- **Vinculación (D-068):** la matrícula pertenece a la convocatoria (programa y período); la relación con el curso llegará con §9.
+- **Gestión (`/matriculas`, administrador global y coordinador de sus programas; fuera de alcance, 404):** `GET candidatas`, `POST` (registrar desde una postulación admitida con cupo vigente), `GET` lista y detalle, `POST :id/retirar` (motivo) y `GET :id/comprobante`.
+- **Estudiante (`/mi-matricula`, rol postulante):** lista y comprobante propios; lo ajeno es 404.
+- **Verificación pública (`GET /verificacion/matriculas/:codigo`):** sin sesión, 20 solicitudes por minuto, sin datos personales (D-066, D-074).
+- **Comprobante:** PDF con código aleatorio de 16 caracteres, QR de verificación, acentos correctos y fecha DD/MM/AAAA; se guarda como archivo y se descarga con `Cache-Control: no-store`.
+- **Reglas:**
+  - solo con la convocatoria en Preparación o En curso (D-072);
+  - registrar lo hace una persona (D-067), no es automático;
+  - retirar no libera el cupo ni cambia la postulación (D-071) y la fecha es el momento del registro (D-073);
+  - al pasar la convocatoria a Cerrada, las vigentes pasan a Finalizada con actor nulo (D-069);
+  - al cancelar la convocatoria, las vigentes pasan a Retirada con el motivo «Convocatoria cancelada», en la misma transacción y con auditoría (D-075); al suspenderla siguen vigentes;
+  - no se cambia una decisión de admisión con matrícula Vigente o Finalizada; con la Retirada sí, y se conserva su historial (D-070).
+- **Verificado:** `pnpm build` correcto y 183 pruebas con Jest ejecutadas con `PRUEBAS_BD=true` (incluyen las de integración contra PostgreSQL local).
+- **Pendiente menor:** una ejecución fallida de las pruebas de integración dejó restos en la base local; se limpiaron y la limpieza actual funciona.
+
+**Siguiente módulo (propuesta, por confirmar con el usuario):** cursos, módulos y asignaturas (§9). Al existir el modelo Curso se añadirá la relación de la matrícula con el curso (D-068).
 
 **Pendiente:** autorización por asignación de tutores, asignaciones de tutores (requieren cursos y asignaturas), fotografía de perfil (requiere el módulo de archivos), la pantalla de consulta de la auditoría y los módulos de negocio.
