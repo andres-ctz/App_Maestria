@@ -432,7 +432,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     return this.intento(actor.id, intentoId, recibidoEn);
   }
 
-  /** §11.8: el envío manual exige las obligatorias respondidas; lo no respondido vale 0 y queda marcado como no respondido. */
+  /** §11.8: el envío manual exige las obligatorias respondidas (en secuencial, las ya vistas, D-208); lo no respondido vale 0 y queda marcado como no respondido. */
   async enviar(actor: Actor, intentoId: string, recibidoEn: Date): Promise<ResultadoEnvio> {
     const resultado = await this.prisma.$transaction(async (tx) => {
       const { estadoConv, intento } = await this.contexto(tx, actor.id, intentoId);
@@ -444,7 +444,9 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       this.exigirCurso(estadoConv);
       const preguntas = await tx.preguntaIntento.findMany({ where: { intentoId }, orderBy: { ordenMostrado: 'asc' }, select: { ordenMostrado: true, obligatoria: true, respuesta: { select: { opcionesElegidas: true } } } });
       const mapa = preguntas.map((p) => ({ ordenMostrado: p.ordenMostrado, obligatoria: p.obligatoria, respondida: esRespondida(p.respuesta?.opcionesElegidas) }));
-      const faltantes = obligatoriasSinResponder(mapa);
+      // D-208: en secuencial solo bloquean las obligatorias ya vistas (hasta la actual); las no vistas valen 0.
+      const secuencial = intento.evaluacion.navegacion === 'secuencial';
+      const faltantes = obligatoriasSinResponder(mapa.filter((p) => !secuencial || p.ordenMostrado <= (intento.preguntaActual ?? 0)));
       if (faltantes.length) {
         throw new ConflictException({ error: 'obligatorias-sin-responder', mensaje: 'Responde las preguntas obligatorias antes de enviar.', faltantes });
       }

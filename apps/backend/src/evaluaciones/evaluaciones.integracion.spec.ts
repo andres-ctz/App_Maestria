@@ -825,6 +825,26 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     expect(await codigo(rendicion.avanzar(est.actor, l.intento.id, new Date()))).toBe('navegacion-libre');
   });
 
+  it('D-208: en secuencial se envía en cualquier momento; solo bloquean las obligatorias ya vistas', async () => {
+    const e = await escenario(1);
+    const est = e.estudiantes[0]!;
+    // Obligatorias: 1 y 3. En la pregunta 1 (vista, sin responder) el envío se bloquea.
+    const { evaluacionId } = await publicada(e, { navegacion: 'secuencial' }, [true, false, true]);
+    const i = await rendicion.iniciar(est.actor, evaluacionId, new Date());
+    const filas = await filasIntento(i.intento.id);
+    try {
+      await rendicion.enviar(est.actor, i.intento.id, new Date());
+      throw new Error('Se esperaba un error');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getResponse()).toMatchObject({ error: 'obligatorias-sin-responder', faltantes: [filas[0]!.ordenMostrado] });
+    }
+    // Respondida la 1, la 3 (obligatoria, aún no vista) no bloquea y vale 0.
+    await rendicion.responder(est.actor, i.intento.id, filas[0]!.id, { opcionIds: await correctasDe(filas[0]!.id) }, new Date());
+    const fin = await rendicion.enviar(est.actor, i.intento.id, new Date());
+    expect(fin.resumen).toEqual({ total: 3, respondidas: 1, sinResponder: 2 });
+  });
+
   it('puntuación: única exacta, múltiple todo o nada, verdadero/falso; la nota es sobre 100 con centésimas', async () => {
     const e = await escenario(3);
     const [a, b, c] = e.estudiantes as [(typeof e.estudiantes)[0], (typeof e.estudiantes)[0], (typeof e.estudiantes)[0]];

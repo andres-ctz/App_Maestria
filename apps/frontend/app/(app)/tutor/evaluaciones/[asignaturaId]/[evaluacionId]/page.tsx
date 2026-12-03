@@ -1,0 +1,39 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { notFound } from "next/navigation"
+import { ArrowLeft } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { EvaluacionDetalle } from "@/components/evaluaciones/evaluacion-detalle"
+import { intentosDeEvaluacion, verEvaluacionDeTutor } from "@/lib/evaluaciones/api"
+import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
+
+export const metadata: Metadata = { title: "Evaluación" }
+
+export default async function TutorEvaluacionPage({ params }: { params: Promise<{ asignaturaId: string; evaluacionId: string }> }) {
+  const { asignaturaId, evaluacionId } = await params
+  const contexto = await prepararPagina(`/tutor/evaluaciones/${encodeURIComponent(asignaturaId)}/${encodeURIComponent(evaluacionId)}`)
+  if (!contexto) return <Provisional ruta="/tutor/evaluaciones" />
+  const [r, intentos] = await Promise.all([verEvaluacionDeTutor(evaluacionId), intentosDeEvaluacion(evaluacionId, true)])
+  if (!r.ok && r.estado === 404) notFound()
+  // La evaluación debe ser de la asignatura de la ruta: así la dirección no engaña sobre dónde estás.
+  if (r.ok && r.datos.evaluacion.asignatura.id !== asignaturaId) notFound()
+  return (
+    <>
+      <Button variant="ghost" size="sm" className="self-start" render={<Link href={`/tutor/evaluaciones/${encodeURIComponent(asignaturaId)}`} />}>
+        <ArrowLeft data-icon="inline-start" />
+        Volver a las evaluaciones de la asignatura
+      </Button>
+      {r.ok ? (
+        <EvaluacionDetalle
+          evaluacion={r.datos.evaluacion}
+          intentos={intentos.ok ? intentos.datos : null}
+          errorIntentos={intentos.ok ? null : intentos.mensaje}
+          gestiona
+          baseIntento={`/tutor/evaluaciones/${encodeURIComponent(asignaturaId)}/${encodeURIComponent(evaluacionId)}/intentos`}
+        />
+      ) : (
+        <ErrorCarga mensaje={r.mensaje} />
+      )}
+    </>
+  )
+}

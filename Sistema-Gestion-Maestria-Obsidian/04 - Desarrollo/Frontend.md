@@ -356,8 +356,16 @@ Decisiones D-168…D-180.
 - **Verificado en el navegador** (03/12/2026): solicitud del tutor, aprobación en la bandeja de la coordinadora, concesión directa, vista del estudiante del grupo extendido, validaciones del diálogo y 320 px sin desbordamiento.
 - **Sin verificar en el navegador:** rechazo, cancelación, reapertura para todos, curso suspendido o finalizado (D-179) y el aviso de D-177; están cubiertos por las pruebas de integración.
 
+## Evaluaciones en línea, fase A (§11) — 03/12/2026
+Decisiones D-181…D-208.
+- **Tutor:** `/tutor/evaluaciones` (por asignatura), banco de preguntas por asignatura (`/banco`: temas, preguntas cerradas con versiones, archivar y copiar de otra asignatura) y detalle de la evaluación (configuración, revisión D-196, desordenar D-206, preguntas con orden, puntos y obligatoria, publicar/retirar/borrar, intentos con nota automática provisional y detalle).
+- **Estudiante:** `/estudiante/evaluaciones`, detalle con fechas e intentos, y rendición con temporizador sincronizado con el servidor, guardado al cambiar de pregunta, cada 20 s, a 10 s del final y al ocultar la pestaña; navegación libre o secuencial (D-191, D-208) y diálogo de envío. La revisión posterior muestra solo lo configurado (D-196, D-205).
+- **Gestión:** `/cursos/[id]/evaluaciones` en solo lectura.
+- **Verificado en el navegador** (03/12/2026): banco, creación y publicación, dos intentos de la estudiante (aciertos al enviar, correctas solo al agotar intentos), nota automática, vista del tutor y 390 px sin desbordamiento.
+- **Sin verificar en el navegador:** navegación secuencial, cierre por tiempo, copiar preguntas, versiones, retirar y borrar, y la consulta de gestión; están cubiertos por pruebas.
+
 ## Siguiente paso
-§11: evaluaciones en línea.
+§11 fase B: preguntas abiertas, adjuntos, revisión manual, intento que cuenta y publicación de calificaciones.
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.

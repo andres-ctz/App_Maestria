@@ -89,8 +89,9 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "tutor-actividades", ruta: "/tutor/actividades", titulo: "Actividades", descripcion: "Crea y administra las actividades de tus asignaturas y consulta sus entregas.", roles: ["tutor"], estado: "implementada", modulo: "10. Actividades y entregas",
     incluira: ["Actividades individuales o por grupo, con fechas, instrucciones y adjuntos", "Entregas de los estudiantes con sus intentos y archivos, y quién falta por entregar"],
     pendientes: ["Revisión y calificación de entregas (fase B)"] },
-  { id: "tutor-evaluaciones", ruta: "/tutor/evaluaciones", titulo: "Evaluaciones", descripcion: "Evaluaciones en línea y banco de preguntas.", roles: ["tutor"], estado: "provisional", modulo: "11. Evaluaciones en línea",
-    incluira: ["Evaluaciones con tiempo e intentos", "Banco de preguntas por asignatura y tema", "Calificación de los intentos"] },
+  { id: "tutor-evaluaciones", ruta: "/tutor/evaluaciones", titulo: "Evaluaciones", descripcion: "Banco de preguntas y evaluaciones en línea de tus asignaturas.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea",
+    incluira: ["Banco de preguntas por asignatura y tema, con versiones", "Evaluaciones con tiempo e intentos, preguntas cerradas y nota automática provisional"],
+    pendientes: ["Preguntas abiertas, revisión y publicación de calificaciones (fase B)"] },
   { id: "tutor-calificaciones", ruta: "/tutor/calificaciones", titulo: "Calificaciones", descripcion: "Calificaciones de tus asignaturas.", roles: ["tutor"], estado: "provisional", modulo: "12. Calificaciones y ponderaciones",
     incluira: [TEXTO_ESCALA, "Ajuste del plan de calificación dentro de la plantilla institucional", "Historial de calificaciones de tus asignaturas"] },
   { id: "tutor-grupos", ruta: "/tutor/grupos", titulo: "Grupos", descripcion: "Grupos de estudiantes de tus asignaturas.", roles: ["tutor"], estado: "implementada", modulo: "9. Tutores, coordinadores y grupos",
@@ -99,8 +100,8 @@ export const RUTAS: DefinicionRuta[] = [
   // ---------------------------------------------------------------- postulante / estudiante
   { id: "postulante-postulaciones", ruta: "/postulante/postulaciones", titulo: "Mis postulaciones", descripcion: "Estado de tus postulaciones y de tus documentos.", roles: ["postulante"], requiere: "postulacion", estado: "implementada", modulo: "5. Postulaciones y documentos",
     incluira: ["Estado de cada postulación", "Carga y corrección de documentos", "Resultado de la admisión"] },
-  { id: "estudiante-evaluaciones", ruta: "/estudiante/evaluaciones", titulo: "Evaluaciones", descripcion: "Evaluaciones disponibles en tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "provisional", modulo: "11. Evaluaciones en línea",
-    incluira: ["Evaluaciones disponibles y su ventana de tiempo", "Resultado según la configuración de cada evaluación"] },
+  { id: "estudiante-evaluaciones", ruta: "/estudiante/evaluaciones", titulo: "Evaluaciones", descripcion: "Evaluaciones disponibles en tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "11. Evaluaciones en línea",
+    incluira: ["Evaluaciones disponibles y su ventana de fechas", "Rendición en línea con temporizador y revisión según la configuración de cada evaluación"] },
   { id: "estudiante-calificaciones", ruta: "/estudiante/calificaciones", titulo: "Calificaciones", descripcion: "Calificaciones publicadas de tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "provisional", modulo: "12. Calificaciones y ponderaciones",
     incluira: [TEXTO_ESCALA, "Calificaciones publicadas por asignatura", "Reporte final en PDF"] },
 
@@ -160,6 +161,51 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
     prefijo: "/estudiante/actividades/",
     segmento: /^[A-Za-z0-9_-]{1,40}$/,
     definicion: { id: "estudiante-actividades-detalle", titulo: "Actividad", descripcion: "Instrucciones, adjuntos e intentos de una actividad de tu curso.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "10. Actividades y entregas" },
+  },
+  {
+    prefijo: "/tutor/evaluaciones/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "tutor-evaluaciones-asignatura", titulo: "Evaluaciones de la asignatura", descripcion: "Evaluaciones de una asignatura que tienes asignada.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea" },
+  },
+  {
+    prefijo: "/tutor/evaluaciones/",
+    segmento: /^[A-Za-z0-9_-]{1,40}\/banco$/,
+    definicion: { id: "tutor-evaluaciones-banco", titulo: "Banco de preguntas", descripcion: "Temas, preguntas y versiones del banco de una asignatura.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea" },
+  },
+  {
+    prefijo: "/tutor/evaluaciones/",
+    segmento: /^[A-Za-z0-9_-]{1,40}\/[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "tutor-evaluaciones-detalle", titulo: "Evaluación", descripcion: "Configuración, preguntas e intentos de una evaluación.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea" },
+  },
+  {
+    prefijo: "/tutor/evaluaciones/",
+    segmento: /^[A-Za-z0-9_-]{1,40}\/[A-Za-z0-9_-]{1,40}\/intentos\/[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "tutor-evaluaciones-intento", titulo: "Intento de evaluación", descripcion: "Respuestas de un estudiante en un intento.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea" },
+  },
+  {
+    prefijo: "/cursos/",
+    segmento: /^[A-Za-z0-9_-]{1,40}\/evaluaciones$/,
+    definicion: { id: "cursos-evaluaciones", titulo: "Evaluaciones del curso", descripcion: "Consulta de las evaluaciones del curso.", roles: GESTION, estado: "implementada", modulo: "11. Evaluaciones en línea" },
+  },
+  {
+    prefijo: "/cursos/",
+    segmento: /^[A-Za-z0-9_-]{1,40}\/evaluaciones\/[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "cursos-evaluacion-detalle", titulo: "Evaluación", descripcion: "Consulta de una evaluación del curso y sus intentos.", roles: GESTION, estado: "implementada", modulo: "11. Evaluaciones en línea" },
+  },
+  {
+    prefijo: "/cursos/",
+    segmento: /^[A-Za-z0-9_-]{1,40}\/evaluaciones\/[A-Za-z0-9_-]{1,40}\/intentos\/[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "cursos-evaluacion-intento", titulo: "Intento de evaluación", descripcion: "Consulta de las respuestas de un intento.", roles: GESTION, estado: "implementada", modulo: "11. Evaluaciones en línea" },
+  },
+  {
+    prefijo: "/estudiante/evaluaciones/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "estudiante-evaluaciones-detalle", titulo: "Evaluación", descripcion: "Ventana de fechas, reglas e intentos de una evaluación de tu curso.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "11. Evaluaciones en línea" },
+  },
+  {
+    prefijo: "/estudiante/evaluaciones/",
+    segmento: /^[A-Za-z0-9_-]{1,40}\/intentos\/[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "estudiante-evaluaciones-intento", titulo: "Intento de evaluación", descripcion: "Rendición y revisión de tu intento.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "11. Evaluaciones en línea" },
   },
   {
     prefijo: "/tutor/grupos/",

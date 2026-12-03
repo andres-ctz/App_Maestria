@@ -7,6 +7,7 @@ import { CursoDetalle } from "@/components/cursos/curso-detalle"
 import { TutoresCurso } from "@/components/cursos/tutores-curso"
 import { GruposCurso } from "@/components/grupos/grupos-curso"
 import { ActividadesCurso } from "@/components/actividades/actividades-curso"
+import { EnlaceEvaluacionesCurso } from "@/components/evaluaciones/evaluaciones-curso"
 import { actividadesDeCurso } from "@/lib/actividades/api"
 import { listarTutoresDeCurso, verCurso, type CandidatoTutorApi } from "@/lib/cursos/api"
 import { gruposDeCurso } from "@/lib/grupos/api"
@@ -53,6 +54,7 @@ export default async function CursoPage({ params }: { params: Promise<{ id: stri
         ))}
       {curso && (grupos.ok ? <GruposCurso datos={grupos.datos} /> : <ErrorCarga mensaje={grupos.mensaje} />)}
       {curso && (actividades.ok ? <ActividadesCurso datos={actividades.datos} /> : <ErrorCarga mensaje={actividades.mensaje} />)}
+      {curso && <EnlaceEvaluacionesCurso cursoId={curso.id} />}
     </>
   )
 }

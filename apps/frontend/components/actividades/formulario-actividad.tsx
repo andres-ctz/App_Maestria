@@ -27,12 +27,12 @@ import {
 const ERROR_RED = "No se pudo conectar con el servidor. Inténtalo de nuevo."
 
 /** El valor de un campo de fecha-hora local viaja tal cual («AAAA-MM-DDTHH:mm», hora de Ecuador); en pantalla se explica en DD/MM/AAAA. */
-function CampoFechaHora({ id, etiqueta, valor, setValor, min, disabled, ayuda }: { id: string; etiqueta: string; valor: string; setValor: (v: string) => void; min?: string; disabled?: boolean; ayuda?: string }) {
+export function CampoFechaHora({ id, etiqueta, valor, setValor, min, disabled, ayuda, invalido, errorId }: { id: string; etiqueta: string; valor: string; setValor: (v: string) => void; min?: string; disabled?: boolean; ayuda?: string; invalido?: boolean; errorId?: string }) {
   const legible = fechaLocalLegible(valor)
   return (
     <Field>
       <FieldLabel htmlFor={id}>{etiqueta}</FieldLabel>
-      <Input id={id} type="datetime-local" value={valor} min={min} required disabled={disabled} aria-describedby={`${id}-ayuda`} onChange={(e) => setValor(e.target.value)} />
+      <Input id={id} type="datetime-local" value={valor} min={min} required disabled={disabled} aria-invalid={invalido || undefined} aria-describedby={invalido && errorId ? `${id}-ayuda ${errorId}` : `${id}-ayuda`} onChange={(e) => setValor(e.target.value)} />
       <FieldDescription id={`${id}-ayuda`}>
         {legible ? `Fecha elegida: ${legible} (hora de Ecuador).` : "Elige la fecha y la hora (hora de Ecuador)."}
         {ayuda ? ` ${ayuda}` : ""}
