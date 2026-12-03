@@ -78,6 +78,7 @@ function FilaActividad({ a, ahora }: { a: ResumenEstudianteApi; ahora: Date }) {
           </h4>
           <EstadoEntregaBadge estado={a.estado} />
           <DisponibilidadBadge disponibilidad={a.disponibilidad} />
+          {a.plazoExtendido && <ToneBadge tone="info">Plazo extendido</ToneBadge>}
           {a.nota !== null && (
             <ToneBadge tone={aprueba(a.nota) ? "success" : "warning"}>
               <span className="tabular-nums">Nota {notaLegible(a.nota)}</span>
@@ -141,6 +142,7 @@ export function ProximasEntregas({ cursos, ahora, className }: { cursos: MisActi
                 <div className="flex flex-wrap items-center gap-1.5">
                   <EstadoEntregaBadge estado={a.estado} />
                   <ToneBadge tone="info">{textoVencimiento(a.fechaVencimiento.iso, ahora)}</ToneBadge>
+                  {a.plazoExtendido && <ToneBadge tone="info">Plazo extendido</ToneBadge>}
                 </div>
               </li>
             ))}

@@ -126,8 +126,15 @@ function Grupo({ titulo, sujetos, vacio, onVer, onSinEntrega }: { titulo: string
                   {s.retirado && <ToneBadge tone="neutral">Matrícula retirada</ToneBadge>}
                   {s.grupoArchivado && <ToneBadge tone="neutral">Grupo archivado</ToneBadge>}
                   <span className="text-xs text-muted-foreground tabular-nums">{textoIntentos(s.intentosUsados, s.intentosPermitidos)}</span>
+                  {s.plazo && (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      Plazo: {s.plazo.texto}
+                    </span>
+                  )}
+                  {s.plazoExtendido && <ToneBadge tone="info">Extendido</ToneBadge>}
                   <NotaSujeto s={s} />
                 </div>
+                {s.plazoExtendido && s.intentosUsados >= s.intentosPermitidos && <p className="text-xs break-words text-muted-foreground">Ya usó todos sus intentos: el plazo extendido no le da intentos adicionales.</p>}
                 {s.ultimoEnvio && (
                   <p className="text-xs break-words text-muted-foreground tabular-nums">
                     Último envío: intento {s.ultimoEnvio.numero}, el {s.ultimoEnvio.enviadoEn.texto}

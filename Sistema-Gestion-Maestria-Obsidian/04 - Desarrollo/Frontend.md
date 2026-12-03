@@ -348,8 +348,16 @@ Decisiones D-160…D-167; D-142…D-159 quedaron confirmadas.
 - **Verificado en el navegador** con el tutor y el estudiante: calificar, penalizar, subir un archivo (analizado con ClamAV), publicar, la vista del estudiante con su descarga y 360 px sin desbordamiento.
 - **Sin verificar en el navegador:** ajustes grupales, «Sin entrega» y la consulta del administrador y del coordinador; están cubiertos por las pruebas de integración.
 
+## Extensiones y reaperturas, fase C (§10.4–§10.5) — 03/12/2026
+Decisiones D-168…D-180.
+- **Tutor:** sección «Plazos y extensiones» en el detalle de la actividad (vencimiento original, plazo general vigente y solicitudes). Solicita extensión (solo estudiantes o grupos elegidos) o reapertura (para todos o elegidos) con nueva fecha y motivo; cancela sus pendientes. La lista de entregas muestra el plazo de cada sujeto con la marca «Extendido».
+- **Coordinador y administrador:** bandeja `/solicitudes-plazo` («Extensiones y reaperturas»), filtrada por estado, para aprobar o rechazar (motivo obligatorio). Concesión directa desde `/cursos/[id]/actividades/[actividadId]`. Los botones dependen de los permisos que devuelve el backend (`puedeCancelar`, `puedeAprobar`, `puedeRechazar`).
+- **Estudiante:** «Vence el» muestra su plazo efectivo, con la marca «Plazo extendido» y el vencimiento original; el motivo no se muestra (D-178).
+- **Verificado en el navegador** (03/12/2026): solicitud del tutor, aprobación en la bandeja de la coordinadora, concesión directa, vista del estudiante del grupo extendido, validaciones del diálogo y 320 px sin desbordamiento.
+- **Sin verificar en el navegador:** rechazo, cancelación, reapertura para todos, curso suspendido o finalizado (D-179) y el aviso de D-177; están cubiertos por las pruebas de integración.
+
 ## Siguiente paso
-Fase C de §10: extensiones y reaperturas con autorización (§10.4, §10.5).
+§11: evaluaciones en línea.
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.

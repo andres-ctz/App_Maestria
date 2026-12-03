@@ -51,7 +51,7 @@ export class GestionPlazosController {
 
   @Get('actividades/:id/plazos')
   async deActividad(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
-    return this.plazos.deActividad(id, { tipo: 'gestion', programas: await alcance(s, this.programas) });
+    return this.plazos.deActividad(id, { tipo: 'gestion', usuarioId: s.usuario.id, programas: await alcance(s, this.programas) });
   }
 
   @Post('solicitudes-plazo/:id/aprobar')

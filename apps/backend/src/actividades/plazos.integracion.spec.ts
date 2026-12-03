@@ -356,11 +356,15 @@ describeBd('Extensiones y reaperturas — PostgreSQL y servicios (base local)', 
     await expect(codigo(plazos.aprobar(admin, ajeno, solicitud.id, {}))).resolves.toBe('no-encontrado');
     await expect(codigo(plazos.rechazar(admin, ajeno, solicitud.id, { motivo: 'No procede' }))).resolves.toBe('no-encontrado');
     await expect(codigo(plazos.conceder(admin, ajeno, act.id, pedido))).resolves.toBe('no-encontrado');
-    await expect(codigo(plazos.deActividad(act.id, { tipo: 'gestion', programas: ajeno }))).resolves.toBe('no-encontrado');
+    await expect(codigo(plazos.deActividad(act.id, { tipo: 'gestion', usuarioId: admin.id, programas: ajeno }))).resolves.toBe('no-encontrado');
     expect((await plazos.listar(ajeno)).solicitudes).toEqual([]);
     expect((await plazos.listar([base.programaId!], 'pendiente')).solicitudes.map((s) => s.id)).toContain(solicitud.id);
-    expect((await plazos.deActividad(act.id, { tipo: 'gestion', programas: [base.programaId!] })).permisos).toMatchObject({ resolver: true, conceder: true, solicitar: false });
+    expect((await plazos.deActividad(act.id, { tipo: 'gestion', usuarioId: admin.id, programas: [base.programaId!] })).permisos).toMatchObject({ resolver: true, conceder: true, solicitar: false });
     expect((await plazos.deActividad(act.id, { tipo: 'tutor', usuarioId: e.tutor.id })).permisos).toMatchObject({ solicitar: true, resolver: false, conceder: false });
+    expect((await plazos.deActividad(act.id, { tipo: 'gestion', usuarioId: admin.id })).solicitudes.find((x) => x.id === solicitud.id)).toMatchObject({ puedeAprobar: true, puedeRechazar: true, puedeCancelar: false });
+    // D-173: un usuario con ambos roles (tutor y coordinador) no resuelve su propia solicitud desde la vista de gestión.
+    expect((await plazos.deActividad(act.id, { tipo: 'gestion', usuarioId: e.tutor.id })).solicitudes.find((x) => x.id === solicitud.id)).toMatchObject({ propia: true, puedeAprobar: false, puedeRechazar: false });
+    expect((await plazos.deActividad(act.id, { tipo: 'tutor', usuarioId: e.tutor.id })).solicitudes.find((x) => x.id === solicitud.id)).toMatchObject({ puedeCancelar: true, puedeAprobar: false, puedeRechazar: false });
     // Aprobada: el estudiante ve el plazo, pero ni el motivo ni la solicitud (D-178).
     await plazos.aprobar(admin, undefined, solicitud.id, {});
     const vista = await entregas.detalleParaEstudiante(a!.estudianteId, act.id);
@@ -513,12 +517,15 @@ describeBd('Extensiones y reaperturas — PostgreSQL y servicios (base local)', 
     const lectura = await plazos.deActividad(act.id, { tipo: 'tutor', usuarioId: e.tutor.id });
     expect(lectura.permisos).toMatchObject({ solicitar: false });
     expect(lectura.aviso).toContain('solo consulta');
+    // D-179: Suspendido permite cancelar la propia (tutor) y rechazar (gestión), pero no aprobar.
+    expect(lectura.solicitudes.find((x) => x.id === pendiente.id)).toMatchObject({ puedeCancelar: true, puedeAprobar: false, puedeRechazar: false });
+    expect((await plazos.deActividad(act.id, { tipo: 'gestion', usuarioId: admin.id })).solicitudes.find((x) => x.id === pendiente.id)).toMatchObject({ puedeCancelar: false, puedeAprobar: false, puedeRechazar: true });
     await prisma.convocatoria.update({ where: { id: e.convocatoriaId }, data: { estado: 'en_curso', estadoAnterior: null } });
     await convocatorias.cambiarEstado(admin, e.convocatoriaId, 'cancelar', 'Error');
     await expect(codigo(plazos.solicitar(e.tutor, act.id, pedido))).resolves.toBe('no-encontrado');
     await expect(codigo(plazos.deActividad(act.id, { tipo: 'tutor', usuarioId: e.tutor.id }))).resolves.toBe('no-encontrado');
     await expect(codigo(plazos.cancelar(e.tutor, pendiente.id))).resolves.toBe('no-encontrado');
-    expect((await plazos.deActividad(act.id, { tipo: 'gestion' })).solicitudes).toHaveLength(1);
+    expect((await plazos.deActividad(act.id, { tipo: 'gestion', usuarioId: admin.id })).solicitudes).toHaveLength(1);
     await expect(codigo(plazos.aprobar(admin, undefined, pendiente.id, {}))).resolves.toBe('plazos-solo-lectura');
   });
 

@@ -114,6 +114,8 @@ export interface RegistroDisponibilidadApi {
 }
 
 export interface ActividadTutorApi extends ResumenActividadApi {
+  /** Plazo general vigente (fase C); `fechaVencimiento` es el original. */
+  vencimientoVigente: FechaHoraApi
   asignatura: { id: string; nombre: string }
   curso: CursoActividadesApi
   soloLectura: boolean
@@ -161,6 +163,9 @@ export interface SujetoEntregaApi {
   /** El grupo está archivado. */
   grupoArchivado: boolean
   calificacion: CalificacionResumenApi | null
+  /** Plazo que rige para este sujeto (fase C): el general vigente o el de una concesión. Nulo si el backend no lo envía. */
+  plazo: FechaHoraApi | null
+  plazoExtendido: boolean
 }
 
 export interface EntregasDeActividadApi {
@@ -193,7 +198,12 @@ export interface ResumenEstudianteApi {
   disponibilidad: "abierta" | "cerrada"
   estado: EstadoEntregaApi
   fechaPublicacion: FechaHoraApi
+  /** Plazo que rige para este estudiante (o su grupo), D-178. */
   fechaVencimiento: FechaHoraApi
+  /** Vencimiento original de la actividad. */
+  vencimientoOriginal: FechaHoraApi
+  /** El plazo que rige es mayor que el original; el estudiante no ve el motivo. */
+  plazoExtendido: boolean
   intentosMaximos: number
   intentosUsados: number
   intentosRestantes: number
@@ -351,7 +361,7 @@ export interface ActividadesDeCursoApi {
 const lista = <T>(valor: T[] | null | undefined): T[] => (Array.isArray(valor) ? valor : [])
 
 export const aIntento = (i: IntentoApi): IntentoApi => ({ ...i, archivos: lista(i.archivos), integrantes: lista(i.integrantes), comentario: i.comentario ?? null })
-const aSujeto = (s: SujetoEntregaApi): SujetoEntregaApi => ({ ...s, integrantes: lista(s.integrantes), retirado: Boolean(s.retirado), grupoArchivado: Boolean(s.grupoArchivado), ultimoEnvio: s.ultimoEnvio ?? null, calificacion: s.calificacion ?? null })
+const aSujeto = (s: SujetoEntregaApi): SujetoEntregaApi => ({ ...s, integrantes: lista(s.integrantes), retirado: Boolean(s.retirado), grupoArchivado: Boolean(s.grupoArchivado), ultimoEnvio: s.ultimoEnvio ?? null, calificacion: s.calificacion ?? null, plazo: s.plazo ?? null, plazoExtendido: Boolean(s.plazoExtendido) })
 
 const SIN_PERMISOS_CALIFICACION: CalificacionesDeActividadApi = { publicadasEn: null, calificadas: 0, puedeCalificar: false, puedePublicar: false, puedeRegistrarSinEntrega: false, avisoSoloLectura: null }
 const aCalificaciones = (c: CalificacionesDeActividadApi | null | undefined): CalificacionesDeActividadApi => ({ ...SIN_PERMISOS_CALIFICACION, ...(c ?? {}) })
@@ -364,7 +374,7 @@ const aCalificacionEstudiante = (c: CalificacionEstudianteApi | null | undefined
 export const aEntregasPorRevisar = (r: EntregasPorRevisarApi): EntregasPorRevisarApi => ({ entregas: lista(r.entregas) })
 
 export function aActividadTutor(a: ActividadTutorApi): ActividadTutorApi {
-  return { ...a, adjuntos: lista(a.adjuntos), avisos: lista(a.avisos), historial: lista(a.historial).map((h) => ({ ...h, campos: lista(h.campos) })), registroDisponibilidad: lista(a.registroDisponibilidad) }
+  return { ...a, vencimientoVigente: a.vencimientoVigente ?? a.fechaVencimiento, adjuntos: lista(a.adjuntos), avisos: lista(a.avisos), historial: lista(a.historial).map((h) => ({ ...h, campos: lista(h.campos) })), registroDisponibilidad: lista(a.registroDisponibilidad) }
 }
 
 export const aIndiceActividades = (r: IndiceActividadesApi): IndiceActividadesApi => ({ cursos: lista(r.cursos).map((c) => ({ ...c, asignaturas: lista(c.asignaturas) })) })
@@ -383,8 +393,10 @@ export const aDetalleEntrega = (r: DetalleEntregaApi): DetalleEntregaApi => ({
   entrega: { ...r.entrega, sujeto: aSujeto(r.entrega.sujeto), intentos: lista(r.entrega.intentos).map(aIntento), calificacion: aCalificacionDetalle(r.entrega.calificacion), calificaciones: aCalificaciones(r.entrega.calificaciones) },
 })
 
+const aResumenEstudiante = (x: ResumenEstudianteApi): ResumenEstudianteApi => ({ ...x, nota: x.nota ?? null, vencimientoOriginal: x.vencimientoOriginal ?? x.fechaVencimiento, plazoExtendido: Boolean(x.plazoExtendido) })
+
 export const aMisActividades = (r: MisActividadesApi): MisActividadesApi => ({
-  cursos: lista(r.cursos).map((c) => ({ ...c, asignaturas: lista(c.asignaturas).map((a) => ({ ...a, actividades: lista(a.actividades).map((x) => ({ ...x, nota: x.nota ?? null })) })) })),
+  cursos: lista(r.cursos).map((c) => ({ ...c, asignaturas: lista(c.asignaturas).map((a) => ({ ...a, actividades: lista(a.actividades).map(aResumenEstudiante) })) })),
 })
 
 export const aActividadEstudiante = (a: ActividadEstudianteApi): ActividadEstudianteApi => ({
@@ -395,6 +407,8 @@ export const aActividadEstudiante = (a: ActividadEstudianteApi): ActividadEstudi
   miGrupo: a.miGrupo ? { ...a.miGrupo, integrantes: lista(a.miGrupo.integrantes) } : null,
   actualizadaEn: a.actualizadaEn ?? null,
   nota: a.nota ?? null,
+  vencimientoOriginal: a.vencimientoOriginal ?? a.fechaVencimiento,
+  plazoExtendido: Boolean(a.plazoExtendido),
   calificacion: aCalificacionEstudiante(a.calificacion),
 })
 
@@ -677,6 +691,7 @@ const MENSAJES_ERROR: Record<string, string> = {
   "ya-calificada": "Esa entrega ya tiene calificación. Actualiza la página.",
   "grupo-vacio": "El grupo no tiene integrantes.",
   "sujeto-invalido": "Indica a quién registrar. Actualiza la página.",
+  "plazos-abiertos": "Hay solicitudes de plazo pendientes o plazos individuales todavía abiertos: resuélvelos o espera a que venzan antes de publicar las calificaciones.",
   // Del propio sitio
   "origen-no-permitido": "La petición no viene de esta aplicación. Recarga la página e inténtalo de nuevo.",
   "no-autorizado": "Tu sesión no tiene permiso para esta operación.",

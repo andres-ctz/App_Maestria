@@ -10,8 +10,11 @@ import { ToneBadge } from "@/components/status/status-badge"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { DisponibilidadBadge, TextoLargo, useDialogos } from "@/components/actividades/comunes"
 import { DialogoAgregarAdjunto, DialogoEntrega, DialogoEstadoActividad, DialogoPublicarCalificaciones, DialogoQuitarAdjunto, DialogoSinEntrega } from "@/components/actividades/dialogos-tutor"
+import { DialogoCancelarPlazo, DialogoPlazo, DialogoResolverPlazo } from "@/components/actividades/dialogos-plazos"
 import { EntregasActividad } from "@/components/actividades/entregas-actividad"
 import { DialogoActividad } from "@/components/actividades/formulario-actividad"
+import { SeccionPlazos } from "@/components/actividades/plazos-actividad"
+import type { PlazosDeActividadApi, SolicitudPlazoApi } from "@/lib/actividades/plazos"
 import {
   MAX_ADJUNTOS,
   etiquetaCampo,
@@ -35,6 +38,9 @@ type Dialogo =
   | { t: "entrega"; sujeto: SujetoEntregaApi }
   | { t: "publicarCalificaciones" }
   | { t: "sinEntrega"; sujeto: SujetoEntregaApi | null }
+  | { t: "plazo" }
+  | { t: "cancelarPlazo"; solicitud: SolicitudPlazoApi }
+  | { t: "resolverPlazo"; solicitud: SolicitudPlazoApi; accion: "aprobar" | "rechazar" }
 
 const claseResumen = "flex cursor-pointer items-center gap-2 rounded-sm text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 const claseEnlace = "inline-flex min-w-0 items-center gap-1.5 rounded-sm text-sm font-medium break-all text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
@@ -49,12 +55,19 @@ export function ActividadDetalle({
   errorEntregas,
   conjuntos,
   gestiona,
+  plazos = null,
+  errorPlazos = null,
+  modoPlazos,
 }: {
   actividad: ActividadTutorApi
   entregas: EntregasDeActividadApi | null
   errorEntregas: string | null
   conjuntos: { id: string; nombre: string }[]
   gestiona: boolean
+  /** Plazos y extensiones (fase C). Sin `modoPlazos` la sección no se muestra. */
+  plazos?: PlazosDeActividadApi | null
+  errorPlazos?: string | null
+  modoPlazos?: "tutor" | "gestion"
 }) {
   const dlg = useDialogos<Dialogo>()
   const [ocupado, setOcupado] = useState(false)
@@ -135,7 +148,8 @@ export function ActividadDetalle({
         <CardContent className="flex flex-col gap-4">
           <dl className="grid gap-3 sm:grid-cols-2">
             <Dato t="Se publica el" v={a.fechaPublicacion.texto} />
-            <Dato t="Vence el" v={a.fechaVencimiento.texto} />
+            <Dato t={a.vencimientoVigente.iso !== a.fechaVencimiento.iso ? "Vencimiento original" : "Vence el"} v={a.fechaVencimiento.texto} />
+            {a.vencimientoVigente.iso !== a.fechaVencimiento.iso && <Dato t="Plazo general vigente" v={a.vencimientoVigente.texto} />}
             <Dato t="Intentos permitidos" v={String(a.intentosMaximos)} />
             <Dato t="Modalidad" v={a.conjunto ? `${etiquetaModalidad[a.modalidad]} · ${a.conjunto.nombre}${a.conjunto.archivado ? " (conjunto archivado)" : ""}` : etiquetaModalidad[a.modalidad]} />
             <Dato t="Creada por" v={a.creadoPor} />
@@ -146,6 +160,20 @@ export function ActividadDetalle({
           <Bloque titulo="Instrucciones" texto={a.instrucciones} />
         </CardContent>
       </Card>
+
+      {modoPlazos && (
+        <SeccionPlazos
+          plazos={plazos}
+          modo={modoPlazos}
+          error={errorPlazos}
+          onNueva={dlg.abrir({ t: "plazo" })}
+          acciones={{
+            onCancelar: (solicitud) => dlg.abrir({ t: "cancelarPlazo", solicitud }),
+            onAprobar: (solicitud) => dlg.abrir({ t: "resolverPlazo", solicitud, accion: "aprobar" }),
+            onRechazar: (solicitud) => dlg.abrir({ t: "resolverPlazo", solicitud, accion: "rechazar" }),
+          }}
+        />
+      )}
 
       <Card>
         <CardHeader>
@@ -319,6 +347,20 @@ export function ActividadDetalle({
               onCerrar={dlg.cerrar}
             />
           )}
+          {d?.t === "plazo" && modoPlazos && plazos && (
+            <DialogoPlazo
+              key={dlg.ultimo?.n}
+              actividadId={a.id}
+              modalidad={a.modalidad}
+              modo={modoPlazos === "tutor" ? "solicitar" : "conceder"}
+              sujetos={plazos.sujetos}
+              vencimientoVigente={plazos.actividad.vencimientoVigente}
+              agotados={new Set((entregas?.sujetos ?? []).filter((s) => s.intentosUsados >= s.intentosPermitidos).flatMap((s) => (s.matriculaId ?? s.grupoId ? [(s.matriculaId ?? s.grupoId) as string] : [])))}
+              onCerrar={dlg.cerrar}
+            />
+          )}
+          {d?.t === "cancelarPlazo" && <DialogoCancelarPlazo key={dlg.ultimo?.n} solicitud={d.solicitud} onCerrar={dlg.cerrar} />}
+          {d?.t === "resolverPlazo" && <DialogoResolverPlazo key={dlg.ultimo?.n} solicitud={d.solicitud} accion={d.accion} onCerrar={dlg.cerrar} />}
         </DialogContent>
       </Dialog>
     </article>

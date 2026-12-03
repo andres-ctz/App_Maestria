@@ -51,6 +51,7 @@ export function MiActividadDetalle({ actividad: a, ahoraIso }: { actividad: Acti
           <div className="flex flex-wrap items-center gap-1.5">
             <EstadoEntregaBadge estado={a.estado} />
             <DisponibilidadBadge disponibilidad={a.disponibilidad} />
+            {a.plazoExtendido && <ToneBadge tone="info">Plazo extendido</ToneBadge>}
             <ToneBadge tone={a.modalidad === "grupal" ? "info" : "neutral"}>{etiquetaModalidad[a.modalidad]}</ToneBadge>
           </div>
         </div>
@@ -111,6 +112,7 @@ export function MiActividadDetalle({ actividad: a, ahoraIso }: { actividad: Acti
           <dl className="grid gap-3 sm:grid-cols-2">
             <Dato t="Se publicó el" v={a.fechaPublicacion.texto} />
             <Dato t="Vence el" v={a.disponibilidad === "abierta" ? `${a.fechaVencimiento.texto} · ${textoVencimiento(a.fechaVencimiento.iso, ahora)}` : a.fechaVencimiento.texto} />
+            {a.plazoExtendido && <Dato t="Vencimiento original" v={a.vencimientoOriginal.texto} />}
             <Dato t="Intentos usados" v={textoIntentos(a.intentosUsados, a.intentosMaximos)} />
             <Dato t="Intentos restantes" v={String(a.intentosRestantes)} />
             {a.ultimoEnvio && <Dato t="Último envío" v={a.ultimoEnvio.texto} />}
