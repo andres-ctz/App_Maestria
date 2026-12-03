@@ -13,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { OPCIONES_TX } from './actividades.service.js';
 import { MAX_ARCHIVOS_RETROALIMENTACION, type AjusteDto, type CalificarDto, type PenalizacionDto, type SinEntregaDto } from './dto.js';
+import { concesionesDeActividades, concesionesDelSujeto } from './plazos.js';
 import {
   calificacionQueCuenta,
   disponibilidad,
@@ -386,9 +387,13 @@ export class CalificacionesService {
     if (!!dto.todos === !!unico || (dto.matriculaId && dto.grupoId)) throw solicitudIncorrecta('sujeto-invalido', 'Indica a quién registrar o elige «todos los que faltan».');
     return this.prisma.$transaction(async (tx) => {
       const { actividad } = await this.contextoDeActividad(tx, actor.id, actividadId, 'share');
-      if (actividad.estado !== 'publicada' || disponibilidad(actividad, ahora) !== 'cerrada' || ahora.getTime() < plazoEfectivo(actividad).getTime()) {
+      if (actividad.estado !== 'publicada' || disponibilidad(actividad, ahora) !== 'cerrada') {
         throw conflicto('actividad-abierta', '«Sin entrega» se registra cuando la actividad ya venció.');
       }
+      // Fase C: quien tiene una concesión todavía abierta conserva su plazo (se omite; con un solo sujeto pedido es un conflicto).
+      // Las concesiones solo cambian con la actividad FOR UPDATE: con ella FOR SHARE esta lectura es estable.
+      const concesiones = (await concesionesDeActividades(tx, [actividadId])).get(actividadId);
+      const plazoAbierto = (sujeto: { matriculaId?: string; grupoId?: string }) => plazoEfectivo(actividad, concesionesDelSujeto(concesiones, sujeto)).getTime() > ahora.getTime();
       let registradas = 0;
       let omitidas = 0;
       const omitir = (codigo: string, mensaje: string) => {
@@ -405,6 +410,10 @@ export class CalificacionesService {
         });
         if (dto.matriculaId && !matriculas.length) throw noEncontrado('El estudiante no existe.');
         for (const m of matriculas) {
+          if (plazoAbierto({ matriculaId: m.id })) {
+            omitir('plazo-vigente', 'Este estudiante todavía tiene plazo para entregar.');
+            continue;
+          }
           await tx.$executeRaw`INSERT INTO entregas (id, actividad_id, modalidad, matricula_id) VALUES (${randomUUID()}, ${actividadId}, 'individual'::modalidad_actividad, ${m.id}) ON CONFLICT DO NOTHING`;
           const fila = (await tx.$queryRaw<{ id: string }[]>`SELECT id FROM entregas WHERE actividad_id = ${actividadId} AND matricula_id = ${m.id} FOR UPDATE`)[0]!;
           const estado = await this.estadoDeEntrega(tx, fila.id);
@@ -422,6 +431,10 @@ export class CalificacionesService {
         const grupos = await tx.grupo.findMany({ where: { conjuntoId, archivadoEn: null, ...(dto.grupoId ? { id: dto.grupoId } : {}) }, select: { id: true }, orderBy: [{ orden: 'asc' }, { id: 'asc' }] });
         if (dto.grupoId && !grupos.length) throw noEncontrado('El grupo no existe.');
         for (const g of grupos) {
+          if (plazoAbierto({ grupoId: g.id })) {
+            omitir('plazo-vigente', 'Este grupo todavía tiene plazo para entregar.');
+            continue;
+          }
           await tx.$queryRaw`SELECT id FROM grupos WHERE id = ${g.id} FOR SHARE`;
           await tx.$executeRaw`INSERT INTO entregas (id, actividad_id, modalidad, grupo_id, conjunto_id) VALUES (${randomUUID()}, ${actividadId}, 'grupal'::modalidad_actividad, ${g.id}, ${conjuntoId}) ON CONFLICT DO NOTHING`;
           const fila = (await tx.$queryRaw<{ id: string }[]>`SELECT id FROM entregas WHERE actividad_id = ${actividadId} AND grupo_id = ${g.id} FOR UPDATE`)[0]!;
@@ -450,6 +463,22 @@ export class CalificacionesService {
       const { actividad } = await this.contextoDeActividad(tx, actor.id, actividadId, 'update');
       if (actividad.estado !== 'publicada') throw conflicto('actividad-no-publicada', 'La actividad no está publicada.');
       if (actividad.calificacionesPublicadasEn) throw conflicto('calificaciones-ya-publicadas', 'Las calificaciones de esta actividad ya están publicadas.');
+      // D-176: con el curso En curso, ni solicitudes de plazo pendientes ni plazos individuales todavía abiertos por encima del plazo
+      // general (solo cuentan matrículas vigentes y grupos sin archivar). Finalizado o cancelado: D-179 ya canceló las pendientes y
+      // nadie puede entregar, así que un plazo individual aún «abierto» no bloquea.
+      if (actividad.estadoConvocatoria === 'en_curso') {
+        const pendientes = await tx.solicitudPlazo.count({ where: { actividadId, estado: 'pendiente' } });
+        const individualesAbiertos = await tx.destinatarioPlazo.count({
+          where: {
+            actividadId,
+            solicitud: { estado: 'aprobada', alcance: 'seleccionados', nuevaFecha: { gt: new Date(Math.max(ahora.getTime(), actividad.vencimientoVigente.getTime())) } },
+            OR: [{ matriculaId: { not: null }, matricula: { estado: 'vigente' } }, { grupoId: { not: null }, grupo: { archivadoEn: null } }],
+          },
+        });
+        if (pendientes > 0 || individualesAbiertos > 0) {
+          throw conflicto('plazos-abiertos', 'La actividad tiene solicitudes de plazo pendientes o plazos individuales todavía abiertos: resuélvelos o espera a que venzan antes de publicar las calificaciones.');
+        }
+      }
       const total = await tx.calificacion.count({ where: { entrega: { actividadId } } });
       if (!total) throw conflicto('sin-calificaciones', 'Todavía no hay calificaciones que publicar.');
       await tx.actividad.update({ where: { id: actividadId }, data: { calificacionesPublicadasEn: ahora, calificacionesPublicadasPorId: actor.id } });
@@ -518,7 +547,7 @@ export class CalificacionesService {
 
   /** Estado de la publicación y permisos para la lista de entregas. `tutor`: quien consulta puede escribir si el curso lo admite. */
   async deActividad(
-    a: { id: string; estado: 'borrador' | 'publicada'; fechaPublicacion: Date; fechaVencimiento: Date; calificacionesPublicadasEn: Date | null },
+    a: { id: string; estado: 'borrador' | 'publicada'; fechaPublicacion: Date; vencimientoVigente: Date; calificacionesPublicadasEn: Date | null },
     estado: EstadoConvocatoria,
     tutor: boolean,
     ahora: Date = new Date(),
@@ -652,12 +681,15 @@ export class CalificacionesService {
             id: true,
             titulo: true,
             modalidad: true,
-            fechaVencimiento: true,
+            vencimientoVigente: true,
             asignatura: { select: { id: true, nombre: true, curso: { select: { id: true, nombre: true, convocatoria: { select: { estado: true } } } } } },
           },
         },
+        matriculaId: true,
+        grupoId: true,
       },
     });
+    const concesiones = await concesionesDeActividades(this.prisma, [...new Set(filas.map((f) => f.actividad.id))]);
     const entregas: EntregaPorRevisarVista[] = [];
     for (const f of filas) {
       const ultimo = f.intentos[0]!;
@@ -669,7 +701,7 @@ export class CalificacionesService {
       const a = f.actividad;
       entregas.push({
         entregaId: f.id,
-        actividad: { id: a.id, titulo: a.titulo, modalidad: a.modalidad, fechaVencimiento: fechaHoraVista(plazoEfectivo(a)) },
+        actividad: { id: a.id, titulo: a.titulo, modalidad: a.modalidad, fechaVencimiento: fechaHoraVista(plazoEfectivo(a, concesionesDelSujeto(concesiones.get(a.id), { matriculaId: f.matriculaId, grupoId: f.grupoId }))) },
         asignatura: { id: a.asignatura.id, nombre: a.asignatura.nombre },
         curso: resumenDeCurso(a.asignatura.curso.id, a.asignatura.curso.nombre, a.asignatura.curso.convocatoria.estado),
         sujeto: f.grupo?.nombre ?? (f.matricula ? `${f.matricula.estudiante.apellidos} ${f.matricula.estudiante.nombres}` : '—'),
@@ -752,7 +784,7 @@ export class CalificacionesService {
     else await tx.$queryRaw`SELECT id FROM actividades WHERE id = ${actividadId} FOR SHARE`;
     const a = await tx.actividad.findUniqueOrThrow({
       where: { id: actividadId },
-      select: { id: true, estado: true, modalidad: true, conjuntoId: true, fechaPublicacion: true, fechaVencimiento: true, calificacionesPublicadasEn: true },
+      select: { id: true, estado: true, modalidad: true, conjuntoId: true, fechaPublicacion: true, fechaVencimiento: true, vencimientoVigente: true, calificacionesPublicadasEn: true },
     });
     return { actividad: { ...a, convocatoriaId, estadoConvocatoria: estado } };
   }

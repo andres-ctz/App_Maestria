@@ -3,6 +3,7 @@ import { finalizarAsignacionesVigentes } from '../cursos/alcance-tutor.js';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type EstadoCatalogo, type EstadoConvocatoria, type Modalidad } from '../generated/prisma/client.js';
 import { bloquearConvocatoria, contarOcupados } from '../admisiones/cupos.js';
+import { cancelarPendientesPorSistema } from '../actividades/plazos.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { copiarEstructura, crearCursoDeConvocatoria, leerEstadoBloqueando } from '../cursos/estructura.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
@@ -459,6 +460,14 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
       );
       // D-069: las matrículas vigentes pasan a Finalizada en la misma transacción del cierre.
       if (transicion === 'cerrar') await this.matriculas.finalizarVigentes(tx, id, actor.id, actor.direccionIp);
+      // D-179: al finalizar o cancelar el curso, las solicitudes de plazo pendientes de sus actividades las cancela el sistema.
+      if (transicion === 'cerrar' || transicion === 'cancelar') {
+        await cancelarPendientesPorSistema(tx, this.auditoria, { actividad: { asignatura: { curso: { convocatoriaId: id } } } }, new Date(), {
+          actorId: actor.id,
+          direccionIp: actor.direccionIp,
+          razon: transicion === 'cerrar' ? 'Curso finalizado' : 'Curso cancelado',
+        });
+      }
       // D-075: al cancelar, las matrículas vigentes pasan a Retirada; al suspender siguen vigentes.
       if (transicion === 'cancelar') {
         await this.matriculas.retirarVigentesPorCancelacion(tx, id, actor.id, actor.direccionIp);

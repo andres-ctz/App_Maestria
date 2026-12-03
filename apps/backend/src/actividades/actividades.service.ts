@@ -37,7 +37,10 @@ export interface ActividadResumenVista {
   estado: EstadoActividad;
   disponibilidad: Disponibilidad;
   fechaPublicacion: FechaHoraVista;
+  /** Vencimiento original (D-135); no cambia tras publicar. */
   fechaVencimiento: FechaHoraVista;
+  /** Plazo general vigente (fase C): el original o el que dejó la última extensión o reapertura «para todos». */
+  vencimientoVigente: FechaHoraVista;
   intentosMaximos: number;
   modalidad: ModalidadActividad;
   conjunto: ConjuntoResumen | null;
@@ -73,7 +76,7 @@ export interface VersionVista {
 }
 
 export interface CambioDisponibilidadVista {
-  tipo: 'publicada' | 'abierta' | 'cerrada' | 'publicacion_retirada';
+  tipo: 'publicada' | 'abierta' | 'cerrada' | 'publicacion_retirada' | 'reabierta' | 'extendida';
   ciclo: number;
   efectivoEn: FechaHoraVista;
   registradoEn: string;
@@ -129,6 +132,7 @@ const seleccionResumen = {
   estado: true,
   fechaPublicacion: true,
   fechaVencimiento: true,
+  vencimientoVigente: true,
   intentosMaximos: true,
   modalidad: true,
   version: true,
@@ -170,7 +174,7 @@ type FilaResumen = Prisma.ActividadGetPayload<{ select: typeof seleccionResumen 
 type FilaDetalle = Prisma.ActividadGetPayload<{ select: typeof seleccionDetalle }>;
 
 /** Foto de una actividad para el historial de versiones. */
-function foto(a: { titulo: string; descripcion: string | null; instrucciones: string | null; fechaPublicacion: Date; fechaVencimiento: Date; intentosMaximos: number; modalidad: string; conjuntoId: string | null; estado: string }, adjuntos: string[]): Prisma.InputJsonObject {
+export function foto(a: { titulo: string; descripcion: string | null; instrucciones: string | null; fechaPublicacion: Date; fechaVencimiento: Date; intentosMaximos: number; modalidad: string; conjuntoId: string | null; estado: string }, adjuntos: string[]): Prisma.InputJsonObject {
   return {
     titulo: a.titulo,
     descripcion: a.descripcion,
@@ -267,7 +271,8 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Registra, de forma idempotente, cuándo cada actividad publicada quedó abierta y cerrada (origen «sistema», con la fecha
-   * programada como instante efectivo). El comportamiento NO depende de este registro: la disponibilidad se calcula con las fechas.
+   * programada como instante efectivo; el cierre es el del plazo general VIGENTE, fase C). Una reapertura o extensión «para todos»
+   * cuenta como la apertura de su ciclo. El comportamiento NO depende de este registro: la disponibilidad se calcula con las fechas.
    */
   async registrarDisponibilidad(ahora: Date = new Date()): Promise<{ abiertas: number; cerradas: number }> {
     // `FOR SHARE OF a`: un retiro de la publicación que esté en curso (actividad FOR UPDATE) espera, y después la fila ya no cumple
@@ -280,18 +285,18 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       FROM actividades a
       JOIN LATERAL (SELECT max(ciclo) AS ciclo FROM cambios_disponibilidad_actividad WHERE actividad_id = a.id) c ON c.ciclo IS NOT NULL
       WHERE a.estado = 'publicada' AND a.fecha_publicacion <= ${ahora}::timestamptz
-        AND NOT EXISTS (SELECT 1 FROM cambios_disponibilidad_actividad x WHERE x.actividad_id = a.id AND x.ciclo = c.ciclo AND x.tipo IN ('abierta', 'publicacion_retirada'))
+        AND NOT EXISTS (SELECT 1 FROM cambios_disponibilidad_actividad x WHERE x.actividad_id = a.id AND x.ciclo = c.ciclo AND x.tipo IN ('abierta', 'reabierta', 'extendida', 'publicacion_retirada'))
       FOR SHARE OF a
-      ON CONFLICT (actividad_id, ciclo, tipo) DO NOTHING`;
+      ON CONFLICT (actividad_id, ciclo, tipo) WHERE tipo <> 'extendida' DO NOTHING`;
     const cerradas = await this.prisma.$executeRaw`
       INSERT INTO cambios_disponibilidad_actividad (id, actividad_id, tipo, ciclo, efectivo_en, registrado_en, origen)
-      SELECT gen_random_uuid()::text, a.id, 'cerrada', c.ciclo, a.fecha_vencimiento, ${ahora}::timestamptz, 'sistema'
+      SELECT gen_random_uuid()::text, a.id, 'cerrada', c.ciclo, a.vencimiento_vigente, ${ahora}::timestamptz, 'sistema'
       FROM actividades a
       JOIN LATERAL (SELECT max(ciclo) AS ciclo FROM cambios_disponibilidad_actividad WHERE actividad_id = a.id) c ON c.ciclo IS NOT NULL
-      WHERE a.estado = 'publicada' AND a.fecha_vencimiento <= ${ahora}::timestamptz
+      WHERE a.estado = 'publicada' AND a.vencimiento_vigente <= ${ahora}::timestamptz
         AND NOT EXISTS (SELECT 1 FROM cambios_disponibilidad_actividad x WHERE x.actividad_id = a.id AND x.ciclo = c.ciclo AND x.tipo IN ('cerrada', 'publicacion_retirada'))
       FOR SHARE OF a
-      ON CONFLICT (actividad_id, ciclo, tipo) DO NOTHING`;
+      ON CONFLICT (actividad_id, ciclo, tipo) WHERE tipo <> 'extendida' DO NOTHING`;
     return { abiertas, cerradas };
   }
 
@@ -392,7 +397,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       await this.comprobarGestion(tx, actor.id, asignaturaId, a.curso.convocatoriaId);
       if (datos.conjuntoId) await this.exigirConjuntoUsable(tx, datos.conjuntoId, asignaturaId);
       const creada = await this.conConjuntoValido(() =>
-        tx.actividad.create({ data: { asignaturaId, ...datos, creadoPorId: actor.id }, select: { id: true } }),
+        tx.actividad.create({ data: { asignaturaId, ...datos, vencimientoVigente: datos.fechaVencimiento, creadoPorId: actor.id }, select: { id: true } }),
       );
       const despues = foto({ ...datos, estado: 'borrador' }, []);
       await tx.versionActividad.create({ data: { actividadId: creada.id, version: 1, cambiadoPorId: actor.id, motivo: textoOpcional(dto.motivo) ?? null, antes: Prisma.JsonNull, despues } });
@@ -416,7 +421,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       const motivo = motivoDe(dto.motivo, permisos.motivoObligatorio);
       const cambiaFechas = datos.fechaPublicacion.getTime() !== actividad.fechaPublicacion.getTime() || datos.fechaVencimiento.getTime() !== actividad.fechaVencimiento.getTime();
       if (cambiaFechas && !permisos.fechas) {
-        throw conflicto('fechas-no-editables', 'Las fechas de una actividad ya visible no se cambian aquí: es una reapertura o una extensión (fase posterior).');
+        throw conflicto('fechas-no-editables', 'Las fechas de una actividad ya visible no se cambian aquí: es una extensión o una reapertura (solicitud de plazo).');
       }
       if (cambiaFechas && actividad.estado === 'publicada' && datos.fechaVencimiento.getTime() <= ahora.getTime()) {
         throw solicitudIncorrecta('vencimiento-pasado', 'El vencimiento de una actividad publicada debe ser posterior a este momento.');
@@ -424,6 +429,10 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       const cambiaModalidad = datos.modalidad !== actividad.modalidad || datos.conjuntoId !== actividad.conjuntoId;
       if (cambiaModalidad && !permisos.modalidadYConjunto) {
         throw conflicto('modalidad-no-editable', 'La actividad ya tiene entregas: no se cambian su modalidad ni su conjunto de grupos.');
+      }
+      // Fase C: los destinatarios de una concesión son matrículas o grupos de la modalidad y el conjunto actuales.
+      if (cambiaModalidad && (await tx.destinatarioPlazo.count({ where: { actividadId } })) > 0) {
+        throw conflicto('modalidad-no-editable', 'La actividad ya tiene plazos concedidos a estudiantes o grupos: no se cambian su modalidad ni su conjunto de grupos.');
       }
       if (datos.intentosMaximos < actividad.intentosMaximos && !permisos.bajarIntentos) {
         throw conflicto('intentos-no-reducibles', 'La actividad ya tiene entregas: no se pueden bajar los intentos.');
@@ -434,7 +443,8 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       const antes = foto(actividad, adjuntos);
       const despues = foto({ ...datos, estado: actividad.estado }, adjuntos);
       if (camposCambiados(antes, despues).length === 0) return;
-      await this.conConjuntoValido(() => tx.actividad.update({ where: { id: actividadId }, data: { ...datos, version: { increment: 1 } } }));
+      // Antes de ser visible no hay extensiones: el plazo vigente sigue al vencimiento. Después, las fechas no se tocan aquí.
+      await this.conConjuntoValido(() => tx.actividad.update({ where: { id: actividadId }, data: { ...datos, ...(permisos.fechas ? { vencimientoVigente: datos.fechaVencimiento } : {}), version: { increment: 1 } } }));
       await tx.versionActividad.create({ data: { actividadId, version: actividad.version + 1, cambiadoPorId: actor.id, motivo, antes, despues } });
       await this.auditoria.registrar(
         { actorId: actor.id, accion: 'actividad.editada', recurso: 'actividad', recursoId: actividadId, valorAnterior: antes, valorNuevo: despues, motivo, direccionIp: actor.direccionIp },
@@ -609,6 +619,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
             estado: true,
             fechaPublicacion: true,
             fechaVencimiento: true,
+            vencimientoVigente: true,
             asignaturaId: true,
             asignatura: { select: { curso: { select: { convocatoria: { select: { id: true, estado: true, programaId: true } } } } } },
           },
@@ -675,7 +686,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
     await tx.$queryRaw`SELECT id FROM actividades WHERE id = ${actividadId} FOR UPDATE`;
     const actividad = await tx.actividad.findUnique({
       where: { id: actividadId },
-      select: { id: true, asignaturaId: true, titulo: true, descripcion: true, instrucciones: true, fechaPublicacion: true, fechaVencimiento: true, intentosMaximos: true, modalidad: true, conjuntoId: true, estado: true, version: true },
+      select: { id: true, asignaturaId: true, titulo: true, descripcion: true, instrucciones: true, fechaPublicacion: true, fechaVencimiento: true, vencimientoVigente: true, intentosMaximos: true, modalidad: true, conjuntoId: true, estado: true, version: true },
     });
     if (!actividad) throw noEncontrado('La actividad no existe.');
     return { actividad };
@@ -747,6 +758,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       disponibilidad: disponibilidad(f, ahora),
       fechaPublicacion: fechaHoraVista(f.fechaPublicacion),
       fechaVencimiento: fechaHoraVista(f.fechaVencimiento),
+      vencimientoVigente: fechaHoraVista(f.vencimientoVigente),
       intentosMaximos: f.intentosMaximos,
       modalidad: f.modalidad,
       conjunto: f.conjunto ? { id: f.conjunto.id, nombre: f.conjunto.nombre, archivado: !!f.conjunto.archivadoEn } : null,
@@ -774,7 +786,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
     if (estadoDeCurso(conv.estado) === 'en_preparacion' && f.estado === 'publicada') avisos.push('El curso aún no ha comenzado: la actividad es visible, pero todavía no admite entregas.');
     if (f.conjunto?.archivadoEn) avisos.push('El conjunto de grupos está archivado: la actividad lo conserva, pero nadie puede entregar mientras siga archivado.');
     const fuera = (fecha: Date, inicio: Date | null, fin: Date | null) => (inicio && fecha.getTime() < inicio.getTime()) || (fin && fecha.getTime() >= fin.getTime() + 86_400_000);
-    if (fuera(f.fechaPublicacion, conv.fechaInicio, conv.fechaFin) || fuera(f.fechaVencimiento, conv.fechaInicio, conv.fechaFin)) {
+    if (fuera(f.fechaPublicacion, conv.fechaInicio, conv.fechaFin) || fuera(f.vencimientoVigente, conv.fechaInicio, conv.fechaFin)) {
       avisos.push('Las fechas de la actividad quedan fuera de las fechas del curso.');
     }
     return {

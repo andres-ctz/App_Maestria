@@ -289,7 +289,7 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     const ahora = Date.now();
     const crear = (data: object) =>
       prisma.actividad.create({
-        data: { asignaturaId: e.asignaturaId, titulo: 'X', fechaPublicacion: new Date(ahora), fechaVencimiento: new Date(ahora + DIA), intentosMaximos: 1, modalidad: 'individual', creadoPorId: e.tutor.id, ...data } as never,
+        data: { asignaturaId: e.asignaturaId, titulo: 'X', fechaPublicacion: new Date(ahora), fechaVencimiento: new Date(ahora + DIA), vencimientoVigente: new Date(ahora + DIA), intentosMaximos: 1, modalidad: 'individual', creadoPorId: e.tutor.id, ...data, ...('fechaVencimiento' in data ? { vencimientoVigente: data.fechaVencimiento } : {}) } as never,
       });
     await expect(crear({ fechaVencimiento: new Date(ahora) })).rejects.toThrow(); // vencimiento = publicación
     await expect(crear({ intentosMaximos: 0 })).rejects.toThrow();
@@ -306,7 +306,7 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     const { conjunto: ajeno } = await grupos.crearConjunto(e.tutor, otra.id, { nombre: 'Ajeno', modo: 'manual', cantidadGrupos: 1, capacidadMaxima: 2 });
     await expect(codigo(actividades.crear(e.tutor, e.asignaturaId, dto({ modalidad: 'grupal', conjuntoId: ajeno.id })))).resolves.toBe('conjunto-invalido');
     await expect(codigo(actividades.crear(e.tutor, e.asignaturaId, dto({ modalidad: 'grupal', conjuntoId: 'inexistente' })))).resolves.toBe('conjunto-invalido');
-    await expect(prisma.actividad.create({ data: { asignaturaId: e.asignaturaId, titulo: 'X', fechaPublicacion: new Date(), fechaVencimiento: new Date(Date.now() + DIA), intentosMaximos: 1, modalidad: 'grupal', conjuntoId: ajeno.id, creadoPorId: e.tutor.id } })).rejects.toThrow();
+    await expect(prisma.actividad.create({ data: { asignaturaId: e.asignaturaId, titulo: 'X', fechaPublicacion: new Date(), fechaVencimiento: new Date(Date.now() + DIA), vencimientoVigente: new Date(Date.now() + DIA), intentosMaximos: 1, modalidad: 'grupal', conjuntoId: ajeno.id, creadoPorId: e.tutor.id } })).rejects.toThrow();
     await expect(codigo(actividades.crear(e.tutor, e.asignaturaId, dto({ modalidad: 'grupal' })))).resolves.toBe('conjunto-requerido');
     await expect(codigo(actividades.crear(e.tutor, e.asignaturaId, dto({ conjuntoId: ajeno.id })))).resolves.toBe('conjunto-no-admitido');
     const propio = await conjuntoDe(e);
@@ -532,7 +532,7 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     await actividades.registrarDisponibilidad();
     expect(await filas()).toEqual(['abierta:1:sistema', 'publicada:1:usuario']);
     // Vence: el comportamiento ya es «cerrada» aunque nadie haya registrado nada todavía.
-    await prisma.actividad.update({ where: { id: a.id }, data: { fechaPublicacion: new Date(Date.now() - 3 * HORA), fechaVencimiento: new Date(Date.now() - HORA) } });
+    await prisma.actividad.update({ where: { id: a.id }, data: { fechaPublicacion: new Date(Date.now() - 3 * HORA), fechaVencimiento: new Date(Date.now() - HORA), vencimientoVigente: new Date(Date.now() - HORA) } });
     expect(await filas()).toEqual(['abierta:1:sistema', 'publicada:1:usuario']);
     await expect(codigo(enviar(e.estudiantes[0]!, a.id))).resolves.toBe('actividad-cerrada');
     const total = await Promise.all([actividades.registrarDisponibilidad(), actividades.registrarDisponibilidad()]);
@@ -562,13 +562,12 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     expect(await prisma.archivo.count({ where: { subidoPorId: est!.estudianteId, nombreOriginal: 'bueno.pdf' } })).toBe(0);
 
     await expect(codigo(enviar(est!, a.id, 1))).resolves.toBe('intentos-cambiaron'); // vio 1 pero lleva 0
-    const antes = await auditorias('entrega.intento_enviado');
     const r1 = await enviar(est!, a.id, 0, [pdf('uno.pdf'), pdf('dos.pdf')], '  Primer envío ');
     expect(r1.intento).toMatchObject({ numero: 1, comentario: 'Primer envío', enviadoPor: { correo: 'estudiante.pruebas-actividades.1@correo.example' }, integrantes: [] });
     expect(r1.intento.archivos.map((x) => x.nombre)).toEqual(['uno.pdf', 'dos.pdf']);
     expect(r1.intento.enviadoEn.texto).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
     expect(r1.actividad).toMatchObject({ estado: 'entregada', intentosUsados: 1, intentosRestantes: 1, puedeEntregar: true });
-    expect(await auditorias('entrega.intento_enviado')).toBe(antes + 1);
+    expect(await auditorias('entrega.intento_enviado', r1.intento.id)).toBe(1); // por recurso: otras suites envían a la vez
     await expect(codigo(enviar(est!, a.id, 0))).resolves.toBe('intentos-cambiaron');
     const r2 = await enviar(est!, a.id, 1);
     expect(r2.intento.numero).toBe(2);
@@ -845,7 +844,7 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     b = await actividades.publicar(e.tutor, b.id);
     b = await actividades.retirarPublicacion(e.tutor, b.id, 'Se retira');
     // Aunque su fecha ya pasara, lo retirado (borrador) no se registra como abierto.
-    await prisma.actividad.update({ where: { id: b.id }, data: { fechaPublicacion: new Date(Date.now() - HORA), fechaVencimiento: new Date(Date.now() + HORA) } });
+    await prisma.actividad.update({ where: { id: b.id }, data: { fechaPublicacion: new Date(Date.now() - HORA), fechaVencimiento: new Date(Date.now() + HORA), vencimientoVigente: new Date(Date.now() + HORA) } });
     await actividades.registrarDisponibilidad();
     expect((await prisma.cambioDisponibilidadActividad.findMany({ where: { actividadId: b.id } })).map((x) => x.tipo).sort()).toEqual(['publicacion_retirada', 'publicada']);
     // Publicar con la fecha ya pasada: «abierta» queda con el instante de la publicación, no con la fecha programada.
@@ -856,7 +855,7 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     // El temporizador, con una programada que llega a su hora, usa la fecha programada.
     const d = await publicada(e, { fechaPublicacion: en(HORA), fechaVencimiento: en(DIA) });
     const fecha = new Date(Date.now() + HORA);
-    await prisma.actividad.update({ where: { id: d.id }, data: { fechaPublicacion: new Date(Date.now() - 1000), fechaVencimiento: new Date(Date.now() + HORA) } });
+    await prisma.actividad.update({ where: { id: d.id }, data: { fechaPublicacion: new Date(Date.now() - 1000), fechaVencimiento: new Date(Date.now() + HORA), vencimientoVigente: new Date(Date.now() + HORA) } });
     await actividades.registrarDisponibilidad(new Date());
     const publicadaEn = await prisma.cambioDisponibilidadActividad.findFirstOrThrow({ where: { actividadId: d.id, tipo: 'publicada' } });
     const abiertaD = await prisma.cambioDisponibilidadActividad.findFirstOrThrow({ where: { actividadId: d.id, tipo: 'abierta' } });
@@ -986,7 +985,7 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
   // ------------------------------------------------------------------------------- calificación (fase B, D-160…D-167)
 
   /** Lleva el vencimiento al pasado sin tocar los intentos (la regla `enviado_en < plazo_aplicado` ya se cumplió al enviar). */
-  const vencer = (actividadId: string) => prisma.actividad.update({ where: { id: actividadId }, data: { fechaVencimiento: new Date(Date.now() - 1000), fechaPublicacion: new Date(Date.now() - 2 * DIA) } });
+  const vencer = (actividadId: string) => prisma.actividad.update({ where: { id: actividadId }, data: { fechaVencimiento: new Date(Date.now() - 1000), vencimientoVigente: new Date(Date.now() - 1000), fechaPublicacion: new Date(Date.now() - 2 * DIA) } });
 
   it('calificar individual: intento que cuenta, borrador sin motivo, publicar y luego motivo obligatorio; el estudiante solo ve lo publicado (D-161, D-164)', async () => {
     const e = await escenario(2, 10);

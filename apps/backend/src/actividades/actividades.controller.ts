@@ -224,7 +224,10 @@ export class MisActividadesController {
   }
 }
 
-/** Consulta de actividades y entregas: administrador (global) y coordinador (sus programas). Ningún verbo de escritura (D-133). */
+/**
+ * Consulta de actividades y entregas: administrador (global) y coordinador (sus programas). Ningún verbo de escritura sobre las
+ * actividades (D-133); lo único que escriben son los plazos (fase C), en `GestionPlazosController`.
+ */
 @Controller()
 @UseGuards(SesionGuard, RolesGuard)
 @RequiereRoles('administrador', 'coordinador')

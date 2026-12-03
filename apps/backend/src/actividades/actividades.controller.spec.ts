@@ -14,6 +14,8 @@ import { ActividadesService } from './actividades.service.js';
 import { GestionActividadesController, MisActividadesController, TutorActividadesController } from './actividades.controller.js';
 import { CalificacionesService } from './calificaciones.service.js';
 import { EntregasService } from './entregas.service.js';
+import { GestionPlazosController, TutorPlazosController } from './plazos.controller.js';
+import { PlazosService } from './plazos.service.js';
 import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentacion, LimpiarTemporales, MensajeTamano, opcionesMulter } from './subida.js';
 
 const jest = import.meta.jest;
@@ -21,6 +23,8 @@ const jest = import.meta.jest;
 const usuarios: Record<string, { id: string; roles: string[] }> = {
   alumno: { id: 'u-alumno', roles: ['postulante'] },
   tutor: { id: 'u-tutor', roles: ['tutor'] },
+  coord: { id: 'u-coord', roles: ['coordinador'] },
+  admin: { id: 'u-admin', roles: ['administrador'] },
 };
 
 const directorioTemporal = () => join(tmpdir(), 'app-maestria-subidas');
@@ -42,6 +46,15 @@ describe('controladores de actividades (HTTP real con servicios simulados)', () 
     agregarArchivo: jest.fn(async () => ({})),
     porRevisar: jest.fn(async () => ({ entregas: [] })),
   };
+  const plazos = {
+    deActividad: jest.fn(async () => ({})),
+    listar: jest.fn(async () => ({ solicitudes: [] })),
+    solicitar: jest.fn(async () => ({})),
+    cancelar: jest.fn(async () => ({})),
+    aprobar: jest.fn(async () => ({})),
+    rechazar: jest.fn(async () => ({})),
+    conceder: jest.fn(async () => ({})),
+  };
 
   beforeAll(async () => {
     @Global()
@@ -50,7 +63,7 @@ describe('controladores de actividades (HTTP real con servicios simulados)', () 
 
     @Module({
       imports: [ConfigDePrueba, MulterModule.registerAsync({ inject: [ConfigService], useFactory: (c: ConfigService) => opcionesMulter(c) })],
-      controllers: [TutorActividadesController, MisActividadesController, GestionActividadesController],
+      controllers: [TutorActividadesController, MisActividadesController, GestionActividadesController, TutorPlazosController, GestionPlazosController],
       providers: [
         RolesGuard,
         GuardiaEnvioIntento,
@@ -62,6 +75,7 @@ describe('controladores de actividades (HTTP real con servicios simulados)', () 
         { provide: ActividadesService, useValue: actividades },
         { provide: EntregasService, useValue: entregas },
         { provide: CalificacionesService, useValue: calificaciones },
+        { provide: PlazosService, useValue: plazos },
         { provide: ProgramasService, useValue: { programasDeCoordinador: async () => [] } },
       ],
     })
@@ -195,5 +209,66 @@ describe('controladores de actividades (HTTP real con servicios simulados)', () 
     expect(r.status).toBe(404);
     expect(calificaciones.agregarArchivo).not.toHaveBeenCalled();
     expect(archivosTemporales()).toBe(antes);
+  });
+
+  // ------------------------------------------------------------------ plazos: extensiones y reaperturas (fase C)
+
+  const SOLICITUD = { tipo: 'extension', alcance: 'seleccionados', matriculaIds: ['m1'], nuevaFecha: '2026-12-30T18:00', motivo: 'Problemas de conexión' };
+
+  it('plazos: el tutor solicita y cancela pero NUNCA aprueba, rechaza, concede ni lista las de administración (403)', async () => {
+    const http = request(app.getHttpServer());
+    const t = como('tutor');
+    expect((await http.post('/solicitudes-plazo/s1/aprobar').set(t).send({})).status).toBe(403);
+    expect((await http.post('/solicitudes-plazo/s1/rechazar').set(t).send({ motivo: 'No' })).status).toBe(403);
+    expect((await http.post('/actividades/a1/concesiones-plazo').set(t).send(SOLICITUD)).status).toBe(403);
+    expect((await http.get('/solicitudes-plazo').set(t)).status).toBe(403);
+    expect((await http.get('/actividades/a1/plazos').set(t)).status).toBe(403);
+    expect(plazos.aprobar).not.toHaveBeenCalled();
+    expect(plazos.rechazar).not.toHaveBeenCalled();
+    expect(plazos.conceder).not.toHaveBeenCalled();
+    expect((await http.post('/tutor/actividades/a1/solicitudes-plazo').set(t).send(SOLICITUD)).status).toBe(201);
+    expect((await http.post('/tutor/solicitudes-plazo/s1/cancelar').set(t)).status).toBe(200);
+    expect((await http.get('/tutor/actividades/a1/plazos').set(t)).status).toBe(200);
+  });
+
+  it('plazos: el estudiante no entra en ninguna ruta de plazos, y administración no solicita ni cancela como tutor (403)', async () => {
+    const http = request(app.getHttpServer());
+    for (const [metodo, ruta] of [['get', '/tutor/actividades/a1/plazos'], ['post', '/tutor/actividades/a1/solicitudes-plazo'], ['post', '/tutor/solicitudes-plazo/s1/cancelar'], ['get', '/solicitudes-plazo'], ['get', '/actividades/a1/plazos'], ['post', '/solicitudes-plazo/s1/aprobar'], ['post', '/actividades/a1/concesiones-plazo']] as const) {
+      const r = await http[metodo](ruta).set(como('alumno')).send(SOLICITUD);
+      expect([ruta, r.status]).toEqual([ruta, 403]);
+    }
+    expect((await http.post('/tutor/actividades/a1/solicitudes-plazo').set(como('coord')).send(SOLICITUD)).status).toBe(403);
+    expect((await http.post('/tutor/solicitudes-plazo/s1/cancelar').set(como('admin'))).status).toBe(403);
+    expect(plazos.solicitar).not.toHaveBeenCalled();
+    expect(plazos.cancelar).not.toHaveBeenCalled();
+  });
+
+  it('plazos: el coordinador y el administrador resuelven y conceden; el alcance sale de la sesión', async () => {
+    const http = request(app.getHttpServer());
+    expect((await http.post('/solicitudes-plazo/s1/aprobar').set(como('admin')).send({})).status).toBe(200);
+    expect(plazos.aprobar).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'u-admin' }), undefined, 's1', {});
+    expect((await http.post('/solicitudes-plazo/s1/rechazar').set(como('coord')).send({ motivo: 'Fuera de plazo' })).status).toBe(200);
+    expect(plazos.rechazar).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'u-coord' }), [], 's1', { motivo: 'Fuera de plazo' });
+    expect((await http.post('/actividades/a1/concesiones-plazo').set(como('coord')).send(SOLICITUD)).status).toBe(201);
+    expect(plazos.conceder).toHaveBeenCalledWith(expect.objectContaining({ id: 'u-coord' }), [], 'a1', SOLICITUD);
+    expect((await http.get('/solicitudes-plazo?estado=pendiente').set(como('admin'))).status).toBe(200);
+    expect(plazos.listar).toHaveBeenLastCalledWith(undefined, 'pendiente', 'u-admin');
+    expect((await http.get('/solicitudes-plazo?estado=otra').set(como('admin'))).status).toBe(400);
+  });
+
+  it('plazos: la solicitud valida tipo, alcance, fecha, motivo y campos extra (400) sin llamar al servicio', async () => {
+    const http = request(app.getHttpServer());
+    const malas = [
+      { ...SOLICITUD, tipo: 'prorroga' },
+      { ...SOLICITUD, alcance: 'algunos' },
+      { ...SOLICITUD, nuevaFecha: '30/12/2026' },
+      { ...SOLICITUD, nuevaFecha: '2026-12-30T18:00:00Z' },
+      { ...SOLICITUD, motivo: 'ab' },
+      { ...SOLICITUD, motivo: 'x'.repeat(2001) },
+      { ...SOLICITUD, matriculaIds: [1] },
+      { ...SOLICITUD, intentosExtra: 2 },
+    ];
+    for (const cuerpo of malas) expect((await http.post('/tutor/actividades/a1/solicitudes-plazo').set(como('tutor')).send(cuerpo)).status).toBe(400);
+    expect(plazos.solicitar).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { REGEX_FECHA_HORA_LOCAL } from '../comun/zona-horaria.js';
 
 /** Límites de D-146 (provisional). */
@@ -168,4 +168,59 @@ export class SinEntregaDto {
   @IsString()
   @MaxLength(40)
   grupoId?: string;
+}
+
+// ================================================================================ plazos: extensiones y reaperturas (fase C)
+
+/** Destinatarios como mucho por solicitud (matrículas o grupos de un curso). */
+export const MAX_DESTINATARIOS_PLAZO = 500;
+export const MAX_MOTIVO_PLAZO = 2000;
+
+/**
+ * Solicitud de plazo (tutor) o concesión directa (coordinador y administrador). La fecha es LOCAL sin desfase (America/Guayaquil).
+ * D-172: una extensión es solo para seleccionados; una reapertura puede ser para todos o para seleccionados. Con «seleccionados» se
+ * envían `matriculaIds` (actividad individual) o `grupoIds` (grupal), según la modalidad; con «todos», ninguno.
+ */
+export class SolicitudPlazoDto {
+  @IsIn(['extension', 'reapertura'], { message: 'El tipo debe ser extension o reapertura.' })
+  tipo!: 'extension' | 'reapertura';
+
+  @IsIn(['todos', 'seleccionados'], { message: 'El alcance debe ser todos o seleccionados.' })
+  alcance!: 'todos' | 'seleccionados';
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_DESTINATARIOS_PLAZO)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  matriculaIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_DESTINATARIOS_PLAZO)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  grupoIds?: string[];
+
+  @Matches(REGEX_FECHA_HORA_LOCAL, { message: MENSAJE_FECHA })
+  nuevaFecha!: string;
+
+  @IsString()
+  @MinLength(3, { message: 'Escribe el motivo.' })
+  @MaxLength(MAX_MOTIVO_PLAZO)
+  motivo!: string;
+}
+
+/** Aprobar (motivo opcional) o rechazar (motivo obligatorio, lo exige el servicio). */
+export class ResolucionPlazoDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_MOTIVO_PLAZO)
+  motivo?: string | null;
+}
+
+export class FiltroSolicitudesPlazoDto {
+  @IsOptional()
+  @IsIn(['pendiente', 'aprobada', 'rechazada', 'cancelada'], { message: 'El estado no es válido.' })
+  estado?: 'pendiente' | 'aprobada' | 'rechazada' | 'cancelada';
 }

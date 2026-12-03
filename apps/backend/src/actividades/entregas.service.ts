@@ -20,9 +20,11 @@ import {
   type CalificacionResumenVista,
 } from './calificaciones.service.js';
 import { MAX_ARCHIVOS_INTENTO, type EnviarIntentoDto } from './dto.js';
+import { concesionesDeActividades, concesionesDelSujeto } from './plazos.js';
 import {
   admiteEntregas,
   disponibilidad,
+  disponibilidadPara,
   estadoParaEstudiante,
   intentosPermitidos,
   motivoSinEntrega,
@@ -65,7 +67,12 @@ export interface ActividadEstudianteResumen {
   disponibilidad: Disponibilidad;
   estado: EstadoParaEstudiante;
   fechaPublicacion: FechaHoraVista;
+  /** Plazo que rige para este estudiante (o su grupo): el general vigente o el de una concesión (D-178). */
   fechaVencimiento: FechaHoraVista;
+  /** Vencimiento original de la actividad. */
+  vencimientoOriginal: FechaHoraVista;
+  /** El plazo que rige es mayor que el original. El estudiante no ve el motivo (D-178). */
+  plazoExtendido: boolean;
   intentosMaximos: number;
   /** En una actividad grupal cuentan los del grupo. */
   intentosUsados: number;
@@ -144,6 +151,9 @@ export interface SujetoEntregaVista {
   intentosPermitidos: number;
   ultimoEnvio: UltimoEnvioVista | null;
   calificacion: CalificacionResumenVista | null;
+  /** Plazo que rige para este sujeto (fase C): el general vigente o el de una concesión. */
+  plazo: FechaHoraVista;
+  plazoExtendido: boolean;
 }
 
 export interface EntregasDeActividadVista {
@@ -153,7 +163,10 @@ export interface EntregasDeActividadVista {
     asignaturaId: string;
     modalidad: ModalidadActividad;
     disponibilidad: Disponibilidad;
+    /** Plazo general vigente. */
     fechaVencimiento: FechaHoraVista;
+    /** Vencimiento original (D-135). */
+    vencimientoOriginal: FechaHoraVista;
     intentosMaximos: number;
     conjunto: ConjuntoResumen | null;
   };
@@ -207,6 +220,8 @@ export function ultimaEdicionVisible(versiones: VersionParaEdicion[], fechaPubli
   for (const v of versiones) {
     if (estadoDe(v.antes) !== 'publicada' || estadoDe(v.despues) !== 'publicada') continue;
     if (v.cambiadoEn.getTime() <= desde) continue;
+    // Una extensión o reapertura (fase C) solo cambia el plazo: no es una edición de la actividad.
+    if (campo(v.antes, 'vencimientoVigente') !== campo(v.despues, 'vencimientoVigente')) continue;
     if (!ultima || v.cambiadoEn.getTime() > ultima.getTime()) ultima = v.cambiadoEn;
   }
   return ultima;
@@ -254,7 +269,7 @@ export class EntregasService {
                     actividades: {
                       where: { estado: 'publicada', fechaPublicacion: { lte: ahora } },
                       orderBy: [{ fechaVencimiento: 'asc' }, { id: 'asc' }],
-                      select: { id: true, titulo: true, asignaturaId: true, modalidad: true, estado: true, fechaPublicacion: true, fechaVencimiento: true, intentosMaximos: true, conjuntoId: true },
+                      select: { id: true, titulo: true, asignaturaId: true, modalidad: true, estado: true, fechaPublicacion: true, fechaVencimiento: true, vencimientoVigente: true, intentosMaximos: true, conjuntoId: true },
                     },
                   },
                 },
@@ -277,6 +292,7 @@ export class EntregasService {
         })
       : [];
     const versiones = actividadIds.length ? await this.prisma.versionActividad.findMany({ where: { actividadId: { in: actividadIds } }, select: { actividadId: true, cambiadoEn: true, antes: true, despues: true } }) : [];
+    const concesiones = await concesionesDeActividades(this.prisma, actividadIds);
     const notas = new Map(
       await Promise.all(validas.map(async (m) => [m.id, await this.calificaciones.paraEstudiante(m.id, m.convocatoria.curso!.asignaturas.flatMap((a) => a.actividades.map((x) => x.id)))] as const)),
     );
@@ -293,11 +309,18 @@ export class EntregasService {
             .map((a) => ({
               id: a.id,
               nombre: a.nombre,
-              actividades: a.actividades.map((x) => {
-                const miGrupo = x.conjuntoId ? pertenencias.find((p) => p.matriculaId === m.id && p.conjuntoId === x.conjuntoId) : undefined;
-                const entrega = entregas.find((e) => e.actividadId === x.id && (x.modalidad === 'individual' ? e.matriculaId === m.id : !!miGrupo && e.grupoId === miGrupo.grupoId));
-                return this.resumenEstudiante(x, estado, m.estado, entrega?.intentos ?? [], x.modalidad === 'grupal' && !miGrupo, ahora, ultimaEdicionVisible(versiones.filter((v) => v.actividadId === x.id), x.fechaPublicacion), notas.get(m.id)?.get(x.id)?.nota ?? null);
-              }),
+              actividades: a.actividades
+                .map((x) => {
+                  const miGrupo = x.conjuntoId ? pertenencias.find((p) => p.matriculaId === m.id && p.conjuntoId === x.conjuntoId) : undefined;
+                  const plazo = plazoEfectivo(x, concesionesDelSujeto(concesiones.get(x.id), x.modalidad === 'individual' ? { matriculaId: m.id } : { grupoId: miGrupo?.grupoId }));
+                  return { x, miGrupo, plazo };
+                })
+                // Se ordenan por el plazo efectivo que se muestra (el de quien consulta), no por el vencimiento general.
+                .sort((p, q) => p.plazo.getTime() - q.plazo.getTime() || p.x.id.localeCompare(q.x.id))
+                .map(({ x, miGrupo, plazo }) => {
+                  const entrega = entregas.find((e) => e.actividadId === x.id && (x.modalidad === 'individual' ? e.matriculaId === m.id : !!miGrupo && e.grupoId === miGrupo.grupoId));
+                  return this.resumenEstudiante(x, estado, m.estado, entrega?.intentos ?? [], x.modalidad === 'grupal' && !miGrupo, ahora, ultimaEdicionVisible(versiones.filter((v) => v.actividadId === x.id), x.fechaPublicacion), notas.get(m.id)?.get(x.id)?.nota ?? null, plazo);
+                }),
             })),
         };
       }),
@@ -317,6 +340,7 @@ export class EntregasService {
         estado: true,
         fechaPublicacion: true,
         fechaVencimiento: true,
+        vencimientoVigente: true,
         intentosMaximos: true,
         conjuntoId: true,
         conjunto: { select: { id: true, nombre: true, archivadoEn: true } },
@@ -332,10 +356,11 @@ export class EntregasService {
     if (!a) throw noExiste();
     const conv = a.asignatura.curso.convocatoria;
     const m = await this.matriculaVisible(usuarioId, conv.id, conv.estado);
-    const d = disponibilidad(a, ahora);
-    if (!m || !visibleParaEstudiante(d)) throw noExiste();
+    if (!m || !visibleParaEstudiante(disponibilidad(a, ahora))) throw noExiste();
 
     const pertenencia = a.conjuntoId ? await this.prisma.pertenenciaGrupo.findFirst({ where: { conjuntoId: a.conjuntoId, matriculaId: m.id, fechaFin: null }, select: { grupoId: true } }) : null;
+    const concesiones = (await concesionesDeActividades(this.prisma, [actividadId])).get(actividadId);
+    const plazo = plazoEfectivo(a, concesionesDelSujeto(concesiones, a.modalidad === 'individual' ? { matriculaId: m.id } : { grupoId: pertenencia?.grupoId }));
     const entrega = await this.prisma.entrega.findFirst({
       where: { actividadId, ...(a.modalidad === 'individual' ? { matriculaId: m.id } : { grupoId: pertenencia?.grupoId ?? '-' }) },
       select: { intentos: { select: { numero: true, enviadoEn: true }, orderBy: { numero: 'desc' } } },
@@ -376,7 +401,7 @@ export class EntregasService {
     }
     const versiones = await this.prisma.versionActividad.findMany({ where: { actividadId }, select: { actividadId: true, cambiadoEn: true, antes: true, despues: true } });
     const calificacion = (await this.calificaciones.paraEstudiante(m.id, [actividadId])).get(actividadId) ?? null;
-    const resumen = this.resumenEstudiante(a, conv.estado, m.estado, entrega?.intentos ?? [], a.modalidad === 'grupal' && !pertenencia, ahora, ultimaEdicionVisible(versiones, a.fechaPublicacion), calificacion?.nota ?? null);
+    const resumen = this.resumenEstudiante(a, conv.estado, m.estado, entrega?.intentos ?? [], a.modalidad === 'grupal' && !pertenencia, ahora, ultimaEdicionVisible(versiones, a.fechaPublicacion), calificacion?.nota ?? null, plazo);
     const avisos: string[] = [];
     if (estadoDeCurso(conv.estado) === 'en_preparacion') avisos.push('El curso aún no ha comenzado.');
     if (resumen.sinGrupo) avisos.push('Esta actividad es grupal y todavía no estás en ningún grupo: pídele a tu tutor que te ubique.');
@@ -441,17 +466,20 @@ export class EntregasService {
   async comprobarEnvioPrevio(usuarioId: string, actividadId: string, ahora: Date): Promise<{ convocatoriaId: string; matriculaId: string }> {
     const previo = await this.prisma.actividad.findUnique({
       where: { id: actividadId },
-      select: { estado: true, fechaPublicacion: true, fechaVencimiento: true, asignatura: { select: { curso: { select: { convocatoriaId: true, convocatoria: { select: { estado: true } } } } } } },
+      select: { id: true, estado: true, modalidad: true, conjuntoId: true, fechaPublicacion: true, vencimientoVigente: true, asignatura: { select: { curso: { select: { convocatoriaId: true, convocatoria: { select: { estado: true } } } } } } },
     });
     if (!previo || previo.estado !== 'publicada') throw noEncontrado('La actividad no existe.');
     const convocatoriaId = previo.asignatura.curso.convocatoriaId;
     const estado = previo.asignatura.curso.convocatoria.estado;
     const propia = await this.matriculaVisible(usuarioId, convocatoriaId, estado);
-    const d = disponibilidad(previo, ahora);
-    if (!propia || !visibleParaEstudiante(d)) throw noEncontrado('La actividad no existe.');
+    if (!propia || !visibleParaEstudiante(disponibilidad(previo, ahora))) throw noEncontrado('La actividad no existe.');
     this.exigirEstadoDeEntrega(estado);
     if (propia.estado !== 'vigente') throw noEncontrado('La actividad no existe.');
-    if (d === 'cerrada') throw this.cerrada();
+    // Fase C: rige el plazo del sujeto (su concesión o la de su grupo), no solo el general.
+    const grupo = previo.modalidad === 'grupal' && previo.conjuntoId ? await this.prisma.pertenenciaGrupo.findFirst({ where: { conjuntoId: previo.conjuntoId, matriculaId: propia.id, fechaFin: null }, select: { grupoId: true } }) : null;
+    const concesiones = (await concesionesDeActividades(this.prisma, [previo.id])).get(previo.id);
+    const plazo = plazoEfectivo(previo, concesionesDelSujeto(concesiones, previo.modalidad === 'individual' ? { matriculaId: propia.id } : { grupoId: grupo?.grupoId }));
+    if (disponibilidadPara(previo, plazo, ahora) === 'cerrada') throw this.cerrada();
     return { convocatoriaId, matriculaId: propia.id };
   }
 
@@ -471,16 +499,22 @@ export class EntregasService {
     if (estadoConv === 'cancelada') throw noExiste();
     this.exigirEstadoDeEntrega(estadoConv);
     await tx.$queryRaw`SELECT id FROM actividades WHERE id = ${actividadId} FOR SHARE`;
-    const a = await tx.actividad.findUnique({ where: { id: actividadId }, select: { id: true, estado: true, modalidad: true, conjuntoId: true, fechaPublicacion: true, fechaVencimiento: true, intentosMaximos: true } });
+    const a = await tx.actividad.findUnique({ where: { id: actividadId }, select: { id: true, estado: true, modalidad: true, conjuntoId: true, fechaPublicacion: true, vencimientoVigente: true, intentosMaximos: true } });
     if (!a || a.estado !== 'publicada' || !visibleParaEstudiante(disponibilidad(a, ahora))) throw noExiste();
-    const plazo = plazoEfectivo(a);
-    if (ahora.getTime() >= plazo.getTime()) throw this.cerrada();
+    // Las concesiones solo cambian con la actividad FOR UPDATE (aprobar): con la actividad FOR SHARE esta lectura es estable.
+    const concesiones = (await concesionesDeActividades(tx, [actividadId])).get(actividadId);
+    const cerradaParaElSujeto = (sujeto: { matriculaId?: string; grupoId?: string }) => {
+      if (ahora.getTime() >= plazoEfectivo(a, concesionesDelSujeto(concesiones, sujeto)).getTime()) throw this.cerrada();
+    };
     const vigente = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM matriculas WHERE id = ${matriculaId} AND estado = 'vigente' FOR SHARE`;
     if (!vigente[0]) throw noExiste();
 
     let entregaId: string;
+    let plazo: Date;
     let integrantes: { id: string; matriculaId: string; estudianteId: string }[] = [];
     if (a.modalidad === 'individual') {
+      cerradaParaElSujeto({ matriculaId });
+      plazo = plazoEfectivo(a, concesionesDelSujeto(concesiones, { matriculaId }));
       await tx.$executeRaw`INSERT INTO entregas (id, actividad_id, modalidad, matricula_id) VALUES (${randomUUID()}, ${actividadId}, 'individual'::modalidad_actividad, ${matriculaId}) ON CONFLICT DO NOTHING`;
       const filas = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM entregas WHERE actividad_id = ${actividadId} AND matricula_id = ${matriculaId} FOR UPDATE`;
       entregaId = filas[0]!.id;
@@ -493,6 +527,8 @@ export class EntregasService {
       // Con el grupo bloqueado, la pertenencia no puede cambiar hasta el final: se relee para ver un movimiento ya confirmado.
       const actual = await tx.pertenenciaGrupo.findFirst({ where: { conjuntoId, matriculaId, fechaFin: null }, select: { grupoId: true } });
       if (!actual || actual.grupoId !== previa.grupoId) throw this.sinGrupo();
+      cerradaParaElSujeto({ grupoId: actual.grupoId });
+      plazo = plazoEfectivo(a, concesionesDelSujeto(concesiones, { grupoId: actual.grupoId }));
       await tx.$executeRaw`INSERT INTO entregas (id, actividad_id, modalidad, grupo_id, conjunto_id) VALUES (${randomUUID()}, ${actividadId}, 'grupal'::modalidad_actividad, ${actual.grupoId}, ${conjuntoId}) ON CONFLICT DO NOTHING`;
       const filas = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM entregas WHERE actividad_id = ${actividadId} AND grupo_id = ${actual.grupoId} FOR UPDATE`;
       entregaId = filas[0]!.id;
@@ -541,6 +577,7 @@ export class EntregasService {
     const conv = a.asignatura.curso.convocatoria;
     const d = disponibilidad(a, ahora);
     const permitidos = intentosPermitidos(a);
+    const concesiones = (await concesionesDeActividades(this.prisma, [actividadId])).get(actividadId);
     const entregas = await this.prisma.entrega.findMany({
       where: { actividadId },
       select: { id: true, matriculaId: true, grupoId: true, intentos: { orderBy: { numero: 'desc' }, select: { id: true, numero: true, enviadoEn: true, enviadoPor: { select: { nombres: true, apellidos: true, correo: true } } } } },
@@ -551,12 +588,16 @@ export class EntregasService {
     const porDebajo: EntregasDeActividadVista['gruposPorDebajoDelMinimo'] = [];
     const construir = (e: (typeof entregas)[number] | undefined, base: Pick<SujetoEntregaVista, 'tipo' | 'matriculaId' | 'grupoId' | 'nombre' | 'correo' | 'integrantes'> & { grupoArchivado?: boolean }): SujetoEntregaVista => {
       const ultimo = e?.intentos[0];
+      // Plazo del sujeto (fase C): su concesión o la de su grupo; sin ella, el general vigente.
+      const plazo = plazoEfectivo(a, concesionesDelSujeto(concesiones, { matriculaId: base.matriculaId, grupoId: base.grupoId }));
       return {
         ...base,
         entregaId: e?.id ?? null,
         retirado: false,
         grupoArchivado: base.grupoArchivado ?? false,
-        estado: estadoParaEstudiante(d, e?.intentos.length ?? 0),
+        plazo: fechaHoraVista(plazo),
+        plazoExtendido: plazo.getTime() > a.fechaVencimiento.getTime(),
+        estado: estadoParaEstudiante(disponibilidadPara(a, plazo, ahora), e?.intentos.length ?? 0),
         intentosUsados: e?.intentos.length ?? 0,
         intentosPermitidos: permitidos,
         ultimoEnvio: ultimo ? { intentoId: ultimo.id, numero: ultimo.numero, enviadoEn: fechaHoraVista(ultimo.enviadoEn), enviadoPor: ultimo.enviadoPor } : null,
@@ -598,7 +639,8 @@ export class EntregasService {
         asignaturaId: a.asignaturaId,
         modalidad: a.modalidad,
         disponibilidad: d,
-        fechaVencimiento: fechaHoraVista(plazoEfectivo(a)),
+        fechaVencimiento: fechaHoraVista(a.vencimientoVigente),
+        vencimientoOriginal: fechaHoraVista(a.fechaVencimiento),
         intentosMaximos: a.intentosMaximos,
         conjunto: a.conjunto ? { id: a.conjunto.id, nombre: a.conjunto.nombre, archivado: !!a.conjunto.archivadoEn } : null,
       },
@@ -621,9 +663,14 @@ export class EntregasService {
     if (!sujeto) {
       // Estudiante retirado o grupo archivado que ya no figura entre los sujetos esperados: se arma desde la propia entrega y se marca.
       const ultimo = intentos[intentos.length - 1];
+      const general = resumen.actividad.disponibilidad;
+      const concesiones = (await concesionesDeActividades(this.prisma, [e.actividadId])).get(e.actividadId);
+      const plazo = plazoEfectivo({ vencimientoVigente: new Date(resumen.actividad.fechaVencimiento.iso) }, concesionesDelSujeto(concesiones, { matriculaId: e.matriculaId, grupoId: e.grupoId }));
       const comun = {
         entregaId,
-        estado: estadoParaEstudiante(resumen.actividad.disponibilidad, intentos.length),
+        plazo: fechaHoraVista(plazo),
+        plazoExtendido: plazo.getTime() > new Date(resumen.actividad.vencimientoOriginal.iso).getTime(),
+        estado: estadoParaEstudiante(general === 'borrador' || general === 'programada' ? general : plazo.getTime() > ahora.getTime() ? 'abierta' : 'cerrada', intentos.length),
         intentosUsados: intentos.length,
         intentosPermitidos: resumen.actividad.intentosMaximos,
         ultimoEnvio: ultimo ? { intentoId: ultimo.id, numero: ultimo.numero, enviadoEn: fechaHoraVista(ultimo.enviadoEn), enviadoPor: { nombres: ultimo.enviadoPor.nombres, apellidos: ultimo.enviadoPor.apellidos, correo: ultimo.enviadoPor.correo } } : null,
@@ -682,7 +729,7 @@ export class EntregasService {
                   select: {
                     estado: true,
                     fechaPublicacion: true,
-                    fechaVencimiento: true,
+                    vencimientoVigente: true,
                     asignaturaId: true,
                     asignatura: { select: { curso: { select: { convocatoria: { select: { id: true, estado: true, programaId: true } } } } } },
                   },
@@ -739,6 +786,7 @@ export class EntregasService {
         modalidad: true,
         fechaPublicacion: true,
         fechaVencimiento: true,
+        vencimientoVigente: true,
         intentosMaximos: true,
         asignaturaId: true,
         conjuntoId: true,
@@ -759,7 +807,7 @@ export class EntregasService {
   }
 
   private resumenEstudiante(
-    x: { id: string; titulo: string; asignaturaId: string; modalidad: ModalidadActividad; estado: 'borrador' | 'publicada'; fechaPublicacion: Date; fechaVencimiento: Date; intentosMaximos: number },
+    x: { id: string; titulo: string; asignaturaId: string; modalidad: ModalidadActividad; estado: 'borrador' | 'publicada'; fechaPublicacion: Date; fechaVencimiento: Date; vencimientoVigente: Date; intentosMaximos: number },
     estadoConv: EstadoConvocatoria,
     estadoMatricula: string,
     intentos: { numero: number; enviadoEn: Date }[],
@@ -767,8 +815,9 @@ export class EntregasService {
     ahora: Date,
     actualizada: Date | null,
     nota: number | null,
+    plazo: Date,
   ): ActividadEstudianteResumen {
-    const d = disponibilidad(x, ahora);
+    const d = disponibilidadPara(x, plazo, ahora);
     const usados = intentos.length;
     const permitidos = intentosPermitidos(x);
     let motivo: MotivoSinEntregaVista | null = estadoMatricula === 'vigente' ? motivoSinEntrega(d, estadoConv, usados, permitidos) : 'curso-solo-lectura';
@@ -781,7 +830,9 @@ export class EntregasService {
       disponibilidad: d,
       estado: estadoParaEstudiante(d, usados),
       fechaPublicacion: fechaHoraVista(x.fechaPublicacion),
-      fechaVencimiento: fechaHoraVista(plazoEfectivo(x)),
+      fechaVencimiento: fechaHoraVista(plazo),
+      vencimientoOriginal: fechaHoraVista(x.fechaVencimiento),
+      plazoExtendido: plazo.getTime() > x.fechaVencimiento.getTime(),
       intentosMaximos: permitidos,
       intentosUsados: usados,
       intentosRestantes: Math.max(permitidos - usados, 0),

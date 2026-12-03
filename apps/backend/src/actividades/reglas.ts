@@ -15,27 +15,38 @@ export type Disponibilidad = 'borrador' | 'programada' | 'abierta' | 'cerrada';
 export interface FechasActividad {
   estado: EstadoActividad;
   fechaPublicacion: Date;
-  /** Fin del plazo general (D-135). Abierta en [publicación, vencimiento). */
+  /** Vencimiento original (D-135): no cambia tras publicar. */
   fechaVencimiento: Date;
+  /** Plazo general vigente (fase C): el original, o el que dejó la última extensión o reapertura «para todos». */
+  vencimientoVigente: Date;
 }
 
-export function disponibilidad(a: FechasActividad, ahora: Date): Disponibilidad {
+/** Disponibilidad GENERAL de la actividad: abierta en [publicación, plazo general vigente). */
+export function disponibilidad(a: Pick<FechasActividad, 'estado' | 'fechaPublicacion' | 'vencimientoVigente'>, ahora: Date): Disponibilidad {
+  return disponibilidadPara(a, a.vencimientoVigente, ahora);
+}
+
+/** Disponibilidad para un sujeto con su plazo (el general o el de una concesión): abierta en [publicación, plazo). */
+export function disponibilidadPara(a: Pick<FechasActividad, 'estado' | 'fechaPublicacion'>, plazo: Date, ahora: Date): Disponibilidad {
   if (a.estado === 'borrador') return 'borrador';
   const t = ahora.getTime();
   if (t < a.fechaPublicacion.getTime()) return 'programada';
-  if (t < a.fechaVencimiento.getTime()) return 'abierta';
+  if (t < plazo.getTime()) return 'abierta';
   return 'cerrada';
 }
 
 /**
- * Plazo que rige para quien entrega. En la fase A es el vencimiento de la actividad; las extensiones y reaperturas de la fase C
- * lo cambiarán aquí y en ningún otro sitio: la vista y el envío usan SOLO esta función.
+ * Plazo que rige para quien entrega (D-174): el mayor entre el plazo general vigente y las concesiones aprobadas que lo alcanzan
+ * (`concesiones`: las `nuevaFecha` de las solicitudes aprobadas «seleccionados» cuyo destinatario es el sujeto). Nada se acorta. La vista y
+ * el envío usan SOLO esta función.
  */
-export function plazoEfectivo(a: Pick<FechasActividad, 'fechaVencimiento'>, _entrega?: { id: string } | null): Date {
-  return a.fechaVencimiento;
+export function plazoEfectivo(a: Pick<FechasActividad, 'vencimientoVigente'>, concesiones: Date[] = []): Date {
+  let plazo = a.vencimientoVigente;
+  for (const c of concesiones) if (c.getTime() > plazo.getTime()) plazo = c;
+  return plazo;
 }
 
-/** Intentos que tiene permitidos quien entrega (fase C podrá sumar los de una reapertura). */
+/** Intentos que tiene permitidos quien entrega. Una extensión o reapertura solo cambia el plazo, nunca los intentos (D-170, D-175). */
 export function intentosPermitidos(a: { intentosMaximos: number }, _entrega?: { id: string } | null): number {
   return a.intentosMaximos;
 }
@@ -58,7 +69,7 @@ export interface PermisosEdicion {
   libre: boolean;
   /** D-153: tras publicar, editar exige motivo. */
   motivoObligatorio: boolean;
-  /** Fechas: solo antes de ser visible; después son reaperturas o extensiones (fase C, D-134). */
+  /** Fechas: solo antes de ser visible; después son extensiones o reaperturas (fase C, D-134). */
   fechas: boolean;
   /** Modalidad y conjunto de grupos: antes de ser visible, o publicada sin entregas (D-143). */
   modalidadYConjunto: boolean;
@@ -69,7 +80,7 @@ export interface PermisosEdicion {
 }
 
 /** D-143 (concreta D-134). `tieneIntentos`: la actividad ya recibió algún intento. */
-export function edicionPermitida(a: FechasActividad, ahora: Date, tieneIntentos: boolean): PermisosEdicion {
+export function edicionPermitida(a: Pick<FechasActividad, 'estado' | 'fechaPublicacion' | 'vencimientoVigente'>, ahora: Date, tieneIntentos: boolean): PermisosEdicion {
   const d = disponibilidad(a, ahora);
   const libre = d === 'borrador' || d === 'programada';
   return {
@@ -177,4 +188,25 @@ export function calificacionQueCuenta<T extends CandidataNota>(candidatas: T[]):
 /** La nota de un integrante: su ajuste individual si lo tiene (D-167), si no la resultante de la calificación. */
 export function notaDeIntegrante(nota: number, notaAjustada: number | null): number {
   return notaAjustada ?? nota;
+}
+
+// ================================================================================ plazos (fase C, D-168…D-178)
+
+/**
+ * Extensiones y reaperturas: solo se piden, resuelven o conceden con el curso En curso (D-140: es cuando se entrega). Con Suspendido,
+ * Finalizado o En preparación son de solo consulta; Cancelado, D-159 (el tutor no lo ve; la administración sí, en solo lectura).
+ */
+export type GestionPlazos = 'gestion' | 'lectura' | 'sin_acceso';
+
+export function gestionPlazos(estado: EstadoConvocatoria): GestionPlazos {
+  switch (estadoDeCurso(estado)) {
+    case 'en_curso':
+      return 'gestion';
+    case 'en_preparacion':
+    case 'suspendido':
+    case 'finalizado':
+      return 'lectura';
+    case 'cancelado':
+      return 'sin_acceso';
+  }
 }

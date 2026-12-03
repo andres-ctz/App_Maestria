@@ -6,9 +6,11 @@ import {
   notaResultante,
   notaValida,
   disponibilidad,
+  disponibilidadPara,
   edicionPermitida,
   estadoParaEstudiante,
   gestionActividades,
+  gestionPlazos,
   intentosPermitidos,
   motivoSinEntrega,
   plazoEfectivo,
@@ -17,7 +19,7 @@ import {
 
 const pub = new Date('2026-12-10T13:00:00Z');
 const ven = new Date('2026-12-20T13:00:00Z');
-const publicada = { estado: 'publicada' as const, fechaPublicacion: pub, fechaVencimiento: ven };
+const publicada = { estado: 'publicada' as const, fechaPublicacion: pub, fechaVencimiento: ven, vencimientoVigente: ven };
 
 describe('disponibilidad (abierta en [publicación, vencimiento))', () => {
   it('borrador, programada, abierta y cerrada, con sus bordes exactos', () => {
@@ -34,9 +36,44 @@ describe('disponibilidad (abierta en [publicación, vencimiento))', () => {
 });
 
 describe('plazo e intentos', () => {
-  it('en la fase A el plazo efectivo es el vencimiento y los intentos los de la actividad', () => {
-    expect(plazoEfectivo(publicada, { id: 'e' })).toBe(ven);
+  it('sin concesiones el plazo efectivo es el vencimiento vigente y los intentos los de la actividad', () => {
+    expect(plazoEfectivo(publicada)).toBe(ven);
+    expect(plazoEfectivo(publicada, [])).toBe(ven);
     expect(intentosPermitidos({ intentosMaximos: 3 }, null)).toBe(3);
+  });
+  it('D-174: el plazo efectivo es el MÁXIMO entre el vigente y las concesiones; nada se acorta', () => {
+    const antes = new Date(ven.getTime() - 86_400_000);
+    const despues = new Date(ven.getTime() + 86_400_000);
+    const muchoDespues = new Date(ven.getTime() + 5 * 86_400_000);
+    expect(plazoEfectivo(publicada, [antes])).toBe(ven);
+    expect(plazoEfectivo(publicada, [despues])).toBe(despues);
+    expect(plazoEfectivo(publicada, [despues, muchoDespues, antes])).toBe(muchoDespues);
+    // Tras una reapertura «para todos» el vigente sube y las concesiones menores no lo acortan.
+    expect(plazoEfectivo({ vencimientoVigente: muchoDespues }, [despues])).toBe(muchoDespues);
+  });
+  it('D-170: el plazo cambia la disponibilidad del sujeto pero no los intentos', () => {
+    const despues = new Date(ven.getTime() + 86_400_000);
+    expect(disponibilidad(publicada, ven)).toBe('cerrada');
+    expect(disponibilidadPara(publicada, despues, ven)).toBe('abierta');
+    expect(intentosPermitidos({ intentosMaximos: 2 }, { id: 'e' })).toBe(2);
+  });
+});
+
+describe('disponibilidadPara (bordes del plazo del sujeto)', () => {
+  const plazo = new Date('2026-12-25T13:00:00Z');
+  it('borrador, programada, abierta y cerrada', () => {
+    expect(disponibilidadPara({ estado: 'borrador', fechaPublicacion: pub }, plazo, new Date('2030-01-01'))).toBe('borrador');
+    expect(disponibilidadPara(publicada, plazo, new Date(pub.getTime() - 1))).toBe('programada');
+    expect(disponibilidadPara(publicada, plazo, pub)).toBe('abierta');
+    expect(disponibilidadPara(publicada, plazo, new Date(plazo.getTime() - 1))).toBe('abierta');
+    expect(disponibilidadPara(publicada, plazo, plazo)).toBe('cerrada');
+  });
+});
+
+describe('gestión de plazos (fase C)', () => {
+  it('solo con el curso En curso se piden y resuelven; Cancelado sin acceso', () => {
+    const g = (['borrador', 'programada', 'abierta', 'preparacion', 'en_curso', 'suspendida', 'cerrada', 'cancelada'] as const).map(gestionPlazos);
+    expect(g).toEqual(['lectura', 'lectura', 'lectura', 'lectura', 'gestion', 'lectura', 'lectura', 'sin_acceso']);
   });
 });
 
