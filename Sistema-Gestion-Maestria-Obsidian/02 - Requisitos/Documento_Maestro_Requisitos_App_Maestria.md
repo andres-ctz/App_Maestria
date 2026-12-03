@@ -1150,7 +1150,7 @@ El sistema conservará:
 - Historial de modificaciones.
     
 
-Los intentos adicionales deberán realizarse mediante una reapertura autorizada.
+Los intentos adicionales deberán realizarse mediante una reapertura autorizada. *(Aclarado por D-175: los intentos adicionales solo llegan subiendo los intentos máximos de la actividad; la reapertura solo cambia el plazo.)*
 
 El sistema no seleccionará automáticamente cuál intento será calificado. Los responsables autorizados decidirán qué intento cuenta.
 
@@ -1413,7 +1413,7 @@ El tutor establecerá el número permitido de intentos.
 
 El sistema conservará todos los intentos y sus respuestas.
 
-Los intentos adicionales requerirán reapertura autorizada.
+Los intentos adicionales requerirán reapertura autorizada. *(Ver D-175.)*
 
 Los responsables decidirán qué intento será válido cuando existan varios intentos.
 
