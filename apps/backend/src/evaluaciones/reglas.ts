@@ -3,14 +3,15 @@ import { estadoDeCurso } from '../cursos/estado.js';
 import type { EstadoConvocatoria } from '../generated/prisma/client.js';
 
 /**
- * Reglas puras de las evaluaciones en línea (§11, fase A). Son el ÚNICO lugar donde se decide la disponibilidad, el límite de un
+ * Reglas puras de las evaluaciones en línea (§11, fases A y B). Son el ÚNICO lugar donde se decide la disponibilidad, el límite de un
  * intento, la puntuación y la navegación: la vista y las escrituras las usan igual, con las fechas y el reloj que recibe quien llama.
  * El estado del curso reutiliza las reglas de actividades (D-184): se gestiona En preparación o En curso, se rinde solo En curso y se
  * califica En curso o Finalizado (esto último, en la fase B).
  */
 
 export type EstadoEvaluacion = 'borrador' | 'publicada';
-export type TipoPregunta = 'seleccion_unica' | 'seleccion_multiple' | 'verdadero_falso';
+/** `respuesta_corta` y `respuesta_larga` son las abiertas (fase B): se revisan siempre a mano (D-194). */
+export type TipoPregunta = 'seleccion_unica' | 'seleccion_multiple' | 'verdadero_falso' | 'respuesta_corta' | 'respuesta_larga';
 export type Navegacion = 'libre' | 'secuencial';
 export type MomentoRevision = 'al_enviar' | 'al_cierre' | 'al_publicar' | 'nunca';
 /** `sistema`: el curso pasó a Suspendido, Finalizado o Cancelado con el intento en curso (D-207). */
@@ -93,6 +94,40 @@ export function esRespondida(opcionesElegidas: string[] | undefined | null): boo
   return !!opcionesElegidas && opcionesElegidas.length > 0;
 }
 
+export function esAbierta(tipo: TipoPregunta): boolean {
+  return tipo === 'respuesta_corta' || tipo === 'respuesta_larga';
+}
+
+/** D-210 (provisionales): respuesta corta hasta 500 caracteres y larga hasta 20 000. */
+export const MAX_TEXTO_CORTA = 500;
+export const MAX_TEXTO_LARGA = 20_000;
+
+export function maximoDeTexto(tipo: TipoPregunta): number {
+  return tipo === 'respuesta_corta' ? MAX_TEXTO_CORTA : MAX_TEXTO_LARGA;
+}
+
+/** Adjuntos que admite una pregunta abierta (D-209), fijos con la versión. */
+export interface ConfigAdjuntos {
+  formatos: string[];
+  tamanoMaximoMb: number;
+  maxArchivos: number;
+}
+
+export function configAdjuntos(v: { permiteAdjuntos: boolean; formatosAdjuntos: string[]; tamanoMaximoMb: number | null; maxAdjuntos: number | null }): ConfigAdjuntos | null {
+  if (!v.permiteAdjuntos || v.tamanoMaximoMb === null || v.maxAdjuntos === null) return null;
+  return { formatos: [...v.formatosAdjuntos], tamanoMaximoMb: v.tamanoMaximoMb, maxArchivos: v.maxAdjuntos };
+}
+
+/**
+ * ¿Está respondida la pregunta? Cerrada: con alguna opción. Abierta: con texto (no vacío) o al menos un adjunto vigente (D-210).
+ * Rige para las obligatorias (D-191, D-208) y para saber qué abiertas quedan por revisar.
+ */
+export function respondidaDe(tipo: TipoPregunta, r: { opcionesElegidas?: string[] | null; texto?: string | null; adjuntosVigentes?: number } | null | undefined): boolean {
+  if (!r) return false;
+  if (esAbierta(tipo)) return !!r.texto?.trim() || (r.adjuntosVigentes ?? 0) > 0;
+  return esRespondida(r.opcionesElegidas);
+}
+
 /** §11.8: el envío manual exige responder las obligatorias; el cierre automático no. Devuelve las que faltan (posiciones mostradas). */
 export function obligatoriasSinResponder(preguntas: { ordenMostrado: number; obligatoria: boolean; respondida: boolean }[]): number[] {
   return preguntas.filter((p) => p.obligatoria && !p.respondida).map((p) => p.ordenMostrado);
@@ -124,13 +159,14 @@ export function motivoSinAvance(
 // ================================================================================ revisión del estudiante (D-196)
 
 /**
- * ¿Ya puede ver el estudiante lo que configuró el tutor? Solo con el intento finalizado. En la fase A `al_enviar` y `al_cierre`
- * (cierre general ya pasado); `al_publicar` queda oculto hasta la fase B (la publicación de notas todavía no existe) y `nunca` siempre.
+ * ¿Ya puede ver el estudiante lo que configuró el tutor? Solo con el intento finalizado. `al_enviar` siempre; `al_cierre` con el cierre
+ * general ya pasado; `al_publicar` cuando el tutor ya publicó las calificaciones de la evaluación (D-197); `nunca` jamás.
  */
-export function revisionVisible(momento: MomentoRevision, intentoFinalizado: boolean, disponibilidad: DisponibilidadEvaluacion): boolean {
+export function revisionVisible(momento: MomentoRevision, intentoFinalizado: boolean, disponibilidad: DisponibilidadEvaluacion, calificacionesPublicadas = false): boolean {
   if (!intentoFinalizado) return false;
   if (momento === 'al_enviar') return true;
   if (momento === 'al_cierre') return disponibilidad === 'cerrada';
+  if (momento === 'al_publicar') return calificacionesPublicadas;
   return false;
 }
 
@@ -138,10 +174,92 @@ export function revisionVisible(momento: MomentoRevision, intentoFinalizado: boo
  * D-205: con `al_enviar` las respuestas correctas solo se ven cuando el estudiante ya no puede hacer más intentos: la evaluación cerró,
  * o agotó los intentos y no tiene ninguno en curso. Respuestas y aciertos con `al_enviar` sí se ven tras cada envío.
  */
-export function correctasVisibles(momento: MomentoRevision, intentoFinalizado: boolean, disponibilidad: DisponibilidadEvaluacion, intentos: { usados: number; maximos: number; enCurso: boolean }): boolean {
-  if (momento !== 'al_enviar') return revisionVisible(momento, intentoFinalizado, disponibilidad);
+export function correctasVisibles(
+  momento: MomentoRevision,
+  intentoFinalizado: boolean,
+  disponibilidad: DisponibilidadEvaluacion,
+  intentos: { usados: number; maximos: number; enCurso: boolean },
+  calificacionesPublicadas = false,
+): boolean {
+  if (momento !== 'al_enviar') return revisionVisible(momento, intentoFinalizado, disponibilidad, calificacionesPublicadas);
   if (!intentoFinalizado) return false;
   return disponibilidad === 'cerrada' || (intentos.usados >= intentos.maximos && !intentos.enCurso);
+}
+
+// ================================================================================ revisión y calificación (fase B)
+
+/** Puntos de una pregunta de un intento finalizado: los de la pregunta, la puntuación manual (si hay) y la automática del cierre. */
+export interface PuntosDePregunta {
+  puntos: number;
+  /** Revisión de una abierta o ajuste de una cerrada (D-194, D-199). */
+  manual: number | null;
+  /** Lo que dejó el cierre: cerradas puntuadas; abiertas sin responder, 0; abiertas respondidas, nulo (por revisar). */
+  automatico: number | null;
+}
+
+/** Puntos efectivos: la puntuación manual manda; si no la hay, la automática; nulo = pendiente de revisión. */
+export function puntosEfectivos(p: Pick<PuntosDePregunta, 'manual' | 'automatico'>): number | null {
+  return p.manual ?? p.automatico;
+}
+
+export interface ResumenDePuntos {
+  /** Suma de los puntos ya definidos (los pendientes no suman). */
+  obtenidos: number;
+  posibles: number;
+  /** Abiertas respondidas todavía sin revisar. */
+  pendientes: number;
+  /** Solo sin pendientes (D-195); con pendientes, nulo («Pendiente de revisión»). */
+  notaFinal: number | null;
+  /** Con los pendientes como 0: es la nota automática del cierre mientras no se revisa nada. */
+  notaParcial: number;
+}
+
+export function resumirPuntos(preguntas: PuntosDePregunta[]): ResumenDePuntos {
+  const efectivos = preguntas.map(puntosEfectivos);
+  const obtenidos = sumarPuntos(efectivos.filter((e): e is number => e !== null));
+  const posibles = sumarPuntos(preguntas.map((p) => p.puntos));
+  const pendientes = efectivos.filter((e) => e === null).length;
+  const notaParcial = notaSobre100(obtenidos, posibles);
+  return { obtenidos, posibles, pendientes, notaFinal: pendientes === 0 ? notaParcial : null, notaParcial };
+}
+
+/** Puntos manuales: de 0 a los de la pregunta, con hasta 2 decimales. */
+export function puntosManualValidos(puntos: unknown, maximo: number): puntos is number {
+  if (typeof puntos !== 'number' || !Number.isFinite(puntos) || puntos < 0 || centesimas(puntos) > centesimas(maximo)) return false;
+  return Math.abs(centesimas(puntos) - puntos * 100) < 1e-6;
+}
+
+/**
+ * Estado de un estudiante en la evaluación para el tutor. `calificada` y `no_rendida` salen de su calificación; sin ella, un intento en
+ * curso, con abiertas por revisar (del último intento finalizado) o listo para calificar; sin intentos, «sin rendir».
+ */
+export type EstadoCalificacionEstudiante = 'sin_rendir' | 'en_curso' | 'por_revisar' | 'sin_calificar' | 'calificada' | 'no_rendida';
+
+export function estadoDeEstudiante(x: { calificacion: { noRendida: boolean } | null; enCurso: boolean; finalizados: number; pendientesDelUltimo: number }): EstadoCalificacionEstudiante {
+  if (x.calificacion) return x.calificacion.noRendida ? 'no_rendida' : 'calificada';
+  if (x.enCurso) return 'en_curso';
+  if (x.finalizados === 0) return 'sin_rendir';
+  return x.pendientesDelUltimo > 0 ? 'por_revisar' : 'sin_calificar';
+}
+
+/** Bloqueos de la publicación de calificaciones (D-197, D-211, D-212), en el orden en que se informan. */
+export type BloqueoPublicacion = 'no-publicada' | 'ya-publicadas' | 'evaluacion-no-cerrada' | 'intentos-en-curso' | 'estudiantes-sin-calificar' | 'sin-calificaciones';
+
+export function bloqueoDePublicacion(x: {
+  estado: EstadoEvaluacion;
+  publicadasEn: Date | null;
+  disponibilidad: DisponibilidadEvaluacion;
+  enCurso: number;
+  sinCalificar: number;
+  calificaciones: number;
+}): BloqueoPublicacion | null {
+  if (x.estado !== 'publicada') return 'no-publicada';
+  if (x.publicadasEn) return 'ya-publicadas';
+  if (x.disponibilidad !== 'cerrada') return 'evaluacion-no-cerrada';
+  if (x.enCurso > 0) return 'intentos-en-curso';
+  if (x.sinCalificar > 0) return 'estudiantes-sin-calificar';
+  if (x.calificaciones === 0) return 'sin-calificaciones';
+  return null;
 }
 
 // ================================================================================ edición y estado del curso

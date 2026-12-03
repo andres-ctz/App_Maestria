@@ -208,7 +208,7 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
     banco = new BancoService(prisma, auditoria);
     evaluaciones = new EvaluacionesService(prisma, auditoria);
-    rendicion = new RendicionService(prisma, auditoria);
+    rendicion = new RendicionService(prisma, auditoria, archivosSrv);
     void cursos;
 
     const facultad = await prisma.facultad.create({ data: { codigo: `ZE${sufijo}`, nombre: 'Facultad de integración (evaluaciones)' }, select: { id: true } });
@@ -984,7 +984,7 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     expect(lista.evaluaciones.find((x) => x.id === a.evaluacionId)).toMatchObject({ intentosUsados: 1, intentoEnCursoId: i.intento.id });
     expect(lista.evaluaciones.find((x) => x.id === b.evaluacionId)).toMatchObject({ intentosUsados: 0, intentoEnCursoId: null });
     const detalle = await rendicion.detalle(est.estudianteId, a.evaluacionId);
-    const { intentos: _i, instrucciones: _n, curso: _c, ...resumen } = detalle;
+    const { intentos: _i, instrucciones: _n, curso: _c, calificacion: _k, ...resumen } = detalle;
     expect(resumen).toEqual(lista.evaluaciones.find((x) => x.id === a.evaluacionId));
     // Avanzar queda auditado con el estudiante.
     await rendicion.avanzar(est.actor, i.intento.id, new Date());

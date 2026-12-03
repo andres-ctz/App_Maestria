@@ -12,9 +12,16 @@ export const MAX_TEMA = 100;
 export const MAX_PREGUNTAS_EVALUACION = 100;
 export const MAX_DURACION_MINUTOS = 480;
 export const MAX_INTENTOS = 10;
+/** D-209: adjuntos de las abiertas, de 1 a 20 MB y de 1 a 5 archivos. */
+export const MAX_TAMANO_ADJUNTO_MB = 20;
+export const MAX_ADJUNTOS_RESPUESTA = 5;
+/** Cotas provisionales (como D-146): respuesta modelo de una abierta y comentarios de la revisión (D-215). */
+export const MAX_RESPUESTA_MODELO = 5000;
+export const MAX_COMENTARIO_PREGUNTA = 2000;
+export const MAX_RETROALIMENTACION_EVALUACION = 5000;
 
 const MENSAJE_FECHA = 'La fecha y hora debe tener el formato AAAA-MM-DDTHH:mm (hora de Ecuador, sin desfase).';
-export const TIPOS_PREGUNTA = ['seleccion_unica', 'seleccion_multiple', 'verdadero_falso'] as const;
+export const TIPOS_PREGUNTA = ['seleccion_unica', 'seleccion_multiple', 'verdadero_falso', 'respuesta_corta', 'respuesta_larga'] as const;
 const MOMENTOS = ['al_enviar', 'al_cierre', 'al_publicar', 'nunca'] as const;
 
 export class TemaDto {
@@ -32,6 +39,28 @@ export class OpcionDto {
 
   @IsBoolean()
   correcta!: boolean;
+}
+
+/** Adjuntos que admite una pregunta abierta (D-209): formatos de D-137, tamaño máximo en MB y cuántos archivos por respuesta. */
+export class AdjuntosPreguntaDto {
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Elige al menos un formato.' })
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(10, { each: true })
+  formatos!: string[];
+
+  @Type(() => Number)
+  @IsInt({ message: 'El tamaño máximo debe ser un entero de MB.' })
+  @Min(1, { message: 'El tamaño mínimo es de 1 MB.' })
+  @Max(MAX_TAMANO_ADJUNTO_MB, { message: `El tamaño máximo es de ${MAX_TAMANO_ADJUNTO_MB} MB.` })
+  tamanoMaximoMb!: number;
+
+  @Type(() => Number)
+  @IsInt({ message: 'La cantidad de archivos debe ser un entero.' })
+  @Min(1, { message: 'Admite al menos 1 archivo.' })
+  @Max(MAX_ADJUNTOS_RESPUESTA, { message: `Como mucho ${MAX_ADJUNTOS_RESPUESTA} archivos por respuesta.` })
+  maxArchivos!: number;
 }
 
 /** Crear o editar una pregunta (PUT: crea una versión nueva con todos los datos). El tipo no cambia al editar. */
@@ -60,6 +89,18 @@ export class PreguntaDto {
   @IsOptional()
   @IsBoolean()
   verdadera?: boolean;
+
+  /** Solo en las abiertas (D-209): sin él (o nulo) la pregunta no admite adjuntos. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AdjuntosPreguntaDto)
+  adjuntos?: AdjuntosPreguntaDto | null;
+
+  /** Solo en las abiertas (D-214): opcional; el estudiante la ve según «ver las correctas». */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_RESPUESTA_MODELO)
+  respuestaModelo?: string | null;
 
   @IsOptional()
   @IsString()
@@ -175,12 +216,78 @@ export class PreguntasEvaluacionDto {
   motivo?: string | null;
 }
 
+/**
+ * Respuesta del estudiante: `opcionIds` en las cerradas y `texto` en las abiertas (D-210). El servicio exige el campo que corresponde
+ * al tipo de la pregunta y rechaza el otro.
+ */
 export class RespuestaDto {
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(MAX_OPCIONES)
   @IsString({ each: true })
   @MaxLength(40, { each: true })
-  opcionIds!: string[];
+  opcionIds?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20_000)
+  texto?: string;
+}
+
+/** Puntos manuales de una pregunta de un intento finalizado (D-194, D-199) y su comentario (D-215). */
+export class PuntuacionDto {
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Los puntos admiten hasta 2 decimales.' })
+  @Min(0, { message: 'Los puntos no pueden ser negativos.' })
+  @Max(9999.99)
+  puntos!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_COMENTARIO_PREGUNTA)
+  comentario?: string | null;
+
+  /** Obligatorio en los ajustes de cerradas (D-199) y en todo cambio posterior a la publicación (D-197). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  motivo?: string | null;
+}
+
+/** Confirma el intento que cuenta de un estudiante y su retroalimentación general (D-198, D-215). */
+export class CalificarEvaluacionDto {
+  @IsString()
+  @MaxLength(40)
+  intentoId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_RETROALIMENTACION_EVALUACION)
+  retroalimentacion?: string | null;
+
+  /** Obligatorio al cambiar el intento que cuenta (D-198) y en todo cambio posterior a la publicación (D-197). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  motivo?: string | null;
+}
+
+/** «No rendida» (D-216): a una matrícula o a todas las que no rindieron. */
+export class NoRendidaDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  matriculaId?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  todos?: boolean;
+
+  /** Obligatorio si las calificaciones ya están publicadas (D-197). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  motivo?: string | null;
 }
 
 /** Motivo opcional (obligatorio solo si la evaluación ya está publicada: lo exige el servicio). */

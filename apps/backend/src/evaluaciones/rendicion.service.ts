@@ -1,5 +1,7 @@
 import { randomInt } from 'node:crypto';
-import { ConflictException, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, PayloadTooLargeException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { ArchivosService, type ArchivoRecibido } from '../archivos/archivos.service.js';
+import { FORMATOS_ENTREGA, type Formato } from '../archivos/validacion.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { resumenDeCurso, type CursoResumenActividades } from '../actividades/vistas.js';
 import { fechaHoraVista, type FechaHoraVista } from '../comun/zona-horaria.js';
@@ -15,20 +17,25 @@ import { finalizarIntento } from './cierre.js';
 import { OPCIONES_TX, type Tx } from './comun.js';
 import type { RespuestaDto } from './dto.js';
 import {
+  configAdjuntos,
   correctasVisibles,
   disponibilidadEvaluacion,
-  esRespondida,
+  esAbierta,
   intentoVencido,
   limiteDelIntento,
   MARGEN_BARRIDO_MS,
+  maximoDeTexto,
   motivoSinAvance,
   motivoSinInicio,
   obligatoriasSinResponder,
   origenDeCierreAutomatico,
   puedeResponder,
+  respondidaDe,
+  resumirPuntos,
   revisionVisible,
   sumarPuntos,
   visibleParaEstudiante,
+  type ConfigAdjuntos,
   type DisponibilidadEvaluacion,
   type MotivoSinInicio,
   type Navegacion,
@@ -56,6 +63,8 @@ export interface EvaluacionEstudianteResumen {
   intentoEnCursoId: string | null;
   puedeIniciar: boolean;
   motivoSinInicio: MotivoSinInicio | null;
+  /** D-213: la nota solo existe tras la publicación de las calificaciones; antes, siempre nulo. */
+  nota: number | null;
 }
 
 export interface MisEvaluacionesVista {
@@ -72,10 +81,23 @@ export interface IntentoListadoEstudiante {
   origenFin: OrigenFin | null;
 }
 
+/** Calificación publicada del estudiante (D-197, D-213, D-215). Solo existe después de publicar. */
+export interface CalificacionEstudianteEvaluacionVista {
+  calificacionId: string;
+  nota: number;
+  noRendida: boolean;
+  intentoNumero: number | null;
+  retroalimentacion: string | null;
+  archivos: { archivoId: string; nombre: string; formato: string; tipoMime: string; tamano: number }[];
+  publicadaEn: FechaHoraVista;
+}
+
 export interface EvaluacionEstudianteDetalle extends EvaluacionEstudianteResumen {
   instrucciones: string | null;
   curso: CursoResumenActividades;
   intentos: IntentoListadoEstudiante[];
+  /** Nula hasta que el tutor publique las calificaciones. */
+  calificacion: CalificacionEstudianteEvaluacionVista | null;
 }
 
 export interface OpcionEstudianteVista {
@@ -83,6 +105,14 @@ export interface OpcionEstudianteVista {
   texto: string;
   /** Solo si D-196 ya permite ver las respuestas correctas. */
   correcta?: boolean;
+}
+
+export interface AdjuntoEstudianteVista {
+  archivoId: string;
+  nombre: string;
+  formato: string;
+  tamano: number;
+  subidoEn: string;
 }
 
 export interface PreguntaIntentoVista {
@@ -93,11 +123,18 @@ export interface PreguntaIntentoVista {
   puntos: number;
   obligatoria: boolean;
   opciones: OpcionEstudianteVista[];
-  /** Lo que el estudiante marcó: en el intento en curso, o en la revisión si D-196 lo permite. */
-  respuesta?: { opcionIds: string[]; guardadoEn: FechaHoraVista } | null;
+  /** Solo las abiertas: lo que admite adjuntar (D-209); nulo = no admite. */
+  adjuntosPermitidos?: ConfigAdjuntos | null;
+  /** Lo que el estudiante marcó o escribió: en el intento en curso, o en la revisión si D-196 lo permite. */
+  respuesta?: { opcionIds: string[]; texto: string | null; adjuntos: AdjuntoEstudianteVista[]; guardadoEn: FechaHoraVista } | null;
   respondida?: boolean;
-  /** Solo si D-196 ya permite ver los aciertos. */
+  /** Solo si D-196 ya permite ver los aciertos (las abiertas, solo con las calificaciones publicadas). */
   acerto?: boolean;
+  /** D-214: solo si D-196 ya permite ver las respuestas correctas. */
+  respuestaModelo?: string | null;
+  /** D-215: solo con las calificaciones publicadas, y dentro de lo que D-196 deja ver de la pregunta. */
+  puntosObtenidos?: number | null;
+  comentario?: string | null;
 }
 
 export interface IntentoEstudianteVista {
@@ -120,8 +157,19 @@ export interface IntentoEstudianteVista {
     preguntaActual: number | null;
     /** Cuándo verá el estudiante lo que configuró el tutor (D-196). */
     revision: { respuestas: boolean; aciertos: boolean; correctas: boolean };
+    /** Solo con las calificaciones publicadas (D-213): puntos y nota de este intento. */
+    resultado: { puntosObtenidos: number; puntosPosibles: number; pendientes: number; nota: number | null } | null;
     preguntas: PreguntaIntentoVista[];
   };
+}
+
+/** Respuesta de subir o quitar un adjunto: la pregunta con sus adjuntos vigentes. */
+export interface AdjuntosRespuestaResultado {
+  ahora: string;
+  preguntaId: string;
+  respondida: boolean;
+  guardadoEn: FechaHoraVista;
+  adjuntos: AdjuntoEstudianteVista[];
 }
 
 export interface ResultadoEnvio {
@@ -141,11 +189,23 @@ function barajar<T>(origen: T[]): T[] {
 
 const num = (d: Prisma.Decimal | number): number => Number(d);
 
+/** Lo mínimo de la respuesta para saber si una pregunta está respondida (texto y adjuntos vigentes incluidos). */
+const seleccionRespuestaEstado = { opcionesElegidas: true, texto: true, archivos: { where: { vigente: true }, select: { id: true } } } as const satisfies Prisma.RespuestaIntentoSelect;
+
+function respondidaPregunta(p: { versionPregunta: { tipo: TipoPregunta }; respuesta: { opcionesElegidas: string[]; texto: string | null; archivos: unknown[] } | null }): boolean {
+  return respondidaDe(p.versionPregunta.tipo, p.respuesta ? { opcionesElegidas: p.respuesta.opcionesElegidas, texto: p.respuesta.texto, adjuntosVigentes: p.respuesta.archivos.length } : null);
+}
+
+/** Cuenta caracteres como PostgreSQL (puntos de código), no unidades UTF-16. */
+const largoDeTexto = (t: string): number => Array.from(t).length;
+
 const seleccionResumen = (matriculaIds: string[]) =>
   ({
     id: true,
     titulo: true,
     estado: true,
+    calificacionesPublicadasEn: true,
+    calificaciones: { where: { matriculaId: { in: matriculaIds } }, select: { matriculaId: true, nota: true } },
     fechaApertura: true,
     fechaCierre: true,
     cierreVigente: true,
@@ -174,6 +234,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly archivos: ArchivosService,
   ) {}
 
   // ================================================================================ cierre automático
@@ -277,13 +338,38 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       where: { id: evaluacionId },
       select: {
         instrucciones: true,
+        calificacionesPublicadasEn: true,
         asignatura: { select: { curso: { select: { id: true, nombre: true } } } },
         intentos: { where: { matriculaId }, orderBy: { numero: 'asc' }, select: { id: true, numero: true, estado: true, iniciadoEn: true, limiteEn: true, finalizadoEn: true, origenFin: true } },
+        calificaciones: {
+          where: { matriculaId },
+          select: {
+            id: true,
+            nota: true,
+            noRendida: true,
+            retroalimentacion: true,
+            intento: { select: { numero: true } },
+            archivos: { where: { vigente: true }, orderBy: { creadoEn: 'asc' }, select: { archivo: { select: { id: true, nombreOriginal: true, formato: true, tipoMime: true, tamano: true } } } },
+          },
+        },
       },
     });
+    // D-213: nada de la calificación sale antes de la publicación.
+    const c = e.calificacionesPublicadasEn ? e.calificaciones[0] : undefined;
     return {
       ...resumen,
       instrucciones: e.instrucciones,
+      calificacion: c
+        ? {
+            calificacionId: c.id,
+            nota: num(c.nota),
+            noRendida: c.noRendida,
+            intentoNumero: c.intento?.numero ?? null,
+            retroalimentacion: c.retroalimentacion,
+            archivos: c.archivos.map((a) => ({ archivoId: a.archivo.id, nombre: a.archivo.nombreOriginal, formato: a.archivo.formato, tipoMime: a.archivo.tipoMime, tamano: a.archivo.tamano })),
+            publicadaEn: fechaHoraVista(e.calificacionesPublicadasEn!),
+          }
+        : null,
       curso: resumenDeCurso(e.asignatura.curso.id, e.asignatura.curso.nombre, estadoConv),
       intentos: e.intentos.map((i) => ({
         id: i.id,
@@ -389,15 +475,32 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       if (!puedeResponder(intento.evaluacion.navegacion, intento.preguntaActual, p.ordenMostrado)) {
         throw conflicto('pregunta-no-disponible', 'La navegación es secuencial: solo se responde la pregunta actual.');
       }
+      const tipo = p.versionPregunta.tipo;
+      if (esAbierta(tipo)) {
+        // D-210: una abierta se responde con texto (no con opciones); vacío la deja sin texto. Los adjuntos no se tocan aquí.
+        if (dto.opcionIds?.length) throw solicitudIncorrecta('opciones-no-admitidas', 'Esta pregunta se responde con texto, no con opciones.');
+        if (typeof dto.texto !== 'string') throw solicitudIncorrecta('texto-requerido', 'Escribe la respuesta (puede ir vacía para borrarla).');
+        const texto = dto.texto.trim() || null;
+        if (texto && largoDeTexto(texto) > maximoDeTexto(tipo)) throw solicitudIncorrecta('texto-demasiado-largo', `La respuesta admite hasta ${maximoDeTexto(tipo)} caracteres.`);
+        const guardada = await tx.respuestaIntento.upsert({
+          where: { preguntaIntentoId },
+          create: { preguntaIntentoId, opcionesElegidas: [], texto, guardadoEn: recibidoEn },
+          update: { opcionesElegidas: [], texto, guardadoEn: recibidoEn },
+          select: { archivos: { where: { vigente: true }, select: { id: true } } },
+        });
+        return { cerrado: false as const, respondida: respondidaDe(tipo, { texto, adjuntosVigentes: guardada.archivos.length }) };
+      }
+      if (dto.texto !== undefined) throw solicitudIncorrecta('texto-no-admitido', 'Esta pregunta se responde con opciones, no con texto.');
+      if (!Array.isArray(dto.opcionIds)) throw solicitudIncorrecta('opciones-requeridas', 'Indica las opciones elegidas (puede ir vacío para borrar la respuesta).');
       const elegidas = [...new Set(dto.opcionIds)];
       if (elegidas.some((id) => !p.ordenOpciones.includes(id))) throw solicitudIncorrecta('opciones-invalidas', 'Alguna opción no pertenece a la pregunta.');
-      if (p.versionPregunta.tipo !== 'seleccion_multiple' && elegidas.length > 1) throw solicitudIncorrecta('opciones-invalidas', 'Esta pregunta admite una sola opción.');
+      if (tipo !== 'seleccion_multiple' && elegidas.length > 1) throw solicitudIncorrecta('opciones-invalidas', 'Esta pregunta admite una sola opción.');
       await tx.respuestaIntento.upsert({
         where: { preguntaIntentoId },
         create: { preguntaIntentoId, opcionesElegidas: elegidas, guardadoEn: recibidoEn },
         update: { opcionesElegidas: elegidas, guardadoEn: recibidoEn },
       });
-      return { cerrado: false as const, respondida: esRespondida(elegidas) };
+      return { cerrado: false as const, respondida: respondidaDe(tipo, { opcionesElegidas: elegidas }) };
     }, OPCIONES_TX);
     // El cierre ya está confirmado; el rechazo va después de la transacción para no deshacerlo.
     if (resultado.cerrado) throw this.tiempoAgotado();
@@ -414,10 +517,10 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
         return true;
       }
       this.exigirCurso(estadoConv);
-      const preguntas = await tx.preguntaIntento.findMany({ where: { intentoId }, orderBy: { ordenMostrado: 'asc' }, select: { ordenMostrado: true, obligatoria: true, respuesta: { select: { opcionesElegidas: true } } } });
+      const preguntas = await tx.preguntaIntento.findMany({ where: { intentoId }, orderBy: { ordenMostrado: 'asc' }, select: { ordenMostrado: true, obligatoria: true, versionPregunta: { select: { tipo: true } }, respuesta: { select: seleccionRespuestaEstado } } });
       const actual = preguntas.find((p) => p.ordenMostrado === intento.preguntaActual);
       if (!actual) throw conflicto('ultima-pregunta', 'No hay una pregunta siguiente.');
-      const motivo = motivoSinAvance(intento.evaluacion.navegacion, { ordenMostrado: actual.ordenMostrado, obligatoria: actual.obligatoria, respondida: esRespondida(actual.respuesta?.opcionesElegidas) }, preguntas.length);
+      const motivo = motivoSinAvance(intento.evaluacion.navegacion, { ordenMostrado: actual.ordenMostrado, obligatoria: actual.obligatoria, respondida: respondidaPregunta(actual) }, preguntas.length);
       if (motivo === 'navegacion-libre') throw conflicto('navegacion-libre', 'La navegación es libre: no hay que avanzar.');
       if (motivo === 'ultima-pregunta') throw conflicto('ultima-pregunta', 'Es la última pregunta: envía la evaluación.');
       if (motivo === 'obligatoria-sin-responder') throw conflicto('obligatoria-sin-responder', 'Responde esta pregunta obligatoria para avanzar.');
@@ -442,8 +545,8 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
         return { cerrado: true as const };
       }
       this.exigirCurso(estadoConv);
-      const preguntas = await tx.preguntaIntento.findMany({ where: { intentoId }, orderBy: { ordenMostrado: 'asc' }, select: { ordenMostrado: true, obligatoria: true, respuesta: { select: { opcionesElegidas: true } } } });
-      const mapa = preguntas.map((p) => ({ ordenMostrado: p.ordenMostrado, obligatoria: p.obligatoria, respondida: esRespondida(p.respuesta?.opcionesElegidas) }));
+      const preguntas = await tx.preguntaIntento.findMany({ where: { intentoId }, orderBy: { ordenMostrado: 'asc' }, select: { ordenMostrado: true, obligatoria: true, versionPregunta: { select: { tipo: true } }, respuesta: { select: seleccionRespuestaEstado } } });
+      const mapa = preguntas.map((p) => ({ ordenMostrado: p.ordenMostrado, obligatoria: p.obligatoria, respondida: respondidaPregunta(p) }));
       // D-208: en secuencial solo bloquean las obligatorias ya vistas (hasta la actual); las no vistas valen 0.
       const secuencial = intento.evaluacion.navegacion === 'secuencial';
       const faltantes = obligatoriasSinResponder(mapa.filter((p) => !secuencial || p.ordenMostrado <= (intento.preguntaActual ?? 0)));
@@ -456,6 +559,147 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     }, OPCIONES_TX);
     if (resultado.cerrado) throw this.tiempoAgotado();
     return { resumen: resultado.resumen, ahora: recibidoEn.toISOString(), intento: await this.vistaIntento(intentoId, recibidoEn) };
+  }
+
+  // ================================================================================ adjuntos de las respuestas (D-200, D-209, D-217)
+
+  /**
+   * Comprobación SIN bloqueos ni cuerpo, antes de recibir el archivo (la guardia de la subida y el primer paso del servicio): intento
+   * propio, en curso y sin vencer, curso En curso, pregunta que admite adjuntos y navegación. Devuelve lo que admite la pregunta.
+   * Un intento ya vencido se cierra aquí y responde 409 (D-192).
+   */
+  async comprobarSubidaPrevia(estudianteId: string, intentoId: string, preguntaIntentoId: string, ahora: Date): Promise<ConfigAdjuntos> {
+    const i = await this.prisma.intentoEvaluacion.findFirst({
+      where: { id: intentoId, estudianteId },
+      select: {
+        estado: true,
+        limiteEn: true,
+        preguntaActual: true,
+        matricula: { select: { estado: true } },
+        evaluacion: { select: { navegacion: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } } },
+        preguntas: {
+          where: { id: preguntaIntentoId },
+          select: { ordenMostrado: true, versionPregunta: { select: { permiteAdjuntos: true, formatosAdjuntos: true, tamanoMaximoMb: true, maxAdjuntos: true } } },
+        },
+      },
+    });
+    const estado = i?.evaluacion.asignatura.curso.convocatoria.estado;
+    if (!i || !estado || estado === 'cancelada' || i.matricula.estado !== matriculasVisibles(estadoDeCurso(estado))) throw this.noExisteIntento();
+    const p = i.preguntas[0];
+    if (!p) throw noEncontrado('La pregunta no existe.');
+    if (i.estado !== 'en_curso') throw this.finalizado();
+    if (intentoVencido(i.limiteEn, ahora)) {
+      await this.cerrarSiVencido(intentoId, ahora);
+      throw this.tiempoAgotado();
+    }
+    this.exigirCurso(estado);
+    const config = configAdjuntos(p.versionPregunta);
+    if (!config) throw conflicto('adjuntos-no-permitidos', 'Esta pregunta no admite archivos adjuntos.');
+    if (!puedeResponder(i.evaluacion.navegacion, i.preguntaActual, p.ordenMostrado)) throw conflicto('pregunta-no-disponible', 'La navegación es secuencial: solo se responde la pregunta actual.');
+    return config;
+  }
+
+  /**
+   * Adjunta UN archivo a la respuesta de una abierta. El archivo se valida (formato de la pregunta, tamaño, firma y ClamAV) y se guarda
+   * FUERA de la transacción; dentro se vuelve a comprobar con el intento bloqueado: en curso, recibido antes del límite (D-192), la
+   * pregunta actual si es secuencial y el tope de archivos vigentes. Si algo falla, el archivo guardado se descarta.
+   */
+  async agregarAdjunto(actor: Actor, intentoId: string, preguntaIntentoId: string, archivo: ArchivoRecibido | undefined, recibidoEn: Date): Promise<AdjuntosRespuestaResultado> {
+    const config = await this.comprobarSubidaPrevia(actor.id, intentoId, preguntaIntentoId, recibidoEn);
+    if (archivo && archivo.size > config.tamanoMaximoMb * 1024 * 1024) {
+      throw new PayloadTooLargeException({ error: 'archivo-grande', mensaje: `El archivo supera el tamaño máximo de esta pregunta (${config.tamanoMaximoMb} MB).` });
+    }
+    const permitidos: readonly Formato[] = FORMATOS_ENTREGA.filter((f) => config.formatos.includes(f));
+    const preparado = await this.archivos.preparar(archivo, actor.id, actor.direccionIp, permitidos);
+    let cerrado = false;
+    try {
+      cerrado = await this.prisma.$transaction(async (tx) => {
+        const { estadoConv, intento } = await this.contexto(tx, actor.id, intentoId);
+        if (intento.estado !== 'en_curso') throw this.finalizado();
+        if (intentoVencido(intento.limiteEn, recibidoEn)) {
+          await this.finalizar(tx, intentoId, intento.limiteEn, origenDeCierreAutomatico(intento.limiteEn, intento.evaluacion.cierreVigente), null);
+          return true;
+        }
+        this.exigirCurso(estadoConv);
+        const p = await tx.preguntaIntento.findFirst({
+          where: { id: preguntaIntentoId, intentoId },
+          select: { id: true, ordenMostrado: true, versionPregunta: { select: { permiteAdjuntos: true, formatosAdjuntos: true, tamanoMaximoMb: true, maxAdjuntos: true } } },
+        });
+        if (!p) throw noEncontrado('La pregunta no existe.');
+        const cfg = configAdjuntos(p.versionPregunta);
+        if (!cfg) throw conflicto('adjuntos-no-permitidos', 'Esta pregunta no admite archivos adjuntos.');
+        if (!puedeResponder(intento.evaluacion.navegacion, intento.preguntaActual, p.ordenMostrado)) {
+          throw conflicto('pregunta-no-disponible', 'La navegación es secuencial: solo se responde la pregunta actual.');
+        }
+        const respuesta = await tx.respuestaIntento.upsert({
+          where: { preguntaIntentoId },
+          create: { preguntaIntentoId, opcionesElegidas: [], guardadoEn: recibidoEn },
+          update: { guardadoEn: recibidoEn },
+          select: { id: true },
+        });
+        const vigentes = await tx.archivoRespuesta.count({ where: { respuestaIntentoId: respuesta.id, vigente: true } });
+        if (vigentes >= cfg.maxArchivos) throw conflicto('demasiados-adjuntos', `Esta pregunta admite como mucho ${cfg.maxArchivos} archivos: quita alguno antes de subir otro.`);
+        const nuevo = await tx.archivo.create({ data: { ...preparado, subidoPorId: actor.id }, select: { id: true } });
+        await tx.archivoRespuesta.create({ data: { respuestaIntentoId: respuesta.id, archivoId: nuevo.id, subidoEn: recibidoEn } });
+        await this.auditoria.registrar(
+          { actorId: actor.id, accion: 'evaluacion.adjunto_agregado', recurso: 'intento_evaluacion', recursoId: intentoId, valorNuevo: { preguntaIntentoId, archivoId: nuevo.id, nombre: preparado.nombreOriginal, tamano: preparado.tamano }, direccionIp: actor.direccionIp },
+          tx,
+        );
+        return false;
+      }, OPCIONES_TX);
+    } catch (error) {
+      await this.archivos.descartar(preparado.claveAlmacenamiento);
+      throw error;
+    }
+    if (cerrado) {
+      // El cierre ya está confirmado; el archivo no llegó a tiempo y no se conserva.
+      await this.archivos.descartar(preparado.claveAlmacenamiento);
+      throw this.tiempoAgotado();
+    }
+    return this.resultadoDeAdjuntos(preguntaIntentoId, recibidoEn);
+  }
+
+  /** D-217: el estudiante quita un adjunto mientras el intento está en curso; queda marcado como retirado y se conserva. */
+  async quitarAdjunto(actor: Actor, intentoId: string, preguntaIntentoId: string, archivoId: string, recibidoEn: Date): Promise<AdjuntosRespuestaResultado> {
+    const cerrado = await this.prisma.$transaction(async (tx) => {
+      const { estadoConv, intento } = await this.contexto(tx, actor.id, intentoId);
+      if (intento.estado !== 'en_curso') throw this.finalizado();
+      if (intentoVencido(intento.limiteEn, recibidoEn)) {
+        await this.finalizar(tx, intentoId, intento.limiteEn, origenDeCierreAutomatico(intento.limiteEn, intento.evaluacion.cierreVigente), null);
+        return true;
+      }
+      this.exigirCurso(estadoConv);
+      const p = await tx.preguntaIntento.findFirst({ where: { id: preguntaIntentoId, intentoId }, select: { ordenMostrado: true } });
+      if (!p) throw noEncontrado('La pregunta no existe.');
+      if (!puedeResponder(intento.evaluacion.navegacion, intento.preguntaActual, p.ordenMostrado)) {
+        throw conflicto('pregunta-no-disponible', 'La navegación es secuencial: solo se responde la pregunta actual.');
+      }
+      const { count } = await tx.archivoRespuesta.updateMany({ where: { archivoId, vigente: true, respuesta: { preguntaIntentoId } }, data: { vigente: false, retiradoEn: recibidoEn } });
+      if (count !== 1) throw noEncontrado('El archivo no existe.');
+      await tx.respuestaIntento.update({ where: { preguntaIntentoId }, data: { guardadoEn: recibidoEn } });
+      await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.adjunto_retirado', recurso: 'intento_evaluacion', recursoId: intentoId, valorNuevo: { preguntaIntentoId, archivoId }, direccionIp: actor.direccionIp }, tx);
+      return false;
+    }, OPCIONES_TX);
+    if (cerrado) throw this.tiempoAgotado();
+    return this.resultadoDeAdjuntos(preguntaIntentoId, recibidoEn);
+  }
+
+  private async resultadoDeAdjuntos(preguntaIntentoId: string, recibidoEn: Date): Promise<AdjuntosRespuestaResultado> {
+    const p = await this.prisma.preguntaIntento.findUniqueOrThrow({
+      where: { id: preguntaIntentoId },
+      select: {
+        versionPregunta: { select: { tipo: true } },
+        respuesta: { select: { opcionesElegidas: true, texto: true, guardadoEn: true, archivos: { where: { vigente: true }, orderBy: { subidoEn: 'asc' }, select: { subidoEn: true, archivo: { select: { id: true, nombreOriginal: true, formato: true, tamano: true } } } } } },
+      },
+    });
+    const adjuntos: AdjuntoEstudianteVista[] = (p.respuesta?.archivos ?? []).map((a) => ({ archivoId: a.archivo.id, nombre: a.archivo.nombreOriginal, formato: a.archivo.formato, tamano: a.archivo.tamano, subidoEn: a.subidoEn.toISOString() }));
+    return {
+      ahora: recibidoEn.toISOString(),
+      preguntaId: preguntaIntentoId,
+      respondida: respondidaDe(p.versionPregunta.tipo, p.respuesta ? { opcionesElegidas: p.respuesta.opcionesElegidas, texto: p.respuesta.texto, adjuntosVigentes: adjuntos.length } : null),
+      guardadoEn: fechaHoraVista(p.respuesta?.guardadoEn ?? recibidoEn),
+      adjuntos,
+    };
   }
 
   // ================================================================================ cierre del intento
@@ -524,6 +768,8 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     const disponibilidad = disponibilidadEvaluacion(e, ahora);
     const enCurso = intentosPropios.find((i) => i.estado === 'en_curso' && !intentoVencido(i.limiteEn, ahora)) ?? null;
     // Un intento vencido todavía sin cerrar cuenta como usado: lo cierra el temporizador o la siguiente lectura.
+    // D-213: la nota solo se conoce con las calificaciones publicadas.
+    const calificada = e.calificacionesPublicadasEn ? e.calificaciones.find((c) => c.matriculaId === matriculaId) : undefined;
     const motivo = enCurso ? (admiteEntregas(estadoConv) ? null : motivoSinInicio(disponibilidad, estadoConv, intentosPropios.length, e.intentosMaximos)) : motivoSinInicio(disponibilidad, estadoConv, intentosPropios.length, e.intentosMaximos);
     return {
       id: e.id,
@@ -540,10 +786,14 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       intentoEnCursoId: enCurso?.id ?? null,
       puedeIniciar: motivo === null,
       motivoSinInicio: motivo,
+      nota: calificada ? num(calificada.nota) : null,
     };
   }
 
-  /** Construye la vista campo por campo: lo que D-196 no permite ver nunca sale de aquí. */
+  /**
+   * Construye la vista campo por campo: lo que D-196 no permite ver nunca sale de aquí. Antes de que el tutor publique las
+   * calificaciones el estudiante no recibe ni nota, ni puntos, ni comentarios, ni lo configurado como «al publicar» (D-213).
+   */
   private async vistaIntento(intentoId: string, ahora: Date): Promise<IntentoEstudianteVista['intento']> {
     const i = await this.prisma.intentoEvaluacion.findUniqueOrThrow({
       where: { id: intentoId },
@@ -558,7 +808,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
         origenFin: true,
         preguntaActual: true,
         matriculaId: true,
-        evaluacion: { select: { titulo: true, estado: true, fechaApertura: true, cierreVigente: true, intentosMaximos: true, navegacion: true, verRespuestas: true, verAciertos: true, verCorrectas: true } },
+        evaluacion: { select: { titulo: true, estado: true, fechaApertura: true, cierreVigente: true, intentosMaximos: true, navegacion: true, verRespuestas: true, verAciertos: true, verCorrectas: true, calificacionesPublicadasEn: true } },
         preguntas: {
           orderBy: { ordenMostrado: 'asc' },
           select: {
@@ -567,14 +817,36 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
             puntos: true,
             obligatoria: true,
             ordenOpciones: true,
-            respuesta: { select: { opcionesElegidas: true, guardadoEn: true, correcta: true } },
-            versionPregunta: { select: { enunciado: true, tipo: true, opciones: { select: { id: true, texto: true, correcta: true } } } },
+            respuesta: {
+              select: {
+                opcionesElegidas: true,
+                texto: true,
+                guardadoEn: true,
+                correcta: true,
+                puntosObtenidos: true,
+                archivos: { where: { vigente: true }, orderBy: { subidoEn: 'asc' }, select: { subidoEn: true, archivo: { select: { id: true, nombreOriginal: true, formato: true, tamano: true } } } },
+              },
+            },
+            puntuacion: { select: { puntos: true, comentario: true } },
+            versionPregunta: {
+              select: {
+                enunciado: true,
+                tipo: true,
+                respuestaModelo: true,
+                permiteAdjuntos: true,
+                formatosAdjuntos: true,
+                tamanoMaximoMb: true,
+                maxAdjuntos: true,
+                opciones: { select: { id: true, texto: true, correcta: true } },
+              },
+            },
           },
         },
       },
     });
     const finalizado = i.estado === 'finalizado';
     const d = disponibilidadEvaluacion(i.evaluacion, ahora);
+    const publicadas = finalizado && i.evaluacion.calificacionesPublicadasEn !== null;
     // D-205: con «al enviar» las correctas esperan a que ya no queden intentos posibles (se consulta solo si hace falta).
     let intentos = { usados: 0, maximos: i.evaluacion.intentosMaximos, enCurso: false };
     if (finalizado && i.evaluacion.verCorrectas === 'al_enviar' && d !== 'cerrada') {
@@ -582,14 +854,20 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       intentos = { usados: todos.length, maximos: i.evaluacion.intentosMaximos, enCurso: todos.some((x) => x.estado === 'en_curso') };
     }
     const revision = {
-      respuestas: revisionVisible(i.evaluacion.verRespuestas, finalizado, d),
-      aciertos: revisionVisible(i.evaluacion.verAciertos, finalizado, d),
-      correctas: correctasVisibles(i.evaluacion.verCorrectas, finalizado, d, intentos),
+      respuestas: revisionVisible(i.evaluacion.verRespuestas, finalizado, d, publicadas),
+      aciertos: revisionVisible(i.evaluacion.verAciertos, finalizado, d, publicadas),
+      correctas: correctasVisibles(i.evaluacion.verCorrectas, finalizado, d, intentos, publicadas),
     };
     const secuencial = i.evaluacion.navegacion === 'secuencial';
     const conPreguntas = !finalizado || revision.respuestas || revision.aciertos || revision.correctas;
     const visibles = !conPreguntas ? [] : !finalizado && secuencial ? i.preguntas.filter((p) => p.ordenMostrado === i.preguntaActual) : i.preguntas;
-    const respondidas = i.preguntas.filter((p) => esRespondida(p.respuesta?.opcionesElegidas)).length;
+    const respondidas = i.preguntas.filter(respondidaPregunta).length;
+    const resultado = publicadas
+      ? (() => {
+          const r = resumirPuntos(i.preguntas.map((p) => ({ puntos: num(p.puntos), manual: p.puntuacion ? num(p.puntuacion.puntos) : null, automatico: p.respuesta?.puntosObtenidos == null ? null : num(p.respuesta.puntosObtenidos) })));
+          return { puntosObtenidos: r.obtenidos, puntosPosibles: r.posibles, pendientes: r.pendientes, nota: r.notaFinal };
+        })()
+      : null;
     return {
       id: i.id,
       evaluacionId: i.evaluacionId,
@@ -605,20 +883,35 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       respondidas,
       preguntaActual: !finalizado && secuencial ? i.preguntaActual : null,
       revision,
+      resultado,
       preguntas: visibles.map((p) => {
         const porId = new Map(p.versionPregunta.opciones.map((o) => [o.id, o]));
         const verCorrectas = revision.correctas;
+        const tipo = p.versionPregunta.tipo;
+        const abierta = esAbierta(tipo);
         const opciones: OpcionEstudianteVista[] = p.ordenOpciones.flatMap((id) => {
           const o = porId.get(id);
           if (!o) return [];
           return [verCorrectas ? { id: o.id, texto: o.texto, correcta: o.correcta } : { id: o.id, texto: o.texto }];
         });
-        const vista: PreguntaIntentoVista = { id: p.id, orden: p.ordenMostrado, tipo: p.versionPregunta.tipo, enunciado: p.versionPregunta.enunciado, puntos: num(p.puntos), obligatoria: p.obligatoria, opciones };
+        const vista: PreguntaIntentoVista = { id: p.id, orden: p.ordenMostrado, tipo, enunciado: p.versionPregunta.enunciado, puntos: num(p.puntos), obligatoria: p.obligatoria, opciones };
+        if (abierta) vista.adjuntosPermitidos = configAdjuntos(p.versionPregunta);
         if (!finalizado || revision.respuestas) {
-          vista.respuesta = p.respuesta && p.respuesta.opcionesElegidas.length ? { opcionIds: p.respuesta.opcionesElegidas, guardadoEn: fechaHoraVista(p.respuesta.guardadoEn) } : null;
-          vista.respondida = esRespondida(p.respuesta?.opcionesElegidas);
+          const r = p.respuesta;
+          const adjuntos: AdjuntoEstudianteVista[] = (r?.archivos ?? []).map((a) => ({ archivoId: a.archivo.id, nombre: a.archivo.nombreOriginal, formato: a.archivo.formato, tamano: a.archivo.tamano, subidoEn: a.subidoEn.toISOString() }));
+          vista.respuesta = r && (r.opcionesElegidas.length || r.texto || adjuntos.length) ? { opcionIds: r.opcionesElegidas, texto: r.texto, adjuntos, guardadoEn: fechaHoraVista(r.guardadoEn) } : null;
+          vista.respondida = respondidaPregunta(p);
         }
-        if (finalizado && revision.aciertos) vista.acerto = p.respuesta?.correcta ?? false;
+        if (finalizado && revision.aciertos) {
+          // Una abierta solo muestra su acierto con las calificaciones publicadas; una cerrada ajustada a mano, también (D-199).
+          if (publicadas && (abierta || p.puntuacion)) vista.acerto = (p.puntuacion ? num(p.puntuacion.puntos) : num(p.respuesta?.puntosObtenidos ?? 0)) >= num(p.puntos);
+          else if (!abierta) vista.acerto = p.respuesta?.correcta ?? false;
+        }
+        if (finalizado && abierta && verCorrectas) vista.respuestaModelo = p.versionPregunta.respuestaModelo;
+        if (publicadas) {
+          vista.puntosObtenidos = p.puntuacion ? num(p.puntuacion.puntos) : p.respuesta?.puntosObtenidos == null ? null : num(p.respuesta.puntosObtenidos);
+          vista.comentario = p.puntuacion?.comentario ?? null;
+        }
         return vista;
       }),
     };

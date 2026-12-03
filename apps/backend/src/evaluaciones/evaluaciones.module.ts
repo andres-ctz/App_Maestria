@@ -1,17 +1,35 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { MulterModule } from '@nestjs/platform-express';
+import { ActividadesModule } from '../actividades/actividades.module.js';
+import { LimpiarTemporales, MensajeTamano, opcionesMulter } from '../actividades/subida.js';
+import { ArchivosModule } from '../archivos/archivos.module.js';
 import { AuditoriaModule } from '../auditoria/auditoria.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { InstitucionalModule } from '../institucional/institucional.module.js';
 import { BancoService } from './banco.service.js';
+import { CalificacionesEvaluacionService } from './calificaciones.service.js';
 import { GestionEvaluacionesController, MisEvaluacionesController, TutorEvaluacionesController } from './evaluaciones.controller.js';
 import { EvaluacionesService } from './evaluaciones.service.js';
 import { RendicionService } from './rendicion.service.js';
+import { GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion } from './subida.js';
 
-/** Evaluaciones en línea (§11), fase A: banco de preguntas, evaluaciones y rendición con preguntas cerradas y nota automática. */
+/**
+ * Evaluaciones en línea (§11): banco de preguntas, evaluaciones y rendición (fase A); preguntas abiertas con adjuntos, revisión
+ * manual, calificación, «No rendida», publicación y bandeja «Por revisar» (fase B).
+ */
 @Module({
-  imports: [AuthModule, AuditoriaModule, InstitucionalModule],
+  imports: [
+    AuthModule,
+    AuditoriaModule,
+    InstitucionalModule,
+    ArchivosModule,
+    // La bandeja «Por revisar» une las entregas de actividades (D-216).
+    ActividadesModule,
+    MulterModule.registerAsync({ inject: [ConfigService], useFactory: (config: ConfigService) => opcionesMulter(config) }),
+  ],
   controllers: [TutorEvaluacionesController, MisEvaluacionesController, GestionEvaluacionesController],
-  providers: [BancoService, EvaluacionesService, RendicionService, RolesGuard],
+  providers: [BancoService, EvaluacionesService, RendicionService, CalificacionesEvaluacionService, RolesGuard, GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion, MensajeTamano, LimpiarTemporales],
 })
 export class EvaluacionesModule {}

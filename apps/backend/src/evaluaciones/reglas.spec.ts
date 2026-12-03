@@ -1,5 +1,14 @@
 import {
+  bloqueoDePublicacion,
+  configAdjuntos,
   disponibilidadEvaluacion,
+  esAbierta,
+  estadoDeEstudiante,
+  maximoDeTexto,
+  puntosEfectivos,
+  puntosManualValidos,
+  respondidaDe,
+  resumirPuntos,
   edicionPermitida,
   gestionEvaluaciones,
   intentoVencido,
@@ -154,5 +163,96 @@ describe('edición y estado del curso (D-184)', () => {
     expect(motivoSinInicio('abierta', 'abierta', 0, 2)).toBe('curso-no-iniciado');
     expect(motivoSinInicio('abierta', 'suspendida', 0, 2)).toBe('curso-solo-lectura');
     expect(motivoSinInicio('abierta', 'cerrada', 0, 2)).toBe('curso-solo-lectura');
+  });
+});
+
+describe('revisión con «al publicar» (D-196, D-197, D-213)', () => {
+  it('al_publicar solo se ve con el intento finalizado y las calificaciones publicadas', () => {
+    expect(revisionVisible('al_publicar', true, 'cerrada', false)).toBe(false);
+    expect(revisionVisible('al_publicar', true, 'cerrada', true)).toBe(true);
+    expect(revisionVisible('al_publicar', false, 'cerrada', true)).toBe(false);
+    expect(revisionVisible('nunca', true, 'cerrada', true)).toBe(false);
+  });
+  it('las correctas con «al publicar» siguen la misma regla; D-205 no cambia con «al enviar»', () => {
+    const quedan = { usados: 1, maximos: 2, enCurso: false };
+    expect(correctasVisibles('al_publicar', true, 'cerrada', quedan, false)).toBe(false);
+    expect(correctasVisibles('al_publicar', true, 'cerrada', quedan, true)).toBe(true);
+    expect(correctasVisibles('al_enviar', true, 'abierta', quedan, true)).toBe(false);
+  });
+});
+
+describe('preguntas abiertas (D-194, D-210)', () => {
+  it('corta y larga son abiertas; la cerrada no', () => {
+    expect(['respuesta_corta', 'respuesta_larga', 'seleccion_unica', 'verdadero_falso'].map((t) => esAbierta(t as never))).toEqual([true, true, false, false]);
+    expect(maximoDeTexto('respuesta_corta')).toBe(500);
+    expect(maximoDeTexto('respuesta_larga')).toBe(20_000);
+  });
+  it('una abierta está respondida con texto no vacío o con un adjunto vigente; una cerrada, con opciones', () => {
+    expect(respondidaDe('respuesta_corta', { texto: 'Quito' })).toBe(true);
+    expect(respondidaDe('respuesta_corta', { texto: '   ' })).toBe(false);
+    expect(respondidaDe('respuesta_larga', { texto: null, adjuntosVigentes: 1 })).toBe(true);
+    expect(respondidaDe('respuesta_larga', { texto: null, adjuntosVigentes: 0 })).toBe(false);
+    expect(respondidaDe('respuesta_larga', null)).toBe(false);
+    expect(respondidaDe('seleccion_unica', { opcionesElegidas: ['a'] })).toBe(true);
+    expect(respondidaDe('seleccion_unica', { opcionesElegidas: [], texto: 'x' })).toBe(false);
+  });
+  it('los adjuntos fijos de la versión solo existen si la pregunta los permite', () => {
+    expect(configAdjuntos({ permiteAdjuntos: false, formatosAdjuntos: [], tamanoMaximoMb: null, maxAdjuntos: null })).toBeNull();
+    expect(configAdjuntos({ permiteAdjuntos: true, formatosAdjuntos: ['pdf'], tamanoMaximoMb: 5, maxAdjuntos: 2 })).toEqual({ formatos: ['pdf'], tamanoMaximoMb: 5, maxArchivos: 2 });
+  });
+});
+
+describe('puntos efectivos y nota final (D-195, D-199)', () => {
+  it('la puntuación manual manda sobre la automática; sin ninguna, queda pendiente', () => {
+    expect(puntosEfectivos({ manual: 3, automatico: 1 })).toBe(3);
+    expect(puntosEfectivos({ manual: 0, automatico: 1 })).toBe(0);
+    expect(puntosEfectivos({ manual: null, automatico: 1 })).toBe(1);
+    expect(puntosEfectivos({ manual: null, automatico: null })).toBeNull();
+  });
+  it('con pendientes no hay nota final y la parcial los cuenta como 0; sin pendientes la final es la nota sobre 100', () => {
+    const parcial = resumirPuntos([
+      { puntos: 2, manual: null, automatico: 2 },
+      { puntos: 3, manual: null, automatico: null },
+    ]);
+    expect(parcial).toMatchObject({ obtenidos: 2, posibles: 5, pendientes: 1, notaFinal: null, notaParcial: 40 });
+    const final = resumirPuntos([
+      { puntos: 2, manual: null, automatico: 2 },
+      { puntos: 3, manual: 1.5, automatico: null },
+    ]);
+    expect(final).toMatchObject({ obtenidos: 3.5, posibles: 5, pendientes: 0, notaFinal: 70, notaParcial: 70 });
+    // Una abierta sin responder vale 0 (no es pendiente) y un ajuste manual puede subir una cerrada.
+    expect(resumirPuntos([{ puntos: 4, manual: 4, automatico: 0 }, { puntos: 1, manual: null, automatico: 0 }])).toMatchObject({ pendientes: 0, notaFinal: 80 });
+  });
+  it('los puntos manuales van de 0 a los de la pregunta, con hasta 2 decimales', () => {
+    expect(puntosManualValidos(0, 5)).toBe(true);
+    expect(puntosManualValidos(5, 5)).toBe(true);
+    expect(puntosManualValidos(2.25, 5)).toBe(true);
+    expect(puntosManualValidos(5.01, 5)).toBe(false);
+    expect(puntosManualValidos(-0.01, 5)).toBe(false);
+    expect(puntosManualValidos(1.234, 5)).toBe(false);
+    expect(puntosManualValidos(Number.NaN, 5)).toBe(false);
+    expect(puntosManualValidos('3', 5)).toBe(false);
+  });
+});
+
+describe('estado del estudiante y bloqueos de la publicación (D-211, D-212, D-216)', () => {
+  const base = { calificacion: null, enCurso: false, finalizados: 0, pendientesDelUltimo: 0 };
+  it('sin rendir, en curso, por revisar, sin calificar, calificada y No rendida', () => {
+    expect(estadoDeEstudiante(base)).toBe('sin_rendir');
+    expect(estadoDeEstudiante({ ...base, enCurso: true })).toBe('en_curso');
+    expect(estadoDeEstudiante({ ...base, finalizados: 1, pendientesDelUltimo: 2 })).toBe('por_revisar');
+    expect(estadoDeEstudiante({ ...base, finalizados: 1 })).toBe('sin_calificar');
+    expect(estadoDeEstudiante({ ...base, finalizados: 1, calificacion: { noRendida: false } })).toBe('calificada');
+    expect(estadoDeEstudiante({ ...base, calificacion: { noRendida: true } })).toBe('no_rendida');
+  });
+  it('se publica solo con la evaluación publicada y cerrada, sin intentos en curso, con todos calificados y al menos una calificación', () => {
+    const ok = { estado: 'publicada' as const, publicadasEn: null, disponibilidad: 'cerrada' as const, enCurso: 0, sinCalificar: 0, calificaciones: 3 };
+    expect(bloqueoDePublicacion(ok)).toBeNull();
+    expect(bloqueoDePublicacion({ ...ok, estado: 'borrador' })).toBe('no-publicada');
+    expect(bloqueoDePublicacion({ ...ok, publicadasEn: new Date() })).toBe('ya-publicadas');
+    expect(bloqueoDePublicacion({ ...ok, disponibilidad: 'abierta' })).toBe('evaluacion-no-cerrada');
+    expect(bloqueoDePublicacion({ ...ok, enCurso: 1 })).toBe('intentos-en-curso');
+    expect(bloqueoDePublicacion({ ...ok, sinCalificar: 2 })).toBe('estudiantes-sin-calificar');
+    expect(bloqueoDePublicacion({ ...ok, calificaciones: 0 })).toBe('sin-calificaciones');
   });
 });

@@ -1,15 +1,23 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { CalificacionesService as CalificacionesActividadesService } from '../actividades/calificaciones.service.js';
+import { AdjuntoCambioDto } from '../actividades/dto.js';
+import { LimpiarTemporales, MensajeTamano, descarga } from '../actividades/subida.js';
+import type { ArchivoRecibido } from '../archivos/archivos.service.js';
 import type { SolicitudAutenticada } from '../auth/auth.types.js';
 import { RequiereRoles, RolesGuard } from '../auth/roles.guard.js';
 import { SesionGuard } from '../auth/sesion.guard.js';
 import { actor, alcance } from '../cursos/cursos.controller.js';
 import { ProgramasService } from '../institucional/programas.service.js';
 import { BancoService } from './banco.service.js';
-import { CopiarPreguntasDto, EvaluacionDto, MotivoDto, MotivoOpcionalDto, PreguntaDto, PreguntasEvaluacionDto, RespuestaDto, TemaDto } from './dto.js';
+import { CalificacionesEvaluacionService } from './calificaciones.service.js';
+import { CalificarEvaluacionDto, CopiarPreguntasDto, EvaluacionDto, MotivoDto, MotivoOpcionalDto, NoRendidaDto, PreguntaDto, PreguntasEvaluacionDto, PuntuacionDto, RespuestaDto, TemaDto } from './dto.js';
 import { EvaluacionesService } from './evaluaciones.service.js';
 import { RendicionService } from './rendicion.service.js';
+import { GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion } from './subida.js';
 
 const SIN_CACHE = ['Cache-Control', 'private, no-store'] as const;
+const NOSNIFF = ['X-Content-Type-Options', 'nosniff'] as const;
 
 /**
  * Banco y evaluaciones que gestiona el tutor (D-182). El alcance sale siempre de la sesión: ningún id del cuerpo o de la ruta da acceso
@@ -22,6 +30,8 @@ export class TutorEvaluacionesController {
   constructor(
     private readonly banco: BancoService,
     private readonly evaluaciones: EvaluacionesService,
+    private readonly calificaciones: CalificacionesEvaluacionService,
+    private readonly calificacionesActividades: CalificacionesActividadesService,
   ) {}
 
   // ------------------------------------------------------------------ banco (D-185, D-186, D-187)
@@ -143,6 +153,89 @@ export class TutorEvaluacionesController {
   async intento(@Req() s: SolicitudAutenticada, @Param('intentoId') intentoId: string) {
     return { intento: await this.evaluaciones.detalleDeIntento({ tipo: 'tutor', usuarioId: s.usuario.id }, intentoId) };
   }
+
+  // ------------------------------------------------------------------ revisión y calificación (fase B)
+
+  /** D-194, D-199: puntos manuales de una pregunta de un intento finalizado (revisión de una abierta o ajuste de una cerrada). */
+  @Put('intentos-evaluacion/:intentoId/preguntas/:preguntaIntentoId/puntuacion')
+  @Header(...SIN_CACHE)
+  async puntuar(@Req() s: SolicitudAutenticada, @Param('intentoId') intentoId: string, @Param('preguntaIntentoId') preguntaIntentoId: string, @Body() dto: PuntuacionDto) {
+    return { intento: await this.calificaciones.puntuar(actor(s), intentoId, preguntaIntentoId, dto) };
+  }
+
+  @Get('intentos-evaluacion/:intentoId/archivos/:archivoId')
+  @Header(...NOSNIFF)
+  @Header(...SIN_CACHE)
+  async descargarAdjunto(@Req() s: SolicitudAutenticada, @Param('intentoId') intentoId: string, @Param('archivoId') archivoId: string) {
+    return descarga(await this.calificaciones.adjuntoParaDescargar(s.usuario.id, intentoId, archivoId, { tipo: 'tutor' }));
+  }
+
+  @Get('evaluaciones/:id/calificaciones')
+  @Header(...SIN_CACHE)
+  deEvaluacion(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    return this.calificaciones.deEvaluacion({ tipo: 'tutor', usuarioId: s.usuario.id }, id);
+  }
+
+  @Get('evaluaciones/:id/estudiantes/:matriculaId/calificacion')
+  @Header(...SIN_CACHE)
+  async calificacion(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Param('matriculaId') matriculaId: string) {
+    return { calificacion: await this.calificaciones.detalleDeCalificacion({ tipo: 'tutor', usuarioId: s.usuario.id }, id, matriculaId) };
+  }
+
+  /** D-198, D-211: confirma el intento que cuenta de un estudiante y su retroalimentación general. */
+  @Put('evaluaciones/:id/estudiantes/:matriculaId/calificacion')
+  @Header(...SIN_CACHE)
+  async calificar(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Param('matriculaId') matriculaId: string, @Body() dto: CalificarEvaluacionDto) {
+    return { calificacion: await this.calificaciones.calificar(actor(s), id, matriculaId, dto) };
+  }
+
+  /** D-216: «No rendida» tras el cierre, a un estudiante o a todos los que no rindieron. */
+  @Post('evaluaciones/:id/no-rendida')
+  @HttpCode(200)
+  @Header(...SIN_CACHE)
+  async noRendida(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Body() dto: NoRendidaDto) {
+    const resultado = await this.calificaciones.registrarNoRendida(actor(s), id, dto);
+    return { ...resultado, calificaciones: await this.calificaciones.deEvaluacion({ tipo: 'tutor', usuarioId: s.usuario.id }, id) };
+  }
+
+  /** D-197, D-211, D-212: una vez, todas a la vez, sin retirar. */
+  @Post('evaluaciones/:id/publicar-calificaciones')
+  @HttpCode(200)
+  @Header(...SIN_CACHE)
+  async publicarCalificaciones(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    await this.calificaciones.publicar(actor(s), id);
+    return this.calificaciones.deEvaluacion({ tipo: 'tutor', usuarioId: s.usuario.id }, id);
+  }
+
+  @Post('calificaciones-evaluacion/:calificacionId/retroalimentacion/archivos')
+  @Header(...SIN_CACHE)
+  @UseGuards(GuardiaSubidaRetroalimentacionEvaluacion)
+  @UseInterceptors(FileInterceptor('archivo'), MensajeTamano, LimpiarTemporales)
+  async agregarArchivoRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('calificacionId') calificacionId: string, @UploadedFile() archivo: ArchivoRecibido | undefined, @Body() dto: AdjuntoCambioDto) {
+    return { calificacion: await this.calificaciones.agregarArchivo(actor(s), calificacionId, archivo, dto.motivo) };
+  }
+
+  @Post('calificaciones-evaluacion/:calificacionId/retroalimentacion/archivos/:archivoId/quitar')
+  @HttpCode(200)
+  @Header(...SIN_CACHE)
+  async quitarArchivoRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('calificacionId') calificacionId: string, @Param('archivoId') archivoId: string, @Body() dto: AdjuntoCambioDto) {
+    return { calificacion: await this.calificaciones.quitarArchivo(actor(s), calificacionId, archivoId, dto.motivo) };
+  }
+
+  @Get('calificaciones-evaluacion/:calificacionId/archivos/:archivoId')
+  @Header(...NOSNIFF)
+  @Header(...SIN_CACHE)
+  async descargarRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('calificacionId') calificacionId: string, @Param('archivoId') archivoId: string) {
+    return descarga(await this.calificaciones.archivoDeRetroalimentacion(s.usuario.id, calificacionId, archivoId, { tipo: 'tutor' }));
+  }
+
+  /** D-216: bandeja «Por revisar» unificada: entregas de actividades (como `entregas-por-revisar`) y evaluaciones. */
+  @Get('por-revisar')
+  @Header(...SIN_CACHE)
+  async porRevisar(@Req() s: SolicitudAutenticada) {
+    const [entregas, evaluaciones] = await Promise.all([this.calificacionesActividades.porRevisar(s.usuario.id), this.calificaciones.porRevisar(s.usuario.id)]);
+    return { entregas: entregas.entregas, evaluaciones };
+  }
 }
 
 /**
@@ -153,7 +246,46 @@ export class TutorEvaluacionesController {
 @UseGuards(SesionGuard, RolesGuard)
 @RequiereRoles('postulante')
 export class MisEvaluacionesController {
-  constructor(private readonly rendicion: RendicionService) {}
+  constructor(
+    private readonly rendicion: RendicionService,
+    private readonly calificaciones: CalificacionesEvaluacionService,
+  ) {}
+
+  /** Archivo de la retroalimentación: solo con las calificaciones publicadas y si es del propio estudiante (D-213, D-215). */
+  @Get('calificaciones/:calificacionId/archivos/:archivoId')
+  @Header(...NOSNIFF)
+  @Header(...SIN_CACHE)
+  async descargarRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('calificacionId') calificacionId: string, @Param('archivoId') archivoId: string) {
+    return descarga(await this.calificaciones.archivoDeRetroalimentacion(s.usuario.id, calificacionId, archivoId, { tipo: 'estudiante' }));
+  }
+
+  /** D-218: durante el intento siempre; después, solo si la evaluación deja ver las respuestas. */
+  @Get('intentos/:intentoId/archivos/:archivoId')
+  @Header(...NOSNIFF)
+  @Header(...SIN_CACHE)
+  async descargarAdjunto(@Req() s: SolicitudAutenticada, @Param('intentoId') intentoId: string, @Param('archivoId') archivoId: string) {
+    return descarga(await this.calificaciones.adjuntoParaDescargar(s.usuario.id, intentoId, archivoId, { tipo: 'estudiante' }));
+  }
+
+  /** D-200: un archivo por petición, a la respuesta de una pregunta abierta. El instante que cuenta es el de recepción completa. */
+  @Post('intentos/:intentoId/respuestas/:preguntaIntentoId/archivos')
+  @HttpCode(200)
+  @Header(...SIN_CACHE)
+  @UseGuards(GuardiaSubidaRespuesta)
+  @UseInterceptors(FileInterceptor('archivo'), MensajeTamano, LimpiarTemporales)
+  agregarAdjunto(@Req() s: SolicitudAutenticada, @Param('intentoId') intentoId: string, @Param('preguntaIntentoId') preguntaIntentoId: string, @UploadedFile() archivo: ArchivoRecibido | undefined) {
+    const recibidoEn = new Date();
+    return this.rendicion.agregarAdjunto(actor(s), intentoId, preguntaIntentoId, archivo, recibidoEn);
+  }
+
+  /** D-217: quitar un adjunto mientras el intento está en curso; queda marcado como retirado. */
+  @Post('intentos/:intentoId/respuestas/:preguntaIntentoId/archivos/:archivoId/quitar')
+  @HttpCode(200)
+  @Header(...SIN_CACHE)
+  quitarAdjunto(@Req() s: SolicitudAutenticada, @Param('intentoId') intentoId: string, @Param('preguntaIntentoId') preguntaIntentoId: string, @Param('archivoId') archivoId: string) {
+    const recibidoEn = new Date();
+    return this.rendicion.quitarAdjunto(actor(s), intentoId, preguntaIntentoId, archivoId, recibidoEn);
+  }
 
   @Get()
   @Header(...SIN_CACHE)
@@ -216,7 +348,34 @@ export class GestionEvaluacionesController {
   constructor(
     private readonly evaluaciones: EvaluacionesService,
     private readonly programas: ProgramasService,
+    private readonly calificaciones: CalificacionesEvaluacionService,
   ) {}
+
+  @Get('evaluaciones/:id/calificaciones')
+  @Header(...SIN_CACHE)
+  async deEvaluacion(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    return this.calificaciones.deEvaluacion({ tipo: 'gestion', programas: await alcance(s, this.programas) }, id);
+  }
+
+  @Get('evaluaciones/:id/estudiantes/:matriculaId/calificacion')
+  @Header(...SIN_CACHE)
+  async calificacion(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Param('matriculaId') matriculaId: string) {
+    return { calificacion: await this.calificaciones.detalleDeCalificacion({ tipo: 'gestion', programas: await alcance(s, this.programas) }, id, matriculaId) };
+  }
+
+  @Get('intentos-evaluacion/:intentoId/archivos/:archivoId')
+  @Header(...NOSNIFF)
+  @Header(...SIN_CACHE)
+  async descargarAdjunto(@Req() s: SolicitudAutenticada, @Param('intentoId') intentoId: string, @Param('archivoId') archivoId: string) {
+    return descarga(await this.calificaciones.adjuntoParaDescargar(s.usuario.id, intentoId, archivoId, { tipo: 'gestion', programas: await alcance(s, this.programas) }));
+  }
+
+  @Get('calificaciones-evaluacion/:calificacionId/archivos/:archivoId')
+  @Header(...NOSNIFF)
+  @Header(...SIN_CACHE)
+  async descargarRetroalimentacion(@Req() s: SolicitudAutenticada, @Param('calificacionId') calificacionId: string, @Param('archivoId') archivoId: string) {
+    return descarga(await this.calificaciones.archivoDeRetroalimentacion(s.usuario.id, calificacionId, archivoId, { tipo: 'gestion', programas: await alcance(s, this.programas) }));
+  }
 
   @Get('cursos/:cursoId/evaluaciones')
   async deCurso(@Req() s: SolicitudAutenticada, @Param('cursoId') cursoId: string) {

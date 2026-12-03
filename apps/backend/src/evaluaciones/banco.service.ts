@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { FORMATOS_ENTREGA } from '../archivos/validacion.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { fechaHoraVista, type FechaHoraVista } from '../comun/zona-horaria.js';
 import { tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
@@ -9,7 +10,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { exigirGestion, exigirLectura, OPCIONES_TX, type Tx } from './comun.js';
 import { MAX_OPCIONES, type PreguntaDto, type TemaDto } from './dto.js';
-import { gestionEvaluaciones, type TipoPregunta } from './reglas.js';
+import { configAdjuntos, esAbierta, gestionEvaluaciones, type ConfigAdjuntos, type TipoPregunta } from './reglas.js';
 
 // ------------------------------------------------------------------------------- vistas
 
@@ -33,6 +34,10 @@ export interface VersionPreguntaVista {
   autor: string;
   creadoEn: FechaHoraVista;
   opciones: OpcionTutorVista[];
+  /** Solo en las abiertas (D-209): nulo = no admite adjuntos. */
+  adjuntos: ConfigAdjuntos | null;
+  /** Solo en las abiertas (D-214). */
+  respuestaModelo: string | null;
 }
 
 export interface PreguntaVista {
@@ -44,6 +49,8 @@ export interface PreguntaVista {
   archivada: boolean;
   enunciado: string;
   opciones: OpcionTutorVista[];
+  adjuntos: ConfigAdjuntos | null;
+  respuestaModelo: string | null;
   /** Evaluaciones que usan alguna versión de la pregunta. */
   enEvaluaciones: number;
   creadaPor: string;
@@ -65,6 +72,11 @@ const seleccionVersion = {
   enunciado: true,
   motivo: true,
   creadoEn: true,
+  permiteAdjuntos: true,
+  formatosAdjuntos: true,
+  tamanoMaximoMb: true,
+  maxAdjuntos: true,
+  respuestaModelo: true,
   autor: { select: { nombres: true, apellidos: true } },
   opciones: { orderBy: { orden: 'asc' as const }, select: { id: true, orden: true, texto: true, correcta: true } },
 } as const satisfies Prisma.VersionPreguntaSelect;
@@ -86,7 +98,7 @@ type FilaPregunta = Prisma.PreguntaGetPayload<{ select: typeof seleccionPregunta
 const nombreDe = (p: { nombres: string; apellidos: string }) => `${p.nombres} ${p.apellidos}`;
 
 function versionVista(v: FilaPregunta['versiones'][number]): VersionPreguntaVista {
-  return { numero: v.numero, enunciado: v.enunciado, motivo: v.motivo, autor: nombreDe(v.autor), creadoEn: fechaHoraVista(v.creadoEn), opciones: v.opciones };
+  return { numero: v.numero, enunciado: v.enunciado, motivo: v.motivo, autor: nombreDe(v.autor), creadoEn: fechaHoraVista(v.creadoEn), opciones: v.opciones, adjuntos: configAdjuntos(v), respuestaModelo: v.respuestaModelo };
 }
 
 export function preguntaVista(f: FilaPregunta, conVersiones = false): PreguntaVista {
@@ -100,6 +112,8 @@ export function preguntaVista(f: FilaPregunta, conVersiones = false): PreguntaVi
     archivada: f.archivadaEn !== null,
     enunciado: actual.enunciado,
     opciones: actual.opciones,
+    adjuntos: configAdjuntos(actual),
+    respuestaModelo: actual.respuestaModelo,
     enEvaluaciones: f.versiones.reduce((a, v) => a + v._count.enEvaluaciones, 0),
     creadaPor: nombreDe(f.creadoPor),
     creadaEn: fechaHoraVista(f.creadoEn),
@@ -119,16 +133,38 @@ export interface DatosPregunta {
   tipo: TipoPregunta;
   enunciado: string;
   opciones: OpcionValida[];
+  adjuntos: ConfigAdjuntos | null;
+  respuestaModelo: string | null;
 }
 
-/** Reglas del tipo (la base las vuelve a comprobar): única 1 correcta; múltiple ≥ 1; verdadero/falso fijo con «Verdadero» y «Falso». */
+/** Adjuntos de una abierta (D-209): formatos de D-137 sin repetir, de 1 a 20 MB y de 1 a 5 archivos (los DTO ya acotan los números). */
+function adjuntosValidos(dto: PreguntaDto): ConfigAdjuntos | null {
+  if (!dto.adjuntos) return null;
+  const formatos = [...new Set(dto.adjuntos.formatos.map((f) => f.trim().toLowerCase()))];
+  if (!formatos.length) throw solicitudIncorrecta('formatos-requeridos', 'Elige al menos un formato de archivo.');
+  const permitidos: readonly string[] = FORMATOS_ENTREGA;
+  if (formatos.some((f) => !permitidos.includes(f))) throw solicitudIncorrecta('formato-invalido', `Los formatos permitidos son: ${FORMATOS_ENTREGA.join(', ')}.`);
+  return { formatos: FORMATOS_ENTREGA.filter((f) => formatos.includes(f)), tamanoMaximoMb: dto.adjuntos.tamanoMaximoMb, maxArchivos: dto.adjuntos.maxArchivos };
+}
+
+/**
+ * Reglas del tipo (la base las vuelve a comprobar): única 1 correcta; múltiple ≥ 1; verdadero/falso fijo con «Verdadero» y «Falso»;
+ * respuesta corta y larga sin opciones, con adjuntos y respuesta modelo opcionales (D-209, D-214).
+ */
 export function datosDePregunta(dto: PreguntaDto): DatosPregunta {
   const enunciado = textoObligatorio(dto.enunciado);
   if (!enunciado) throw solicitudIncorrecta('enunciado-vacio', 'Escribe el enunciado.');
+  const respuestaModelo = textoOpcional(dto.respuestaModelo) ?? null;
+  if (esAbierta(dto.tipo)) {
+    if (dto.opciones?.length || typeof dto.verdadera === 'boolean') throw solicitudIncorrecta('opciones-no-admitidas', 'Una pregunta de respuesta corta o larga no lleva opciones.');
+    return { tipo: dto.tipo, enunciado, opciones: [], adjuntos: adjuntosValidos(dto), respuestaModelo };
+  }
+  if (dto.adjuntos) throw solicitudIncorrecta('adjuntos-no-admitidos', 'Solo las preguntas de respuesta corta o larga admiten adjuntos.');
+  if (respuestaModelo) throw solicitudIncorrecta('respuesta-modelo-no-admitida', 'Solo las preguntas de respuesta corta o larga llevan respuesta modelo.');
   if (dto.tipo === 'verdadero_falso') {
     if (dto.opciones?.length) throw solicitudIncorrecta('opciones-no-admitidas', 'Una pregunta de verdadero o falso no lleva opciones: indica solo si es verdadera.');
     if (typeof dto.verdadera !== 'boolean') throw solicitudIncorrecta('respuesta-requerida', 'Indica si la afirmación es verdadera o falsa.');
-    return { tipo: dto.tipo, enunciado, opciones: [{ orden: 1, texto: 'Verdadero', correcta: dto.verdadera }, { orden: 2, texto: 'Falso', correcta: !dto.verdadera }] };
+    return { tipo: dto.tipo, enunciado, opciones: [{ orden: 1, texto: 'Verdadero', correcta: dto.verdadera }, { orden: 2, texto: 'Falso', correcta: !dto.verdadera }], adjuntos: null, respuestaModelo: null };
   }
   if (typeof dto.verdadera === 'boolean') throw solicitudIncorrecta('opciones-no-admitidas', 'Solo las preguntas de verdadero o falso usan «verdadera».');
   const opciones = (dto.opciones ?? []).map((o, i) => ({ orden: i + 1, texto: textoObligatorio(o.texto), correcta: o.correcta }));
@@ -139,7 +175,7 @@ export function datosDePregunta(dto: PreguntaDto): DatosPregunta {
   const correctas = opciones.filter((o) => o.correcta).length;
   if (dto.tipo === 'seleccion_unica' && correctas !== 1) throw solicitudIncorrecta('correcta-unica', 'Marca exactamente una opción como correcta.');
   if (dto.tipo === 'seleccion_multiple' && correctas < 1) throw solicitudIncorrecta('correctas-requeridas', 'Marca al menos una opción como correcta.');
-  return { tipo: dto.tipo, enunciado, opciones };
+  return { tipo: dto.tipo, enunciado, opciones, adjuntos: null, respuestaModelo: null };
 }
 
 function mismasOpciones(a: OpcionValida[], b: OpcionValida[]): boolean {
@@ -248,9 +284,21 @@ export class BancoService {
       const temaId = await this.temaValido(tx, p.asignaturaId, dto.temaId);
       const actual = await tx.versionPregunta.findUniqueOrThrow({
         where: { preguntaId_numero: { preguntaId, numero: p.versionActual } },
-        select: { enunciado: true, opciones: { orderBy: { orden: 'asc' }, select: { orden: true, texto: true, correcta: true } } },
+        select: {
+          enunciado: true,
+          permiteAdjuntos: true,
+          formatosAdjuntos: true,
+          tamanoMaximoMb: true,
+          maxAdjuntos: true,
+          respuestaModelo: true,
+          opciones: { orderBy: { orden: 'asc' }, select: { orden: true, texto: true, correcta: true } },
+        },
       });
-      const igual = actual.enunciado === datos.enunciado && mismasOpciones(actual.opciones, datos.opciones);
+      const igual =
+        actual.enunciado === datos.enunciado &&
+        mismasOpciones(actual.opciones, datos.opciones) &&
+        JSON.stringify(configAdjuntos(actual)) === JSON.stringify(datos.adjuntos) &&
+        actual.respuestaModelo === datos.respuestaModelo;
       if (igual && temaId === p.temaId) return;
       if (igual) {
         // Solo cambia el tema: no es contenido, no crea una versión.
@@ -305,11 +353,19 @@ export class BancoService {
         if (o.archivadaEn) throw conflicto('pregunta-archivada', 'Una pregunta archivada no se copia.');
         const v = await tx.versionPregunta.findUniqueOrThrow({
           where: { preguntaId_numero: { preguntaId: origenId, numero: o.versionActual } },
-          select: { enunciado: true, opciones: { orderBy: { orden: 'asc' }, select: { orden: true, texto: true, correcta: true } } },
+          select: {
+            enunciado: true,
+            permiteAdjuntos: true,
+            formatosAdjuntos: true,
+            tamanoMaximoMb: true,
+            maxAdjuntos: true,
+            respuestaModelo: true,
+            opciones: { orderBy: { orden: 'asc' }, select: { orden: true, texto: true, correcta: true } },
+          },
         });
         let temaId: string | null = null;
         if (o.tema) temaId = await this.temaPorNombre(tx, actor, destinoId, o.tema.nombre);
-        const datos: DatosPregunta = { tipo: o.tipo, enunciado: v.enunciado, opciones: v.opciones };
+        const datos: DatosPregunta = { tipo: o.tipo, enunciado: v.enunciado, opciones: v.opciones, adjuntos: configAdjuntos(v), respuestaModelo: v.respuestaModelo };
         const id = await this.insertar(tx, actor, destinoId, temaId, datos, null);
         creadas.push(id);
         await this.auditoria.registrar(
@@ -360,7 +416,20 @@ export class BancoService {
 
   private async insertarVersion(tx: Tx, autorId: string, preguntaId: string, numero: number, datos: DatosPregunta, motivo: string | null): Promise<void> {
     await tx.versionPregunta.create({
-      data: { preguntaId, numero, enunciado: datos.enunciado, tipo: datos.tipo, motivo, autorId, opciones: { create: datos.opciones } },
+      data: {
+        preguntaId,
+        numero,
+        enunciado: datos.enunciado,
+        tipo: datos.tipo,
+        motivo,
+        autorId,
+        permiteAdjuntos: !!datos.adjuntos,
+        formatosAdjuntos: datos.adjuntos?.formatos ?? [],
+        tamanoMaximoMb: datos.adjuntos?.tamanoMaximoMb ?? null,
+        maxAdjuntos: datos.adjuntos?.maxArchivos ?? null,
+        respuestaModelo: datos.respuestaModelo,
+        opciones: { create: datos.opciones },
+      },
     });
   }
 

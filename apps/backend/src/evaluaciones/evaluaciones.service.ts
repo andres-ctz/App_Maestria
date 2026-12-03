@@ -3,6 +3,7 @@ import { persona, resumenDeCurso, type CursoResumenActividades } from '../activi
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { fechaHoraVista, instanteEnZona, type FechaHoraVista } from '../comun/zona-horaria.js';
 import { tutorAlcanzaAsignatura, cursosDeTutor } from '../cursos/alcance-tutor.js';
+import { gestionCalificaciones } from '../actividades/reglas.js';
 import { estadoDeCurso } from '../cursos/estado.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
@@ -11,13 +12,16 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { OpcionTutorVista } from './banco.service.js';
 import { exigirGestion, MARGEN_RETIRO_MS, OPCIONES_TX, type Tx } from './comun.js';
+import { preguntaRevisionVista, resumenDeIntento, respondidasDe, seleccionPreguntaLista, seleccionPreguntaRevision, type FilaPuntos, type PreguntaRevisionVista } from './revision.js';
 import { MAX_PREGUNTAS_EVALUACION, type EvaluacionDto, type PreguntasEvaluacionDto } from './dto.js';
 import {
+  configAdjuntos,
   disponibilidadEvaluacion,
   edicionPermitida,
   gestionEvaluaciones,
   intentoVencido,
   sumarPuntos,
+  type ConfigAdjuntos,
   type DisponibilidadEvaluacion,
   type EstadoEvaluacion,
   type MomentoRevision,
@@ -65,6 +69,9 @@ export interface PreguntaDeEvaluacionVista {
   archivada: boolean;
   enunciado: string;
   opciones: OpcionTutorVista[];
+  /** Solo en las abiertas (D-209, D-214). */
+  adjuntos: ConfigAdjuntos | null;
+  respuestaModelo: string | null;
 }
 
 export interface PermisosEvaluacionVista {
@@ -94,6 +101,8 @@ export interface EvaluacionTutorVista extends EvaluacionResumenVista {
   creadoPor: string;
   creadoEn: string;
   actualizadaEn: FechaHoraVista;
+  /** D-197: cuándo se publicaron las calificaciones (no se retiran). */
+  calificacionesPublicadasEn: FechaHoraVista | null;
   permisos: PermisosEvaluacionVista;
   avisos: string[];
   totalIntentos: number;
@@ -122,6 +131,7 @@ export interface TutorEvaluacionesIndice {
 
 export interface IntentoResumenTutorVista {
   id: string;
+  matriculaId: string;
   estudiante: string;
   numero: number;
   estado: 'en_curso' | 'finalizado';
@@ -131,9 +141,18 @@ export interface IntentoResumenTutorVista {
   origenFin: OrigenFin | null;
   puntosObtenidos: number | null;
   puntosPosibles: number;
-  /** Borrador: la publicación de notas es de la fase B. */
+  /** Nota automática del cierre: PARCIAL si había abiertas por revisar (valen 0). La nota final sale de la calificación (D-195). */
   notaAutomatica: number | null;
+  /** Dato del cierre: tenía abiertas respondidas por revisar. El estado actual es `pendientes`. */
   pendienteRevision: boolean;
+  /** Fase B: puntos con la revisión y los ajustes manuales (nulo mientras el intento está en curso). */
+  puntosEfectivos: number | null;
+  /** Abiertas respondidas todavía sin revisar (nulo mientras el intento está en curso). */
+  pendientes: number | null;
+  /** Nota sobre 100 con los puntos efectivos; nulo con pendientes («Pendiente de revisión») o en curso. */
+  notaFinal: number | null;
+  /** Es el intento que cuenta para la calificación del estudiante (D-198). */
+  cuenta: boolean;
   /** En curso con el límite ya pasado: aún sin cerrar (lo cierra el barrido en el minuto siguiente). No es un intento activo. */
   vencido: boolean;
   respondidas: number;
@@ -147,18 +166,14 @@ export interface IntentosDeEvaluacionVista {
 
 export interface IntentoDetalleTutorVista extends IntentoResumenTutorVista {
   evaluacionId: string;
-  preguntas: {
-    ordenMostrado: number;
-    tipo: TipoPregunta;
-    enunciado: string;
-    puntos: number;
-    obligatoria: boolean;
-    respondida: boolean;
-    correcta: boolean | null;
-    puntosObtenidos: number | null;
-    elegidas: string[];
-    opciones: OpcionTutorVista[];
-  }[];
+  evaluacionTitulo: string;
+  /** D-197: tras publicar, todo cambio de la revisión lleva motivo. */
+  calificacionesPublicadas: boolean;
+  /** `revisar`: el tutor con alcance puede puntuar (curso En curso o Finalizado e intento finalizado). */
+  permisos: { revisar: boolean };
+  /** Calificación del estudiante en la evaluación (del intento que cuenta, que puede ser otro). */
+  calificacion: { id: string; intentoNumero: number | null; nota: number; noRendida: boolean } | null;
+  preguntas: PreguntaRevisionVista[];
 }
 
 /** Quién consulta: un tutor (con su alcance) o administración (administrador global o coordinador de sus programas). */
@@ -193,6 +208,7 @@ const seleccionDetalle = {
   verCorrectas: true,
   creadoEn: true,
   actualizadoEn: true,
+  calificacionesPublicadasEn: true,
   creadoPor: { select: { nombres: true, apellidos: true, correo: true } },
   asignatura: {
     select: { id: true, nombre: true, curso: { select: { id: true, nombre: true, convocatoria: { select: { id: true, estado: true, programaId: true } } } } },
@@ -211,6 +227,11 @@ const seleccionDetalle = {
           enunciado: true,
           tipo: true,
           pregunta: { select: { versionActual: true, archivadaEn: true } },
+          permiteAdjuntos: true,
+          formatosAdjuntos: true,
+          tamanoMaximoMb: true,
+          maxAdjuntos: true,
+          respuestaModelo: true,
           opciones: { orderBy: { orden: 'asc' as const }, select: { id: true, orden: true, texto: true, correcta: true } },
         },
       },
@@ -446,7 +467,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
     return this.vistaDetalle(evaluacionId, ahora, quien.tipo === 'gestion');
   }
 
-  /** Intentos de una evaluación con su nota automática (borrador, D-195). Solo lectura. */
+  /** Intentos de una evaluación con su nota automática y, en la fase B, sus puntos efectivos y pendientes. Solo lectura. */
   async intentos(quien: QuienConsulta, evaluacionId: string, ahora: Date = new Date()): Promise<IntentosDeEvaluacionVista> {
     await this.exigirAcceso(quien, evaluacionId);
     const e = await this.prisma.evaluacion.findUniqueOrThrow({
@@ -456,10 +477,12 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         titulo: true,
         asignatura: { select: { id: true, nombre: true, curso: { select: { id: true, nombre: true, convocatoria: { select: { estado: true } } } } } },
         preguntas: { select: { id: true } },
+        calificaciones: { select: { matriculaId: true, intentoId: true } },
         intentos: {
           orderBy: [{ iniciadoEn: 'asc' }, { id: 'asc' }],
           select: {
             id: true,
+            matriculaId: true,
             numero: true,
             estado: true,
             iniciadoEn: true,
@@ -471,14 +494,15 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
             notaAutomatica: true,
             pendienteRevision: true,
             estudiante: { select: { nombres: true, apellidos: true, correo: true } },
-            preguntas: { select: { respuesta: { select: { opcionesElegidas: true } } } },
+            preguntas: { select: seleccionPreguntaLista },
           },
         },
       },
     });
+    const cuentan = new Set(e.calificaciones.flatMap((c) => (c.intentoId ? [c.intentoId] : [])));
     return {
       evaluacion: { id: e.id, titulo: e.titulo, asignatura: { id: e.asignatura.id, nombre: e.asignatura.nombre }, curso: resumenDeCurso(e.asignatura.curso.id, e.asignatura.curso.nombre, e.asignatura.curso.convocatoria.estado) },
-      intentos: e.intentos.map((i) => this.intentoResumen(i, ahora)),
+      intentos: e.intentos.map((i) => this.intentoResumen(i, ahora, cuentan.has(i.id), respondidasDe(i.preguntas))),
     };
   }
 
@@ -495,6 +519,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         evaluacionId: true,
+        matriculaId: true,
         numero: true,
         estado: true,
         iniciadoEn: true,
@@ -506,38 +531,24 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         notaAutomatica: true,
         pendienteRevision: true,
         estudiante: { select: { nombres: true, apellidos: true, correo: true } },
-        preguntas: {
-          orderBy: { ordenMostrado: 'asc' },
-          select: {
-            ordenMostrado: true,
-            puntos: true,
-            obligatoria: true,
-            ordenOpciones: true,
-            respuesta: { select: { opcionesElegidas: true, correcta: true, puntosObtenidos: true } },
-            versionPregunta: { select: { enunciado: true, tipo: true, opciones: { select: { id: true, orden: true, texto: true, correcta: true } } } },
-          },
-        },
+        evaluacion: { select: { titulo: true, calificacionesPublicadasEn: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } } },
+        preguntas: { orderBy: { ordenMostrado: 'asc' }, select: seleccionPreguntaRevision },
       },
     });
+    const calificacion = await this.prisma.calificacionEvaluacion.findUnique({
+      where: { evaluacionId_matriculaId: { evaluacionId: i.evaluacionId, matriculaId: i.matriculaId } },
+      select: { id: true, intentoId: true, nota: true, noRendida: true, intento: { select: { numero: true } } },
+    });
+    const gestion = gestionCalificaciones(i.evaluacion.asignatura.curso.convocatoria.estado) === 'gestion';
+    const preguntas = i.preguntas.map((p) => preguntaRevisionVista(p));
     return {
-      ...this.intentoResumen(i, ahora),
+      ...this.intentoResumen(i, ahora, calificacion?.intentoId === i.id, preguntas.filter((p) => p.respondida).length),
       evaluacionId: i.evaluacionId,
-      preguntas: i.preguntas.map((p) => {
-        const porId = new Map(p.versionPregunta.opciones.map((o) => [o.id, o]));
-        const elegidas = p.respuesta?.opcionesElegidas ?? [];
-        return {
-          ordenMostrado: p.ordenMostrado,
-          tipo: p.versionPregunta.tipo,
-          enunciado: p.versionPregunta.enunciado,
-          puntos: num(p.puntos),
-          obligatoria: p.obligatoria,
-          respondida: elegidas.length > 0,
-          correcta: p.respuesta?.correcta ?? null,
-          puntosObtenidos: p.respuesta?.puntosObtenidos == null ? null : num(p.respuesta.puntosObtenidos),
-          elegidas,
-          opciones: p.ordenOpciones.map((id) => porId.get(id)).filter((o): o is OpcionTutorVista => !!o),
-        };
-      }),
+      evaluacionTitulo: i.evaluacion.titulo,
+      calificacionesPublicadas: i.evaluacion.calificacionesPublicadasEn !== null,
+      permisos: { revisar: quien.tipo === 'tutor' && gestion && i.estado === 'finalizado' },
+      calificacion: calificacion ? { id: calificacion.id, intentoNumero: calificacion.intento?.numero ?? null, nota: num(calificacion.nota), noRendida: calificacion.noRendida } : null,
+      preguntas,
     };
   }
 
@@ -774,7 +785,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Tutor con alcance, o administración (con su alcance de programas, también con el curso Cancelado). Si no, 404. */
-  private async exigirAcceso(quien: QuienConsulta, evaluacionId: string): Promise<void> {
+  async exigirAcceso(quien: QuienConsulta, evaluacionId: string): Promise<void> {
     const e = await this.prisma.evaluacion.findUnique({
       where: { id: evaluacionId },
       select: { asignaturaId: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true, programaId: true } } } } } } },
@@ -789,23 +800,32 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private intentoResumen(i: {
-    id: string;
-    numero: number;
-    estado: 'en_curso' | 'finalizado';
-    iniciadoEn: Date;
-    limiteEn: Date;
-    finalizadoEn: Date | null;
-    origenFin: OrigenFin | null;
-    puntosObtenidos: Prisma.Decimal | null;
-    puntosPosibles: Prisma.Decimal;
-    notaAutomatica: Prisma.Decimal | null;
-    pendienteRevision: boolean;
-    estudiante: { nombres: string; apellidos: string; correo: string };
-    preguntas: { respuesta: { opcionesElegidas: string[] } | null }[];
-  }, ahora: Date): IntentoResumenTutorVista {
+  private intentoResumen(
+    i: {
+      id: string;
+      matriculaId: string;
+      numero: number;
+      estado: 'en_curso' | 'finalizado';
+      iniciadoEn: Date;
+      limiteEn: Date;
+      finalizadoEn: Date | null;
+      origenFin: OrigenFin | null;
+      puntosObtenidos: Prisma.Decimal | null;
+      puntosPosibles: Prisma.Decimal;
+      notaAutomatica: Prisma.Decimal | null;
+      pendienteRevision: boolean;
+      estudiante: { nombres: string; apellidos: string; correo: string };
+      preguntas: FilaPuntos[];
+    },
+    ahora: Date,
+    cuenta: boolean,
+    respondidas: number,
+  ): IntentoResumenTutorVista {
+    // Solo un intento finalizado tiene puntos efectivos: uno en curso aún no tiene nada que revisar.
+    const resumen = i.estado === 'finalizado' ? resumenDeIntento(i.preguntas) : null;
     return {
       id: i.id,
+      matriculaId: i.matriculaId,
       estudiante: persona(i.estudiante),
       numero: i.numero,
       estado: i.estado,
@@ -817,8 +837,12 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       puntosPosibles: num(i.puntosPosibles),
       notaAutomatica: i.notaAutomatica === null ? null : num(i.notaAutomatica),
       pendienteRevision: i.pendienteRevision,
+      puntosEfectivos: resumen ? resumen.obtenidos : null,
+      pendientes: resumen ? resumen.pendientes : null,
+      notaFinal: resumen ? resumen.notaFinal : null,
+      cuenta,
       vencido: i.estado === 'en_curso' && intentoVencido(i.limiteEn, ahora),
-      respondidas: i.preguntas.filter((p) => (p.respuesta?.opcionesElegidas.length ?? 0) > 0).length,
+      respondidas,
       totalPreguntas: i.preguntas.length,
     };
   }
@@ -880,6 +904,8 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       archivada: p.versionPregunta.pregunta.archivadaEn !== null,
       enunciado: p.versionPregunta.enunciado,
       opciones: p.versionPregunta.opciones,
+      adjuntos: configAdjuntos(p.versionPregunta),
+      respuestaModelo: p.versionPregunta.respuestaModelo,
     }));
     return {
       ...base,
@@ -896,6 +922,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       creadoPor: persona(f.creadoPor),
       creadoEn: f.creadoEn.toISOString(),
       actualizadaEn: fechaHoraVista(f.actualizadoEn),
+      calificacionesPublicadasEn: f.calificacionesPublicadasEn ? fechaHoraVista(f.calificacionesPublicadasEn) : null,
       permisos: {
         gestion,
         libre: gestion && edicion.libre,

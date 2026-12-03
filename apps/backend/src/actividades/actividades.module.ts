@@ -25,5 +25,7 @@ import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentaci
   ],
   controllers: [TutorActividadesController, MisActividadesController, GestionActividadesController, TutorPlazosController, GestionPlazosController],
   providers: [ActividadesService, EntregasService, CalificacionesService, PlazosService, RolesGuard, GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentacion, MensajeTamano, LimpiarTemporales],
+  // La bandeja «Por revisar» de las evaluaciones (§11, D-216) une las entregas por revisar.
+  exports: [CalificacionesService],
 })
 export class ActividadesModule {}

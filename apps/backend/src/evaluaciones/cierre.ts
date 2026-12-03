@@ -1,14 +1,16 @@
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Tx } from './comun.js';
-import { esRespondida, notaSobre100, puntuarCerrada, sumarPuntos, type OrigenFin } from './reglas.js';
+import { esAbierta, notaSobre100, puntuarCerrada, respondidaDe, sumarPuntos, type OrigenFin } from './reglas.js';
 
 const num = (d: Prisma.Decimal | number): number => Number(d);
 
 /**
  * Califica y finaliza el intento DENTRO de la transacción de quien llama, con el intento ya bloqueado FOR UPDATE: puntúa cada
- * pregunta contra la versión fotografiada, deja la respuesta vacía (no respondida, 0 puntos) donde falte, calcula la nota
- * automática (borrador, D-195) y audita. `quien` nulo = el sistema sin persona (tiempo o cierre general).
+ * pregunta cerrada contra la versión fotografiada, deja la respuesta vacía (no respondida, 0 puntos) donde falte, calcula la nota
+ * automática (borrador, D-195) y audita. Las abiertas (D-194) nunca se puntúan solas: una respondida (con texto o adjunto vigente)
+ * queda con puntos nulos, «por revisar», y cuenta 0 en la nota automática PARCIAL; una sin responder vale 0 y no queda pendiente.
+ * `quien` nulo = el sistema sin persona (tiempo o cierre general).
  */
 export async function finalizarIntento(
   tx: Tx,
@@ -22,18 +24,35 @@ export async function finalizarIntento(
   const preguntas = await tx.preguntaIntento.findMany({
     where: { intentoId },
     orderBy: { ordenMostrado: 'asc' },
-    select: { id: true, puntos: true, versionPregunta: { select: { tipo: true, opciones: { select: { id: true, correcta: true } } } }, respuesta: { select: { id: true, opcionesElegidas: true } } },
+    select: {
+      id: true,
+      puntos: true,
+      versionPregunta: { select: { tipo: true, opciones: { select: { id: true, correcta: true } } } },
+      respuesta: { select: { id: true, opcionesElegidas: true, texto: true, archivos: { where: { vigente: true }, select: { id: true } } } },
+    },
   });
   const obtenidos: number[] = [];
   const posibles: number[] = [];
   let sinResponder = 0;
+  let porRevisar = 0;
   for (const p of preguntas) {
+    const tipo = p.versionPregunta.tipo;
     const elegidas = p.respuesta?.opcionesElegidas ?? [];
-    if (!esRespondida(elegidas)) sinResponder += 1;
-    const correctas = p.versionPregunta.opciones.filter((o) => o.correcta).map((o) => o.id);
-    const r = puntuarCerrada(p.versionPregunta.tipo, correctas, elegidas, num(p.puntos));
-    obtenidos.push(r.puntos);
+    const respondida = respondidaDe(tipo, p.respuesta ? { opcionesElegidas: elegidas, texto: p.respuesta.texto, adjuntosVigentes: p.respuesta.archivos.length } : null);
+    if (!respondida) sinResponder += 1;
     posibles.push(num(p.puntos));
+    if (esAbierta(tipo)) {
+      // Respondida: sin puntos hasta que el tutor la revise; sin responder: 0 y no queda por revisar.
+      if (respondida) porRevisar += 1;
+      obtenidos.push(0);
+      const datos = respondida ? { puntosObtenidos: null, correcta: null } : { puntosObtenidos: 0, correcta: false };
+      if (p.respuesta) await tx.respuestaIntento.update({ where: { id: p.respuesta.id }, data: datos });
+      else await tx.respuestaIntento.create({ data: { preguntaIntentoId: p.id, opcionesElegidas: [], guardadoEn: finalizadoEn, ...datos } });
+      continue;
+    }
+    const correctas = p.versionPregunta.opciones.filter((o) => o.correcta).map((o) => o.id);
+    const r = puntuarCerrada(tipo, correctas, elegidas, num(p.puntos));
+    obtenidos.push(r.puntos);
     if (p.respuesta) await tx.respuestaIntento.update({ where: { id: p.respuesta.id }, data: { puntosObtenidos: r.puntos, correcta: r.correcta } });
     else await tx.respuestaIntento.create({ data: { preguntaIntentoId: p.id, opcionesElegidas: [], guardadoEn: finalizadoEn, puntosObtenidos: 0, correcta: false } });
   }
@@ -42,7 +61,7 @@ export async function finalizarIntento(
   const nota = notaSobre100(totalObtenido, totalPosible);
   await tx.intentoEvaluacion.update({
     where: { id: intentoId },
-    data: { estado: 'finalizado', finalizadoEn, origenFin: origen, puntosObtenidos: totalObtenido, notaAutomatica: nota, pendienteRevision: false },
+    data: { estado: 'finalizado', finalizadoEn, origenFin: origen, puntosObtenidos: totalObtenido, notaAutomatica: nota, pendienteRevision: porRevisar > 0 },
   });
   await auditoria.registrar(
     {
@@ -50,7 +69,7 @@ export async function finalizarIntento(
       accion: origen === 'estudiante' ? 'evaluacion.intento_enviado' : 'evaluacion.intento_cerrado_automaticamente',
       recurso: 'intento_evaluacion',
       recursoId: intentoId,
-      valorNuevo: { origen, finalizadoEn: finalizadoEn.toISOString(), puntosObtenidos: totalObtenido, puntosPosibles: totalPosible, notaAutomatica: nota, sinResponder, ...(quien ? {} : { origenActor: 'sistema' }) },
+      valorNuevo: { origen, finalizadoEn: finalizadoEn.toISOString(), puntosObtenidos: totalObtenido, puntosPosibles: totalPosible, notaAutomatica: nota, sinResponder, porRevisar, ...(quien ? {} : { origenActor: 'sistema' }) },
       motivo: motivo ?? null,
       direccionIp: quien?.direccionIp,
     },
