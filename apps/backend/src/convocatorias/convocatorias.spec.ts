@@ -57,6 +57,7 @@ function servicio(ahora = '2026-11-30') {
     asignacionCupo: { count: jest.fn(async () => 0) },
     ofertaVacante: { count: jest.fn(async () => 0) },
     asignacionTutor: { findMany: jest.fn(async () => [] as unknown[]), updateMany: jest.fn(async () => ({ count: 1 })) },
+    intentoEvaluacion: { findMany: jest.fn(async () => [] as unknown[]) },
     solicitudPlazo: { findMany: jest.fn(async () => [] as unknown[]), updateMany: jest.fn(async () => ({ count: 1 })) },
   };
   const prisma = {
@@ -170,6 +171,7 @@ describe('ConvocatoriasService', () => {
     await s.cambiarEstado(admin, 'c1', 'cerrar');
     expect(matriculas.finalizarVigentes).toHaveBeenCalledWith(tx, 'c1', 'u-admin', '::1');
     // D-179: en la misma transacción se buscan las solicitudes de plazo pendientes del curso para cancelarlas.
+    expect(tx.intentoEvaluacion.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ estado: 'en_curso' }) })); // D-207
     expect(tx.solicitudPlazo.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { AND: [{ actividad: { asignatura: { curso: { convocatoriaId: 'c1' } } } }, { estado: 'pendiente' }] } }));
     // Otras transiciones no tocan matrículas.
     matriculas.finalizarVigentes.mockClear();

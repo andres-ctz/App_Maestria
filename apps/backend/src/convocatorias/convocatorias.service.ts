@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, type EstadoCatalogo, type EstadoConvocatoria, type Modalidad } from '../generated/prisma/client.js';
 import { bloquearConvocatoria, contarOcupados } from '../admisiones/cupos.js';
 import { cancelarPendientesPorSistema } from '../actividades/plazos.js';
+import { cerrarIntentosDelCurso } from '../evaluaciones/cierre.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { copiarEstructura, crearCursoDeConvocatoria, leerEstadoBloqueando } from '../cursos/estructura.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
@@ -467,6 +468,11 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
           direccionIp: actor.direccionIp,
           razon: transicion === 'cerrar' ? 'Curso finalizado' : 'Curso cancelado',
         });
+      }
+      // D-207: al suspender, finalizar o cancelar el curso, los intentos de evaluación en curso se cierran con lo guardado.
+      if (transicion === 'suspender' || transicion === 'cerrar' || transicion === 'cancelar') {
+        const razon = transicion === 'suspender' ? 'Curso suspendido' : transicion === 'cerrar' ? 'Curso finalizado' : 'Curso cancelado';
+        await cerrarIntentosDelCurso(tx, this.auditoria, id, new Date(), actor, razon);
       }
       // D-075: al cancelar, las matrículas vigentes pasan a Retirada; al suspender siguen vigentes.
       if (transicion === 'cancelar') {

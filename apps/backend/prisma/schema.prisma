@@ -77,46 +77,53 @@ model Usuario {
   creadoEn           DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  auditorias                 Auditoria[]
-  asignacionesCoordinador    AsignacionCoordinador[]         @relation("coordinadorAsignado")
-  asignacionesHechas         AsignacionCoordinador[]         @relation("asignacionHechaPor")
-  asignacionesTutor          AsignacionTutor[]               @relation("tutorAsignado")
-  asignacionesTutorHechas    AsignacionTutor[]               @relation("asignacionTutorHechaPor")
-  conjuntosGruposCreados     ConjuntoGrupos[]                @relation("conjuntoCreadoPor")
-  pertenenciasGrupo          PertenenciaGrupo[]              @relation("pertenenciaEstudiante")
-  pertenenciasRegistradas    PertenenciaGrupo[]              @relation("pertenenciaRegistradaPor")
-  pertenenciasFinalizadas    PertenenciaGrupo[]              @relation("pertenenciaFinalizadaPor")
-  conjuntosGruposArchivados  ConjuntoGrupos[]                @relation("conjuntoArchivadoPor")
-  gruposArchivados           Grupo[]                         @relation("grupoArchivadoPor")
-  roles                      UsuarioRol[]                    @relation("rolesDelUsuario")
-  rolesAsignados             UsuarioRol[]                    @relation("rolesAsignadosPor")
-  contactosEmergencia        ContactoEmergencia[]
-  sesiones                   Sesion[]
-  tokens                     TokenCuenta[]
-  postulaciones              Postulacion[]                   @relation("postulante")
-  archivosSubidos            Archivo[]                       @relation("archivoSubidoPor")
-  revisionesDocumento        RevisionDocumento[]             @relation("revisor")
-  historialPostulaciones     HistorialPostulacion[]          @relation("historialActor")
-  decisionesAdmision         DecisionAdmision[]              @relation("decisionResponsable")
-  ofertasCreadas             OfertaVacante[]                 @relation("ofertaCreadaPor")
-  ofertasAnuladas            OfertaVacante[]                 @relation("ofertaAnuladaPor")
-  asignacionesCupoHechas     AsignacionCupo[]                @relation("cupoAsignadoPor")
-  matriculas                 Matricula[]                     @relation("matriculaEstudiante")
-  matriculasRegistradas      Matricula[]                     @relation("matriculaResponsable")
-  matriculasRetiradas        Matricula[]                     @relation("matriculaRetiradaPor")
-  historialMatriculas        HistorialMatricula[]            @relation("historialMatriculaActor")
-  actividadesCreadas         Actividad[]                     @relation("actividadCreadaPor")
-  versionesActividad         VersionActividad[]              @relation("versionActividadPor")
-  adjuntosActividad          ArchivoActividad[]              @relation("adjuntoAgregadoPor")
-  cambiosDisponibilidad      CambioDisponibilidadActividad[] @relation("cambioDisponibilidadActor")
-  intentosEnviados           IntentoEntrega[]                @relation("intentoEnviadoPor")
-  calificacionesHechas       Calificacion[]                  @relation("calificacionPor")
-  versionesCalificacion      VersionCalificacion[]           @relation("versionCalificacionPor")
-  retroalimentacionAgregada  ArchivoRetroalimentacion[]      @relation("retroalimentacionAgregadaPor")
-  calificacionesPublicadas   Actividad[]                     @relation("calificacionesPublicadasPor")
-  solicitudesPlazo           SolicitudPlazo[]                @relation("solicitudPlazoSolicitadaPor")
-  solicitudesPlazoResueltas  SolicitudPlazo[]                @relation("solicitudPlazoResueltaPor")
-  solicitudesPlazoCanceladas SolicitudPlazo[]                @relation("solicitudPlazoCanceladaPor")
+  auditorias                  Auditoria[]
+  asignacionesCoordinador     AsignacionCoordinador[]          @relation("coordinadorAsignado")
+  asignacionesHechas          AsignacionCoordinador[]          @relation("asignacionHechaPor")
+  asignacionesTutor           AsignacionTutor[]                @relation("tutorAsignado")
+  asignacionesTutorHechas     AsignacionTutor[]                @relation("asignacionTutorHechaPor")
+  conjuntosGruposCreados      ConjuntoGrupos[]                 @relation("conjuntoCreadoPor")
+  pertenenciasGrupo           PertenenciaGrupo[]               @relation("pertenenciaEstudiante")
+  pertenenciasRegistradas     PertenenciaGrupo[]               @relation("pertenenciaRegistradaPor")
+  pertenenciasFinalizadas     PertenenciaGrupo[]               @relation("pertenenciaFinalizadaPor")
+  conjuntosGruposArchivados   ConjuntoGrupos[]                 @relation("conjuntoArchivadoPor")
+  gruposArchivados            Grupo[]                          @relation("grupoArchivadoPor")
+  roles                       UsuarioRol[]                     @relation("rolesDelUsuario")
+  rolesAsignados              UsuarioRol[]                     @relation("rolesAsignadosPor")
+  contactosEmergencia         ContactoEmergencia[]
+  sesiones                    Sesion[]
+  tokens                      TokenCuenta[]
+  postulaciones               Postulacion[]                    @relation("postulante")
+  archivosSubidos             Archivo[]                        @relation("archivoSubidoPor")
+  revisionesDocumento         RevisionDocumento[]              @relation("revisor")
+  historialPostulaciones      HistorialPostulacion[]           @relation("historialActor")
+  decisionesAdmision          DecisionAdmision[]               @relation("decisionResponsable")
+  ofertasCreadas              OfertaVacante[]                  @relation("ofertaCreadaPor")
+  ofertasAnuladas             OfertaVacante[]                  @relation("ofertaAnuladaPor")
+  asignacionesCupoHechas      AsignacionCupo[]                 @relation("cupoAsignadoPor")
+  matriculas                  Matricula[]                      @relation("matriculaEstudiante")
+  matriculasRegistradas       Matricula[]                      @relation("matriculaResponsable")
+  matriculasRetiradas         Matricula[]                      @relation("matriculaRetiradaPor")
+  historialMatriculas         HistorialMatricula[]             @relation("historialMatriculaActor")
+  actividadesCreadas          Actividad[]                      @relation("actividadCreadaPor")
+  versionesActividad          VersionActividad[]               @relation("versionActividadPor")
+  adjuntosActividad           ArchivoActividad[]               @relation("adjuntoAgregadoPor")
+  cambiosDisponibilidad       CambioDisponibilidadActividad[]  @relation("cambioDisponibilidadActor")
+  intentosEnviados            IntentoEntrega[]                 @relation("intentoEnviadoPor")
+  calificacionesHechas        Calificacion[]                   @relation("calificacionPor")
+  versionesCalificacion       VersionCalificacion[]            @relation("versionCalificacionPor")
+  retroalimentacionAgregada   ArchivoRetroalimentacion[]       @relation("retroalimentacionAgregadaPor")
+  calificacionesPublicadas    Actividad[]                      @relation("calificacionesPublicadasPor")
+  solicitudesPlazo            SolicitudPlazo[]                 @relation("solicitudPlazoSolicitadaPor")
+  solicitudesPlazoResueltas   SolicitudPlazo[]                 @relation("solicitudPlazoResueltaPor")
+  solicitudesPlazoCanceladas  SolicitudPlazo[]                 @relation("solicitudPlazoCanceladaPor")
+  preguntasCreadas            Pregunta[]                       @relation("preguntaCreadaPor")
+  versionesPregunta           VersionPregunta[]                @relation("versionPreguntaAutor")
+  evaluacionesCreadas         Evaluacion[]                     @relation("evaluacionCreadaPor")
+  evaluacionesCalifPublicadas Evaluacion[]                     @relation("evaluacionCalificacionesPublicadasPor")
+  versionesEvaluacion         VersionEvaluacion[]              @relation("versionEvaluacionPor")
+  cambiosDisponibilidadEval   CambioDisponibilidadEvaluacion[] @relation("cambioDisponibilidadEvaluacionActor")
+  intentosEvaluacion          IntentoEvaluacion[]              @relation("intentoEvaluacionEstudiante")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -754,6 +761,7 @@ model Matricula {
   integrantesIntento      IntegranteIntento[]
   integrantesCalificacion IntegranteCalificacion[]
   destinatariosPlazo      DestinatarioPlazo[]
+  intentosEvaluacion      IntentoEvaluacion[]
 
   /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
   @@unique([postulacionId, convocatoriaId, estudianteId])
@@ -844,6 +852,9 @@ model Asignatura {
   tutores         AsignacionTutor[]
   conjuntosGrupos ConjuntoGrupos[]
   actividades     Actividad[]
+  temasPregunta   TemaPregunta[]
+  preguntas       Pregunta[]
+  evaluaciones    Evaluacion[]
 
   /// Necesario para la clave foránea compuesta de las asignaciones de tutor (D-085).
   @@unique([id, cursoId])
@@ -1448,4 +1459,307 @@ model DestinatarioPlazo {
   @@index([grupoId])
   @@index([conjuntoId])
   @@map("destinatarios_plazo")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Evaluaciones en línea (§11, D-181…D-204). Fase A: banco, evaluación y rendición con preguntas cerradas y nota automática.
+// ---------------------------------------------------------------------------------------------
+
+/// La fase B añadirá `respuesta_corta` y `respuesta_larga`.
+enum TipoPregunta {
+  seleccion_unica
+  seleccion_multiple
+  verdadero_falso
+
+  @@map("tipo_pregunta")
+}
+
+enum EstadoEvaluacion {
+  borrador
+  publicada
+
+  @@map("estado_evaluacion")
+}
+
+enum NavegacionEvaluacion {
+  libre
+  secuencial
+
+  @@map("navegacion_evaluacion")
+}
+
+/// D-196: cuándo ve el estudiante sus respuestas, sus aciertos y las respuestas correctas. En la fase A `al_publicar` queda oculto.
+enum MomentoRevision {
+  al_enviar
+  al_cierre
+  al_publicar
+  nunca
+
+  @@map("momento_revision")
+}
+
+enum EstadoIntentoEvaluacion {
+  en_curso
+  finalizado
+
+  @@map("estado_intento_evaluacion")
+}
+
+enum OrigenFinIntento {
+  estudiante
+  tiempo
+  cierre_general
+  /// D-207: el curso pasó a Suspendido, Finalizado o Cancelado con el intento en curso.
+  sistema
+
+  @@map("origen_fin_intento")
+}
+
+/// Tema del banco de una asignatura (D-186). Nombre único por asignatura sin distinguir mayúsculas: índice de expresión creado por SQL.
+model TemaPregunta {
+  id           String   @id @default(cuid())
+  asignaturaId String   @map("asignatura_id")
+  nombre       String
+  creadoEn     DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  asignatura Asignatura @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  preguntas  Pregunta[]
+
+  @@unique([id, asignaturaId])
+  @@index([asignaturaId])
+  @@map("temas_pregunta")
+}
+
+/// Pregunta del banco (D-185, D-188). El contenido vive en sus versiones (inmutables); el tipo no cambia.
+model Pregunta {
+  id            String       @id @default(cuid())
+  asignaturaId  String       @map("asignatura_id")
+  temaId        String?      @map("tema_id")
+  tipo          TipoPregunta
+  versionActual Int          @default(1) @map("version_actual")
+  archivadaEn   DateTime?    @map("archivada_en") @db.Timestamptz(3)
+  creadoPorId   String       @map("creado_por_id")
+  creadoEn      DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  asignatura Asignatura        @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  tema       TemaPregunta?     @relation(fields: [temaId, asignaturaId], references: [id, asignaturaId], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor  Usuario           @relation("preguntaCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  versiones  VersionPregunta[]
+
+  @@unique([id, asignaturaId])
+  @@unique([id, tipo])
+  @@index([asignaturaId, archivadaEn])
+  @@index([temaId])
+  @@index([creadoPorId])
+  @@map("preguntas")
+}
+
+/// Versión exacta de una pregunta (D-187). Inmutable (disparador). Las reglas de sus opciones las comprueba un disparador diferido.
+model VersionPregunta {
+  id         String       @id @default(cuid())
+  preguntaId String       @map("pregunta_id")
+  numero     Int
+  enunciado  String
+  tipo       TipoPregunta
+  motivo     String?
+  autorId    String       @map("autor_id")
+  creadoEn   DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  pregunta       Pregunta                @relation(fields: [preguntaId, tipo], references: [id, tipo], onDelete: Restrict, onUpdate: Restrict)
+  autor          Usuario                 @relation("versionPreguntaAutor", fields: [autorId], references: [id], onDelete: Restrict)
+  opciones       OpcionVersionPregunta[]
+  enEvaluaciones PreguntaEvaluacion[]
+  enIntentos     PreguntaIntento[]
+
+  @@unique([preguntaId, numero])
+  @@unique([id, preguntaId])
+  @@index([autorId])
+  @@map("versiones_pregunta")
+}
+
+/// Opción de una versión (id estable). Inmutable.
+model OpcionVersionPregunta {
+  /// UUID aleatorio (no cuid): el id no revela el orden en que se crearon las opciones.
+  id        String  @id @default(uuid())
+  versionId String  @map("version_id")
+  orden     Int
+  texto     String
+  correcta  Boolean
+
+  version VersionPregunta @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@unique([versionId, orden])
+  @@map("opciones_version_pregunta")
+}
+
+/// Evaluación en línea de una asignatura (§11.1). Individual (D-183). Reglas en la migración: fechas (publicación ≤ apertura < cierre),
+/// duración 1–480 (D-190), intentos 1–10, cierre vigente ≥ cierre original y textos acotados.
+model Evaluacion {
+  id                            String               @id @default(cuid())
+  asignaturaId                  String               @map("asignatura_id")
+  titulo                        String
+  instrucciones                 String?
+  estado                        EstadoEvaluacion     @default(borrador)
+  fechaPublicacion              DateTime             @map("fecha_publicacion") @db.Timestamptz(3)
+  fechaApertura                 DateTime             @map("fecha_apertura") @db.Timestamptz(3)
+  fechaCierre                   DateTime             @map("fecha_cierre") @db.Timestamptz(3)
+  /// Cierre general vigente: nace igual que `fechaCierre`; solo subirá con las reaperturas y extensiones de la fase D.
+  cierreVigente                 DateTime             @map("cierre_vigente") @db.Timestamptz(3)
+  duracionMinutos               Int                  @map("duracion_minutos")
+  intentosMaximos               Int                  @map("intentos_maximos")
+  navegacion                    NavegacionEvaluacion @default(libre)
+  ordenAleatorioPreguntas       Boolean              @default(false) @map("orden_aleatorio_preguntas")
+  ordenAleatorioOpciones        Boolean              @default(false) @map("orden_aleatorio_opciones")
+  verRespuestas                 MomentoRevision      @default(al_publicar) @map("ver_respuestas")
+  verAciertos                   MomentoRevision      @default(al_publicar) @map("ver_aciertos")
+  verCorrectas                  MomentoRevision      @default(al_publicar) @map("ver_correctas")
+  version                       Int                  @default(1)
+  creadoPorId                   String               @map("creado_por_id")
+  /// Reservado para la fase B (D-197).
+  calificacionesPublicadasEn    DateTime?            @map("calificaciones_publicadas_en") @db.Timestamptz(3)
+  calificacionesPublicadasPorId String?              @map("calificaciones_publicadas_por_id")
+  creadoEn                      DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn                 DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  asignatura                  Asignatura                       @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  creadoPor                   Usuario                          @relation("evaluacionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  calificacionesPublicadasPor Usuario?                         @relation("evaluacionCalificacionesPublicadasPor", fields: [calificacionesPublicadasPorId], references: [id], onDelete: Restrict)
+  versiones                   VersionEvaluacion[]
+  cambios                     CambioDisponibilidadEvaluacion[]
+  preguntas                   PreguntaEvaluacion[]
+  intentos                    IntentoEvaluacion[]
+
+  @@index([asignaturaId, estado])
+  @@index([creadoPorId])
+  @@index([calificacionesPublicadasPorId])
+  @@map("evaluaciones")
+}
+
+/// Historial de cambios de la evaluación (como `versiones_actividad`). Inmutable.
+model VersionEvaluacion {
+  id            String   @id @default(cuid())
+  evaluacionId  String   @map("evaluacion_id")
+  version       Int
+  cambiadoPorId String   @map("cambiado_por_id")
+  cambiadoEn    DateTime @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo        String?
+  antes         Json?
+  despues       Json
+
+  evaluacion  Evaluacion @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  cambiadoPor Usuario    @relation("versionEvaluacionPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([evaluacionId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_evaluacion")
+}
+
+/// Registro de disponibilidad de la evaluación (como `cambios_disponibilidad_actividad`): informativo, el comportamiento sale de las fechas.
+/// Único (evaluación, ciclo, tipo): índice parcial de la migración.
+model CambioDisponibilidadEvaluacion {
+  id           String                     @id @default(cuid())
+  evaluacionId String                     @map("evaluacion_id")
+  tipo         TipoCambioDisponibilidad
+  ciclo        Int                        @default(1)
+  efectivoEn   DateTime                   @map("efectivo_en") @db.Timestamptz(3)
+  registradoEn DateTime                   @default(now()) @map("registrado_en") @db.Timestamptz(3)
+  origen       OrigenCambioDisponibilidad
+  actorId      String?                    @map("actor_id")
+  motivo       String?
+
+  evaluacion Evaluacion @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  actor      Usuario?   @relation("cambioDisponibilidadEvaluacionActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([evaluacionId])
+  @@index([actorId])
+  @@map("cambios_disponibilidad_evaluacion")
+}
+
+/// Pregunta de una evaluación, fijada a una versión exacta (D-187). Máximo 100 (CHECK de `orden`, D-190).
+model PreguntaEvaluacion {
+  id                String  @id @default(cuid())
+  evaluacionId      String  @map("evaluacion_id")
+  preguntaId        String  @map("pregunta_id")
+  versionPreguntaId String  @map("version_pregunta_id")
+  orden             Int
+  puntos            Decimal @db.Decimal(6, 2)
+  obligatoria       Boolean @default(false)
+
+  evaluacion      Evaluacion      @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  versionPregunta VersionPregunta @relation(fields: [versionPreguntaId, preguntaId], references: [id, preguntaId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([evaluacionId, orden])
+  @@unique([evaluacionId, preguntaId])
+  @@index([versionPreguntaId])
+  @@map("preguntas_evaluacion")
+}
+
+/// Un intento de rendición (§11.5). Un solo `en_curso` por (evaluación, matrícula): índice único parcial de la migración.
+/// Finalizado, no se modifica (disparador).
+model IntentoEvaluacion {
+  id                String                  @id @default(cuid())
+  evaluacionId      String                  @map("evaluacion_id")
+  matriculaId       String                  @map("matricula_id")
+  estudianteId      String                  @map("estudiante_id")
+  numero            Int
+  iniciadoEn        DateTime                @map("iniciado_en") @db.Timestamptz(3)
+  /// min(inicio + duración, cierre general vigente al iniciar).
+  limiteEn          DateTime                @map("limite_en") @db.Timestamptz(3)
+  estado            EstadoIntentoEvaluacion @default(en_curso)
+  /// Navegación secuencial: posición (desde 1) de la pregunta que toca responder.
+  preguntaActual    Int                     @default(1) @map("pregunta_actual")
+  finalizadoEn      DateTime?               @map("finalizado_en") @db.Timestamptz(3)
+  origenFin         OrigenFinIntento?       @map("origen_fin")
+  puntosObtenidos   Decimal?                @map("puntos_obtenidos") @db.Decimal(8, 2)
+  puntosPosibles    Decimal                 @map("puntos_posibles") @db.Decimal(8, 2)
+  /// Nota automática de 0 a 100 con 2 decimales (D-195). Es un borrador: la publicación es de la fase B.
+  notaAutomatica    Decimal?                @map("nota_automatica") @db.Decimal(5, 2)
+  pendienteRevision Boolean                 @default(false) @map("pendiente_revision")
+
+  evaluacion Evaluacion        @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  matricula  Matricula         @relation(fields: [matriculaId, estudianteId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
+  estudiante Usuario           @relation("intentoEvaluacionEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  preguntas  PreguntaIntento[]
+
+  @@unique([evaluacionId, matriculaId, numero])
+  @@index([matriculaId])
+  @@index([estudianteId])
+  @@index([estado, limiteEn])
+  @@map("intentos_evaluacion")
+}
+
+/// Fotografía de una pregunta en un intento: versión, orden mostrado, puntos y orden de las opciones. Inmutable.
+model PreguntaIntento {
+  id                String   @id @default(cuid())
+  intentoId         String   @map("intento_id")
+  versionPreguntaId String   @map("version_pregunta_id")
+  ordenMostrado     Int      @map("orden_mostrado")
+  puntos            Decimal  @db.Decimal(6, 2)
+  obligatoria       Boolean
+  /// Ids de las opciones de la versión, en el orden mostrado.
+  ordenOpciones     String[] @default([]) @map("orden_opciones")
+
+  intento         IntentoEvaluacion @relation(fields: [intentoId], references: [id], onDelete: Restrict)
+  versionPregunta VersionPregunta   @relation(fields: [versionPreguntaId], references: [id], onDelete: Restrict)
+  respuesta       RespuestaIntento?
+
+  @@unique([intentoId, ordenMostrado])
+  @@unique([intentoId, versionPreguntaId])
+  @@index([versionPreguntaId])
+  @@map("preguntas_intento")
+}
+
+/// Respuesta del estudiante. Sin opciones elegidas = no respondida. No se escribe con el intento finalizado (disparador).
+model RespuestaIntento {
+  id                String   @id @default(cuid())
+  preguntaIntentoId String   @unique @map("pregunta_intento_id")
+  opcionesElegidas  String[] @default([]) @map("opciones_elegidas")
+  guardadoEn        DateTime @map("guardado_en") @db.Timestamptz(3)
+  puntosObtenidos   Decimal? @map("puntos_obtenidos") @db.Decimal(6, 2)
+  correcta          Boolean?
+
+  preguntaIntento PreguntaIntento @relation(fields: [preguntaIntentoId], references: [id], onDelete: Restrict)
+
+  @@map("respuestas_intento")
 }

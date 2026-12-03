@@ -1,0 +1,180 @@
+import { admiteEntregas, gestionActividades, notaValida, type GestionActividades } from '../actividades/reglas.js';
+import { estadoDeCurso } from '../cursos/estado.js';
+import type { EstadoConvocatoria } from '../generated/prisma/client.js';
+
+/**
+ * Reglas puras de las evaluaciones en línea (§11, fase A). Son el ÚNICO lugar donde se decide la disponibilidad, el límite de un
+ * intento, la puntuación y la navegación: la vista y las escrituras las usan igual, con las fechas y el reloj que recibe quien llama.
+ * El estado del curso reutiliza las reglas de actividades (D-184): se gestiona En preparación o En curso, se rinde solo En curso y se
+ * califica En curso o Finalizado (esto último, en la fase B).
+ */
+
+export type EstadoEvaluacion = 'borrador' | 'publicada';
+export type TipoPregunta = 'seleccion_unica' | 'seleccion_multiple' | 'verdadero_falso';
+export type Navegacion = 'libre' | 'secuencial';
+export type MomentoRevision = 'al_enviar' | 'al_cierre' | 'al_publicar' | 'nunca';
+/** `sistema`: el curso pasó a Suspendido, Finalizado o Cancelado con el intento en curso (D-207). */
+export type OrigenFin = 'estudiante' | 'tiempo' | 'cierre_general' | 'sistema';
+
+/** Lo que la evaluación es en un instante: borrador, programada (publicada pero aún sin abrir), abierta o cerrada. */
+export type DisponibilidadEvaluacion = 'borrador' | 'programada' | 'abierta' | 'cerrada';
+
+export interface FechasEvaluacion {
+  estado: EstadoEvaluacion;
+  /** Desde cuándo la ve el estudiante (D-189). */
+  fechaPublicacion: Date;
+  fechaApertura: Date;
+  /** Cierre general vigente (la fase D lo alargará con reaperturas y extensiones). */
+  cierreVigente: Date;
+}
+
+/** Abierta en [apertura, cierre general vigente). */
+export function disponibilidadEvaluacion(e: Pick<FechasEvaluacion, 'estado' | 'fechaApertura' | 'cierreVigente'>, ahora: Date): DisponibilidadEvaluacion {
+  if (e.estado === 'borrador') return 'borrador';
+  const t = ahora.getTime();
+  if (t < e.fechaApertura.getTime()) return 'programada';
+  if (t < e.cierreVigente.getTime()) return 'abierta';
+  return 'cerrada';
+}
+
+/** D-189: el estudiante ve la evaluación publicada desde su fecha de publicación (aunque aún no abra). */
+export function visibleParaEstudiante(e: Pick<FechasEvaluacion, 'estado' | 'fechaPublicacion'>, ahora: Date): boolean {
+  return e.estado === 'publicada' && ahora.getTime() >= e.fechaPublicacion.getTime();
+}
+
+/** §11.5: el tiempo efectivo es el menor entre inicio + duración y el cierre general. */
+export function limiteDelIntento(inicio: Date, duracionMinutos: number, cierreVigente: Date): Date {
+  return new Date(Math.min(inicio.getTime() + duracionMinutos * 60_000, cierreVigente.getTime()));
+}
+
+/** D-192: sin margen; con el instante igual al límite el intento ya venció. */
+export function intentoVencido(limiteEn: Date, ahora: Date): boolean {
+  return ahora.getTime() >= limiteEn.getTime();
+}
+
+/** El barrido solo cierra lo vencido hace al menos este margen: una escritura recibida antes del límite alcanza a confirmarse. */
+export const MARGEN_BARRIDO_MS = 5_000;
+
+/** Por qué se cierra un intento vencido: llegó el cierre general, o se agotó su duración. */
+export function origenDeCierreAutomatico(limiteEn: Date, cierreVigente: Date): OrigenFin {
+  return limiteEn.getTime() >= cierreVigente.getTime() ? 'cierre_general' : 'tiempo';
+}
+
+// ================================================================================ puntuación
+
+const centesimas = (n: number) => Math.round(n * 100);
+
+/**
+ * Puntos de una pregunta cerrada (D-193): selección única y verdadero/falso exactos; selección múltiple TODO O NADA (el conjunto
+ * elegido debe ser exactamente el de las correctas). Sin respuesta, 0. Trabaja en centésimas.
+ */
+export function puntuarCerrada(tipo: TipoPregunta, correctas: string[], elegidas: string[], puntos: number): { puntos: number; correcta: boolean } {
+  const unicas = new Set(elegidas);
+  const esCorrecta = unicas.size > 0 && unicas.size === correctas.length && correctas.every((c) => unicas.has(c)) && (tipo === 'seleccion_multiple' || unicas.size === 1);
+  return { puntos: esCorrecta ? centesimas(puntos) / 100 : 0, correcta: esCorrecta };
+}
+
+/** D-195: puntos obtenidos / puntos posibles × 100, con 2 decimales (0 si no hay puntos posibles; nunca fuera de 0–100). */
+export function notaSobre100(obtenidos: number, posibles: number): number {
+  const p = centesimas(posibles);
+  if (p <= 0) return 0;
+  const nota = Math.round((centesimas(obtenidos) * 10_000) / p) / 100;
+  const acotada = Math.min(Math.max(nota, 0), 100);
+  return notaValida(acotada) ? acotada : Math.round(acotada * 100) / 100;
+}
+
+export function sumarPuntos(valores: number[]): number {
+  return valores.reduce((a, v) => a + centesimas(v), 0) / 100;
+}
+
+// ================================================================================ envío y navegación
+
+export function esRespondida(opcionesElegidas: string[] | undefined | null): boolean {
+  return !!opcionesElegidas && opcionesElegidas.length > 0;
+}
+
+/** §11.8: el envío manual exige responder las obligatorias; el cierre automático no. Devuelve las que faltan (posiciones mostradas). */
+export function obligatoriasSinResponder(preguntas: { ordenMostrado: number; obligatoria: boolean; respondida: boolean }[]): number[] {
+  return preguntas.filter((p) => p.obligatoria && !p.respondida).map((p) => p.ordenMostrado);
+}
+
+export function puedeEnviar(preguntas: { ordenMostrado: number; obligatoria: boolean; respondida: boolean }[]): boolean {
+  return obligatoriasSinResponder(preguntas).length === 0;
+}
+
+/** Navegación secuencial (§11.7): solo se responde la pregunta actual y no se vuelve atrás. La libre permite cualquiera. */
+export function puedeResponder(navegacion: Navegacion, preguntaActual: number, ordenMostrado: number): boolean {
+  return navegacion === 'libre' || ordenMostrado === preguntaActual;
+}
+
+/** D-191: en la navegación secuencial una obligatoria sin responder impide avanzar. */
+export type MotivoSinAvance = 'navegacion-libre' | 'ultima-pregunta' | 'obligatoria-sin-responder';
+
+export function motivoSinAvance(
+  navegacion: Navegacion,
+  actual: { ordenMostrado: number; obligatoria: boolean; respondida: boolean },
+  totalPreguntas: number,
+): MotivoSinAvance | null {
+  if (navegacion !== 'secuencial') return 'navegacion-libre';
+  if (actual.ordenMostrado >= totalPreguntas) return 'ultima-pregunta';
+  if (actual.obligatoria && !actual.respondida) return 'obligatoria-sin-responder';
+  return null;
+}
+
+// ================================================================================ revisión del estudiante (D-196)
+
+/**
+ * ¿Ya puede ver el estudiante lo que configuró el tutor? Solo con el intento finalizado. En la fase A `al_enviar` y `al_cierre`
+ * (cierre general ya pasado); `al_publicar` queda oculto hasta la fase B (la publicación de notas todavía no existe) y `nunca` siempre.
+ */
+export function revisionVisible(momento: MomentoRevision, intentoFinalizado: boolean, disponibilidad: DisponibilidadEvaluacion): boolean {
+  if (!intentoFinalizado) return false;
+  if (momento === 'al_enviar') return true;
+  if (momento === 'al_cierre') return disponibilidad === 'cerrada';
+  return false;
+}
+
+/**
+ * D-205: con `al_enviar` las respuestas correctas solo se ven cuando el estudiante ya no puede hacer más intentos: la evaluación cerró,
+ * o agotó los intentos y no tiene ninguno en curso. Respuestas y aciertos con `al_enviar` sí se ven tras cada envío.
+ */
+export function correctasVisibles(momento: MomentoRevision, intentoFinalizado: boolean, disponibilidad: DisponibilidadEvaluacion, intentos: { usados: number; maximos: number; enCurso: boolean }): boolean {
+  if (momento !== 'al_enviar') return revisionVisible(momento, intentoFinalizado, disponibilidad);
+  if (!intentoFinalizado) return false;
+  return disponibilidad === 'cerrada' || (intentos.usados >= intentos.maximos && !intentos.enCurso);
+}
+
+// ================================================================================ edición y estado del curso
+
+export interface PermisosEdicionEvaluacion {
+  /** Antes de ser visible: todo se edita. */
+  libre: boolean;
+  /** Tras publicar, editar exige motivo (como D-156). */
+  motivoObligatorio: boolean;
+  /** Fechas: solo antes de ser visible; después serán extensiones o reaperturas (fase D). */
+  fechas: boolean;
+  /** Preguntas, puntos, navegación y duración: antes de ser visible o sin intentos. */
+  estructura: boolean;
+  bajarIntentos: boolean;
+}
+
+export function edicionPermitida(e: Pick<FechasEvaluacion, 'estado' | 'fechaPublicacion' | 'fechaApertura' | 'cierreVigente'>, ahora: Date, tieneIntentos: boolean): PermisosEdicionEvaluacion {
+  const visible = visibleParaEstudiante(e, ahora);
+  const libre = !visible;
+  return { libre, motivoObligatorio: e.estado === 'publicada', fechas: libre, estructura: !tieneIntentos, bajarIntentos: !tieneIntentos };
+}
+
+/** D-184: como en las actividades (En preparación o En curso se gestiona; Suspendido y Finalizado, solo consulta; Cancelado, D-159). */
+export function gestionEvaluaciones(estado: EstadoConvocatoria): GestionActividades {
+  return gestionActividades(estado);
+}
+
+/** Motivo por el que hoy no se puede iniciar un intento (null si se puede). Se rinde solo con el curso En curso (D-184). */
+export type MotivoSinInicio = 'borrador' | 'programada' | 'cerrada' | 'curso-no-iniciado' | 'curso-solo-lectura' | 'intentos-agotados';
+
+export function motivoSinInicio(d: DisponibilidadEvaluacion, estadoConvocatoria: EstadoConvocatoria, intentosUsados: number, permitidos: number): MotivoSinInicio | null {
+  if (d === 'borrador' || d === 'programada' || d === 'cerrada') return d;
+  if (!admiteEntregas(estadoConvocatoria)) return estadoDeCurso(estadoConvocatoria) === 'en_preparacion' ? 'curso-no-iniciado' : 'curso-solo-lectura';
+  if (intentosUsados >= permitidos) return 'intentos-agotados';
+  return null;
+}

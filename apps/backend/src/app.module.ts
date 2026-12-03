@@ -6,6 +6,7 @@ import { AdmisionesModule } from './admisiones/admisiones.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ConvocatoriasModule } from './convocatorias/convocatorias.module.js';
 import { CursosModule } from './cursos/cursos.module.js';
+import { EvaluacionesModule } from './evaluaciones/evaluaciones.module.js';
 import { GruposModule } from './grupos/grupos.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InstitucionalModule } from './institucional/institucional.module.js';
@@ -53,6 +54,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     CursosModule,
     GruposModule,
     ActividadesModule,
+    EvaluacionesModule,
   ],
 })
 export class AppModule {}
