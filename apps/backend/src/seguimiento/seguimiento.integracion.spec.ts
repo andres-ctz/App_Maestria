@@ -19,6 +19,8 @@ import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GestionSeguimientoController, MiSeguimientoController, TutorSeguimientoController } from './seguimiento.controller.js';
 import { IndicadoresService } from './indicadores.service.js';
+import { RiesgoService } from './riesgo.service.js';
+import type { CriteriosRiesgo } from './riesgo.js';
 import { SeguimientoService } from './seguimiento.service.js';
 
 /**
@@ -33,6 +35,7 @@ describeBd('Seguimiento académico (base local)', () => {
   let convocatorias: ConvocatoriasService;
   let tutoresSrv: TutoresService;
   let servicio: SeguimientoService;
+  let riesgo: RiesgoService;
   let plantillas: PlantillasCalificacionService;
   let planes: PlanesCalificacionService;
   let carpeta: string;
@@ -158,7 +161,9 @@ describeBd('Seguimiento académico (base local)', () => {
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, new MatriculasService(prisma, auditoria, archivos, config));
     plantillas = new PlantillasCalificacionService(prisma, auditoria);
     planes = new PlanesCalificacionService(prisma, auditoria);
-    servicio = new SeguimientoService(prisma, auditoria, new IndicadoresService(prisma, new CalculoCalificacionesService(prisma)));
+    const indicadoresSrv = new IndicadoresService(prisma, new CalculoCalificacionesService(prisma));
+    servicio = new SeguimientoService(prisma, auditoria, indicadoresSrv);
+    riesgo = new RiesgoService(prisma, indicadoresSrv);
 
     const facultad = await prisma.facultad.create({ data: { codigo: `ZS${sufijo}`, nombre: 'Facultad de integración (seguimiento)' }, select: { id: true } });
     base.facultadId = facultad.id;
@@ -222,6 +227,7 @@ describeBd('Seguimiento académico (base local)', () => {
           await tx.pertenenciaGrupo.deleteMany({ where: { conjunto: { asignaturaId: { in: asignaturasIds } } } });
           await tx.grupo.deleteMany({ where: { conjunto: { asignaturaId: { in: asignaturasIds } } } });
           await tx.conjuntoGrupos.deleteMany({ where: { asignaturaId: { in: asignaturasIds } } });
+          await tx.evaluacionRiesgo.deleteMany({ where: { matriculaId: { in: matIds } } });
           await tx.historialCompromiso.deleteMany({ where: { compromiso: { matriculaId: { in: matIds } } } });
           await tx.compromiso.deleteMany({ where: { matriculaId: { in: matIds } } });
           await tx.registroSeguimiento.deleteMany({ where: { matriculaId: { in: matIds }, reemplazaAId: { not: null } } });
@@ -257,6 +263,7 @@ describeBd('Seguimiento académico (base local)', () => {
         plantillas: await prisma.plantillaCalificacion.count({ where: { id: { in: plantillasCreadas } } }),
         conjuntos: await prisma.conjuntoGrupos.count({ where: { asignaturaId: { in: asignaturasIds } } }),
         matriculas: await prisma.matricula.count({ where: { id: { in: matIds } } }),
+        evaluacionesRiesgo: await prisma.evaluacionRiesgo.count({ where: { matriculaId: { in: matIds } } }),
       };
       if (Object.values(restos).some((n) => n > 0)) throw new Error(`La limpieza dejó datos de prueba: ${JSON.stringify(restos)}`);
     } finally {
@@ -724,7 +731,8 @@ describeBd('Seguimiento académico (base local)', () => {
       const lista = (await servicio.listarGestion({ cursoId: e.cursoId }, [base.programaId!])).estudiantes;
       expect(lista).toHaveLength(2);
       expect(lista[0]).not.toHaveProperty('notasProvisionales');
-      expect(JSON.stringify(lista)).not.toMatch(/riesgo/i);
+      // El riesgo solo figura como pendiente de definición institucional (§13.3, §23): nunca un nivel calculado.
+      expect(lista.every((x) => x.riesgo.estado === 'pendiente-definicion-institucional' && x.riesgo.nivel === null)).toBe(true);
     });
 
     it('una concesión aprobada mueve el plazo y no hay vencida (D-174)', async () => {
@@ -834,6 +842,60 @@ describeBd('Seguimiento académico (base local)', () => {
       expect(guard.canActivate(contexto(['coordinador']))).toBe(true);
       expect(() => guard.canActivate(contexto(['tutor']))).toThrow(ForbiddenException);
       expect(() => guard.canActivate(contexto(['postulante']))).toThrow(ForbiddenException);
+    });
+  });
+
+  describe('riesgo académico (§13.3, §13.4): preparado e inactivo', () => {
+    const FICTICIOS: CriteriosRiesgo = { version: 'ficticio-prueba-1', evaluar: () => ({ nivel: 'medio', explicacion: 'Criterio ficticio de prueba.' }) };
+    const filas = (ids: string[]) => prisma.evaluacionRiesgo.findMany({ where: { matriculaId: { in: ids } }, orderBy: [{ calculadoEn: 'asc' }, { id: 'asc' }] });
+
+    it('sin criterios no se escribe nada y las vistas de tutor y gestión dicen pendiente', async () => {
+      const e = await escenario({ n: 2 });
+      const ids = e.estudiantes.map((x) => x.matriculaId);
+      expect(await riesgo.evaluar(ids)).toEqual({ estado: 'pendiente-definicion-institucional' });
+      expect(await filas(ids)).toHaveLength(0);
+      const esperado = { estado: 'pendiente-definicion-institucional', nivel: null };
+      const lista = await servicio.listarTutor(e.tutor.id, {});
+      expect(lista.estudiantes.find((x) => x.matriculaId === ids[0])!.riesgo).toEqual(esperado);
+      expect((await servicio.detalleTutor(e.tutor.id, ids[0]!)).riesgo).toEqual(esperado);
+      const gestion = await servicio.listarGestion({ cursoId: e.cursoId }, undefined);
+      expect(gestion.estudiantes.every((x) => x.riesgo.nivel === null)).toBe(true);
+      expect((await servicio.detalleGestion(ids[0]!, undefined)).riesgo).toEqual(esperado);
+    });
+
+    it('con criterios ficticios inyectados guarda una fila por matrícula y la segunda evaluación añade historial', async () => {
+      const e = await escenario({ n: 2 });
+      const ids = e.estudiantes.map((x) => x.matriculaId);
+      const r1 = await riesgo.evaluar(ids, FICTICIOS);
+      expect(r1).toMatchObject({ estado: 'evaluado', versionCriterios: 'ficticio-prueba-1' });
+      const primeras = await filas(ids);
+      expect(primeras).toHaveLength(2);
+      expect(primeras[0]).toMatchObject({ nivel: 'medio', explicacion: 'Criterio ficticio de prueba.', versionCriterios: 'ficticio-prueba-1' });
+      expect(primeras[0]!.indicadores).toHaveProperty('actividadesVencidas');
+      await riesgo.evaluar(ids, { ...FICTICIOS, version: 'ficticio-prueba-2', evaluar: () => ({ nivel: 'alto', explicacion: 'Segunda.' }) });
+      const todas = await filas(ids);
+      expect(todas).toHaveLength(4);
+      expect(todas.filter((f) => f.versionCriterios === 'ficticio-prueba-1').map((f) => f.id).sort()).toEqual(primeras.map((f) => f.id).sort());
+      expect(todas.filter((f) => f.nivel === 'medio')).toHaveLength(2);
+      // Criterios que no concluyen nada no escriben.
+      await riesgo.evaluar(ids, { version: 'v-nula', evaluar: () => null });
+      expect(await filas(ids)).toHaveLength(4);
+    });
+
+    it('la tabla no admite UPDATE ni DELETE', async () => {
+      const e = await escenario({ n: 1 });
+      await riesgo.evaluar([e.estudiantes[0]!.matriculaId], FICTICIOS);
+      const [fila] = await filas([e.estudiantes[0]!.matriculaId]);
+      expect(await sqlFalla('UPDATE "evaluaciones_riesgo" SET "nivel" = \'alto\' WHERE "id" = $1', fila!.id)).not.toBeNull();
+      expect(await sqlFalla('DELETE FROM "evaluaciones_riesgo" WHERE "id" = $1', fila!.id)).not.toBeNull();
+      expect(await filas([e.estudiantes[0]!.matriculaId])).toHaveLength(1);
+    });
+
+    it('el estudiante no recibe nada de riesgo', async () => {
+      const e = await escenario({ n: 1 });
+      await riesgo.evaluar([e.estudiantes[0]!.matriculaId], FICTICIOS);
+      const mio = await servicio.miSeguimiento(e.estudiantes[0]!.estudianteId);
+      expect(JSON.stringify(mio)).not.toMatch(/riesgo|ficticio/i);
     });
   });
 });

@@ -6,12 +6,13 @@ import { CalificacionesModule } from '../calificaciones/calificaciones.module.js
 import { InstitucionalModule } from '../institucional/institucional.module.js';
 import { GestionSeguimientoController, MiSeguimientoController, TutorSeguimientoController } from './seguimiento.controller.js';
 import { IndicadoresService } from './indicadores.service.js';
+import { RiesgoService } from './riesgo.service.js';
 import { SeguimientoService } from './seguimiento.service.js';
 
 /** Seguimiento académico (§13.1): registros de tutoría y compromisos. Fase A del módulo 13; fase C: indicadores (§13.2). */
 @Module({
   imports: [AuthModule, AuditoriaModule, InstitucionalModule, CalificacionesModule],
   controllers: [TutorSeguimientoController, GestionSeguimientoController, MiSeguimientoController],
-  providers: [SeguimientoService, IndicadoresService, RolesGuard],
+  providers: [SeguimientoService, IndicadoresService, RiesgoService, RolesGuard],
 })
 export class SeguimientoModule {}

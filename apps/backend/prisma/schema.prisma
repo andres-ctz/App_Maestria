@@ -786,6 +786,7 @@ model Matricula {
   resultadosCierre         ResultadoCierre[]
   registrosSeguimiento     RegistroSeguimiento[]
   compromisos              Compromiso[]
+  evaluacionesRiesgo       EvaluacionRiesgo[]
 
   /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
   @@unique([postulacionId, convocatoriaId, estudianteId])
@@ -2341,4 +2342,29 @@ model HistorialCompromiso {
   @@index([compromisoId, creadoEn])
   @@index([actorId])
   @@map("historial_compromisos")
+}
+
+enum NivelRiesgo {
+  bajo
+  medio
+  alto
+
+  @@map("nivel_riesgo")
+}
+
+/// Evaluación de riesgo académico (§13.3, §13.4): solo inserción (historial). Estructura PREPARADA e inactiva: los umbrales y criterios son una
+/// decisión pendiente del Documento Maestro (§23); en producción no hay criterios configurados y no se escribe ninguna fila.
+model EvaluacionRiesgo {
+  id               String      @id @default(cuid())
+  matriculaId      String      @map("matricula_id")
+  nivel            NivelRiesgo
+  indicadores      Json
+  explicacion      String
+  versionCriterios String      @map("version_criterios")
+  calculadoEn      DateTime    @default(now()) @map("calculado_en") @db.Timestamptz(3)
+
+  matricula Matricula @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+
+  @@index([matriculaId, calculadoEn])
+  @@map("evaluaciones_riesgo")
 }

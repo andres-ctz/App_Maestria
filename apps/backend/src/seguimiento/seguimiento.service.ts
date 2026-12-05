@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { Quien } from '../calificaciones/planes.service.js';
 import type { AnularRegistroDto, CambiarEstadoCompromisoDto, CompromisoDto, FiltroSeguimientoGestionDto, FiltroSeguimientoTutorDto, RegistroSeguimientoDto } from './dto.js';
+import { RIESGO_PENDIENTE } from './riesgo.js';
 import { IndicadoresService, resumirIndicadores, type OpcionesIndicadores } from './indicadores.service.js';
 import { cursoPermiteEscribir, esFutura, estaVencido, fechaTexto, hoyEnZona, validarCambioEstado, validarDatosDeTipo, type EstadoCompromiso } from './reglas.js';
 
@@ -427,6 +428,8 @@ export class SeguimientoService {
             compromisosVencidos: propios.filter((c) => estaVencido('pendiente', c.fechaLimite, ahora)).length,
           },
           indicadores: resumirIndicadores(indicadores.get(m.id)!),
+          // §13.3: criterios pendientes (§23); no se calcula. Solo tutor y gestión: el estudiante no recibe riesgo.
+          riesgo: RIESGO_PENDIENTE,
         },
       ];
     });
@@ -459,6 +462,7 @@ export class SeguimientoService {
         puedeEscribir: !conPrograma && m.estado !== 'retirada' && cursoPermiteEscribir(estado),
       },
       indicadores,
+      riesgo: RIESGO_PENDIENTE,
       // P4: ausente para el coordinador.
       ...(notasProvisionales && { notasProvisionales }),
       registros: registros.map(vistaRegistro),
