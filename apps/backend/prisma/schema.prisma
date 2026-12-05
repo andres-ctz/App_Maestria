@@ -131,6 +131,10 @@ model Usuario {
   versionesCalifEvaluacion    VersionCalificacionEvaluacion[]      @relation("versionCalificacionEvaluacionPor")
   retroEvaluacionAgregada     ArchivoRetroalimentacionEvaluacion[] @relation("retroalimentacionEvaluacionAgregadaPor")
   plantillasCalificacion      PlantillaCalificacion[]              @relation("plantillaCalificacionCreadaPor")
+  planesCalificacionCreados   PlanCalificacion[]                   @relation("planCalificacionCreadoPor")
+  ponderacionesCreadas        Ponderacion[]                        @relation("ponderacionCreadaPor")
+  ponderacionesRetiradas      Ponderacion[]                        @relation("ponderacionRetiradaPor")
+  versionesPonderacion        VersionPonderacion[]                 @relation("versionPonderacionPor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -865,6 +869,7 @@ model Asignatura {
   temasPregunta   TemaPregunta[]
   preguntas       Pregunta[]
   evaluaciones    Evaluacion[]
+  plan            PlanCalificacion?
 
   /// Necesario para la clave foránea compuesta de las asignaciones de tutor (D-085).
   @@unique([id, cursoId])
@@ -1109,6 +1114,7 @@ model Actividad {
   solicitudesPlazo            SolicitudPlazo[]
   destinatariosPlazo          DestinatarioPlazo[]             @relation("destinatarioDeActividad")
   destinatariosPlazoConjunto  DestinatarioPlazo[]             @relation("destinatarioConjuntoActividad")
+  ponderaciones               Ponderacion[]
 
   /// Claves compuestas de las entregas: la modalidad y el conjunto de la entrega son los de la actividad.
   @@unique([id, modalidad])
@@ -1455,8 +1461,8 @@ model SolicitudPlazo {
 /// matrícula (D-183). Con alcance «todos» no hay destinatarios. Inmutable (disparador). Que sea del mismo objeto que la solicitud y que la
 /// matrícula sea del curso lo comprueba el disparador de inserción.
 model DestinatarioPlazo {
-  id          String             @id @default(cuid())
-  solicitudId String             @map("solicitud_id")
+  id           String              @id @default(cuid())
+  solicitudId  String              @map("solicitud_id")
   actividadId  String?             @map("actividad_id")
   evaluacionId String?             @map("evaluacion_id")
   modalidad    ModalidadActividad?
@@ -1677,6 +1683,7 @@ model Evaluacion {
   calificaciones              CalificacionEvaluacion[]
   solicitudesPlazo            SolicitudPlazo[]
   destinatariosPlazo          DestinatarioPlazo[]
+  ponderaciones               Ponderacion[]
 
   @@index([asignaturaId, estado])
   @@index([creadoPorId])
@@ -2022,8 +2029,9 @@ model PlantillaCalificacion {
   creadoEn      DateTime                    @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn DateTime                    @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  creadoPor  Usuario            @relation("plantillaCalificacionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  creadoPor  Usuario              @relation("plantillaCalificacionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
   categorias CategoriaPlantilla[]
+  planes     PlanCalificacion[]
 
   @@index([estado])
   @@map("plantillas_calificacion")
@@ -2042,4 +2050,109 @@ model CategoriaPlantilla {
 
   @@index([plantillaId, orden])
   @@map("categorias_plantilla")
+}
+
+/// Plan de calificación de una asignatura (§12.2): uno por asignatura, basado en una plantilla activa. Guarda la versión de la plantilla
+/// usada; las categorías se copian (D-263), así que editar la plantilla después no cambia el plan.
+model PlanCalificacion {
+  id               String   @id @default(cuid())
+  asignaturaId     String   @unique @map("asignatura_id")
+  plantillaId      String   @map("plantilla_id")
+  versionPlantilla Int      @map("version_plantilla")
+  creadoPorId      String   @map("creado_por_id")
+  creadoEn         DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  asignatura    Asignatura            @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  plantilla     PlantillaCalificacion @relation(fields: [plantillaId], references: [id], onDelete: Restrict)
+  creadoPor     Usuario               @relation("planCalificacionCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  categorias    CategoriaPlan[]
+  ponderaciones Ponderacion[]
+
+  @@index([plantillaId])
+  @@index([creadoPorId])
+  @@map("planes_calificacion")
+}
+
+/// Categoría del plan: copia de la categoría de la plantilla (nombre, puntos, orden).
+model CategoriaPlan {
+  id            String    @id @default(cuid())
+  planId        String    @map("plan_id")
+  nombre        String
+  puntos        Decimal   @db.Decimal(5, 2)
+  orden         Int       @default(0)
+  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// D-264: al cambiar de plantilla (sin ponderaciones vigentes) las categorías anteriores se conservan como reemplazadas, porque las
+  /// ponderaciones retiradas las referencian.
+  reemplazadaEn DateTime? @map("reemplazada_en") @db.Timestamptz(3)
+
+  plan          PlanCalificacion @relation(fields: [planId], references: [id], onDelete: Restrict)
+  ponderaciones Ponderacion[]
+
+  /// Necesario para la clave foránea compuesta de las ponderaciones (la categoría es del plan de la ponderación).
+  @@unique([id, planId])
+  @@index([planId, orden])
+  @@map("categorias_plan")
+}
+
+/// Puntos que un elemento (actividad O evaluación, §19 punto 7) aporta a una categoría del plan. Reglas en la migración
+/// 20261205100000: CHECK num_nonnulls(actividad_id, evaluacion_id) = 1, puntos > 0, retiro coherente, únicos parciales por elemento entre
+/// las vigentes (retirada_en nulo) y trigger `elemento-ajeno` (el elemento es de la asignatura del plan).
+model Ponderacion {
+  id              String    @id @default(cuid())
+  planId          String    @map("plan_id")
+  categoriaPlanId String    @map("categoria_plan_id")
+  actividadId     String?   @map("actividad_id")
+  evaluacionId    String?   @map("evaluacion_id")
+  puntos          Decimal   @db.Decimal(5, 2)
+  version         Int       @default(1)
+  creadoPorId     String    @map("creado_por_id")
+  creadoEn        DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn   DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  retiradaEn      DateTime? @map("retirada_en") @db.Timestamptz(3)
+  retiradaPorId   String?   @map("retirada_por_id")
+  motivoRetiro    String?   @map("motivo_retiro")
+
+  plan        PlanCalificacion     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  categoria   CategoriaPlan        @relation(fields: [categoriaPlanId, planId], references: [id, planId], onDelete: Restrict, onUpdate: Restrict)
+  actividad   Actividad?           @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  evaluacion  Evaluacion?          @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  creadoPor   Usuario              @relation("ponderacionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  retiradaPor Usuario?             @relation("ponderacionRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
+  versiones   VersionPonderacion[]
+
+  @@index([planId, retiradaEn])
+  @@index([categoriaPlanId])
+  @@index([actividadId])
+  @@index([evaluacionId])
+  @@index([creadoPorId])
+  @@index([retiradaPorId])
+  @@map("ponderaciones")
+}
+
+enum TipoCambioPonderacion {
+  creada
+  modificada
+  retirada
+
+  @@map("tipo_cambio_ponderacion")
+}
+
+/// Historial de la ponderación: solo inserciones (trigger).
+model VersionPonderacion {
+  id            String                @id @default(cuid())
+  ponderacionId String                @map("ponderacion_id")
+  version       Int
+  tipo          TipoCambioPonderacion
+  cambiadoPorId String                @map("cambiado_por_id")
+  cambiadoEn    DateTime              @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo        String?
+  antes         Json?
+  despues       Json
+
+  ponderacion Ponderacion @relation(fields: [ponderacionId], references: [id], onDelete: Restrict)
+  cambiadoPor Usuario     @relation("versionPonderacionPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([ponderacionId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_ponderacion")
 }

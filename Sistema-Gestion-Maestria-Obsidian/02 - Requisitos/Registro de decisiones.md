@@ -279,5 +279,6 @@ Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Ma
 | D-270 | 05/12/2026 | El reporte PDF (fase F) se aplaza hasta que exista la configuración institucional (módulo 2: datos y logotipo) | Planificación del módulo 12 (calificaciones y ponderaciones) (§12.8, §3.1–§3.2) | Claude (provisional) | Provisional |
 | D-271 | 05/12/2026 | La nota de la asignatura se calcula con decimales exactos y se redondea a 2 decimales (mitad hacia arriba), como D-163 y D-195 | Planificación del módulo 12 (calificaciones y ponderaciones) (§12.3, §12.9) | Claude (provisional) | Provisional |
 | D-272 | 05/12/2026 | Cambiar los puntos de un elemento con notas publicadas se permite antes del cierre, con motivo obligatorio y auditoría | Planificación del módulo 12 (calificaciones y ponderaciones) (§12.2, §16.2) | Claude (provisional) | Provisional |
+| D-273 | 05/12/2026 | El plan y las ponderaciones se editan con el curso En preparación, En curso o Finalizado (antes del cierre), para poder reasignar los puntos que libera una invalidación (D-250); con Suspendido, solo lectura | Implementación del módulo 12, fase B (§12.2, D-250) | Claude (provisional) | Provisional |
 
 Las discrepancias con el v0.2 que siguen abiertas están en [[Decisiones pendientes]].
