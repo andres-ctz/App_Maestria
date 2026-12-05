@@ -367,7 +367,7 @@ describeBd('Evaluaciones en línea, fase C — preguntas al azar y estadísticas
     expect(redefinido.historial[0]!.campos).toContain('grupos');
 
     // El cuerpo anterior (`preguntas`) sigue valiendo y deja solo preguntas fijas.
-    const antiguo = await evaluaciones.definirPreguntas(e.tutor, ev.id, { preguntas: [{ preguntaId: f1!, puntos: 1 }, { preguntaId: p1!, puntos: 1 }] });
+    const antiguo = await evaluaciones.definirPreguntas(e.tutor, ev.id, { elementos: [{ tipo: 'pregunta' as const, preguntaId: f1!, puntos: 1 }, { tipo: 'pregunta' as const, preguntaId: p1!, puntos: 1 }] });
     expect(antiguo.grupos).toEqual([]);
     expect(antiguo.preguntas.map((p) => [p.orden, p.preguntaId])).toEqual([[1, f1], [2, p1]]);
     expect(antiguo).toMatchObject({ totalPreguntas: 2, puntosTotales: 2 });
@@ -400,9 +400,11 @@ describeBd('Evaluaciones en línea, fase C — preguntas al azar y estadísticas
     expect(await codigo(poner_([grupo({ preguntaIds: [a!, b!], cantidad: 1, puntos: 1 }), grupo({ preguntaIds: [b!, c!], cantidad: 1, puntos: 1 })]))).toBe('pregunta-repetida');
     expect(await codigo(poner_([grupo({ preguntaIds: [a!, ajena], cantidad: 1, puntos: 1 })]))).toBe('pregunta-invalida');
     expect(await codigo(poner_([grupo({ temaId: temaAjeno.id, cantidad: 1, puntos: 1 })]))).toBe('tema-invalido');
+    // El tema informativo de un grupo con lista también se valida (de otra asignatura o inexistente: 400, no 500).
+    expect(await codigo(poner_([grupo({ preguntaIds: [a!, b!], temaId: temaAjeno.id, cantidad: 1, puntos: 1 })]))).toBe('tema-invalido');
+    expect(await codigo(poner_([grupo({ preguntaIds: [a!, b!], temaId: 'tema-que-no-existe', cantidad: 1, puntos: 1 })]))).toBe('tema-invalido');
     expect(await codigo(poner_([grupo({ preguntaIds: [a!, archivada], cantidad: 1, puntos: 1 })]))).toBe('pregunta-archivada');
     expect(await codigo(evaluaciones.definirPreguntas(e.tutor, ev.id, {}))).toBe('elementos-requeridos');
-    expect(await codigo(evaluaciones.definirPreguntas(e.tutor, ev.id, { elementos: [], preguntas: [] }))).toBe('elementos-ambiguos');
     expect(await prisma.grupoAzarEvaluacion.count({ where: { evaluacionId: ev.id } })).toBe(0);
 
     // Dos grupos y una fija intercalados: la posición es la de la lista y se comparte (1 grupo, 2 fija, 3 grupo).
@@ -586,7 +588,7 @@ describeBd('Evaluaciones en línea, fase C — preguntas al azar y estadísticas
     const est = e.estudiantes[0]!;
     await iniciar(est, ev.id);
     expect(await codigo(evaluaciones.definirPreguntas(e.tutor, ev.id, { elementos: [grupo({ preguntaIds: [a!, b!, c!], cantidad: 3, puntos: 2 })], motivo: 'Cambio' }))).toBe('evaluacion-con-intentos');
-    expect(await codigo(evaluaciones.definirPreguntas(e.tutor, ev.id, { preguntas: [], motivo: 'Cambio' }))).toBe('evaluacion-con-intentos');
+    expect(await codigo(evaluaciones.definirPreguntas(e.tutor, ev.id, { elementos: [], motivo: 'Cambio' }))).toBe('evaluacion-con-intentos');
     expect(await codigo(evaluaciones.actualizarVersion(e.tutor, ev.id, v.grupos[0]!.preguntas[1]!.id, 'Cambio'))).toBe('evaluacion-con-intentos');
     expect(await prisma.grupoAzarEvaluacion.count({ where: { evaluacionId: ev.id } })).toBe(1);
   });
@@ -600,7 +602,11 @@ describeBd('Evaluaciones en línea, fase C — preguntas al azar y estadísticas
     const est = e.estudiantes[0]!;
     const detalle = await rendicion.detalle(est.estudianteId, ev.id);
     expect(detalle).toMatchObject({ totalPreguntas: 2 });
-    expect(JSON.stringify(detalle)).not.toMatch(/Quito|capital|preguntas"?:\s*\[\s*\{/);
+    const enunciadosDelGrupo = (await prisma.versionPregunta.findMany({ where: { preguntaId: { in: delGrupo } }, select: { enunciado: true } })).map((v) => v.enunciado);
+    expect(enunciadosDelGrupo).toHaveLength(6);
+    const antesDeIniciar = JSON.stringify(detalle);
+    for (const id of delGrupo) expect(antesDeIniciar).not.toContain(id);
+    for (const enunciado of enunciadosDelGrupo) expect(antesDeIniciar).not.toContain(enunciado);
     const { intentoId, preguntas } = await iniciar(est, ev.id);
     expect(preguntas).toHaveLength(2);
     const salieron = (await fotoDeIntento(intentoId)).map((p) => p.preguntaId);
@@ -726,6 +732,24 @@ describeBd('Evaluaciones en línea, fase C — preguntas al azar y estadísticas
     expect(publicada.evaluacion.calificacionesPublicadas).toBe(true);
     // B no respondió nada: las cuatro preguntas cuentan como «sin responder» para él.
     expect(publicada.preguntas.find((p) => p.preguntaId === g1)).toMatchObject({ presentada: 2, correctas: 1, sinResponder: 1, tasaError: 0.5 });
+  }, 60_000);
+
+  it('estadísticas: dos intentos finalizados de un estudiante suman 2 en «presentada» (D-240) y una abierta de solo espacios cuenta sin responder', async () => {
+    const e = await escenario(2);
+    const u1 = (await crearPreguntas(e, 1))[0]!;
+    const c = (await banco.crear(e.tutor, e.asignaturaId, corta())).id;
+    const ev = await nuevaEvaluacion(e, { intentosMaximos: 2 });
+    await evaluaciones.definirPreguntas(e.tutor, ev.id, { elementos: [fija(u1, 2), fija(c, 4)] });
+    await evaluaciones.publicar(e.tutor, ev.id);
+    const [a, b] = e.estudiantes as [Estudiante, Estudiante];
+    await rendirCon(a, ev.id, { [u1]: 'mal', [c]: { texto: 'Quito' } });
+    await rendirCon(a, ev.id, { [u1]: 'bien', [c]: { texto: 'Quito' } });
+    // Solo espacios, incluidos los Unicode que recorta String.prototype.trim (NBSP, espacio largo, BOM): no es una respuesta.
+    await rendirCon(b, ev.id, { [u1]: 'bien', [c]: { texto: ' \t\u00a0\u2003\ufeff  ' } });
+    const x = await estadisticas(e, ev.id);
+    const por = Object.fromEntries(x.preguntas.map((p) => [p.preguntaId, p]));
+    expect(por[u1]).toMatchObject({ presentada: 3, correctas: 2, incorrectas: 1, sinResponder: 0 });
+    expect(por[c]).toMatchObject({ presentada: 3, porRevisar: 2, sinResponder: 1 });
   }, 60_000);
 
   // ------------------------------------------------------------------------------- estadísticas: permisos

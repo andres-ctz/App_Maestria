@@ -189,10 +189,10 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     const pB = await banco.crear(e.tutor, e.asignaturaId, larga());
     const ev = await evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv(extra));
     await evaluaciones.definirPreguntas(e.tutor, ev.id, {
-      preguntas: [
-        { preguntaId: p1.id, puntos: 2, obligatoria: obligatorias[0] },
-        { preguntaId: pA.id, puntos: 4, obligatoria: obligatorias[1] },
-        { preguntaId: pB.id, puntos: 4, obligatoria: obligatorias[2] },
+      elementos: [
+        { tipo: 'pregunta' as const, preguntaId: p1.id, puntos: 2, obligatoria: obligatorias[0] },
+        { tipo: 'pregunta' as const, preguntaId: pA.id, puntos: 4, obligatoria: obligatorias[1] },
+        { tipo: 'pregunta' as const, preguntaId: pB.id, puntos: 4, obligatoria: obligatorias[2] },
       ],
     });
     await evaluaciones.publicar(e.tutor, ev.id);

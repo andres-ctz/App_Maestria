@@ -8,6 +8,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { EvaluacionesService, type QuienConsulta } from './evaluaciones.service.js';
 import { disponibilidadEvaluacion, ranking, resumirPregunta, type ConteoDePregunta, type DisponibilidadEvaluacion, type TipoPregunta } from './reglas.js';
 
+/** Los espacios que quita String.prototype.trim (la «respuesta vacía» de reglas.ts y de la base deben coincidir). */
+const ESPACIOS_JS = String.raw`[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]`;
+
 /**
  * Estadísticas de una evaluación (§11.14, D-239…D-244). SOLO LECTURA y solo para el tutor con alcance y la administración (D-204,
  * D-242): el estudiante no tiene ruta. Consultar no se audita (exportar sí, cuando exista, D-243). Las cifras salen de la base con
@@ -124,7 +127,7 @@ export class EstadisticasEvaluacionService {
         SELECT pi.version_pregunta_id AS version_id,
                pi.puntos::float8 AS posibles,
                (CASE WHEN vp.tipo::text IN ('respuesta_corta', 'respuesta_larga')
-                     THEN coalesce(ri.texto ~ '[^[:space:]]', false) OR EXISTS (SELECT 1 FROM archivos_respuesta ar WHERE ar.respuesta_intento_id = ri.id AND ar.vigente)
+                     THEN coalesce(regexp_replace(ri.texto, ${ESPACIOS_JS}::text, '', 'g') <> '', false) OR EXISTS (SELECT 1 FROM archivos_respuesta ar WHERE ar.respuesta_intento_id = ri.id AND ar.vigente)
                      ELSE coalesce(cardinality(ri.opciones_elegidas), 0) > 0 END) AS respondida,
                coalesce(pp.puntos, ri.puntos_obtenidos)::float8 AS efectivo,
                count(*)::int AS cuantas

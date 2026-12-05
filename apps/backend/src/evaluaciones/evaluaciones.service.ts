@@ -380,11 +380,9 @@ const MENSAJES_ESTRUCTURA: Record<ErrorDeEstructura, string> = {
   'demasiadas-en-grupos': 'Entre todos los grupos puede haber como mucho 300 preguntas.',
 };
 
-/** Cuerpo del PUT: `elementos`, o `preguntas` (formato anterior, solo fijas). */
+/** Cuerpo del PUT: `elementos`. */
 function elementosDe(dto: PreguntasEvaluacionDto): ElementoEvaluacionDto[] {
-  if (dto.elementos && dto.preguntas) throw solicitudIncorrecta('elementos-ambiguos', 'Envía «elementos» o «preguntas», no ambos.');
   if (dto.elementos) return dto.elementos;
-  if (dto.preguntas) return dto.preguntas.map((p) => ({ tipo: 'pregunta' as const, preguntaId: p.preguntaId, puntos: p.puntos, obligatoria: p.obligatoria }));
   throw solicitudIncorrecta('elementos-requeridos', 'Envía la lista de elementos de la evaluación.');
 }
 
@@ -682,7 +680,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
    * PUT de la lista ordenada de elementos: preguntas fijas y grupos al azar (la posición es el orden y se comparte, §11.13). Una
    * pregunta que ya estaba (fija o en un grupo) conserva su versión fijada (D-187); una nueva queda fijada a la versión actual del
    * banco. Un grupo con solo `temaId` se fija como lista con las preguntas no archivadas del tema (D-234). Con intentos no se cambia
-   * nada (D-187, §11.3). Acepta también el cuerpo anterior `preguntas` (solo fijas).
+   * nada (D-187, §11.3).
    */
   async definirPreguntas(actor: Actor, evaluacionId: string, dto: PreguntasEvaluacionDto): Promise<EvaluacionTutorVista> {
     const elementos = elementosDe(dto);
@@ -700,12 +698,16 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       for (const el of elementos) {
         if (el.tipo === 'pregunta') {
           listas.push([]);
-        } else if (el.preguntaIds) {
+          continue;
+        }
+        if (el.temaId) {
+          const tema = await tx.temaPregunta.findFirst({ where: { id: el.temaId, asignaturaId: evaluacion.asignaturaId }, select: { id: true } });
+          if (!tema) throw solicitudIncorrecta('tema-invalido', 'El tema no existe o no es de esta asignatura.');
+        }
+        if (el.preguntaIds) {
           listas.push(el.preguntaIds);
         } else {
-          const tema = await tx.temaPregunta.findFirst({ where: { id: el.temaId!, asignaturaId: evaluacion.asignaturaId }, select: { id: true } });
-          if (!tema) throw solicitudIncorrecta('tema-invalido', 'El tema no existe o no es de esta asignatura.');
-          const delTema = await tx.pregunta.findMany({ where: { temaId: tema.id, asignaturaId: evaluacion.asignaturaId, archivadaEn: null }, orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }], select: { id: true } });
+          const delTema = await tx.pregunta.findMany({ where: { temaId: el.temaId!, asignaturaId: evaluacion.asignaturaId, archivadaEn: null }, orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }], select: { id: true } });
           listas.push(delTema.map((p) => p.id));
         }
       }

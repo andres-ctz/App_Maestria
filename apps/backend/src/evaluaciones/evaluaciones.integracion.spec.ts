@@ -170,10 +170,10 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     const p3 = await banco.crear(e.tutor, e.asignaturaId, vf());
     const ev = await evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv(extra));
     await evaluaciones.definirPreguntas(e.tutor, ev.id, {
-      preguntas: [
-        { preguntaId: p1.id, puntos: 2, obligatoria: obligatorias[0] },
-        { preguntaId: p2.id, puntos: 3, obligatoria: obligatorias[1] },
-        { preguntaId: p3.id, puntos: 1, obligatoria: obligatorias[2] },
+      elementos: [
+        { tipo: 'pregunta' as const, preguntaId: p1.id, puntos: 2, obligatoria: obligatorias[0] },
+        { tipo: 'pregunta' as const, preguntaId: p2.id, puntos: 3, obligatoria: obligatorias[1] },
+        { tipo: 'pregunta' as const, preguntaId: p3.id, puntos: 1, obligatoria: obligatorias[2] },
       ],
     });
     const pub = await evaluaciones.publicar(e.tutor, ev.id);
@@ -443,10 +443,10 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
 
     const p1 = await banco.crear(e.tutor, e.asignaturaId, unica());
     const p2 = await banco.crear(e.tutor, e.asignaturaId, vf());
-    expect(await codigo(evaluaciones.definirPreguntas(e.tutor, ev.id, { preguntas: [{ preguntaId: p1.id, puntos: 1 }, { preguntaId: p1.id, puntos: 1 }] }))).toBe('pregunta-repetida');
+    expect(await codigo(evaluaciones.definirPreguntas(e.tutor, ev.id, { elementos: [{ tipo: 'pregunta' as const, preguntaId: p1.id, puntos: 1 }, { tipo: 'pregunta' as const, preguntaId: p1.id, puntos: 1 }] }))).toBe('pregunta-repetida');
     const otraAsig = await banco.crear(e.tutor, e.otraAsignaturaId, unica());
-    expect(await codigo(evaluaciones.definirPreguntas(e.tutor, ev.id, { preguntas: [{ preguntaId: otraAsig.id, puntos: 1 }] }))).toBe('pregunta-invalida');
-    const conPreguntas = await evaluaciones.definirPreguntas(e.tutor, ev.id, { preguntas: [{ preguntaId: p2.id, puntos: 1.5, obligatoria: true }, { preguntaId: p1.id, puntos: 2 }] });
+    expect(await codigo(evaluaciones.definirPreguntas(e.tutor, ev.id, { elementos: [{ tipo: 'pregunta' as const, preguntaId: otraAsig.id, puntos: 1 }] }))).toBe('pregunta-invalida');
+    const conPreguntas = await evaluaciones.definirPreguntas(e.tutor, ev.id, { elementos: [{ tipo: 'pregunta' as const, preguntaId: p2.id, puntos: 1.5, obligatoria: true }, { tipo: 'pregunta' as const, preguntaId: p1.id, puntos: 2 }] });
     expect(conPreguntas.preguntas.map((p) => [p.orden, p.preguntaId, p.puntos, p.obligatoria])).toEqual([[1, p2.id, 1.5, true], [2, p1.id, 2, false]]);
     expect(conPreguntas.puntosTotales).toBe(3.5);
 
@@ -475,7 +475,7 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     expect(await codigo(evaluaciones.retirarPublicacion(e.tutor, visible.evaluacionId, 'Ya no la quiero'))).toBe('ya-visible');
     expect(await codigo(evaluaciones.editar(e.tutor, visible.evaluacionId, { ...dtoEv({ fechaCierre: en(2 * DIA) }), motivo: 'Cambio de fechas' }))).toBe('fechas-no-editables');
     const vencida = await evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv({ fechaPublicacion: en(-3 * DIA), fechaApertura: en(-2 * DIA), fechaCierre: en(-DIA) }));
-    await evaluaciones.definirPreguntas(e.tutor, vencida.id, { preguntas: [{ preguntaId: p1.id, puntos: 1 }] });
+    await evaluaciones.definirPreguntas(e.tutor, vencida.id, { elementos: [{ tipo: 'pregunta' as const, preguntaId: p1.id, puntos: 1 }] });
     expect(await codigo(evaluaciones.publicar(e.tutor, vencida.id))).toBe('cierre-pasado');
 
     expect(await auditorias('evaluacion.creada', ev.id)).toBe(1);
@@ -503,7 +503,7 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     await banco.editar(e.tutor, preguntas[1]!.id, { ...multiple(), enunciado: 'Múltiple reescrita' });
     const f2 = (await evaluaciones.detalle({ tipo: 'tutor', usuarioId: e.tutor.id }, evaluacionId)).preguntas.find((p) => p.preguntaId === preguntas[1]!.id)!;
     expect(await codigo(evaluaciones.actualizarVersion(e.tutor, evaluacionId, f2.id, 'Tarde'))).toBe('evaluacion-con-intentos');
-    expect(await codigo(evaluaciones.definirPreguntas(e.tutor, evaluacionId, { preguntas: [{ preguntaId: preguntas[0]!.id, puntos: 5 }], motivo: 'Cambio' }))).toBe('evaluacion-con-intentos');
+    expect(await codigo(evaluaciones.definirPreguntas(e.tutor, evaluacionId, { elementos: [{ tipo: 'pregunta' as const, preguntaId: preguntas[0]!.id, puntos: 5 }], motivo: 'Cambio' }))).toBe('evaluacion-con-intentos');
     const base = dtoEv();
     const actual = await evaluaciones.detalle({ tipo: 'tutor', usuarioId: e.tutor.id }, evaluacionId);
     const mismo = { ...base, titulo: actual.titulo, fechaPublicacion: actual.fechaPublicacion.local, fechaApertura: actual.fechaApertura.local, fechaCierre: actual.fechaCierre.local, duracionMinutos: actual.duracionMinutos, intentosMaximos: actual.intentosMaximos, instrucciones: actual.instrucciones, motivo: 'Cambio' };
@@ -965,7 +965,7 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     const est = e.estudiantes[0]!;
     const ev = await evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv({ duracionMinutos: 5 }));
     const p1 = await banco.crear(e.tutor, e.asignaturaId, unica());
-    const dto = { preguntas: [{ preguntaId: p1.id, puntos: 2, obligatoria: true }] };
+    const dto = { elementos: [{ tipo: 'pregunta' as const, preguntaId: p1.id, puntos: 2, obligatoria: true }] };
     await evaluaciones.definirPreguntas(e.tutor, ev.id, dto);
     const filas = await prisma.preguntaEvaluacion.findMany({ where: { evaluacionId: ev.id }, select: { id: true } });
     const version = (await prisma.evaluacion.findUniqueOrThrow({ where: { id: ev.id } })).version;

@@ -187,22 +187,6 @@ export class MotivoDto {
   motivo!: string;
 }
 
-export class PreguntaDeEvaluacionDto {
-  @IsString()
-  @MaxLength(40)
-  preguntaId!: string;
-
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Los puntos admiten hasta 2 decimales.' })
-  @Min(0.01, { message: 'Los puntos deben ser mayores que 0.' })
-  @Max(9999.99)
-  puntos!: number;
-
-  @IsOptional()
-  @IsBoolean()
-  obligatoria?: boolean;
-}
-
 /**
  * Un elemento de la evaluación (fase C, D-233): una pregunta fija (`tipo: 'pregunta'`, con `preguntaId`) o un grupo al azar
  * (`tipo: 'grupo'`, con `cantidad` y su origen: `preguntaIds` o `temaId`). Los campos de uno que llegan en el otro los rechaza el servicio.
@@ -260,8 +244,7 @@ export class ElementoEvaluacionDto {
 }
 
 /**
- * Lista ordenada completa de los elementos de la evaluación. `elementos` es el cuerpo vigente; `preguntas` (solo preguntas fijas) se
- * acepta mientras el frontend migra. Se envía uno de los dos.
+ * Lista ordenada completa de los elementos de la evaluación. Es obligatoria.
  */
 export class PreguntasEvaluacionDto {
   @IsOptional()
@@ -270,14 +253,6 @@ export class PreguntasEvaluacionDto {
   @ValidateNested({ each: true })
   @Type(() => ElementoEvaluacionDto)
   elementos?: ElementoEvaluacionDto[];
-
-  /** Formato anterior a la fase C (compatibilidad): equivale a `elementos` con solo preguntas fijas. */
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(MAX_PREGUNTAS_EVALUACION, { message: `Una evaluación admite como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.` })
-  @ValidateNested({ each: true })
-  @Type(() => PreguntaDeEvaluacionDto)
-  preguntas?: PreguntaDeEvaluacionDto[];
 
   @IsOptional()
   @IsString()
