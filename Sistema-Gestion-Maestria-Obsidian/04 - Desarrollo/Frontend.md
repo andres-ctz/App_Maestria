@@ -364,8 +364,19 @@ Decisiones D-181…D-208.
 - **Verificado en el navegador** (03/12/2026): banco, creación y publicación, dos intentos de la estudiante (aciertos al enviar, correctas solo al agotar intentos), nota automática, vista del tutor y 390 px sin desbordamiento.
 - **Sin verificar en el navegador:** navegación secuencial, cierre por tiempo, copiar preguntas, versiones, retirar y borrar, y la consulta de gestión; están cubiertos por pruebas.
 
+## Evaluaciones en línea, fase B (§11) — 04/12/2026
+Decisiones D-209…D-232 (D-224…D-232 provisionales, de Claude).
+- **Bandeja «Por revisar»** (`/tutor/por-revisar`, D-220, D-225): actividades y evaluaciones con filtro `?tipo=`; los «sin rendir» se agrupan por evaluación (D-226) y cada tarjeta abre el último intento. `/tutor/entregas` redirige (en `next.config.mjs`).
+- **Banco:** preguntas de respuesta corta y larga con adjuntos permitidos (formatos, tamaño, cantidad) y respuesta modelo.
+- **Rendición:** texto con contador y guardado 2 s después de escribir (D-228); adjuntos uno por petición por `/subidas/evaluaciones/…` (fuera del proxy de Next), quitar con confirmación (D-229); sin enviar ni navegar con una subida en curso.
+- **Tutor:** revisión pregunta por pregunta en la página del intento (puntos con coma o punto, comentario, motivo cuando corresponde D-199/D-223/D-227, historial); sección «Estudiantes y calificaciones» en el detalle de la evaluación (D-224): intento que cuenta, retroalimentación con hasta 5 archivos, «No rendida» y publicación con confirmación (D-230).
+- **Gestión:** la misma sección en solo lectura (D-231), sin el historial de cada calificación.
+- **Estudiante:** «Tu calificación» con nota, retroalimentación y archivos, y en el intento solo los campos que envía el backend (D-232).
+- **Verificado en el navegador** (04/12/2026, Chromium): bandeja y redirección, ajuste de una cerrada con motivo, calificar con retroalimentación y archivo (con ClamAV), publicar, vista y descarga de la estudiante; abierta creada en el banco, rendida con texto (emoji incluido) y PDF adjunto, enviada, revisada por la tutora desde la bandeja con descarga del adjunto; 320 px sin desbordamiento en las 9 pantallas nuevas o cambiadas; tema oscuro.
+- **Sin verificar en el navegador:** «No rendida», cambios tras publicar con motivo, quitar archivos, navegación secuencial con abiertas, cierre por tiempo con subida en curso y la vista de gestión; están cubiertos por pruebas o por la revisión del código.
+
 ## Siguiente paso
-§11 fase B: preguntas abiertas, adjuntos, revisión manual, intento que cuenta y publicación de calificaciones.
+§11 fase C: preguntas al azar y estadísticas.
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
