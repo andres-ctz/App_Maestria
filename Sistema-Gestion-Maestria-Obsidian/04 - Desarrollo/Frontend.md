@@ -375,8 +375,20 @@ Decisiones D-209…D-232 (D-224…D-232 provisionales, de Claude).
 - **Verificado en el navegador** (04/12/2026, Chromium): bandeja y redirección, ajuste de una cerrada con motivo, calificar con retroalimentación y archivo (con ClamAV), publicar, vista y descarga de la estudiante; abierta creada en el banco, rendida con texto (emoji incluido) y PDF adjunto, enviada, revisada por la tutora desde la bandeja con descarga del adjunto; 320 px sin desbordamiento en las 9 pantallas nuevas o cambiadas; tema oscuro.
 - **Sin verificar en el navegador:** «No rendida», cambios tras publicar con motivo, quitar archivos, navegación secuencial con abiertas, cierre por tiempo con subida en curso y la vista de gestión; están cubiertos por pruebas o por la revisión del código.
 
+## Evaluaciones en línea, fases C y D (§11) — 05/12/2026
+Decisiones D-233…D-261 (provisionales de Claude). Con esto §11 queda completo.
+- **Fase C:** grupos de preguntas al azar en el editor (por tema o elegidas, mezclados con fijas, nombre editable; «Salen N de M · X pts c/u»); sorteo por intento; sección «Estadísticas» (resumen con aprobados ≥ 70, más errores y más aciertos) para tutor y gestión; etiqueta «Al azar · grupo» en la revisión.
+- **Fase D:** sección «Plazos» (reapertura, extensión y «Más tiempo», con el patrón de §10 fase C; aprueba coordinación/administración en /solicitudes-plazo); invalidar con confirmación y motivo, solo lectura posterior y «Crear evaluación sustituta» precargada; el estudiante ve «Plazo extendido», el cierre original, el tiempo adicional y el aviso de invalidación (sin motivos de extensión, D-178).
+- **Verificado en el navegador** (05/12/2026): estadísticas de una evaluación publicada; grupo al azar creado, publicado y rendido (2 de 3 preguntas a 5 pts) con la etiqueta en la revisión; extensión pedida por la tutora, aprobada por el administrador, vista por la estudiante y bloqueando la publicación; invalidación (foco al título del diálogo) y sustituta enlazada; aviso de invalidación para la estudiante.
+- **Sin verificar en el navegador:** «Más tiempo» con un intento en curso, reapertura para todos, estadísticas de gestión y 320 px de las pantallas de plazos; cubiertos por pruebas y revisión.
+
+## Calificaciones y ponderaciones, fases A y B (módulo 12) — 05/12/2026
+Decisiones D-262…D-273 (provisionales). Pendientes del Documento sin resolver: redistribución de puntos liberados (P1), promedio final del curso (P2), nota mínima por programa (P3), papel del coordinador (P4) y recuperaciones (P5).
+- **Administración (/calificaciones):** pestaña «Plantillas» con editor de categorías y suma en vivo; activar solo si suman 100. Plan de cada asignatura desde /cursos/[id] («Plan de calificación»).
+- **Tutor (/tutor/calificaciones):** plan por asignatura: plantilla, categorías con medidor, ponderar actividades y evaluaciones, editar y retirar (motivo con notas publicadas), propuesta para la sustituta y aviso de puntos liberados.
+
 ## Siguiente paso
-§11 fase C: preguntas al azar y estadísticas.
+Módulo 12, fases C (cálculo provisional y condiciones de cierre), D (cierre y versiones), E (publicación y vista del estudiante); la F (PDF) se aplaza (D-270). Al terminar, revisión completa del módulo.
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
