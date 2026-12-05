@@ -172,7 +172,8 @@ describe('ConvocatoriasService', () => {
     expect(matriculas.finalizarVigentes).toHaveBeenCalledWith(tx, 'c1', 'u-admin', '::1');
     // D-179: en la misma transacción se buscan las solicitudes de plazo pendientes del curso para cancelarlas.
     expect(tx.intentoEvaluacion.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ estado: 'en_curso' }) })); // D-207
-    expect(tx.solicitudPlazo.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { AND: [{ actividad: { asignatura: { curso: { convocatoriaId: 'c1' } } } }, { estado: 'pendiente' }] } }));
+    const delCurso = { asignatura: { curso: { convocatoriaId: 'c1' } } };
+    expect(tx.solicitudPlazo.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { AND: [{ OR: [{ actividad: delCurso }, { evaluacion: delCurso }] }, { estado: 'pendiente' }] } })); // incluye las de evaluaciones (D-245)
     // Otras transiciones no tocan matrículas.
     matriculas.finalizarVigentes.mockClear();
     prisma.convocatoria.findUnique.mockResolvedValue(fila({ estado: 'preparacion' }));

@@ -17,6 +17,7 @@ import { ActividadesService } from './actividades.service.js';
 import type { ActividadDto, SolicitudPlazoDto } from './dto.js';
 import { CalificacionesService } from './calificaciones.service.js';
 import { EntregasService } from './entregas.service.js';
+import { PlazosEvaluacionService } from '../evaluaciones/plazos-evaluacion.service.js';
 import { PlazosService } from './plazos.service.js';
 
 /**
@@ -205,7 +206,7 @@ describeBd('Extensiones y reaperturas — PostgreSQL y servicios (base local)', 
     actividades = new ActividadesService(prisma, auditoria, archivosSrv);
     calificaciones = new CalificacionesService(prisma, auditoria, archivosSrv);
     entregas = new EntregasService(prisma, auditoria, archivosSrv, calificaciones);
-    plazos = new PlazosService(prisma, auditoria);
+    plazos = new PlazosService(prisma, auditoria, new PlazosEvaluacionService(prisma, auditoria));
 
     const facultad = await prisma.facultad.create({ data: { codigo: `ZP${sufijo}`, nombre: 'Facultad de integración (plazos)' }, select: { id: true } });
     base.facultadId = facultad.id;

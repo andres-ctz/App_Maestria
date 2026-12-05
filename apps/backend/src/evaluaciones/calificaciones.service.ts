@@ -19,6 +19,7 @@ import type { CalificarEvaluacionDto, NoRendidaDto, PuntuacionDto } from './dto.
 import { EvaluacionesService, type IntentoDetalleTutorVista, type QuienConsulta } from './evaluaciones.service.js';
 import {
   bloqueoDePublicacion,
+  cierresFuturos,
   disponibilidadEvaluacion,
   esAbierta,
   estadoDeEstudiante,
@@ -434,6 +435,7 @@ export class CalificacionesEvaluacionService {
     await this.prisma.$transaction(async (tx) => {
       const { evaluacion, convocatoriaId, estado } = await this.contextoDeEvaluacion(tx, actor.id, evaluacionId, 'update');
       const conteos = await this.conteosDePublicacion(tx, evaluacionId, convocatoriaId, estado);
+      const plazos = await this.conteosDePlazos(tx, evaluacionId, estado, ahora);
       const bloqueo = bloqueoDePublicacion({
         estado: evaluacion.estado,
         publicadasEn: evaluacion.calificacionesPublicadasEn,
@@ -441,8 +443,10 @@ export class CalificacionesEvaluacionService {
         enCurso: conteos.intentosEnCurso,
         sinCalificar: conteos.sinCalificar,
         calificaciones: conteos.calificaciones,
+        solicitudesPendientes: plazos.solicitudesPendientes,
+        cierresEfectivosFuturos: plazos.cierresEfectivosFuturos,
       });
-      if (bloqueo) throw this.errorDePublicacion(bloqueo, conteos);
+      if (bloqueo) throw this.errorDePublicacion(bloqueo, { ...conteos, ...plazos });
       // Instante tomado ya con la evaluación bloqueada: toda revisión que haya terminado antes quedó antes de la publicación (`ahora` solo
       // decide la disponibilidad).
       const publicadasEn = new Date();
@@ -451,7 +455,7 @@ export class CalificacionesEvaluacionService {
     }, OPCIONES_TX);
   }
 
-  private errorDePublicacion(bloqueo: BloqueoPublicacion, c: { intentosEnCurso: number; sinCalificar: number }) {
+  private errorDePublicacion(bloqueo: BloqueoPublicacion, c: { intentosEnCurso: number; sinCalificar: number; solicitudesPendientes: number; cierresEfectivosFuturos: number }) {
     switch (bloqueo) {
       case 'no-publicada':
         return conflicto('evaluacion-no-publicada', 'La evaluación no está publicada.');
@@ -459,6 +463,10 @@ export class CalificacionesEvaluacionService {
         return conflicto('calificaciones-ya-publicadas', 'Las calificaciones de esta evaluación ya están publicadas.');
       case 'evaluacion-no-cerrada':
         return conflicto('evaluacion-no-cerrada', 'Las calificaciones se publican cuando la evaluación ya cerró.');
+      case 'solicitudes-plazo-pendientes':
+        return new ConflictException({ error: 'solicitudes-plazo-pendientes', mensaje: `Hay ${c.solicitudesPendientes} solicitud(es) de plazo pendiente(s): resuélvelas antes de publicar.`, solicitudesPendientes: c.solicitudesPendientes });
+      case 'plazos-individuales-abiertos':
+        return new ConflictException({ error: 'plazos-individuales-abiertos', mensaje: `${c.cierresEfectivosFuturos} estudiante(s) tienen todavía un plazo abierto: espera a que cierre.`, plazosAbiertos: c.cierresEfectivosFuturos });
       case 'intentos-en-curso':
         return new ConflictException({ error: 'intentos-en-curso', mensaje: `Hay ${c.intentosEnCurso} intento(s) en curso: espera a que terminen o se cierren solos.`, intentosEnCurso: c.intentosEnCurso });
       case 'estudiantes-sin-calificar':
@@ -482,6 +490,27 @@ export class CalificacionesEvaluacionService {
       tx.calificacionEvaluacion.count({ where: { evaluacionId } }),
     ]);
     return { intentosEnCurso, sinCalificar, calificaciones };
+  }
+
+  /**
+   * D-254: solicitudes de plazo pendientes y estudiantes (matrícula visible) cuyo cierre efectivo es todavía futuro. Con el cierre general ya
+   * pasado (la publicación lo exige antes), solo una fecha concedida a un estudiante puede dejarlo en el futuro.
+   */
+  private async conteosDePlazos(cliente: Pick<Tx, 'solicitudPlazo' | 'destinatarioPlazo'>, evaluacionId: string, estado: EstadoConvocatoria, ahora: Date) {
+    const [solicitudesPendientes, concedidos] = await Promise.all([
+      cliente.solicitudPlazo.count({ where: { evaluacionId, estado: 'pendiente' } }),
+      cliente.destinatarioPlazo.findMany({
+        where: { evaluacionId, matricula: { estado: matriculasVisibles(estadoDeCurso(estado)) }, solicitud: { estado: 'aprobada', alcance: 'seleccionados', nuevaFecha: { gt: ahora } } },
+        select: { matriculaId: true, solicitud: { select: { nuevaFecha: true } } },
+      }),
+    ]);
+    const mayorPorMatricula = new Map<string, Date>();
+    for (const c of concedidos) {
+      const fecha = c.solicitud.nuevaFecha!;
+      const previa = mayorPorMatricula.get(c.matriculaId!);
+      if (!previa || fecha.getTime() > previa.getTime()) mayorPorMatricula.set(c.matriculaId!, fecha);
+    }
+    return { solicitudesPendientes, cierresEfectivosFuturos: cierresFuturos([...mayorPorMatricula.values()], ahora) };
   }
 
   // ================================================================================ archivos de la retroalimentación (D-215)
@@ -571,6 +600,7 @@ export class CalificacionesEvaluacionService {
     for (const x of estudiantes) resumen[x.estado] += 1;
     const gestion = gestionCalificaciones(estado) === 'gestion';
     const calificar = quien.tipo === 'tutor' && gestion && e.estado === 'publicada';
+    const plazos = await this.conteosDePlazos(this.prisma, evaluacionId, estado, ahora);
     const publicacion = {
       calificaciones: e.calificaciones.length,
       sinCalificar: estudiantes.filter((x) => x.intentos.some((i) => i.estado === 'finalizado') && !x.calificacion).length,
@@ -583,6 +613,8 @@ export class CalificacionesEvaluacionService {
       enCurso: publicacion.intentosEnCurso,
       sinCalificar: publicacion.sinCalificar,
       calificaciones: publicacion.calificaciones,
+      solicitudesPendientes: plazos.solicitudesPendientes,
+      cierresEfectivosFuturos: plazos.cierresEfectivosFuturos,
     });
     return {
       evaluacion: {

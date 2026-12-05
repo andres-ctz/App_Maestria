@@ -1374,6 +1374,8 @@ model ArchivoRetroalimentacion {
 enum TipoSolicitudPlazo {
   extension
   reapertura
+  /// D-246: «más tiempo» por estudiante (minutos adicionales); solo en evaluaciones y solo para seleccionados.
+  tiempo
 
   @@map("tipo_solicitud_plazo")
 }
@@ -1401,15 +1403,20 @@ enum OrigenCancelacionPlazo {
   @@map("origen_cancelacion_plazo")
 }
 
-/// Solicitud (o concesión directa, `directa`) de un plazo mayor para una actividad (D-168…D-178). Solo cambia el plazo, nunca los
+/// Solicitud (o concesión directa, `directa`) de un plazo mayor para una actividad O una evaluación (D-168…D-178, D-245). Solo cambia el plazo, nunca los
 /// intentos (D-170). Reglas en la migración: la resolución solo existe si se resolvió (y por alguien distinto de quien la pidió,
 /// D-173, salvo la directa), el rechazo lleva motivo, la extensión es solo para seleccionados (D-172) y lo resuelto no cambia.
+/// Exactamente un objeto (actividad o evaluación). `tiempo` lleva `minutosAdicionales` (1–480) y no fecha (D-246).
 model SolicitudPlazo {
   id                  String                  @id @default(cuid())
-  actividadId         String                  @map("actividad_id")
+  actividadId         String?                 @map("actividad_id")
+  evaluacionId        String?                 @map("evaluacion_id")
   tipo                TipoSolicitudPlazo
   alcance             AlcanceSolicitudPlazo
-  nuevaFecha          DateTime                @map("nueva_fecha") @db.Timestamptz(3)
+  /// Nulo solo en `tiempo`.
+  nuevaFecha          DateTime?               @map("nueva_fecha") @db.Timestamptz(3)
+  /// Solo en `tiempo`.
+  minutosAdicionales  Int?                    @map("minutos_adicionales")
   motivo              String
   /// Concesión directa del coordinador o administrador (nace aprobada, D-168).
   directa             Boolean                 @default(false)
@@ -1425,15 +1432,16 @@ model SolicitudPlazo {
   origenCancelacion   OrigenCancelacionPlazo? @map("origen_cancelacion")
   canceladoEn         DateTime?               @map("cancelado_en") @db.Timestamptz(3)
 
-  actividad     Actividad           @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  actividad     Actividad?          @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  evaluacion    Evaluacion?         @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
   solicitadoPor Usuario             @relation("solicitudPlazoSolicitadaPor", fields: [solicitadoPorId], references: [id], onDelete: Restrict)
   resueltoPor   Usuario?            @relation("solicitudPlazoResueltaPor", fields: [resueltoPorId], references: [id], onDelete: Restrict)
   canceladoPor  Usuario?            @relation("solicitudPlazoCanceladaPor", fields: [canceladoPorId], references: [id], onDelete: Restrict)
   destinatarios DestinatarioPlazo[]
 
-  /// Clave compuesta de los destinatarios: son de la misma actividad que la solicitud.
   @@unique([id, actividadId])
   @@index([actividadId, estado])
+  @@index([evaluacionId, estado])
   @@index([estado, solicitadoEn])
   @@index([solicitadoPorId])
   @@index([resueltoPorId])
@@ -1441,19 +1449,22 @@ model SolicitudPlazo {
   @@map("solicitudes_plazo")
 }
 
-/// A quién alcanza una solicitud «seleccionados»: una matrícula (individual) o un grupo (grupal, D-169). Con alcance «todos»
-/// no hay destinatarios. Inmutable (disparador). La pertenencia de la matrícula al curso se comprueba en el servicio.
+/// A quién alcanza una solicitud «seleccionados»: una matrícula (individual) o un grupo (grupal, D-169); en una evaluación, solo una
+/// matrícula (D-183). Con alcance «todos» no hay destinatarios. Inmutable (disparador). Que sea del mismo objeto que la solicitud y que la
+/// matrícula sea del curso lo comprueba el disparador de inserción.
 model DestinatarioPlazo {
   id          String             @id @default(cuid())
   solicitudId String             @map("solicitud_id")
-  actividadId String             @map("actividad_id")
-  modalidad   ModalidadActividad
-  matriculaId String?            @map("matricula_id")
-  grupoId     String?            @map("grupo_id")
-  conjuntoId  String?            @map("conjunto_id")
+  actividadId  String?             @map("actividad_id")
+  evaluacionId String?             @map("evaluacion_id")
+  modalidad    ModalidadActividad?
+  matriculaId  String?             @map("matricula_id")
+  grupoId      String?             @map("grupo_id")
+  conjuntoId   String?             @map("conjunto_id")
 
-  solicitud         SolicitudPlazo  @relation(fields: [solicitudId, actividadId], references: [id, actividadId], onDelete: Restrict, onUpdate: Restrict)
-  actividad         Actividad       @relation("destinatarioDeActividad", fields: [actividadId, modalidad], references: [id, modalidad], onDelete: Restrict, onUpdate: Restrict)
+  solicitud         SolicitudPlazo  @relation(fields: [solicitudId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actividad         Actividad?      @relation("destinatarioDeActividad", fields: [actividadId, modalidad], references: [id, modalidad], onDelete: Restrict, onUpdate: Restrict)
+  evaluacion        Evaluacion?     @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
   actividadConjunto Actividad?      @relation("destinatarioConjuntoActividad", fields: [actividadId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
   matricula         Matricula?      @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
   grupo             Grupo?          @relation(fields: [grupoId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
@@ -1463,6 +1474,7 @@ model DestinatarioPlazo {
   @@unique([solicitudId, grupoId])
   @@index([actividadId, matriculaId])
   @@index([actividadId, grupoId])
+  @@index([evaluacionId, matriculaId])
   @@index([matriculaId])
   @@index([grupoId])
   @@index([conjuntoId])
@@ -1521,6 +1533,8 @@ enum OrigenFinIntento {
   cierre_general
   /// D-207: el curso pasó a Suspendido, Finalizado o Cancelado con el intento en curso.
   sistema
+  /// D-251: la evaluación se invalidó con el intento en curso.
+  invalidacion
 
   @@map("origen_fin_intento")
 }
@@ -1622,7 +1636,8 @@ model Evaluacion {
   fechaPublicacion              DateTime             @map("fecha_publicacion") @db.Timestamptz(3)
   fechaApertura                 DateTime             @map("fecha_apertura") @db.Timestamptz(3)
   fechaCierre                   DateTime             @map("fecha_cierre") @db.Timestamptz(3)
-  /// Cierre general vigente: nace igual que `fechaCierre`; solo subirá con las reaperturas y extensiones de la fase D.
+  /// Cierre general vigente: nace igual que `fechaCierre`; solo sube con las reaperturas «para todos» (fase D). El cierre de cada
+  /// estudiante lo decide `cierreEfectivo` (`reglas.ts`).
   cierreVigente                 DateTime             @map("cierre_vigente") @db.Timestamptz(3)
   duracionMinutos               Int                  @map("duracion_minutos")
   intentosMaximos               Int                  @map("intentos_maximos")
@@ -1649,6 +1664,8 @@ model Evaluacion {
   grupos                      GrupoAzarEvaluacion[]
   intentos                    IntentoEvaluacion[]
   calificaciones              CalificacionEvaluacion[]
+  solicitudesPlazo            SolicitudPlazo[]
+  destinatariosPlazo          DestinatarioPlazo[]
 
   @@index([asignaturaId, estado])
   @@index([creadoPorId])

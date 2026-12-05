@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { MAX_DESTINATARIOS_PLAZO, MAX_MOTIVO_PLAZO } from '../actividades/dto.js';
 import { REGEX_FECHA_HORA_LOCAL } from '../comun/zona-horaria.js';
 import { MAX_PREGUNTAS_EN_GRUPOS } from './reglas.js';
 
@@ -341,4 +342,47 @@ export class MotivoOpcionalDto {
   @IsString()
   @MaxLength(500)
   motivo?: string | null;
+}
+
+// ------------------------------------------------------------------------------- plazos (fase D, D-245…D-248)
+
+/** Máximo de minutos adicionales de «más tiempo» (D-246): igual que la duración máxima de una evaluación. */
+export const MAX_MINUTOS_ADICIONALES = 480;
+
+/**
+ * Solicitud o concesión directa de un plazo en una evaluación (D-245). Extensión: solo para estudiantes seleccionados; reapertura: para
+ * todos o para seleccionados (D-172); `tiempo` («más tiempo», D-246): solo seleccionados, con `minutosAdicionales` y SIN fecha. Los
+ * destinatarios son siempre matrículas (D-183).
+ */
+export class SolicitudPlazoEvaluacionDto {
+  @IsIn(['extension', 'reapertura', 'tiempo'], { message: 'El tipo debe ser extension, reapertura o tiempo.' })
+  tipo!: 'extension' | 'reapertura' | 'tiempo';
+
+  @IsIn(['todos', 'seleccionados'], { message: 'El alcance debe ser todos o seleccionados.' })
+  alcance!: 'todos' | 'seleccionados';
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_DESTINATARIOS_PLAZO)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  matriculaIds?: string[];
+
+  /** Obligatoria salvo en `tiempo` (que no lleva fecha). */
+  @ValidateIf((o: SolicitudPlazoEvaluacionDto) => o.tipo !== 'tiempo')
+  @Matches(REGEX_FECHA_HORA_LOCAL, { message: MENSAJE_FECHA })
+  nuevaFecha?: string;
+
+  /** Solo en `tiempo`: de 1 a 480 minutos. */
+  @ValidateIf((o: SolicitudPlazoEvaluacionDto) => o.tipo === 'tiempo')
+  @Type(() => Number)
+  @IsInt({ message: 'Los minutos adicionales deben ser un entero.' })
+  @Min(1, { message: 'Los minutos adicionales deben ser de 1 a 480.' })
+  @Max(MAX_MINUTOS_ADICIONALES, { message: 'Los minutos adicionales deben ser de 1 a 480.' })
+  minutosAdicionales?: number;
+
+  @IsString()
+  @MinLength(3, { message: 'Escribe el motivo.' })
+  @MaxLength(MAX_MOTIVO_PLAZO)
+  motivo!: string;
 }

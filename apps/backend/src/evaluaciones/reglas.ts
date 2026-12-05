@@ -15,8 +15,8 @@ export type EstadoEvaluacion = 'borrador' | 'publicada';
 export type TipoPregunta = 'seleccion_unica' | 'seleccion_multiple' | 'verdadero_falso' | 'respuesta_corta' | 'respuesta_larga';
 export type Navegacion = 'libre' | 'secuencial';
 export type MomentoRevision = 'al_enviar' | 'al_cierre' | 'al_publicar' | 'nunca';
-/** `sistema`: el curso pasó a Suspendido, Finalizado o Cancelado con el intento en curso (D-207). */
-export type OrigenFin = 'estudiante' | 'tiempo' | 'cierre_general' | 'sistema';
+/** `sistema`: el curso pasó a Suspendido, Finalizado o Cancelado con el intento en curso (D-207). `invalidacion`: D-251. */
+export type OrigenFin = 'estudiante' | 'tiempo' | 'cierre_general' | 'sistema' | 'invalidacion';
 
 /** Lo que la evaluación es en un instante: borrador, programada (publicada pero aún sin abrir), abierta o cerrada. */
 export type DisponibilidadEvaluacion = 'borrador' | 'programada' | 'abierta' | 'cerrada';
@@ -26,7 +26,7 @@ export interface FechasEvaluacion {
   /** Desde cuándo la ve el estudiante (D-189). */
   fechaPublicacion: Date;
   fechaApertura: Date;
-  /** Cierre general vigente (la fase D lo alargará con reaperturas y extensiones). */
+  /** Cierre general vigente (sube con las reaperturas «para todos»; el de cada estudiante es `cierreEfectivo`). */
   cierreVigente: Date;
 }
 
@@ -39,14 +39,45 @@ export function disponibilidadEvaluacion(e: Pick<FechasEvaluacion, 'estado' | 'f
   return 'cerrada';
 }
 
+/**
+ * Fase D (D-245, D-246). Cierre que rige para UN estudiante: el mayor entre el cierre general vigente y las fechas que se le concedieron
+ * (extensiones y reaperturas aprobadas «seleccionados» cuyo destinatario es su matrícula). Nada se acorta (D-174). La vista del estudiante,
+ * el inicio y el cierre automático de un intento usan SOLO esta función.
+ */
+export function cierreEfectivo(e: Pick<FechasEvaluacion, 'cierreVigente'>, fechasConcedidas: Date[] = []): Date {
+  let cierre = e.cierreVigente;
+  for (const f of fechasConcedidas) if (f.getTime() > cierre.getTime()) cierre = f;
+  return cierre;
+}
+
+/** Duración que rige para un estudiante: la de la evaluación más la MAYOR concesión de «más tiempo» aprobada (D-246; no se suman). */
+export function duracionEfectiva(duracionMinutos: number, minutosConcedidos: number[] = []): number {
+  return duracionMinutos + minutosConcedidos.reduce((mayor, m) => Math.max(mayor, m), 0);
+}
+
+/** La disponibilidad como la vive un estudiante: con SU cierre efectivo. */
+export function disponibilidadParaEstudiante(e: Pick<FechasEvaluacion, 'estado' | 'fechaApertura' | 'cierreVigente'>, fechasConcedidas: Date[], ahora: Date): DisponibilidadEvaluacion {
+  return disponibilidadEvaluacion({ ...e, cierreVigente: cierreEfectivo(e, fechasConcedidas) }, ahora);
+}
+
 /** D-189: el estudiante ve la evaluación publicada desde su fecha de publicación (aunque aún no abra). */
 export function visibleParaEstudiante(e: Pick<FechasEvaluacion, 'estado' | 'fechaPublicacion'>, ahora: Date): boolean {
   return e.estado === 'publicada' && ahora.getTime() >= e.fechaPublicacion.getTime();
 }
 
-/** §11.5: el tiempo efectivo es el menor entre inicio + duración y el cierre general. */
-export function limiteDelIntento(inicio: Date, duracionMinutos: number, cierreVigente: Date): Date {
-  return new Date(Math.min(inicio.getTime() + duracionMinutos * 60_000, cierreVigente.getTime()));
+/** §11.5: el tiempo efectivo es el menor entre inicio + duración y el cierre. Con la duración y el cierre EFECTIVOS del estudiante (fase D). */
+export function limiteDelIntento(inicio: Date, duracionEfectivaMinutos: number, cierreDelEstudiante: Date): Date {
+  return new Date(Math.min(inicio.getTime() + duracionEfectivaMinutos * 60_000, cierreDelEstudiante.getTime()));
+}
+
+/**
+ * D-247: nuevo límite de un intento en curso tras una concesión aprobada, o null si no cambia: solo al alza y solo si el intento no ha
+ * vencido (uno vencido ya se cerró o se cerrará con su límite).
+ */
+export function limiteAmpliado(actual: Date, inicio: Date, duracionEfectivaMinutos: number, cierreDelEstudiante: Date, ahora: Date): Date | null {
+  if (intentoVencido(actual, ahora)) return null;
+  const nuevo = limiteDelIntento(inicio, duracionEfectivaMinutos, cierreDelEstudiante);
+  return nuevo.getTime() > actual.getTime() ? nuevo : null;
 }
 
 /** D-192: sin margen; con el instante igual al límite el intento ya venció. */
@@ -60,9 +91,9 @@ export function intentoVencido(limiteEn: Date, ahora: Date): boolean {
  */
 export const MARGEN_BARRIDO_MS = 35_000;
 
-/** Por qué se cierra un intento vencido: llegó el cierre general, o se agotó su duración. */
-export function origenDeCierreAutomatico(limiteEn: Date, cierreVigente: Date): OrigenFin {
-  return limiteEn.getTime() >= cierreVigente.getTime() ? 'cierre_general' : 'tiempo';
+/** Por qué se cierra un intento vencido: llegó su cierre (el efectivo del estudiante, fase D), o se agotó su duración. */
+export function origenDeCierreAutomatico(limiteEn: Date, cierreDelEstudiante: Date): OrigenFin {
+  return limiteEn.getTime() >= cierreDelEstudiante.getTime() ? 'cierre_general' : 'tiempo';
 }
 
 // ================================================================================ puntuación
@@ -246,8 +277,24 @@ export function estadoDeEstudiante(x: { calificacion: { noRendida: boolean } | n
   return x.pendientesDelUltimo > 0 ? 'por_revisar' : 'sin_calificar';
 }
 
-/** Bloqueos de la publicación de calificaciones (D-197, D-211, D-212), en el orden en que se informan. */
-export type BloqueoPublicacion = 'no-publicada' | 'ya-publicadas' | 'evaluacion-no-cerrada' | 'intentos-en-curso' | 'estudiantes-sin-calificar' | 'sin-calificaciones';
+/**
+ * Bloqueos de la publicación de calificaciones (D-197, D-211, D-212, D-254), en el orden en que se informan. `solicitudes-plazo-pendientes`:
+ * hay solicitudes de plazo sin resolver; `plazos-individuales-abiertos`: algún estudiante tiene un cierre efectivo futuro.
+ */
+export type BloqueoPublicacion =
+  | 'no-publicada'
+  | 'ya-publicadas'
+  | 'evaluacion-no-cerrada'
+  | 'solicitudes-plazo-pendientes'
+  | 'plazos-individuales-abiertos'
+  | 'intentos-en-curso'
+  | 'estudiantes-sin-calificar'
+  | 'sin-calificaciones';
+
+/** Cuántos de los cierres efectivos (uno por estudiante) están todavía por llegar. */
+export function cierresFuturos(cierresEfectivos: Date[], ahora: Date): number {
+  return cierresEfectivos.filter((c) => c.getTime() > ahora.getTime()).length;
+}
 
 export function bloqueoDePublicacion(x: {
   estado: EstadoEvaluacion;
@@ -256,10 +303,15 @@ export function bloqueoDePublicacion(x: {
   enCurso: number;
   sinCalificar: number;
   calificaciones: number;
+  /** D-254: solicitudes de plazo pendientes y estudiantes con cierre efectivo futuro (por omisión, ninguno). */
+  solicitudesPendientes?: number;
+  cierresEfectivosFuturos?: number;
 }): BloqueoPublicacion | null {
   if (x.estado !== 'publicada') return 'no-publicada';
   if (x.publicadasEn) return 'ya-publicadas';
   if (x.disponibilidad !== 'cerrada') return 'evaluacion-no-cerrada';
+  if ((x.solicitudesPendientes ?? 0) > 0) return 'solicitudes-plazo-pendientes';
+  if ((x.cierresEfectivosFuturos ?? 0) > 0) return 'plazos-individuales-abiertos';
   if (x.enCurso > 0) return 'intentos-en-curso';
   if (x.sinCalificar > 0) return 'estudiantes-sin-calificar';
   if (x.calificaciones === 0) return 'sin-calificaciones';
@@ -273,7 +325,7 @@ export interface PermisosEdicionEvaluacion {
   libre: boolean;
   /** Tras publicar, editar exige motivo (como D-156). */
   motivoObligatorio: boolean;
-  /** Fechas: solo antes de ser visible; después serán extensiones o reaperturas (fase D). */
+  /** Fechas: solo antes de ser visible; después son extensiones o reaperturas (fase D). */
   fechas: boolean;
   /** Preguntas, puntos, navegación y duración: antes de ser visible o sin intentos. */
   estructura: boolean;

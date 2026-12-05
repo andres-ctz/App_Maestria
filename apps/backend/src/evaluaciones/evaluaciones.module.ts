@@ -11,6 +11,7 @@ import { InstitucionalModule } from '../institucional/institucional.module.js';
 import { BancoService } from './banco.service.js';
 import { CalificacionesEvaluacionService } from './calificaciones.service.js';
 import { GestionEvaluacionesController, MisEvaluacionesController, TutorEvaluacionesController } from './evaluaciones.controller.js';
+import { GestionPlazosEvaluacionController, TutorPlazosEvaluacionController } from './plazos-evaluacion.controller.js';
 import { EstadisticasEvaluacionService } from './estadisticas.service.js';
 import { EvaluacionesService } from './evaluaciones.service.js';
 import { RendicionService } from './rendicion.service.js';
@@ -18,7 +19,8 @@ import { GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion } from
 
 /**
  * Evaluaciones en línea (§11): banco de preguntas, evaluaciones y rendición (fase A); preguntas abiertas con adjuntos, revisión
- * manual, calificación, «No rendida», publicación y bandeja «Por revisar» (fase B).
+ * manual, calificación, «No rendida», publicación y bandeja «Por revisar» (fase B); preguntas al azar y estadísticas (fase C); plazos
+ * (fase D: sus rutas; el servicio vive con `PlazosService`, que comparte aprobar, rechazar y cancelar).
  */
 @Module({
   imports: [
@@ -30,7 +32,7 @@ import { GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion } from
     ActividadesModule,
     MulterModule.registerAsync({ inject: [ConfigService], useFactory: (config: ConfigService) => opcionesMulter(config) }),
   ],
-  controllers: [TutorEvaluacionesController, MisEvaluacionesController, GestionEvaluacionesController],
+  controllers: [TutorEvaluacionesController, MisEvaluacionesController, GestionEvaluacionesController, TutorPlazosEvaluacionController, GestionPlazosEvaluacionController],
   providers: [BancoService, EvaluacionesService, RendicionService, CalificacionesEvaluacionService, EstadisticasEvaluacionService, RolesGuard, GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion, MensajeTamano, LimpiarTemporales],
 })
 export class EvaluacionesModule {}

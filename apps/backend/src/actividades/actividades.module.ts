@@ -5,6 +5,7 @@ import { ArchivosModule } from '../archivos/archivos.module.js';
 import { AuditoriaModule } from '../auditoria/auditoria.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { RolesGuard } from '../auth/roles.guard.js';
+import { PlazosEvaluacionService } from '../evaluaciones/plazos-evaluacion.service.js';
 import { InstitucionalModule } from '../institucional/institucional.module.js';
 import { ActividadesService } from './actividades.service.js';
 import { GestionActividadesController, MisActividadesController, TutorActividadesController } from './actividades.controller.js';
@@ -24,8 +25,10 @@ import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentaci
     MulterModule.registerAsync({ inject: [ConfigService], useFactory: (config: ConfigService) => opcionesMulter(config) }),
   ],
   controllers: [TutorActividadesController, MisActividadesController, GestionActividadesController, TutorPlazosController, GestionPlazosController],
-  providers: [ActividadesService, EntregasService, CalificacionesService, PlazosService, RolesGuard, GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentacion, MensajeTamano, LimpiarTemporales],
-  // La bandeja «Por revisar» de las evaluaciones (§11, D-216) une las entregas por revisar.
-  exports: [CalificacionesService],
+  providers: [ActividadesService, EntregasService, CalificacionesService, PlazosService, PlazosEvaluacionService, RolesGuard, GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentacion, MensajeTamano, LimpiarTemporales],
+  // La bandeja «Por revisar» de las evaluaciones (§11, D-216) une las entregas por revisar. Los plazos de las evaluaciones (D-245) comparten
+  // con los de las actividades las rutas de aprobar, rechazar y cancelar: `PlazosService` delega en `PlazosEvaluacionService`, y las rutas
+  // propias de las evaluaciones están en `EvaluacionesModule`.
+  exports: [CalificacionesService, PlazosEvaluacionService],
 })
 export class ActividadesModule {}

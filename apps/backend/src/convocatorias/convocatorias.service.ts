@@ -461,9 +461,10 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
       );
       // D-069: las matrículas vigentes pasan a Finalizada en la misma transacción del cierre.
       if (transicion === 'cerrar') await this.matriculas.finalizarVigentes(tx, id, actor.id, actor.direccionIp);
-      // D-179: al finalizar o cancelar el curso, las solicitudes de plazo pendientes de sus actividades las cancela el sistema.
+      // D-179: al finalizar o cancelar el curso, las solicitudes de plazo pendientes de sus actividades y evaluaciones (D-245) las cancela el sistema.
       if (transicion === 'cerrar' || transicion === 'cancelar') {
-        await cancelarPendientesPorSistema(tx, this.auditoria, { actividad: { asignatura: { curso: { convocatoriaId: id } } } }, new Date(), {
+        const delCurso = { asignatura: { curso: { convocatoriaId: id } } };
+        await cancelarPendientesPorSistema(tx, this.auditoria, { OR: [{ actividad: delCurso }, { evaluacion: delCurso }] }, new Date(), {
           actorId: actor.id,
           direccionIp: actor.direccionIp,
           razon: transicion === 'cerrar' ? 'Curso finalizado' : 'Curso cancelado',

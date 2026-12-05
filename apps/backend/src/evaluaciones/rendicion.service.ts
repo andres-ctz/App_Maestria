@@ -3,6 +3,7 @@ import { ConflictException, Injectable, Logger, PayloadTooLargeException, type O
 import { ArchivosService, type ArchivoRecibido } from '../archivos/archivos.service.js';
 import { FORMATOS_ENTREGA, type Formato } from '../archivos/validacion.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { concesionesDeEvaluaciones, concesionesDelSujeto, minutosDelSujeto, type ConcesionPlazo } from '../actividades/plazos.js';
 import { resumenDeCurso, type CursoResumenActividades } from '../actividades/vistas.js';
 import { fechaHoraVista, type FechaHoraVista } from '../comun/zona-horaria.js';
 import { estadoDeCurso } from '../cursos/estado.js';
@@ -17,9 +18,11 @@ import { finalizarIntento } from './cierre.js';
 import { OPCIONES_TX, type Tx } from './comun.js';
 import type { RespuestaDto } from './dto.js';
 import {
+  cierreEfectivo,
   configAdjuntos,
   correctasVisibles,
-  disponibilidadEvaluacion,
+  disponibilidadParaEstudiante,
+  duracionEfectiva,
   esAbierta,
   intentoVencido,
   limiteDelIntento,
@@ -53,10 +56,19 @@ export interface EvaluacionEstudianteResumen {
   id: string;
   titulo: string;
   asignatura: { id: string; nombre: string };
+  /** Con el cierre efectivo del estudiante (fase D, D-245). */
   disponibilidad: DisponibilidadEvaluacion;
   fechaApertura: FechaHoraVista;
+  /** Cierre que rige para el estudiante: el general vigente o el que se le concedió, el mayor. */
   fechaCierre: FechaHoraVista;
+  /** El cierre efectivo supera el original (reapertura o extensión). Sin motivo: el estudiante no lo ve (D-178). */
+  plazoExtendido: boolean;
+  /** Cierre original; solo si `plazoExtendido`. */
+  cierreOriginal: FechaHoraVista | null;
+  /** Duración que rige para el estudiante (la de la evaluación más sus minutos adicionales). */
   duracionMinutos: number;
+  /** Minutos adicionales concedidos al estudiante (0 si no tiene, D-246). */
+  tiempoAdicional: number;
   intentosMaximos: number;
   intentosUsados: number;
   navegacion: Navegacion;
@@ -283,9 +295,9 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       await leerEstadoBloqueando(tx, previo.evaluacion.asignatura.curso.convocatoriaId);
       await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${previo.evaluacionId} FOR SHARE`;
       await tx.$queryRaw`SELECT id FROM intentos_evaluacion WHERE id = ${intentoId} FOR UPDATE`;
-      const i = await tx.intentoEvaluacion.findUnique({ where: { id: intentoId }, select: { id: true, estado: true, limiteEn: true, evaluacion: { select: { cierreVigente: true } } } });
+      const i = await tx.intentoEvaluacion.findUnique({ where: { id: intentoId }, select: { id: true, evaluacionId: true, matriculaId: true, estado: true, limiteEn: true, evaluacion: { select: { cierreVigente: true } } } });
       if (!i || i.estado !== 'en_curso' || !intentoVencido(i.limiteEn, new Date(ahora.getTime() - margenMs))) return false;
-      await this.finalizar(tx, i.id, i.limiteEn, origenDeCierreAutomatico(i.limiteEn, i.evaluacion.cierreVigente), null);
+      await this.finalizar(tx, i.id, i.limiteEn, await this.origenAutomatico(tx, i), null);
       return true;
     }, OPCIONES_TX);
   }
@@ -322,12 +334,13 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     const evaluacionIds = validas.flatMap((m) => m.convocatoria.curso!.asignaturas.flatMap((a) => a.evaluaciones.map((e) => e.id)));
     const filas = evaluacionIds.length ? await this.prisma.evaluacion.findMany({ where: { id: { in: evaluacionIds } }, select: seleccionResumen(validas.map((m) => m.id)) }) : [];
     const porId = new Map(filas.map((f) => [f.id, f]));
+    const concesiones = await concesionesDeEvaluaciones(this.prisma, evaluacionIds, validas.map((m) => m.id));
     const cursos: MisEvaluacionesVista['cursos'] = [];
     for (const m of validas) {
       const curso = m.convocatoria.curso!;
       const evaluaciones: EvaluacionEstudianteResumen[] = [];
       for (const a of curso.asignaturas) {
-        for (const e of a.evaluaciones) evaluaciones.push(this.resumenDe(porId.get(e.id)!, m.id, m.convocatoria.estado, ahora));
+        for (const e of a.evaluaciones) evaluaciones.push(this.resumenDe(porId.get(e.id)!, m.id, m.convocatoria.estado, ahora, concesiones.get(e.id)));
       }
       cursos.push({ ...resumenDeCurso(curso.id, curso.nombre, m.convocatoria.estado), soloLectura: !admiteEntregas(m.convocatoria.estado), evaluaciones });
     }
@@ -421,7 +434,11 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
         return { intentoId: enCurso.id, retomado: true };
       }
       const usados = await tx.intentoEvaluacion.count({ where: { evaluacionId, matriculaId } });
-      const motivo = motivoSinInicio(disponibilidadEvaluacion(e, ahora), estadoConv, usados, e.intentosMaximos);
+      // Fase D: el cierre y la duración que rigen son los del estudiante (concesiones aprobadas a su matrícula).
+      const concesiones = (await concesionesDeEvaluaciones(tx, [evaluacionId], [matriculaId])).get(evaluacionId);
+      const sujeto = { matriculaId };
+      const fechas = concesionesDelSujeto(concesiones, sujeto);
+      const motivo = motivoSinInicio(disponibilidadParaEstudiante(e, fechas, ahora), estadoConv, usados, e.intentosMaximos);
       if (motivo) throw this.sinInicio(motivo);
 
       const filas = await tx.preguntaEvaluacion.findMany({
@@ -451,7 +468,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
           estudianteId: actor.id,
           numero: usados + 1,
           iniciadoEn: ahora,
-          limiteEn: limiteDelIntento(ahora, e.duracionMinutos, e.cierreVigente),
+          limiteEn: limiteDelIntento(ahora, duracionEfectiva(e.duracionMinutos, minutosDelSujeto(concesiones, sujeto)), cierreEfectivo(e, fechas)),
           puntosPosibles: sumarPuntos(elegidas.map((f) => num(f.puntos))),
         },
         select: { id: true, limiteEn: true },
@@ -483,7 +500,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       const { estadoConv, intento } = await this.contexto(tx, actor.id, intentoId);
       if (intento.estado !== 'en_curso') throw this.finalizado();
       if (intentoVencido(intento.limiteEn, recibidoEn)) {
-        await this.finalizar(tx, intentoId, intento.limiteEn, origenDeCierreAutomatico(intento.limiteEn, intento.evaluacion.cierreVigente), null);
+        await this.finalizar(tx, intentoId, intento.limiteEn, await this.origenAutomatico(tx, intento), null);
         return { cerrado: true as const };
       }
       this.exigirCurso(estadoConv);
@@ -530,7 +547,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       const { estadoConv, intento } = await this.contexto(tx, actor.id, intentoId);
       if (intento.estado !== 'en_curso') throw this.finalizado();
       if (intentoVencido(intento.limiteEn, recibidoEn)) {
-        await this.finalizar(tx, intentoId, intento.limiteEn, origenDeCierreAutomatico(intento.limiteEn, intento.evaluacion.cierreVigente), null);
+        await this.finalizar(tx, intentoId, intento.limiteEn, await this.origenAutomatico(tx, intento), null);
         return true;
       }
       this.exigirCurso(estadoConv);
@@ -558,7 +575,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       const { estadoConv, intento } = await this.contexto(tx, actor.id, intentoId);
       if (intento.estado !== 'en_curso') throw this.finalizado();
       if (intentoVencido(intento.limiteEn, recibidoEn)) {
-        await this.finalizar(tx, intentoId, intento.limiteEn, origenDeCierreAutomatico(intento.limiteEn, intento.evaluacion.cierreVigente), null);
+        await this.finalizar(tx, intentoId, intento.limiteEn, await this.origenAutomatico(tx, intento), null);
         return { cerrado: true as const };
       }
       this.exigirCurso(estadoConv);
@@ -634,7 +651,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
         const { estadoConv, intento } = await this.contexto(tx, actor.id, intentoId);
         if (intento.estado !== 'en_curso') throw this.finalizado();
         if (intentoVencido(intento.limiteEn, recibidoEn)) {
-          await this.finalizar(tx, intentoId, intento.limiteEn, origenDeCierreAutomatico(intento.limiteEn, intento.evaluacion.cierreVigente), null);
+          await this.finalizar(tx, intentoId, intento.limiteEn, await this.origenAutomatico(tx, intento), null);
           return true;
         }
         this.exigirCurso(estadoConv);
@@ -682,7 +699,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       const { estadoConv, intento } = await this.contexto(tx, actor.id, intentoId);
       if (intento.estado !== 'en_curso') throw this.finalizado();
       if (intentoVencido(intento.limiteEn, recibidoEn)) {
-        await this.finalizar(tx, intentoId, intento.limiteEn, origenDeCierreAutomatico(intento.limiteEn, intento.evaluacion.cierreVigente), null);
+        await this.finalizar(tx, intentoId, intento.limiteEn, await this.origenAutomatico(tx, intento), null);
         return true;
       }
       this.exigirCurso(estadoConv);
@@ -728,6 +745,12 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
 
   // ================================================================================ contexto y auxiliares
 
+  /** Por qué se cierra un intento vencido, con el cierre EFECTIVO de su estudiante (fase D): el cierre que le toca, o se agotó su duración. */
+  private async origenAutomatico(tx: Tx, i: { evaluacionId: string; matriculaId: string; limiteEn: Date; evaluacion: { cierreVigente: Date } }): Promise<OrigenFin> {
+    const concesiones = (await concesionesDeEvaluaciones(tx, [i.evaluacionId], [i.matriculaId])).get(i.evaluacionId);
+    return origenDeCierreAutomatico(i.limiteEn, cierreEfectivo(i.evaluacion, concesionesDelSujeto(concesiones, { matriculaId: i.matriculaId })));
+  }
+
   /** Convocatoria FOR SHARE → evaluación FOR SHARE → intento FOR UPDATE, SOLO del estudiante de la sesión (si no, 404). */
   private async contexto(tx: Tx, estudianteId: string, intentoId: string) {
     const previo = await tx.intentoEvaluacion.findFirst({
@@ -743,7 +766,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     await tx.$queryRaw`SELECT id FROM intentos_evaluacion WHERE id = ${intentoId} AND estudiante_id = ${estudianteId} FOR UPDATE`;
     const intento = await tx.intentoEvaluacion.findFirst({
       where: { id: intentoId, estudianteId },
-      select: { id: true, estado: true, limiteEn: true, preguntaActual: true, evaluacion: { select: { navegacion: true, cierreVigente: true } } },
+      select: { id: true, evaluacionId: true, matriculaId: true, estado: true, limiteEn: true, preguntaActual: true, evaluacion: { select: { navegacion: true, cierreVigente: true } } },
     });
     if (!intento) throw this.noExisteIntento();
     return { estadoConv, intento };
@@ -777,12 +800,18 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
 
   private async resumen(evaluacionId: string, matriculaId: string, estadoConv: EstadoConvocatoria, ahora: Date): Promise<EvaluacionEstudianteResumen> {
     const e = await this.prisma.evaluacion.findUniqueOrThrow({ where: { id: evaluacionId }, select: seleccionResumen([matriculaId]) });
-    return this.resumenDe(e, matriculaId, estadoConv, ahora);
+    const concesiones = (await concesionesDeEvaluaciones(this.prisma, [evaluacionId], [matriculaId])).get(evaluacionId);
+    return this.resumenDe(e, matriculaId, estadoConv, ahora, concesiones);
   }
 
-  private resumenDe(e: FilaResumenEstudiante, matriculaId: string, estadoConv: EstadoConvocatoria, ahora: Date): EvaluacionEstudianteResumen {
+  private resumenDe(e: FilaResumenEstudiante, matriculaId: string, estadoConv: EstadoConvocatoria, ahora: Date, concesiones: ConcesionPlazo[] | undefined): EvaluacionEstudianteResumen {
     const intentosPropios = e.intentos.filter((i) => i.matriculaId === matriculaId);
-    const disponibilidad = disponibilidadEvaluacion(e, ahora);
+    const sujeto = { matriculaId };
+    const fechas = concesionesDelSujeto(concesiones, sujeto);
+    const cierre = cierreEfectivo(e, fechas);
+    const minutos = minutosDelSujeto(concesiones, sujeto);
+    const plazoExtendido = cierre.getTime() > e.fechaCierre.getTime();
+    const disponibilidad = disponibilidadParaEstudiante(e, fechas, ahora);
     const enCurso = intentosPropios.find((i) => i.estado === 'en_curso' && !intentoVencido(i.limiteEn, ahora)) ?? null;
     // Un intento vencido todavía sin cerrar cuenta como usado: lo cierra el temporizador o la siguiente lectura.
     // D-213: la nota solo se conoce con las calificaciones publicadas.
@@ -794,8 +823,11 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       asignatura: e.asignatura,
       disponibilidad,
       fechaApertura: fechaHoraVista(e.fechaApertura),
-      fechaCierre: fechaHoraVista(e.cierreVigente),
-      duracionMinutos: e.duracionMinutos,
+      fechaCierre: fechaHoraVista(cierre),
+      plazoExtendido,
+      cierreOriginal: plazoExtendido ? fechaHoraVista(e.fechaCierre) : null,
+      duracionMinutos: duracionEfectiva(e.duracionMinutos, minutos),
+      tiempoAdicional: duracionEfectiva(0, minutos),
       intentosMaximos: e.intentosMaximos,
       intentosUsados: intentosPropios.length,
       navegacion: e.navegacion,
@@ -862,7 +894,9 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       },
     });
     const finalizado = i.estado === 'finalizado';
-    const d = disponibilidadEvaluacion(i.evaluacion, ahora);
+    // D-248: lo que el estudiante puede ver se recalcula con SU cierre efectivo.
+    const concesiones = finalizado ? (await concesionesDeEvaluaciones(this.prisma, [i.evaluacionId], [i.matriculaId])).get(i.evaluacionId) : undefined;
+    const d = disponibilidadParaEstudiante(i.evaluacion, concesionesDelSujeto(concesiones, { matriculaId: i.matriculaId }), ahora);
     const publicadas = finalizado && i.evaluacion.calificacionesPublicadasEn !== null;
     // D-205: con «al enviar» las correctas esperan a que ya no queden intentos posibles (se consulta solo si hace falta).
     let intentos = { usados: 0, maximos: i.evaluacion.intentosMaximos, enCurso: false };

@@ -1,5 +1,10 @@
 import {
   bloqueoDePublicacion,
+  cierreEfectivo,
+  cierresFuturos,
+  disponibilidadParaEstudiante,
+  duracionEfectiva,
+  limiteAmpliado,
   clasificarRespuesta,
   errorDeEstructura,
   ranking,
@@ -361,5 +366,88 @@ describe('resumen por pregunta y orden de «más errores / más aciertos»', () 
     const lista = Array.from({ length: 8 }, (_, i) => p(`p${i}`, i, 10 - i));
     expect(ranking(lista, 'errores')).toHaveLength(5);
     expect(ranking(lista, 'errores')[0]!.id).toBe('p0');
+  });
+});
+
+// ================================================================================ fase D: plazos (D-245…D-248, D-254)
+
+describe('plazos por estudiante (fase D)', () => {
+  const t = (iso: string) => new Date(iso);
+  const nuevo = t('2026-12-12T15:00:00Z');
+
+  it('cierreEfectivo: el mayor entre el cierre general y las fechas concedidas; nunca acorta (D-174)', () => {
+    expect(cierreEfectivo(publicada)).toEqual(cierre);
+    expect(cierreEfectivo(publicada, [])).toEqual(cierre);
+    expect(cierreEfectivo(publicada, [nuevo])).toEqual(nuevo);
+    expect(cierreEfectivo(publicada, [t('2026-12-11T10:00:00Z')])).toEqual(cierre);
+    expect(cierreEfectivo(publicada, [nuevo, t('2026-12-13T00:00:00Z'), t('2026-12-11T20:00:00Z')])).toEqual(t('2026-12-13T00:00:00Z'));
+  });
+
+  it('duracionEfectiva: suma la MAYOR concesión de tiempo, no todas (D-246)', () => {
+    expect(duracionEfectiva(30)).toBe(30);
+    expect(duracionEfectiva(30, [])).toBe(30);
+    expect(duracionEfectiva(30, [15])).toBe(45);
+    expect(duracionEfectiva(30, [15, 30, 10])).toBe(60);
+  });
+
+  it('disponibilidadParaEstudiante: con el cierre efectivo, el general ya cerrado no la cierra para quien tiene una concesión', () => {
+    const despuesDelCierre = t('2026-12-11T16:00:00Z');
+    expect(disponibilidadEvaluacion(publicada, despuesDelCierre)).toBe('cerrada');
+    expect(disponibilidadParaEstudiante(publicada, [], despuesDelCierre)).toBe('cerrada');
+    expect(disponibilidadParaEstudiante(publicada, [nuevo], despuesDelCierre)).toBe('abierta');
+    expect(disponibilidadParaEstudiante(publicada, [nuevo], t('2026-12-12T15:00:00Z'))).toBe('cerrada');
+    expect(disponibilidadParaEstudiante(publicada, [nuevo], t('2026-12-11T12:00:00Z'))).toBe('programada');
+    expect(disponibilidadParaEstudiante({ ...publicada, estado: 'borrador' }, [nuevo], despuesDelCierre)).toBe('borrador');
+  });
+
+  it('limiteDelIntento con la duración y el cierre efectivos; origen del cierre automático con el cierre efectivo', () => {
+    const inicio = t('2026-12-11T14:50:00Z');
+    // Sin concesión: el cierre general corta el intento (10 min de 30).
+    const sin = limiteDelIntento(inicio, duracionEfectiva(30), cierreEfectivo(publicada));
+    expect(sin).toEqual(cierre);
+    expect(origenDeCierreAutomatico(sin, cierreEfectivo(publicada))).toBe('cierre_general');
+    // Con la fecha concedida, el intento dura sus 30 minutos y se cierra por tiempo.
+    const con = limiteDelIntento(inicio, duracionEfectiva(30), cierreEfectivo(publicada, [nuevo]));
+    expect(con).toEqual(t('2026-12-11T15:20:00Z'));
+    expect(origenDeCierreAutomatico(con, cierreEfectivo(publicada, [nuevo]))).toBe('tiempo');
+    // Con tiempo extra de 15 minutos y cierre general más lejos: 45 minutos.
+    expect(limiteDelIntento(inicio, duracionEfectiva(30, [15]), cierreEfectivo(publicada, [nuevo]))).toEqual(t('2026-12-11T15:35:00Z'));
+    // El límite coincide con el cierre efectivo: cierre general.
+    expect(origenDeCierreAutomatico(nuevo, nuevo)).toBe('cierre_general');
+  });
+
+  it('limiteAmpliado (D-247): solo al alza y solo si el intento no venció', () => {
+    const inicio = t('2026-12-11T14:50:00Z');
+    const actual = cierre; // el cierre general cortaba el intento a las 15:00
+    const ahora = t('2026-12-11T14:55:00Z');
+    expect(limiteAmpliado(actual, inicio, 30, nuevo, ahora)).toEqual(t('2026-12-11T15:20:00Z'));
+    expect(limiteAmpliado(actual, inicio, 45, nuevo, ahora)).toEqual(t('2026-12-11T15:35:00Z'));
+    // Sin cambio o a la baja: nulo.
+    expect(limiteAmpliado(t('2026-12-11T15:20:00Z'), inicio, 30, nuevo, ahora)).toBeNull();
+    expect(limiteAmpliado(t('2026-12-11T15:40:00Z'), inicio, 30, nuevo, ahora)).toBeNull();
+    // Vencido (sin margen, D-192): no se amplía.
+    expect(limiteAmpliado(actual, inicio, 30, nuevo, cierre)).toBeNull();
+    expect(limiteAmpliado(actual, inicio, 30, nuevo, t('2026-12-11T15:01:00Z'))).toBeNull();
+  });
+
+  it('bloqueoDePublicacion con plazos (D-254): pendientes y cierres efectivos futuros, tras «cerrada» y antes de los intentos', () => {
+    const listo = { estado: 'publicada' as const, publicadasEn: null, disponibilidad: 'cerrada' as const, enCurso: 0, sinCalificar: 0, calificaciones: 3 };
+    expect(bloqueoDePublicacion(listo)).toBeNull();
+    expect(bloqueoDePublicacion({ ...listo, solicitudesPendientes: 0, cierresEfectivosFuturos: 0 })).toBeNull();
+    expect(bloqueoDePublicacion({ ...listo, solicitudesPendientes: 1 })).toBe('solicitudes-plazo-pendientes');
+    expect(bloqueoDePublicacion({ ...listo, cierresEfectivosFuturos: 2 })).toBe('plazos-individuales-abiertos');
+    expect(bloqueoDePublicacion({ ...listo, solicitudesPendientes: 1, cierresEfectivosFuturos: 1 })).toBe('solicitudes-plazo-pendientes');
+    expect(bloqueoDePublicacion({ ...listo, cierresEfectivosFuturos: 1, enCurso: 1 })).toBe('plazos-individuales-abiertos');
+    // Antes de eso mandan los bloqueos anteriores.
+    expect(bloqueoDePublicacion({ ...listo, disponibilidad: 'abierta', solicitudesPendientes: 1 })).toBe('evaluacion-no-cerrada');
+    expect(bloqueoDePublicacion({ ...listo, publicadasEn: new Date(), solicitudesPendientes: 1 })).toBe('ya-publicadas');
+    expect(bloqueoDePublicacion({ ...listo, estado: 'borrador', solicitudesPendientes: 1 })).toBe('no-publicada');
+  });
+
+  it('cierresFuturos cuenta los cierres posteriores al instante (el instante exacto ya no es futuro)', () => {
+    const ahora = t('2026-12-12T15:00:00Z');
+    expect(cierresFuturos([], ahora)).toBe(0);
+    expect(cierresFuturos([ahora, t('2026-12-12T14:59:59Z')], ahora)).toBe(0);
+    expect(cierresFuturos([t('2026-12-12T15:00:01Z'), t('2026-12-13T00:00:00Z'), ahora], ahora)).toBe(2);
   });
 });

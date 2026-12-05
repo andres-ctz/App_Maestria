@@ -7,13 +7,17 @@ import { leerEstadoBloqueando } from '../cursos/estructura.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
+import { PlazosEvaluacionService } from '../evaluaciones/plazos-evaluacion.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { OPCIONES_TX, foto } from './actividades.service.js';
 import type { ResolucionPlazoDto, SolicitudPlazoDto } from './dto.js';
 import { cancelarPendientesPorSistema, concesionesDeActividades, concesionesDelSujeto } from './plazos.js';
 import { disponibilidad, gestionPlazos, plazoEfectivo, type Disponibilidad, type ModalidadActividad } from './reglas.js';
-import { fechaHoraVista, resumenDeCurso, type CursoResumenActividades, type FechaHoraVista, type PersonaVista } from './vistas.js';
+import { nombreDe, seleccionPersona, seleccionSolicitud, vistaSolicitud, type SolicitudPlazoVista } from './plazos-vista.js';
+import { fechaHoraVista, resumenDeCurso, type CursoResumenActividades, type FechaHoraVista } from './vistas.js';
+
+export type { DestinatarioPlazoVista, SolicitudPlazoVista } from './plazos-vista.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -21,44 +25,6 @@ type Tx = Prisma.TransactionClient;
 export type QuienPlazos = { tipo: 'tutor'; usuarioId: string } | { tipo: 'gestion'; usuarioId: string; programas?: string[] };
 
 // ------------------------------------------------------------------------------- vistas
-
-export interface DestinatarioPlazoVista {
-  tipo: 'estudiante' | 'grupo';
-  matriculaId: string | null;
-  grupoId: string | null;
-  nombre: string;
-}
-
-export interface SolicitudPlazoVista {
-  id: string;
-  actividad: { id: string; titulo: string; asignaturaId: string; modalidad: ModalidadActividad };
-  asignatura: { id: string; nombre: string };
-  curso: CursoResumenActividades;
-  tipo: 'extension' | 'reapertura';
-  alcance: 'todos' | 'seleccionados';
-  nuevaFecha: FechaHoraVista;
-  motivo: string;
-  /** Concesión directa del coordinador o administrador. */
-  directa: boolean;
-  estado: 'pendiente' | 'aprobada' | 'rechazada' | 'cancelada';
-  solicitadoPor: PersonaVista;
-  solicitadoEn: FechaHoraVista;
-  resueltoPor: PersonaVista | null;
-  resueltoEn: FechaHoraVista | null;
-  motivoResolucion: string | null;
-  /** Plazo general vigente justo antes de aprobar. */
-  vencimientoAnterior: FechaHoraVista | null;
-  canceladaEn: FechaHoraVista | null;
-  origenCancelacion: 'usuario' | 'sistema' | null;
-  /** Vacío si el alcance es «todos». */
-  destinatarios: DestinatarioPlazoVista[];
-  /** La pidió quien consulta (solo ella puede cancelarla, y solo si está pendiente). */
-  propia: boolean;
-  /** Acciones permitidas hoy a quien consulta (D-173, D-179); los permisos reales los valida el backend al escribir. */
-  puedeCancelar: boolean;
-  puedeAprobar: boolean;
-  puedeRechazar: boolean;
-}
 
 export interface SujetoPlazoVista {
   tipo: 'estudiante' | 'grupo';
@@ -103,85 +69,6 @@ export interface ResultadoPlazo {
   solicitud: SolicitudPlazoVista;
   /** D-177: quien ya tiene «Sin entrega» sin publicar; si entrega, el tutor deberá recalificar. */
   avisos: string[];
-}
-
-const seleccionPersona = { nombres: true, apellidos: true, correo: true } as const;
-
-const seleccionSolicitud = {
-  id: true,
-  tipo: true,
-  alcance: true,
-  nuevaFecha: true,
-  motivo: true,
-  directa: true,
-  estado: true,
-  solicitadoPorId: true,
-  solicitadoEn: true,
-  resueltoEn: true,
-  motivoResolucion: true,
-  vencimientoAnterior: true,
-  canceladoEn: true,
-  origenCancelacion: true,
-  solicitadoPor: { select: seleccionPersona },
-  resueltoPor: { select: seleccionPersona },
-  actividad: {
-    select: {
-      id: true,
-      titulo: true,
-      asignaturaId: true,
-      modalidad: true,
-      asignatura: { select: { id: true, nombre: true, curso: { select: { id: true, nombre: true, convocatoria: { select: { estado: true } } } } } },
-    },
-  },
-  destinatarios: {
-    select: { matriculaId: true, grupoId: true, matricula: { select: { estudiante: { select: seleccionPersona } } }, grupo: { select: { nombre: true } } },
-  },
-} as const satisfies Prisma.SolicitudPlazoSelect;
-
-type FilaSolicitud = Prisma.SolicitudPlazoGetPayload<{ select: typeof seleccionSolicitud }>;
-
-const nombreDe = (p: { nombres: string; apellidos: string }) => `${p.apellidos} ${p.nombres}`;
-
-function vistaSolicitud(f: FilaSolicitud, usuarioId: string, gestion = false): SolicitudPlazoVista {
-  const a = f.actividad;
-  const estadoConv = a.asignatura.curso.convocatoria.estado;
-  const pendiente = f.estado === 'pendiente';
-  const propia = f.solicitadoPorId === usuarioId;
-  // D-179: En curso se pide, aprueba y rechaza; Suspendido solo permite rechazar (gestión) o cancelar la propia (tutor).
-  const enCurso = gestionPlazos(estadoConv) === 'gestion';
-  const suspendido = estadoDeCurso(estadoConv) === 'suspendido';
-  return {
-    id: f.id,
-    actividad: { id: a.id, titulo: a.titulo, asignaturaId: a.asignaturaId, modalidad: a.modalidad },
-    asignatura: { id: a.asignatura.id, nombre: a.asignatura.nombre },
-    curso: resumenDeCurso(a.asignatura.curso.id, a.asignatura.curso.nombre, a.asignatura.curso.convocatoria.estado),
-    tipo: f.tipo,
-    alcance: f.alcance,
-    nuevaFecha: fechaHoraVista(f.nuevaFecha),
-    motivo: f.motivo,
-    directa: f.directa,
-    estado: f.estado,
-    solicitadoPor: f.solicitadoPor,
-    solicitadoEn: fechaHoraVista(f.solicitadoEn),
-    resueltoPor: f.resueltoPor,
-    resueltoEn: f.resueltoEn ? fechaHoraVista(f.resueltoEn) : null,
-    motivoResolucion: f.motivoResolucion,
-    vencimientoAnterior: f.vencimientoAnterior ? fechaHoraVista(f.vencimientoAnterior) : null,
-    canceladaEn: f.canceladoEn ? fechaHoraVista(f.canceladoEn) : null,
-    origenCancelacion: f.origenCancelacion,
-    destinatarios: f.destinatarios
-      .map((d) => ({
-        tipo: d.grupoId ? ('grupo' as const) : ('estudiante' as const),
-        matriculaId: d.matriculaId,
-        grupoId: d.grupoId,
-        nombre: d.grupo?.nombre ?? (d.matricula ? nombreDe(d.matricula.estudiante) : '—'),
-      }))
-      .sort((x, y) => x.nombre.localeCompare(y.nombre, 'es')),
-    propia,
-    puedeCancelar: !gestion && pendiente && propia && (enCurso || suspendido),
-    puedeAprobar: gestion && pendiente && !propia && enCurso,
-    puedeRechazar: gestion && pendiente && !propia && (enCurso || suspendido),
-  };
 }
 
 /** Actividad releída con los bloqueos tomados. */
@@ -235,6 +122,7 @@ export class PlazosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly evaluaciones: PlazosEvaluacionService,
   ) {}
 
   // ================================================================================ consulta
@@ -307,8 +195,10 @@ export class PlazosService {
 
   /** Solicitudes de los programas que la administración alcanza, de la más reciente a la más antigua; filtra por estado. */
   async listar(programas: string[] | undefined, estado?: 'pendiente' | 'aprobada' | 'rechazada' | 'cancelada', usuarioId = ''): Promise<{ solicitudes: SolicitudPlazoVista[] }> {
+    // D-245: una solicitud apunta a una actividad O a una evaluación; el programa se filtra por la que tenga.
+    const delPrograma = programas ? { asignatura: { curso: { convocatoria: { programaId: { in: programas } } } } } : undefined;
     const filas = await this.prisma.solicitudPlazo.findMany({
-      where: { ...(estado ? { estado } : {}), ...(programas ? { actividad: { asignatura: { curso: { convocatoria: { programaId: { in: programas } } } } } } : {}) },
+      where: { ...(estado ? { estado } : {}), ...(delPrograma ? { OR: [{ actividad: delPrograma }, { evaluacion: delPrograma }] } : {}) },
       select: seleccionSolicitud,
       orderBy: estado === 'pendiente' ? [{ solicitadoEn: 'asc' }, { id: 'asc' }] : [{ solicitadoEn: 'desc' }, { id: 'asc' }],
       take: 500,
@@ -342,9 +232,10 @@ export class PlazosService {
 
   /** Solo la propia y solo si sigue pendiente. */
   async cancelar(actor: Actor, solicitudId: string, ahora: Date = new Date()): Promise<ResultadoPlazo> {
+    if (await this.evaluaciones.esDeEvaluacion(solicitudId)) return this.evaluaciones.cancelar(actor, solicitudId, ahora);
     await this.prisma.$transaction(async (tx) => {
       const previa = await tx.solicitudPlazo.findUnique({ where: { id: solicitudId }, select: { actividadId: true } });
-      if (!previa) throw noEncontrado('La solicitud no existe.');
+      if (!previa?.actividadId) throw noEncontrado('La solicitud no existe.');
       await this.contexto(tx, previa.actividadId, { tipo: 'tutor', usuarioId: actor.id }, 'share', 'La solicitud no existe.', true);
       const s = await this.solicitudBloqueada(tx, solicitudId);
       if (s.solicitadoPorId !== actor.id) throw noEncontrado('La solicitud no existe.');
@@ -362,11 +253,14 @@ export class PlazosService {
 
   /** D-168, D-174: se aprueba tal cual se pidió. D-173: no la resuelve quien la pidió. */
   async aprobar(actor: Actor, programas: string[] | undefined, solicitudId: string, dto: ResolucionPlazoDto, ahora: Date = new Date()): Promise<ResultadoPlazo> {
+    if (await this.evaluaciones.esDeEvaluacion(solicitudId)) return this.evaluaciones.aprobar(actor, programas, solicitudId, dto, ahora);
     const motivoResolucion = textoOpcional(dto.motivo) ?? null;
     const avisos = await this.prisma.$transaction(async (tx) => {
       const { actividad, solicitud, convocatoriaId, fechaFinCurso } = await this.contextoDeSolicitud(tx, solicitudId, { tipo: 'gestion', usuarioId: actor.id, programas });
       this.exigirPendiente(solicitud, actor);
       this.exigirPlazoAbierto(actividad, ahora);
+      // Imposible por las restricciones de la base (una actividad nunca tiene «más tiempo» ni solicitudes sin fecha); acota los tipos.
+      if (solicitud.tipo === 'tiempo' || !solicitud.nuevaFecha) throw conflicto('solicitud-invalida', 'La solicitud no corresponde a una actividad.');
       const peticion: Peticion = { tipo: solicitud.tipo, alcance: solicitud.alcance, nuevaFecha: solicitud.nuevaFecha, motivo: solicitud.motivo, matriculaIds: solicitud.destinatarios.flatMap((d) => (d.matriculaId ? [d.matriculaId] : [])), grupoIds: solicitud.destinatarios.flatMap((d) => (d.grupoId ? [d.grupoId] : [])) };
       // Los destinatarios se bloquean otra vez (FOR SHARE): un envío o un retiro en curso espera a esta transacción.
       const dest = await this.bloquearDestinatariosGuardados(tx, actividad, convocatoriaId, peticion);
@@ -394,6 +288,7 @@ export class PlazosService {
 
   /** El motivo es obligatorio. D-173: no la resuelve quien la pidió. */
   async rechazar(actor: Actor, programas: string[] | undefined, solicitudId: string, dto: ResolucionPlazoDto, ahora: Date = new Date()): Promise<ResultadoPlazo> {
+    if (await this.evaluaciones.esDeEvaluacion(solicitudId)) return this.evaluaciones.rechazar(actor, programas, solicitudId, dto, ahora);
     const motivoResolucion = textoOpcional(dto.motivo) ?? null;
     if (!motivoResolucion || motivoResolucion.length < 3) throw solicitudIncorrecta('motivo-obligatorio', 'Escribe el motivo del rechazo.');
     await this.prisma.$transaction(async (tx) => {
@@ -523,7 +418,7 @@ export class PlazosService {
   /** Para aprobar o rechazar: la actividad (FOR UPDATE) y la solicitud releída FOR UPDATE. */
   private async contextoDeSolicitud(tx: Tx, solicitudId: string, quien: QuienPlazos, permitirSuspendido = false) {
     const previa = await tx.solicitudPlazo.findUnique({ where: { id: solicitudId }, select: { actividadId: true } });
-    if (!previa) throw noEncontrado('La solicitud no existe.');
+    if (!previa?.actividadId) throw noEncontrado('La solicitud no existe.');
     const ctx = await this.contexto(tx, previa.actividadId, quien, 'update', 'La solicitud no existe.', permitirSuspendido);
     const bloqueada = await this.solicitudBloqueada(tx, solicitudId);
     const solicitud = await tx.solicitudPlazo.findUniqueOrThrow({

@@ -265,5 +265,6 @@ Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Ma
 | D-256 | 04/12/2026 | Con las calificaciones publicadas no se pueden subir los intentos permitidos (409) | Planificación de la fase D de §11 (§11.9, D-197) | Claude (provisional) | Provisional |
 | D-257 | 04/12/2026 | Se puede extender a quien tiene «No rendida» en borrador, con aviso; si rinde, el tutor recalifica con motivo | Planificación de la fase D de §11 (D-177) | Claude (provisional) | Provisional |
 | D-258 | 04/12/2026 | Si un destinatario ya agotó sus intentos, se avisa (no se rechaza): no podrá rendir sin más intentos | Planificación de la fase D de §11 (§11.9) | Claude (provisional) | Provisional |
+| D-259 | 04/12/2026 | Aprobar una reapertura o extensión para todos también amplía, solo al alza y si no han vencido, los intentos en curso cuyo límite era el cierre anterior; cada ampliación se audita | Implementación de la fase D de §11 (D-247) | Claude (provisional) | Provisional |
 
 Las discrepancias con el v0.2 que siguen abiertas están en [[Decisiones pendientes]].
