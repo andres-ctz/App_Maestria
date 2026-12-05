@@ -382,13 +382,20 @@ Decisiones D-233…D-261 (provisionales de Claude). Con esto §11 queda completo
 - **Verificado en el navegador** (05/12/2026): estadísticas de una evaluación publicada; grupo al azar creado, publicado y rendido (2 de 3 preguntas a 5 pts) con la etiqueta en la revisión; extensión pedida por la tutora, aprobada por el administrador, vista por la estudiante y bloqueando la publicación; invalidación (foco al título del diálogo) y sustituta enlazada; aviso de invalidación para la estudiante.
 - **Sin verificar en el navegador:** «Más tiempo» con un intento en curso, reapertura para todos, estadísticas de gestión y 320 px de las pantallas de plazos; cubiertos por pruebas y revisión.
 
-## Calificaciones y ponderaciones, fases A y B (módulo 12) — 05/12/2026
-Decisiones D-262…D-273 (provisionales). Pendientes del Documento sin resolver: redistribución de puntos liberados (P1), promedio final del curso (P2), nota mínima por programa (P3), papel del coordinador (P4) y recuperaciones (P5).
-- **Administración (/calificaciones):** pestaña «Plantillas» con editor de categorías y suma en vivo; activar solo si suman 100. Plan de cada asignatura desde /cursos/[id] («Plan de calificación»).
-- **Tutor (/tutor/calificaciones):** plan por asignatura: plantilla, categorías con medidor, ponderar actividades y evaluaciones, editar y retirar (motivo con notas publicadas), propuesta para la sustituta y aviso de puntos liberados.
+## Calificaciones y ponderaciones (módulo 12) — 05/12/2026
+Decisiones D-262…D-277 (provisionales). Pendientes del Documento sin resolver: redistribución de puntos liberados (P1), promedio final del curso (P2), nota mínima por programa (P3, una sola función `notaMinimaPara`), papel del coordinador (P4: sin acceso) y recuperaciones (P5). El reporte PDF se aplaza (D-270).
+- **Administración (/calificaciones):** «Plantillas» (editor con suma en vivo; activar solo si suman 100), «Planes por asignatura» (desde /cursos/[id], «Plan de calificación») y «Cierres por curso» (cerrar y publicar en lote). En el plan de cada asignatura: calificaciones provisionales, condiciones para cerrar, cerrar, reabrir con motivo, publicar (irreversible) e historial de versiones.
+- **Tutor (/tutor/calificaciones):** plan por asignatura (plantilla, categorías con medidor, ponderar, editar y retirar, propuesta para la sustituta, aviso de puntos liberados), calificaciones provisionales e historial; solo lectura con la asignatura cerrada o publicada (D-166, D-274).
+- **Estudiante (/estudiante/calificaciones):** notas finales publicadas con detalle por elemento; asignaturas pendientes de publicación; promedio del curso «pendiente de definición institucional».
+- **Revisión completa del módulo** (backend y frontend) hecha el 05/12/2026 y sus arreglos aplicados (commits acab350 y 933c371).
+- **Verificado en el navegador** (05/12/2026): plantilla creada y activada por el administrador; plantilla asignada por la tutora; ponderación 60/40 con validación de categoría agotada; nota provisional exacta (80,50 × 0,6 + 87,50 × 0,4 = 83,30, «Aprueba»); condiciones de cierre bloqueando por «Por revisar» y plazos abiertos; vista de la estudiante con todo pendiente y el promedio sin calcular. Dos fallos encontrados y corregidos (aviso falso de solo lectura sin plan; categoría propuesta agotada).
+- **Sin verificar en el navegador:** cerrar, reabrir y publicar de punta a punta (bloqueados por las condiciones de los datos locales) y el lote por curso; cubiertos por 50+ pruebas de integración (41 puntos del bloqueo D-166, carrera cerrar/calificar).
+
+## Seguimiento académico y riesgos (módulo 13) — en curso
+Decisiones D-278…D-288 (provisionales). El nivel de riesgo depende de un pendiente del Documento (§23: umbrales y criterios): no se calcula; se muestra «Pendiente de definición institucional». Fase A (backend de bitácora y compromisos) hecha: commit 9dbd6c5.
 
 ## Siguiente paso
-Módulo 12, fases C (cálculo provisional y condiciones de cierre), D (cierre y versiones), E (publicación y vista del estudiante); la F (PDF) se aplaza (D-270). Al terminar, revisión completa del módulo.
+Módulo 13: fases B (frontend de la bitácora), C (indicadores), D (indicadores en pantallas y retirada de datos de ejemplo del panel) y E (riesgo preparado e inactivo); revisión completa al final.
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
