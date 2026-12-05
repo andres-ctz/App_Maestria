@@ -295,5 +295,6 @@ Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Ma
 | D-286 | 05/12/2026 | Los indicadores se calculan al consultar y no se guardan; la frecuencia del cálculo del riesgo sigue pendiente (§23) | Planificación del módulo 13 (seguimiento académico y riesgos) (§13.2, §23) | Claude (provisional) | Provisional |
 | D-287 | 05/12/2026 | Se auditan las anulaciones y los cambios de estado de compromisos; crear registros no se audita aparte (las tablas son el historial) | Planificación del módulo 13 (seguimiento académico y riesgos) (§16.2) | Claude (provisional) | Provisional |
 | D-288 | 05/12/2026 | Hasta que exista el módulo 14, los vencimientos de compromisos se muestran en pantalla sin notificaciones | Planificación del módulo 13 (seguimiento académico y riesgos) (§13.1, §14) | Claude (provisional) | Provisional |
+| D-289 | 05/12/2026 | En el resumen de seguimiento, «postulaciones en proceso» son las recibidas, en revisión, pendientes de corrección y validadas; «entregas por revisar» aplica el criterio de la bandeja (D-216) a actividades publicadas | Implementación del módulo 13, fase C (§13.2) | Claude (provisional) | Provisional |
 
 Las discrepancias con el v0.2 que siguen abiertas están en [[Decisiones pendientes]].

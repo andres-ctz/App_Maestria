@@ -10,11 +10,15 @@ import { ArchivosService } from '../archivos/archivos.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { localEnZona } from '../comun/zona-horaria.js';
+import { CalculoCalificacionesService } from '../calificaciones/calculo.service.js';
+import { PlanesCalificacionService, type Quien } from '../calificaciones/planes.service.js';
+import { PlantillasCalificacionService } from '../calificaciones/plantillas.service.js';
 import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { TutoresService } from '../cursos/tutores.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GestionSeguimientoController, MiSeguimientoController, TutorSeguimientoController } from './seguimiento.controller.js';
+import { IndicadoresService } from './indicadores.service.js';
 import { SeguimientoService } from './seguimiento.service.js';
 
 /**
@@ -29,12 +33,15 @@ describeBd('Seguimiento académico (base local)', () => {
   let convocatorias: ConvocatoriasService;
   let tutoresSrv: TutoresService;
   let servicio: SeguimientoService;
+  let plantillas: PlantillasCalificacionService;
+  let planes: PlanesCalificacionService;
   let carpeta: string;
   let admin: { id: string; direccionIp: string };
-  const base: { facultadId?: string; programaId?: string; otroProgramaId?: string; periodoId?: string } = {};
+  const base: { facultadId?: string; programaId?: string; otroProgramaId?: string; programaResumenId?: string; periodoId?: string } = {};
   const sufijo = randomBytes(4).toString('hex');
   const fijos: string[] = [];
   const postulacionesCreadas: string[] = [];
+  const plantillasCreadas: string[] = [];
   let contador = 0;
   const DIA = 24 * 3_600_000;
 
@@ -149,7 +156,9 @@ describeBd('Seguimiento académico (base local)', () => {
     tutoresSrv = new TutoresService(prisma, auditoria);
     const archivos = new ArchivosService(config, auditoria);
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, new MatriculasService(prisma, auditoria, archivos, config));
-    servicio = new SeguimientoService(prisma, auditoria);
+    plantillas = new PlantillasCalificacionService(prisma, auditoria);
+    planes = new PlanesCalificacionService(prisma, auditoria);
+    servicio = new SeguimientoService(prisma, auditoria, new IndicadoresService(prisma, new CalculoCalificacionesService(prisma)));
 
     const facultad = await prisma.facultad.create({ data: { codigo: `ZS${sufijo}`, nombre: 'Facultad de integración (seguimiento)' }, select: { id: true } });
     base.facultadId = facultad.id;
@@ -157,6 +166,8 @@ describeBd('Seguimiento académico (base local)', () => {
     base.programaId = programa.id;
     const otro = await prisma.programa.create({ data: { codigo: `ZT${sufijo}`, nombre: 'Otro programa de integración (seguimiento)', facultadId: facultad.id, modalidad: 'virtual' }, select: { id: true } });
     base.otroProgramaId = otro.id;
+    const resumen = await prisma.programa.create({ data: { codigo: `ZU${sufijo}`, nombre: 'Programa de integración (resumen de seguimiento)', facultadId: facultad.id, modalidad: 'virtual' }, select: { id: true } });
+    base.programaResumenId = resumen.id;
     const periodo = await prisma.periodoAcademico.create({
       data: { codigo: `ZS${sufijo}`, nombre: 'Período de integración (seguimiento)', fechaInicio: new Date('2026-09-01T00:00:00Z'), fechaFin: new Date('2027-08-01T00:00:00Z') },
       select: { id: true },
@@ -164,26 +175,60 @@ describeBd('Seguimiento académico (base local)', () => {
     base.periodoId = periodo.id;
     await prisma.programaPeriodo.create({ data: { programaId: programa.id, periodoId: periodo.id } });
     await prisma.programaPeriodo.create({ data: { programaId: otro.id, periodoId: periodo.id } });
+    await prisma.programaPeriodo.create({ data: { programaId: resumen.id, periodoId: periodo.id } });
   });
 
   afterAll(async () => {
     if (!prisma) return;
     try {
-      const programas = [base.programaId, base.otroProgramaId].filter((x): x is string => !!x);
+      const programas = [base.programaId, base.otroProgramaId, base.programaResumenId].filter((x): x is string => !!x);
       const convocatoriasIds = (await prisma.convocatoria.findMany({ where: { programaId: { in: programas } }, select: { id: true } })).map((c) => c.id);
       const cursosIds = (await prisma.curso.findMany({ where: { convocatoriaId: { in: convocatoriasIds } }, select: { id: true } })).map((c) => c.id);
       const asignaturasIds = (await prisma.asignatura.findMany({ where: { cursoId: { in: cursosIds } }, select: { id: true } })).map((a) => a.id);
       const mats = await prisma.matricula.findMany({ where: { convocatoriaId: { in: convocatoriasIds } }, select: { id: true, comprobanteId: true } });
       const matIds = mats.map((m) => m.id);
+      const planesIds = (await prisma.planCalificacion.findMany({ where: { asignaturaId: { in: asignaturasIds } }, select: { id: true } })).map((p) => p.id);
+      const ponderacionesIds = (await prisma.ponderacion.findMany({ where: { planId: { in: planesIds } }, select: { id: true } })).map((p) => p.id);
+      const actividadesIds = (await prisma.actividad.findMany({ where: { asignaturaId: { in: asignaturasIds } }, select: { id: true } })).map((a) => a.id);
+      const evaluacionesIds = (await prisma.evaluacion.findMany({ where: { asignaturaId: { in: asignaturasIds } }, select: { id: true } })).map((a) => a.id);
+      const intentosEntregaIds = (await prisma.intentoEntrega.findMany({ where: { entrega: { actividadId: { in: actividadesIds } } }, select: { id: true } })).map((x) => x.id);
+      const calificacionesIds = (await prisma.calificacion.findMany({ where: { entrega: { actividadId: { in: actividadesIds } } }, select: { id: true } })).map((x) => x.id);
+      const calificacionesEvIds = (await prisma.calificacionEvaluacion.findMany({ where: { evaluacionId: { in: evaluacionesIds } }, select: { id: true } })).map((x) => x.id);
       await paso(() =>
         prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT set_config('app.limpieza_pruebas', 'si', true)`;
+          await tx.resultadoCierre.deleteMany({ where: { cierre: { asignaturaId: { in: asignaturasIds } } } });
+          await tx.cierreCalificacion.deleteMany({ where: { asignaturaId: { in: asignaturasIds } } });
+          await tx.destinatarioPlazo.deleteMany({ where: { OR: [{ actividadId: { in: actividadesIds } }, { evaluacionId: { in: evaluacionesIds } }] } });
+          await tx.solicitudPlazo.deleteMany({ where: { OR: [{ actividadId: { in: actividadesIds } }, { evaluacionId: { in: evaluacionesIds } }] } });
+          await tx.versionPonderacion.deleteMany({ where: { ponderacionId: { in: ponderacionesIds } } });
+          await tx.ponderacion.deleteMany({ where: { id: { in: ponderacionesIds } } });
+          await tx.categoriaPlan.deleteMany({ where: { planId: { in: planesIds } } });
+          await tx.planCalificacion.deleteMany({ where: { id: { in: planesIds } } });
+          await tx.integranteCalificacion.deleteMany({ where: { calificacionId: { in: calificacionesIds } } });
+          await tx.versionCalificacion.deleteMany({ where: { calificacionId: { in: calificacionesIds } } });
+          await tx.calificacion.deleteMany({ where: { id: { in: calificacionesIds } } });
+          await tx.integranteIntento.deleteMany({ where: { intentoId: { in: intentosEntregaIds } } });
+          await tx.intentoEntrega.deleteMany({ where: { id: { in: intentosEntregaIds } } });
+          await tx.entrega.deleteMany({ where: { actividadId: { in: actividadesIds } } });
+          await tx.versionCalificacionEvaluacion.deleteMany({ where: { calificacionId: { in: calificacionesEvIds } } });
+          await tx.calificacionEvaluacion.deleteMany({ where: { id: { in: calificacionesEvIds } } });
+          await tx.intentoEvaluacion.deleteMany({ where: { evaluacionId: { in: evaluacionesIds } } });
+          await tx.versionEvaluacion.deleteMany({ where: { evaluacionId: { in: evaluacionesIds } } });
+          await tx.evaluacion.updateMany({ where: { id: { in: evaluacionesIds } }, data: { sustituyeAId: null } });
+          await tx.evaluacion.deleteMany({ where: { id: { in: evaluacionesIds } } });
+          await tx.versionActividad.deleteMany({ where: { actividadId: { in: actividadesIds } } });
+          await tx.actividad.deleteMany({ where: { id: { in: actividadesIds } } });
+          await tx.pertenenciaGrupo.deleteMany({ where: { conjunto: { asignaturaId: { in: asignaturasIds } } } });
+          await tx.grupo.deleteMany({ where: { conjunto: { asignaturaId: { in: asignaturasIds } } } });
+          await tx.conjuntoGrupos.deleteMany({ where: { asignaturaId: { in: asignaturasIds } } });
           await tx.historialCompromiso.deleteMany({ where: { compromiso: { matriculaId: { in: matIds } } } });
           await tx.compromiso.deleteMany({ where: { matriculaId: { in: matIds } } });
           await tx.registroSeguimiento.deleteMany({ where: { matriculaId: { in: matIds }, reemplazaAId: { not: null } } });
           await tx.registroSeguimiento.deleteMany({ where: { matriculaId: { in: matIds } } });
         }),
       );
+      await paso(() => prisma.plantillaCalificacion.deleteMany({ where: { id: { in: plantillasCreadas } } }));
       await paso(() => prisma.asignacionTutor.deleteMany({ where: { cursoId: { in: cursosIds } } }));
       await paso(() => prisma.historialMatricula.deleteMany({ where: { matriculaId: { in: matIds } } }));
       await paso(() => prisma.matricula.deleteMany({ where: { id: { in: matIds } } }));
@@ -200,6 +245,20 @@ describeBd('Seguimiento académico (base local)', () => {
       if (base.periodoId) await paso(() => prisma.periodoAcademico.deleteMany({ where: { id: base.periodoId } }));
       await paso(() => prisma.programa.deleteMany({ where: { id: { in: programas } } }));
       if (base.facultadId) await paso(() => prisma.facultad.deleteMany({ where: { id: base.facultadId } }));
+      // La limpieza debe haberlo borrado todo: si algo queda, la suite falla.
+      const restos = {
+        facultad: base.facultadId ? await prisma.facultad.count({ where: { id: base.facultadId } }) : 0,
+        programas: await prisma.programa.count({ where: { id: { in: programas } } }),
+        actividades: await prisma.actividad.count({ where: { id: { in: actividadesIds } } }),
+        evaluaciones: await prisma.evaluacion.count({ where: { id: { in: evaluacionesIds } } }),
+        entregas: await prisma.entrega.count({ where: { actividadId: { in: actividadesIds } } }),
+        cierres: await prisma.cierreCalificacion.count({ where: { asignaturaId: { in: asignaturasIds } } }),
+        planes: await prisma.planCalificacion.count({ where: { id: { in: planesIds } } }),
+        plantillas: await prisma.plantillaCalificacion.count({ where: { id: { in: plantillasCreadas } } }),
+        conjuntos: await prisma.conjuntoGrupos.count({ where: { asignaturaId: { in: asignaturasIds } } }),
+        matriculas: await prisma.matricula.count({ where: { id: { in: matIds } } }),
+      };
+      if (Object.values(restos).some((n) => n > 0)) throw new Error(`La limpieza dejó datos de prueba: ${JSON.stringify(restos)}`);
     } finally {
       if (carpeta) await rm(carpeta, { recursive: true, force: true });
       await prisma.$disconnect();
@@ -499,6 +558,282 @@ describeBd('Seguimiento académico (base local)', () => {
       expect(await insertar('r5', e.cursoId, 'observacion', null, null, new Date().toISOString())).toBeNull();
       // La corrección solo reemplaza un registro anulado de la misma matrícula.
       expect(await sqlFalla(`INSERT INTO registros_seguimiento (id, matricula_id, curso_id, autor_id, tipo, fecha_contacto, descripcion, reemplaza_a_id) VALUES ($1, $2, $3, $4, 'observacion', now(), 'Corrección', $5)`, `r6-${sufijo}`, m, e.cursoId, e.tutor.id, `r5-${sufijo}`)).toMatch(/reemplazar un registro anulado/);
+    });
+  });
+  // ------------------------------------------------------------------ indicadores (§13.2; D-285, D-286)
+
+  describe('indicadores factuales', () => {
+    const tutorQuien = (e: Escenario): Quien => ({ tipo: 'tutor', usuarioId: e.tutor.id });
+
+    const actividad = (e: Escenario, asignaturaId: string, extra: Record<string, unknown> = {}) => {
+      const vence = (extra.vence as Date | undefined) ?? new Date(Date.now() - 2 * DIA);
+      return prisma.actividad.create({
+        data: {
+          asignaturaId,
+          titulo: `Tarea ${++contador}`,
+          fechaPublicacion: new Date(Date.now() - 10 * DIA),
+          fechaVencimiento: vence,
+          vencimientoVigente: vence,
+          intentosMaximos: 1,
+          modalidad: 'individual',
+          creadoPorId: e.tutor.id,
+          estado: 'publicada',
+          ...(extra.datos as object),
+        },
+        select: { id: true },
+      });
+    };
+    const evaluacion = (e: Escenario, asignaturaId: string, cierre = new Date(Date.now() - 2 * DIA)) =>
+      prisma.evaluacion.create({
+        data: {
+          asignaturaId,
+          titulo: `Examen ${++contador}`,
+          fechaPublicacion: new Date(Date.now() - 6 * DIA),
+          fechaApertura: new Date(Date.now() - 5 * DIA),
+          fechaCierre: cierre,
+          cierreVigente: cierre,
+          duracionMinutos: 30,
+          intentosMaximos: 1,
+          creadoPorId: e.tutor.id,
+          estado: 'publicada',
+        },
+        select: { id: true },
+      });
+    const publicar = (tabla: 'actividad' | 'evaluacion', id: string, e: Escenario) =>
+      tabla === 'actividad'
+        ? prisma.actividad.update({ where: { id }, data: { calificacionesPublicadasEn: new Date(), calificacionesPublicadasPorId: e.tutor.id } })
+        : prisma.evaluacion.update({ where: { id }, data: { calificacionesPublicadasEn: new Date(), calificacionesPublicadasPorId: e.tutor.id } });
+    /** Entrega individual con un intento enviado; con `nota`, calificada. */
+    const entregar = async (e: Escenario, actividadId: string, est: { matriculaId: string; estudianteId: string }, nota?: number) => {
+      const entrega = await prisma.entrega.create({ data: { actividadId, modalidad: 'individual', matriculaId: est.matriculaId }, select: { id: true } });
+      const intento = await prisma.intentoEntrega.create({
+        data: { entregaId: entrega.id, numero: 1, enviadoEn: new Date(Date.now() - 3 * DIA), enviadoPorId: est.estudianteId, matriculaEnviaId: est.matriculaId, plazoAplicado: new Date(Date.now() - 2 * DIA) },
+        select: { id: true },
+      });
+      if (nota !== undefined) {
+        const c = await prisma.calificacion.create({ data: { entregaId: entrega.id, intentoId: intento.id, notaOriginal: nota, nota, calificadoPorId: e.tutor.id }, select: { id: true } });
+        await prisma.integranteCalificacion.create({ data: { calificacionId: c.id, matriculaId: est.matriculaId } });
+      }
+    };
+    const rendir = async (e: Escenario, evaluacionId: string, est: { matriculaId: string; estudianteId: string }, nota: number) => {
+      const intento = await prisma.intentoEvaluacion.create({
+        data: { evaluacionId, matriculaId: est.matriculaId, estudianteId: est.estudianteId, numero: 1, iniciadoEn: new Date(Date.now() - 4 * DIA), limiteEn: new Date(Date.now() - 3 * DIA), estado: 'finalizado', finalizadoEn: new Date(Date.now() - 3 * DIA), origenFin: 'estudiante', puntosPosibles: 10, puntosObtenidos: 9, notaAutomatica: nota },
+        select: { id: true },
+      });
+      await prisma.calificacionEvaluacion.create({ data: { evaluacionId, matriculaId: est.matriculaId, intentoId: intento.id, nota, calificadoPorId: e.tutor.id } });
+    };
+    /** Plan «Tareas 60 / Examen 40» en la asignatura A, con `act` (60) y `ev` (40) ponderadas. */
+    const conPlan = async (e: Escenario, act: string, ev: string) => {
+      const p = await plantillas.crear(admin, { nombre: `Plantilla seguimiento ${sufijo} ${++contador}`, categorias: [{ nombre: 'Tareas', puntos: 60 }, { nombre: 'Examen', puntos: 40 }] });
+      plantillasCreadas.push(p.id);
+      await plantillas.activar(admin, p.id);
+      const { plan } = await planes.asignarPlantilla(e.tutor, tutorQuien(e), e.asignaturaA, p.id);
+      const cat = (nombre: string) => plan!.categorias.find((c) => c.nombre === nombre)!.id;
+      await planes.crearPonderacion(e.tutor, e.asignaturaA, { categoriaPlanId: cat('Tareas'), actividadId: act, puntos: 60 });
+      await planes.crearPonderacion(e.tutor, e.asignaturaA, { categoriaPlanId: cat('Examen'), evaluacionId: ev, puntos: 40 });
+    };
+    const ficha = async (e: Escenario, i: number, tutorId = e.tutor.id) => (await servicio.listarTutor(tutorId, {})).estudiantes.find((x) => x.matriculaId === e.estudiantes[i]!.matriculaId)!;
+
+    /** Escenario común: A con act1 (vencida, 60), ev1 (cerrada, 40) y act2 (abierta); B con act3 (vencida). E2 entregó y rindió; E1 nada. */
+    const completo = async () => {
+      const e = await escenario({ n: 2 });
+      const [e1, e2] = e.estudiantes as [(typeof e.estudiantes)[number], (typeof e.estudiantes)[number]];
+      const act1 = await actividad(e, e.asignaturaA);
+      const ev1 = await evaluacion(e, e.asignaturaA);
+      const act2 = await actividad(e, e.asignaturaA, { vence: new Date(Date.now() + 3 * DIA) });
+      const act3 = await actividad(e, e.asignaturaB);
+      await conPlan(e, act1.id, ev1.id);
+      await entregar(e, act1.id, e2, 69.99);
+      await rendir(e, ev1.id, e2, 85);
+      await prisma.compromiso.create({ data: { matriculaId: e1.matriculaId, autorId: e.tutor.id, descripcion: 'Vencido ayer', fechaLimite: new Date(`${enDias(-2)}T00:00:00Z`) } });
+      return { e, e1, e2, act1, ev1, act2, act3 };
+    };
+
+    it('conteos exactos por estudiante y alcance del tutor por asignatura (D-282, D-285)', async () => {
+      const { e, act1, ev1, act2, act3 } = await completo();
+      // Tutor 1 solo alcanza A: act3 (de B) no cuenta.
+      const e1 = await ficha(e, 0);
+      expect(e1.indicadores).toMatchObject({
+        actividadesVencidas: 1,
+        evaluacionesSinRendir: 1,
+        calificacionesBajoMinimo: 0,
+        asignaturasNoAprobadas: 0,
+        fechasLimitePendientes: 1,
+        compromisosVencidos: 1,
+        progreso: { actividades: { total: 2, entregadas: 0, vencidas: 1, pendientes: 1 }, evaluaciones: { total: 1, rendidas: 0, sinRendir: 1, pendientes: 0 }, calificaciones: { ponderados: 2, calificados: 0 } },
+      });
+      const e2 = await ficha(e, 1);
+      expect(e2.indicadores).toMatchObject({
+        actividadesVencidas: 0,
+        evaluacionesSinRendir: 0,
+        calificacionesBajoMinimo: 1,
+        calificacionesBajoMinimoProvisionales: 1,
+        fechasLimitePendientes: 1,
+        compromisosVencidos: 0,
+        progreso: { actividades: { total: 2, entregadas: 1, vencidas: 0, pendientes: 1 }, evaluaciones: { rendidas: 1, sinRendir: 0 }, calificaciones: { ponderados: 2, calificados: 0 } },
+      });
+      // Tutor 2 (curso completo) también ve act3 de B; el filtro por asignatura lo limita a esa.
+      expect((await ficha(e, 0, e.tutor2.id)).indicadores.actividadesVencidas).toBe(2);
+      const soloA = (await servicio.listarTutor(e.tutor2.id, { asignaturaId: e.asignaturaA })).estudiantes.find((x) => x.matriculaId === e.estudiantes[0]!.matriculaId)!;
+      expect(soloA.indicadores.actividadesVencidas).toBe(1);
+
+      const d1 = await servicio.detalleTutor(e.tutor.id, e.estudiantes[0]!.matriculaId);
+      expect(d1.indicadores.actividadesVencidas.items.map((x) => x.id)).toEqual([act1.id]);
+      expect(d1.indicadores.actividadesVencidas.items[0]).toMatchObject({ asignatura: { id: e.asignaturaA }, plazo: { texto: expect.stringMatching(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/) } });
+      expect(d1.indicadores.evaluacionesSinRendir.items.map((x) => [x.id, x.motivo])).toEqual([[ev1.id, 'sin-intentos']]);
+      expect(d1.indicadores.fechasLimitePendientes.items.map((x) => [x.tipo, x.id])).toEqual([['actividad', act2.id]]);
+      expect(d1.indicadores.compromisosVencidos.items.map((x) => x.descripcion)).toEqual(['Vencido ayer']);
+      const d1completo = await servicio.detalleTutor(e.tutor2.id, e.estudiantes[0]!.matriculaId);
+      expect(d1completo.indicadores.actividadesVencidas.items.map((x) => x.id).sort()).toEqual([act1.id, act3.id].sort());
+    });
+
+    it('nota 69,99 contra 70: provisional hasta publicar; luego publicada y contada como calificada', async () => {
+      const { e, act1, ev1 } = await completo();
+      const m2 = e.estudiantes[1]!.matriculaId;
+      const antes = (await servicio.detalleTutor(e.tutor.id, m2)).indicadores;
+      expect(antes.calificacionesBajoMinimo.items).toEqual([expect.objectContaining({ tipo: 'actividad', id: act1.id, nota: '69.99', notaMinima: '70.00', provisional: true })]);
+      // La evaluación con 85 no está bajo el mínimo.
+      await publicar('actividad', act1.id, e);
+      await publicar('evaluacion', ev1.id, e);
+      const despues = (await servicio.detalleTutor(e.tutor.id, m2)).indicadores;
+      expect(despues.calificacionesBajoMinimo.items).toEqual([expect.objectContaining({ id: act1.id, nota: '69.99', provisional: false })]);
+      expect(despues.calificacionesBajoMinimo.provisionales).toBe(0);
+      expect(despues.progreso.calificaciones).toEqual({ ponderados: 2, calificados: 2 });
+    });
+
+    it('nota provisional ponderada: tutor y administrador la ven; el coordinador no (P4)', async () => {
+      const { e, act1, ev1 } = await completo();
+      const m2 = e.estudiantes[1]!.matriculaId;
+      const sinPublicar = (await servicio.detalleTutor(e.tutor.id, m2)).notasProvisionales!;
+      expect(sinPublicar).toEqual([expect.objectContaining({ asignatura: { id: e.asignaturaA, nombre: 'Redacción' }, planCompleto: true, notaProvisional: null, motivoSinNota: 'pendientes' })]);
+      await publicar('actividad', act1.id, e);
+      await publicar('evaluacion', ev1.id, e);
+      // 69,99 × 60 % + 85 × 40 % = 75,994 → 75,99: la asignatura aprueba aunque una tarea esté bajo el mínimo.
+      const tutor = await servicio.detalleTutor(e.tutor.id, m2);
+      expect(tutor.notasProvisionales).toEqual([expect.objectContaining({ notaProvisional: '75.99', aprobado: true, notaMinima: 70 })]);
+      const admin1 = await servicio.detalleGestion(m2, undefined);
+      expect(admin1.notasProvisionales!.map((n) => [n.asignatura.id, n.notaProvisional])).toEqual([
+        [e.asignaturaB, null], // sin plan: sin nota (se ordenan por nombre: Metodología, Redacción)
+        [e.asignaturaA, '75.99'],
+      ]);
+      const coordinador = await servicio.detalleGestion(m2, [base.programaId!]);
+      expect(coordinador).not.toHaveProperty('notasProvisionales');
+      expect(JSON.stringify(coordinador)).not.toContain('75.99');
+      expect(coordinador.indicadores.calificacionesBajoMinimo.cantidad).toBe(1); // lo demás sí lo ve
+      // La lista de gestión solo trae conteos.
+      const lista = (await servicio.listarGestion({ cursoId: e.cursoId }, [base.programaId!])).estudiantes;
+      expect(lista).toHaveLength(2);
+      expect(lista[0]).not.toHaveProperty('notasProvisionales');
+      expect(JSON.stringify(lista)).not.toMatch(/riesgo/i);
+    });
+
+    it('una concesión aprobada mueve el plazo y no hay vencida (D-174)', async () => {
+      const e = await escenario();
+      const [est] = e.estudiantes;
+      const act = await actividad(e, e.asignaturaA);
+      expect((await ficha(e, 0)).indicadores.actividadesVencidas).toBe(1);
+      const s = await prisma.solicitudPlazo.create({
+        data: { actividadId: act.id, tipo: 'extension', alcance: 'seleccionados', nuevaFecha: new Date(Date.now() + DIA), motivo: 'Concesión de prueba', solicitadoPorId: e.tutor.id } as never,
+        select: { id: true },
+      });
+      await prisma.destinatarioPlazo.create({ data: { solicitudId: s.id, actividadId: act.id, modalidad: 'individual', matriculaId: est!.matriculaId } });
+      // Pendiente no cuenta: solo las aprobadas.
+      expect((await ficha(e, 0)).indicadores.actividadesVencidas).toBe(1);
+      await prisma.solicitudPlazo.update({ where: { id: s.id }, data: { estado: 'aprobada', resueltoPorId: admin.id, resueltoEn: new Date(), vencimientoAnterior: new Date(Date.now() - 2 * DIA) } });
+      const f = await ficha(e, 0);
+      expect(f.indicadores).toMatchObject({ actividadesVencidas: 0, fechasLimitePendientes: 1 });
+    });
+
+    it('grupal: el intento de su grupo cuenta como entrega propia', async () => {
+      const e = await escenario({ n: 2 });
+      const [a, b] = e.estudiantes as [(typeof e.estudiantes)[number], (typeof e.estudiantes)[number]];
+      const conjunto = await prisma.conjuntoGrupos.create({ data: { asignaturaId: e.asignaturaA, nombre: 'Equipos', modo: 'manual', creadoPorId: e.tutor.id }, select: { id: true } });
+      const grupo = await prisma.grupo.create({ data: { conjuntoId: conjunto.id, nombre: 'Equipo 1', capacidadMaxima: 4 }, select: { id: true } });
+      for (const est of [a, b]) {
+        await prisma.pertenenciaGrupo.create({ data: { grupoId: grupo.id, conjuntoId: conjunto.id, matriculaId: est.matriculaId, estudianteId: est.estudianteId, origen: 'tutor', registradoPorId: e.tutor.id } });
+      }
+      const grupal = (extra: Record<string, unknown> = {}) => actividad(e, e.asignaturaA, { datos: { modalidad: 'grupal', conjuntoId: conjunto.id }, ...extra });
+      const conEntrega = await grupal();
+      await grupal(); // sin ninguna entrega del grupo
+      const entrega = await prisma.entrega.create({ data: { actividadId: conEntrega.id, modalidad: 'grupal', grupoId: grupo.id, conjuntoId: conjunto.id }, select: { id: true } });
+      await prisma.intentoEntrega.create({ data: { entregaId: entrega.id, numero: 1, enviadoEn: new Date(Date.now() - 3 * DIA), enviadoPorId: b.estudianteId, matriculaEnviaId: b.matriculaId, plazoAplicado: new Date(Date.now() - 2 * DIA) } });
+      for (const i of [0, 1]) {
+        const f = await ficha(e, i);
+        expect(f.indicadores.actividadesVencidas).toBe(1);
+        expect(f.indicadores.progreso.actividades).toMatchObject({ total: 2, entregadas: 1, vencidas: 1 });
+      }
+    });
+
+    it('asignaturas no aprobadas: solo cierres publicados y solo de las asignaturas del alcance', async () => {
+      const e = await escenario();
+      const est = e.estudiantes[0]!;
+      const cerrar = async (asignaturaId: string, notaFinal: number, publicar: boolean) => {
+        const c = await prisma.cierreCalificacion.create({ data: { asignaturaId, numero: 1, cerradoPorId: e.tutor.id, notaMinima: 70, foto: {} }, select: { id: true } });
+        await prisma.resultadoCierre.create({ data: { cierreId: c.id, matriculaId: est.matriculaId, notaFinal, aprobado: notaFinal >= 70, detalle: {} } });
+        if (publicar) await prisma.cierreCalificacion.update({ where: { id: c.id }, data: { estado: 'publicado', publicadoPorId: e.tutor.id, publicadoEn: new Date() } });
+      };
+      await cerrar(e.asignaturaA, 55, false); // cerrado sin publicar: no cuenta (P5)
+      await cerrar(e.asignaturaB, 40, true);
+      expect((await ficha(e, 0)).indicadores.asignaturasNoAprobadas).toBe(0); // B no la alcanza el tutor 1 y A no está publicada
+      const d2 = (await servicio.detalleTutor(e.tutor2.id, est.matriculaId)).indicadores.asignaturasNoAprobadas;
+      expect(d2.cantidad).toBe(1);
+      expect(d2.items[0]).toMatchObject({ asignatura: { id: e.asignaturaB }, notaFinal: '40.00', notaMinima: '70.00', cierreNumero: 1 });
+    });
+
+    it('el estudiante ve sus indicadores sin riesgo ni notas sin publicar', async () => {
+      const { e, e2, act1 } = await completo();
+      const antes = (await servicio.miSeguimiento(e2.estudianteId)).cursos[0]!;
+      expect(antes.indicadores.calificacionesBajoMinimo.cantidad).toBe(0); // 69,99 aún sin publicar
+      expect(antes.indicadores.fechasLimitePendientes.cantidad).toBe(1); // solo act2, la abierta
+      expect(antes).not.toHaveProperty('notasProvisionales');
+      expect(JSON.stringify(antes)).not.toMatch(/riesgo|75\.99|69\.99/i);
+      await publicar('actividad', act1.id, e);
+      const despues = (await servicio.miSeguimiento(e2.estudianteId)).cursos[0]!;
+      expect(despues.indicadores.calificacionesBajoMinimo.items).toEqual([expect.objectContaining({ id: act1.id, nota: '69.99', provisional: false })]);
+      // Sin restricción de alcance: ve también las actividades de B; el otro estudiante tiene su propio conteo.
+      const otro = (await servicio.miSeguimiento(e.estudiantes[0]!.estudianteId)).cursos[0]!;
+      expect(otro.indicadores.actividadesVencidas.cantidad).toBe(2);
+      expect(otro.indicadores.compromisosVencidos.cantidad).toBe(1);
+    });
+
+    it('resumen de gestión: conteos con el alcance del coordinador y del administrador', async () => {
+      const e = await escenario({ n: 2, programaId: base.programaResumenId });
+      const [e1, e2] = e.estudiantes as [(typeof e.estudiantes)[number], (typeof e.estudiantes)[number]];
+      const act = await actividad(e, e.asignaturaA);
+      await entregar(e, act.id, e2, 50); // E2 con una nota bajo el mínimo
+      const otraAct = await actividad(e, e.asignaturaA);
+      await entregar(e, otraAct.id, e1); // E1 entregó y no está calificada: por revisar
+      await prisma.compromiso.create({ data: { matriculaId: e1.matriculaId, autorId: e.tutor.id, descripcion: 'Vencido', fechaLimite: new Date(`${enDias(-2)}T00:00:00Z`) } });
+      await prisma.compromiso.create({ data: { matriculaId: e1.matriculaId, autorId: e.tutor.id, descripcion: 'Futuro', fechaLimite: new Date(`${enDias(4)}T00:00:00Z`) } });
+      const postulante = await usuarioFijo('postulante', 'estudiante.pruebas-seguimiento.9@correo.example', 'Estudiante9', 9);
+      const p = await prisma.postulacion.create({ data: { convocatoriaId: e.convocatoriaId, postulanteId: postulante, estado: 'en_revision', datosEnviados: {}, enviadaEn: new Date() }, select: { id: true } });
+      postulacionesCreadas.push(p.id);
+
+      const r = await servicio.resumenGestion([base.programaResumenId!]);
+      expect(r).toMatchObject({ matriculasVigentes: 2, postulacionesEnProceso: 1, entregasPorRevisar: 1, compromisosVencidos: 1, estudiantesConCalificacionBajoMinimo: 1 });
+      expect(r.calculadoEn.texto).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+      // Otro programa del coordinador: nada de lo anterior.
+      const ajeno = await servicio.resumenGestion([base.otroProgramaId!]);
+      expect(ajeno).toMatchObject({ postulacionesEnProceso: 0, entregasPorRevisar: 0, compromisosVencidos: 0 });
+      // El administrador ve al menos lo mismo.
+      const global = await servicio.resumenGestion(undefined);
+      expect(global.matriculasVigentes).toBeGreaterThanOrEqual(2);
+      expect(global.compromisosVencidos).toBeGreaterThanOrEqual(1);
+      expect(global.estudiantesConCalificacionBajoMinimo).toBeGreaterThanOrEqual(1);
+    });
+
+    it('el controlador de gestión expone el resumen solo a administración y coordinación', () => {
+      const guard = new RolesGuard(new Reflector());
+      const contexto = (roles: string[]) =>
+        ({
+          getHandler: () => (GestionSeguimientoController.prototype as unknown as Record<string, () => void>).resumen,
+          getClass: () => GestionSeguimientoController,
+          switchToHttp: () => ({ getRequest: () => ({ usuario: { roles } }) }),
+        }) as unknown as ExecutionContext;
+      expect(guard.canActivate(contexto(['administrador']))).toBe(true);
+      expect(guard.canActivate(contexto(['coordinador']))).toBe(true);
+      expect(() => guard.canActivate(contexto(['tutor']))).toThrow(ForbiddenException);
+      expect(() => guard.canActivate(contexto(['postulante']))).toThrow(ForbiddenException);
     });
   });
 });

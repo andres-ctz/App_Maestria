@@ -1,4 +1,8 @@
+import { disponibilidadPara, estadoParaEstudiante, plazoEfectivo, visibleParaEstudiante, calificacionQueCuenta, type EstadoActividad, type EstadoParaEstudiante } from '../actividades/reglas.js';
 import { finDelDiaEnZona } from '../comun/zona-horaria.js';
+import { disponibilidadParaEstudiante, cierreEfectivo, type DisponibilidadEvaluacion } from '../evaluaciones/reglas.js';
+import { notaDeActividad } from '../calificaciones/reglas.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { EstadoCurso } from '../cursos/estado.js';
 
 export type TipoRegistro = 'contacto_tutoria' | 'seguimiento' | 'observacion';
@@ -45,4 +49,55 @@ export function hoyEnZona(ahora: Date, zona = 'America/Guayaquil'): string {
 export function fechaTexto(iso: string): string {
   const [a, m, d] = iso.split('-');
   return `${d}/${m}/${a}`;
+}
+
+// ================================================================================ indicadores (§13.2; D-285, D-286)
+// Conteos factuales calculados al consultar: sin umbrales ni niveles de riesgo (§23 pendiente) y sin guardar nada.
+
+/** Estado de una actividad para UNA matrícula: su plazo efectivo (con concesiones) y, si hay entrega propia o de su grupo, «entregada». */
+export function estadoDeActividadParaMatricula(
+  a: { estado: EstadoActividad; fechaPublicacion: Date; vencimientoVigente: Date },
+  concesiones: Date[],
+  intentosUsados: number,
+  ahora: Date,
+): { visible: boolean; estado: EstadoParaEstudiante; plazo: Date } {
+  const plazo = plazoEfectivo(a, concesiones);
+  const d = disponibilidadPara(a, plazo, ahora);
+  return { visible: visibleParaEstudiante(d), estado: estadoParaEstudiante(d, intentosUsados), plazo };
+}
+
+export type EstadoEvaluacionParaMatricula = 'rendida' | 'sin_rendir' | 'pendiente';
+
+/**
+ * Estado de una evaluación para UNA matrícula con SU cierre efectivo: «No rendida» marcada por el tutor es sin rendir; con algún intento o una
+ * calificación es rendida; sin nada y ya cerrada es sin rendir; si no, pendiente.
+ */
+export function estadoDeEvaluacionParaMatricula(
+  e: { estado: 'borrador' | 'publicada'; fechaApertura: Date; cierreVigente: Date },
+  fechasConcedidas: Date[],
+  intentos: number,
+  calificacion: { noRendida: boolean } | null,
+  ahora: Date,
+): { visible: boolean; estado: EstadoEvaluacionParaMatricula; cierre: Date; disponibilidad: DisponibilidadEvaluacion } {
+  const cierre = cierreEfectivo(e, fechasConcedidas);
+  const disponibilidad = disponibilidadParaEstudiante(e, fechasConcedidas, ahora);
+  const visible = disponibilidad === 'abierta' || disponibilidad === 'cerrada';
+  let estado: EstadoEvaluacionParaMatricula;
+  if (calificacion?.noRendida) estado = 'sin_rendir';
+  else if (intentos > 0 || calificacion) estado = 'rendida';
+  else estado = disponibilidad === 'cerrada' ? 'sin_rendir' : 'pendiente';
+  return { visible, estado, cierre, disponibilidad };
+}
+
+/** P3: bajo el mínimo es estrictamente menor (69,99 sí; 70 no). La nota llega ya redondeada a 2 decimales. */
+export function estaBajoMinimo(nota: Prisma.Decimal, notaMinima: number): boolean {
+  return nota.lt(notaMinima);
+}
+
+/** Nota de una actividad para una matrícula: la calificación que cuenta (D-160) con su ajuste individual (D-167); `null` si no figura en ninguna. */
+export function notaDeActividadParaMatricula(
+  filas: Array<{ calificacionId: string; sinEntrega: boolean; enviadoEn: Date | null; nota: Prisma.Decimal | string | number; notaAjustada: Prisma.Decimal | string | number | null }>,
+): Prisma.Decimal | null {
+  const elegida = calificacionQueCuenta(filas);
+  return elegida ? notaDeActividad(elegida.nota, elegida.notaAjustada) : null;
 }

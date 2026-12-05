@@ -67,6 +67,11 @@ export class GestionSeguimientoController {
     return this.seguimiento.listarGestion(filtros, await alcance(s, this.programas));
   }
 
+  @Get('resumen')
+  async resumen(@Req() s: SolicitudAutenticada) {
+    return this.seguimiento.resumenGestion(await alcance(s, this.programas));
+  }
+
   @Get('matriculas/:id')
   async detalle(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
     return this.seguimiento.detalleGestion(id, await alcance(s, this.programas));

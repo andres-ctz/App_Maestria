@@ -17,6 +17,6 @@ import { PlantillasCalificacionService } from './plantillas.service.js';
   imports: [AuthModule, AuditoriaModule],
   controllers: [PlantillasCalificacionController, TutorPlanCalificacionController, AdminPlanCalificacionController, TutorCalculoCalificacionesController, AdminCalculoCalificacionesController, AdminCierresCalificacionController, TutorCierresCalificacionController, MisCalificacionesController],
   providers: [MisCalificacionesService, PlantillasCalificacionService, PlanesCalificacionService, CalculoCalificacionesService, CierresCalificacionService, RolesGuard],
-  exports: [PlantillasCalificacionService, PlanesCalificacionService],
+  exports: [PlantillasCalificacionService, PlanesCalificacionService, CalculoCalificacionesService],
 })
 export class CalificacionesModule {}

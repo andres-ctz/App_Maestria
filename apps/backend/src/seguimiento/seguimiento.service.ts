@@ -8,7 +8,9 @@ import type { EstadoConvocatoria, Prisma } from '../generated/prisma/client.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
+import type { Quien } from '../calificaciones/planes.service.js';
 import type { AnularRegistroDto, CambiarEstadoCompromisoDto, CompromisoDto, FiltroSeguimientoGestionDto, FiltroSeguimientoTutorDto, RegistroSeguimientoDto } from './dto.js';
+import { IndicadoresService, resumirIndicadores, type OpcionesIndicadores } from './indicadores.service.js';
 import { cursoPermiteEscribir, esFutura, estaVencido, fechaTexto, hoyEnZona, validarCambioEstado, validarDatosDeTipo, type EstadoCompromiso } from './reglas.js';
 
 type Tx = Prisma.TransactionClient;
@@ -96,6 +98,7 @@ export class SeguimientoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly indicadores: IndicadoresService,
   ) {}
 
   // ------------------------------------------------------------------ lecturas del tutor
@@ -112,12 +115,15 @@ export class SeguimientoService {
       cursoIds = [a.cursoId];
     }
     const donde: Prisma.MatriculaWhereInput = { convocatoria: { curso: { id: { in: cursoIds } } } };
-    return { estudiantes: await this.listar(donde, filtros.incluirRetiradas === 'true', filtros.asignaturaId, false) };
+    // D-282: los indicadores solo cubren las asignaturas que el tutor alcanza (o la filtrada).
+    const opciones = opcionesDeTutor(alcance, filtros.asignaturaId);
+    return { estudiantes: await this.listar(donde, filtros.incluirRetiradas === 'true', filtros.asignaturaId, false, opciones) };
   }
 
   async detalleTutor(tutorId: string, matriculaId: string) {
     const m = await this.matriculaDeTutor(this.prisma, tutorId, matriculaId);
-    return this.detalle(this.prisma, m, false);
+    const alcance = await cursosDeTutor(this.prisma, tutorId);
+    return this.detalle(this.prisma, m, false, opcionesDeTutor(alcance), { tipo: 'tutor', usuarioId: tutorId });
   }
 
   // ------------------------------------------------------------------ lecturas de gestión
@@ -132,13 +138,51 @@ export class SeguimientoService {
         ...(filtros.cursoId && { curso: { id: filtros.cursoId } }),
       },
     };
-    return { estudiantes: await this.listar(donde, filtros.incluirRetiradas === 'true', undefined, true) };
+    return { estudiantes: await this.listar(donde, filtros.incluirRetiradas === 'true', undefined, true, {}) };
   }
 
   async detalleGestion(matriculaId: string, alcance: string[] | undefined) {
     const m = await this.cargarMatricula(this.prisma, matriculaId);
     if (!m || (alcance && !alcance.includes(m.convocatoria.programa.id))) throw noEncontrado('La matrícula no existe.');
-    return this.detalle(this.prisma, m, true);
+    // P4: la nota provisional ponderada solo la ve el administrador; el coordinador ve los demás indicadores.
+    return this.detalle(this.prisma, m, true, {}, alcance ? null : { tipo: 'admin' });
+  }
+
+  /**
+   * Conteos agregados para el panel de gestión (D-285: factuales, sin umbrales). `alcance`: programas del coordinador; `undefined`: administrador.
+   * «Entregas por revisar» usa el criterio de la bandeja de actividades (D-216): entrega con intentos y sin calificar, o con un intento
+   * posterior al que cuenta; solo actividades publicadas y matrículas no retiradas (las evaluaciones por revisar no entran).
+   * «Postulaciones en proceso»: estados recibida, en revisión, pendiente de corrección y validada.
+   */
+  async resumenGestion(alcance: string[] | undefined) {
+    const ahora = new Date();
+    const deProgramas: Prisma.ConvocatoriaWhereInput = alcance ? { programaId: { in: alcance } } : {};
+    const [matriculas, postulaciones, entregas, compromisos] = await Promise.all([
+      this.prisma.matricula.findMany({ where: { estado: 'vigente', convocatoria: { ...deProgramas, curso: { isNot: null } } }, select: { id: true, convocatoria: { select: { curso: { select: { id: true } } } } } }),
+      this.prisma.postulacion.count({ where: { estado: { in: ['recibida', 'en_revision', 'pendiente_correccion', 'validada'] }, convocatoria: deProgramas } }),
+      this.prisma.entrega.findMany({
+        where: {
+          intentos: { some: {} },
+          actividad: { estado: 'publicada', asignatura: { curso: { convocatoria: { ...deProgramas, estado: { not: 'cancelada' } } } } },
+          OR: [{ matriculaId: null }, { matricula: { estado: { not: 'retirada' } } }],
+        },
+        select: { intentos: { select: { numero: true }, orderBy: { numero: 'desc' }, take: 1 }, calificacion: { select: { intento: { select: { numero: true } } } } },
+      }),
+      this.prisma.compromiso.findMany({ where: { estado: 'pendiente', matricula: { estado: 'vigente', convocatoria: deProgramas } }, select: { fechaLimite: true } }),
+    ]);
+    const indicadores = await this.indicadores.deMatriculas(
+      matriculas.map((m) => ({ matriculaId: m.id, cursoId: m.convocatoria.curso!.id })),
+      {},
+      ahora,
+    );
+    return {
+      calculadoEn: fechaHoraVista(ahora),
+      matriculasVigentes: matriculas.length,
+      postulacionesEnProceso: postulaciones,
+      entregasPorRevisar: entregas.filter((e) => !e.calificacion || (e.calificacion.intento && e.intentos[0]!.numero > e.calificacion.intento.numero)).length,
+      compromisosVencidos: compromisos.filter((c) => estaVencido('pendiente', c.fechaLimite, ahora)).length,
+      estudiantesConCalificacionBajoMinimo: [...indicadores.values()].filter((i) => i.calificacionesBajoMinimo.cantidad > 0).length,
+    };
   }
 
   // ------------------------------------------------------------------ vista del estudiante
@@ -152,6 +196,12 @@ export class SeguimientoService {
       select: { id: true, estado: true, convocatoria: { select: { estado: true, curso: { select: { id: true, nombre: true } } } } },
     });
     const cursos = [];
+    // Indicadores factuales propios, en bloque: sin nivel de riesgo y solo con notas publicadas.
+    const indicadores = await this.indicadores.deMatriculas(
+      matriculas.map((m) => ({ matriculaId: m.id, cursoId: m.convocatoria.curso!.id })),
+      { soloPublicadas: true },
+      ahora,
+    );
     for (const m of matriculas) {
       const curso = m.convocatoria.curso!;
       const estado = estadoDeCurso(m.convocatoria.estado);
@@ -179,6 +229,7 @@ export class SeguimientoService {
         matriculaId: m.id,
         curso: { id: curso.id, nombre: curso.nombre, estado, estadoEtiqueta: ETIQUETA_ESTADO_CURSO[estado] },
         soloLectura: m.estado === 'finalizada',
+        indicadores: indicadores.get(m.id)!,
         registros: registros.map((r) => ({ id: r.id, tipo: r.tipo, medio: r.medio, resultado: r.resultado, fechaContacto: fechaHoraVista(r.fechaContacto), descripcion: r.descripcion, asignatura: r.asignatura })),
         compromisos: compromisos.map((c) => ({
           id: c.id,
@@ -341,7 +392,7 @@ export class SeguimientoService {
     return m;
   }
 
-  private async listar(donde: Prisma.MatriculaWhereInput, incluirRetiradas: boolean, asignaturaId: string | undefined, conPrograma: boolean) {
+  private async listar(donde: Prisma.MatriculaWhereInput, incluirRetiradas: boolean, asignaturaId: string | undefined, conPrograma: boolean, opciones: OpcionesIndicadores) {
     const ahora = new Date();
     const matriculas = await this.prisma.matricula.findMany({
       where: { AND: [donde, { estado: { in: incluirRetiradas ? ['vigente', 'finalizada', 'retirada'] : ['vigente', 'finalizada'] } }] },
@@ -354,6 +405,11 @@ export class SeguimientoService {
       this.prisma.compromiso.findMany({ where: { matriculaId: { in: ids }, estado: 'pendiente' }, select: { matriculaId: true, fechaLimite: true } }),
     ]);
     const nRegistros = new Map(registros.map((g) => [g.matriculaId, g._count._all]));
+    const indicadores = await this.indicadores.deMatriculas(
+      matriculas.flatMap((m) => (m.convocatoria.curso ? [{ matriculaId: m.id, cursoId: m.convocatoria.curso.id }] : [])),
+      opciones,
+      ahora,
+    );
     return matriculas.flatMap((m) => {
       if (!m.convocatoria.curso) return [];
       const mc = { ...m, curso: m.convocatoria.curso };
@@ -370,18 +426,26 @@ export class SeguimientoService {
             compromisosPendientes: propios.length,
             compromisosVencidos: propios.filter((c) => estaVencido('pendiente', c.fechaLimite, ahora)).length,
           },
+          indicadores: resumirIndicadores(indicadores.get(m.id)!),
         },
       ];
     });
   }
 
-  private async detalle(cliente: Tx | PrismaService, m: MatriculaConCurso, conPrograma: boolean) {
+  private async detalle(cliente: Tx | PrismaService, m: MatriculaConCurso, conPrograma: boolean, opciones: OpcionesIndicadores, quienNota: Quien | null) {
     const ahora = new Date();
     const [registros, compromisos] = await Promise.all([
       cliente.registroSeguimiento.findMany({ where: { matriculaId: m.id }, orderBy: [{ fechaContacto: 'desc' }, { id: 'asc' }], include: INCLUIR_REGISTRO }),
       cliente.compromiso.findMany({ where: { matriculaId: m.id }, orderBy: [{ fechaLimite: 'asc' }, { id: 'asc' }], include: INCLUIR_COMPROMISO }),
     ]);
     const estado = estadoDeCurso(m.convocatoria.estado);
+    const indicadores = (await this.indicadores.deMatriculas([{ matriculaId: m.id, cursoId: m.curso.id }], opciones, ahora, cliente)).get(m.id)!;
+    let notasProvisionales: Awaited<ReturnType<IndicadoresService['notasProvisionales']>> | undefined;
+    if (quienNota) {
+      const permitidas = opciones.asignaturasPermitidas?.(m.curso.id) ?? null;
+      const delCurso = await cliente.asignatura.findMany({ where: { cursoId: m.curso.id }, orderBy: [{ orden: 'asc' }, { nombre: 'asc' }, { id: 'asc' }], select: { id: true, nombre: true } });
+      notasProvisionales = await this.indicadores.notasProvisionales(quienNota, delCurso.filter((a) => !permitidas || permitidas.has(a.id)), m.id, ahora);
+    }
     return {
       matricula: {
         id: m.id,
@@ -394,10 +458,24 @@ export class SeguimientoService {
         // D-284: lo que se puede hacer hoy; la gestión nunca escribe (D-278).
         puedeEscribir: !conPrograma && m.estado !== 'retirada' && cursoPermiteEscribir(estado),
       },
+      indicadores,
+      // P4: ausente para el coordinador.
+      ...(notasProvisionales && { notasProvisionales }),
       registros: registros.map(vistaRegistro),
       compromisos: compromisos.map((c) => vistaCompromiso(c, ahora)),
     };
   }
+}
+
+/** D-282: el tutor solo ve indicadores de las asignaturas que alcanza (todas con la asignación del curso completo); con filtro, solo esa. */
+function opcionesDeTutor(alcance: Awaited<ReturnType<typeof cursosDeTutor>>, asignaturaId?: string): OpcionesIndicadores {
+  return {
+    asignaturasPermitidas: (cursoId) => {
+      const a = alcance.get(cursoId);
+      if (asignaturaId) return new Set([asignaturaId]);
+      return !a || a.completo ? null : new Set(a.asignaturaIds);
+    },
+  };
 }
 
 function etiquetaEstado(e: EstadoCompromiso): string {
