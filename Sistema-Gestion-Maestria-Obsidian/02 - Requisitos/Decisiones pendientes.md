@@ -46,6 +46,9 @@ Los tres pendientes del curso (Suspendida, ediciones En curso y nombre según el
 | Tema | Qué se encontró | Qué se hizo | Acción | Se resuelve en |
 |---|---|---|---|---|
 | Documentos adjuntos de la convocatoria (§5.3) | Públicos y privados, con versiones y archivo lógico | No se implementaron: dependen del módulo de archivos y del tamaño máximo (sección A) | Implementar con el módulo de archivos | Módulos 4 y 15 |
+| Promedio final del curso (§12.8) | El reporte final pide un «Promedio final», pero el Documento no dice cómo se combinan las notas de las asignaturas (simple, ponderado por créditos u horas…) | El módulo 12 calcula solo la nota de cada asignatura; el promedio del curso se muestra «Pendiente de definición institucional» | Definir la regla de combinación | Módulo 12 |
+| Puntos liberados por una invalidación (§12.3) | Mientras no se defina la redistribución (sección A), ¿qué pasa con los puntos que libera una evaluación invalidada? | Sin redistribución automática: quedan «disponibles» en su categoría, el tutor los reasigna a mano y la asignatura no se cierra con puntos sin reasignar | Confirmar o sustituir al definir la redistribución | Módulo 12 |
+| Coordinador en calificaciones (§12) | La Matriz de permisos lo deja «Por definir» (secciones C y D) | Por ahora el coordinador no accede a plantillas, planes, cierres ni publicación (opción más restrictiva) | Definir su papel | Módulo 12 |
 
 ## D. Detectadas durante la Fase 1 (frontend)
 Surgieron al construir la navegación y las pantallas. No se resolvieron: el frontend las dejó pendientes o marcadas como ejemplo.
