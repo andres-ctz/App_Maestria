@@ -123,7 +123,7 @@ export function SeccionEstadisticas({ datos, error }: { datos: EstadisticasEvalu
         {datos && r && (
           <>
             {r.provisional && (
-              <p role="status" className="flex flex-wrap items-center gap-2 text-sm">
+              <p className="flex flex-wrap items-center gap-2 text-sm">
                 <ToneBadge tone="warning">Provisional hasta publicar</ToneBadge>
                 <span className="text-muted-foreground">Las calificaciones aún no se publican: las cifras pueden cambiar.</span>
               </p>
@@ -131,7 +131,7 @@ export function SeccionEstadisticas({ datos, error }: { datos: EstadisticasEvalu
             {r.calificadas === 0 && (
               <Alert role="note">
                 <Info />
-                <AlertDescription>Aún no hay calificaciones confirmadas: el resumen aparecerá cuando califiques a los estudiantes.</AlertDescription>
+                <AlertDescription>Aún no hay calificaciones confirmadas: el resumen aparecerá cuando se califique a los estudiantes.</AlertDescription>
               </Alert>
             )}
             {r.calificadas > 0 && (

@@ -28,7 +28,7 @@ export function elementosPorOrden(preguntas: PreguntaDeEvaluacionApi[], grupos: 
 }
 
 /** «Salen 2 de 8 · 3 pts c/u» */
-export const textoSalen = (cantidad: number, total: number, puntos: number) => `Salen ${cantidad} de ${total} · ${textoPuntos(puntos)} pts c/u`
+export const textoSalen = (cantidad: number | null, total: number, puntos: number) => `Salen ${cantidad ?? "—"} de ${total} · ${textoPuntos(puntos)} pts c/u`
 
 // ------------------------------------------------------------------ filas editables del diálogo
 export interface FilaFija {
@@ -87,7 +87,7 @@ export function idsDeFila(f: FilaEditable, banco: PreguntaApi[]): string[] {
   return f.preguntaIds ?? banco.filter((p) => !p.archivada && p.tema?.id === f.temaId).map((p) => p.id)
 }
 
-const entero = (t: string) => (/^\d{1,3}$/.test(t.trim()) ? Number(t.trim()) : null)
+export const entero = (t: string) => (/^\d{1,3}$/.test(t.trim()) ? Number(t.trim()) : null)
 
 /** Pasa las filas al cuerpo del PUT; devuelve el texto del primer problema si algo no se puede leer. */
 export function elementosDeFilas(filas: FilaEditable[]): { ok: true; elementos: ElementoEvaluacion[] } | { ok: false; mensaje: string } {
@@ -122,6 +122,8 @@ export interface DatosGrupoNuevo {
   temaId: string
   /** Preguntas disponibles del tema elegido (M). */
   disponiblesDelTema: number
+  /** Preguntas del tema elegido que ya están en la evaluación (fijas u otro grupo). */
+  ocupadasDelTema?: number
   seleccion: string[]
   cantidad: string
   puntos: string
@@ -134,6 +136,10 @@ export function revisarGrupoNuevo(d: DatosGrupoNuevo): Problema[] {
   const total = d.origen === "tema" ? d.disponiblesDelTema : d.seleccion.length
   if (d.origen === "tema" && !d.temaId) problemas.push({ campo: "origen", mensaje: "Elige un tema del banco." })
   else if (d.origen === "tema" && total === 0) problemas.push({ campo: "origen", mensaje: "El tema no tiene preguntas disponibles (las archivadas no cuentan)." })
+  else if (d.origen === "tema" && (d.ocupadasDelTema ?? 0) > 0) {
+    const n = d.ocupadasDelTema!
+    problemas.push({ campo: "origen", mensaje: `${n} ${n === 1 ? "pregunta de este tema ya está" : "preguntas de este tema ya están"} en la evaluación: quítalas o elige las preguntas a mano.` })
+  }
   else if (d.origen === "preguntas" && total === 0) problemas.push({ campo: "origen", mensaje: "Marca al menos una pregunta del banco." })
   const cantidad = entero(d.cantidad)
   if (cantidad === null || cantidad < 1) problemas.push({ campo: "cantidad", mensaje: "Escribe cuántas preguntas salen: un número entero desde 1." })

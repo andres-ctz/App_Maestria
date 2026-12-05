@@ -77,12 +77,12 @@ export function ListaPersonas({ personas, etiqueta }: { personas: PersonaApi[]; 
   )
 }
 
-export function CampoSelect({ id, etiqueta, items, valor, setValor, placeholder, disabled }: { id: string; etiqueta: string; items: { value: string; label: string }[]; valor: string; setValor: (v: string) => void; placeholder: string; disabled?: boolean }) {
+export function CampoSelect({ id, etiqueta, items, valor, setValor, placeholder, disabled, triggerId, ...ariaCampo }: { triggerId?: string; "aria-invalid"?: boolean; "aria-describedby"?: string; id: string; etiqueta: string; items: { value: string; label: string }[]; valor: string; setValor: (v: string) => void; placeholder: string; disabled?: boolean }) {
   return (
     <Field>
       <FieldLabel id={`${id}-etiqueta`}>{etiqueta}</FieldLabel>
       <Select items={items} value={valor || null} disabled={disabled} onValueChange={(v) => setValor((v as string | null) ?? "")}>
-        <SelectTrigger className="w-full" aria-labelledby={`${id}-etiqueta`}>
+        <SelectTrigger id={triggerId} className="w-full" aria-labelledby={`${id}-etiqueta`} {...ariaCampo}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>

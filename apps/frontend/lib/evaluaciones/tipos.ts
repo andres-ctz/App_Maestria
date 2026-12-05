@@ -1000,12 +1000,6 @@ export function revisarDatosEvaluacion(d: unknown, exigirMotivo: boolean): Probl
 
 export const validarDatosEvaluacion = (d: unknown, exigirMotivo: boolean): string | null => revisarDatosEvaluacion(d, exigirMotivo)?.mensaje ?? null
 
-export interface FilaPreguntaEvaluacion {
-  preguntaId: string
-  puntos: number
-  obligatoria: boolean
-}
-
 /** Cuerpo nuevo de «definir preguntas» (D-233…D-244): fijas y grupos al azar en un solo orden. */
 export type ElementoEvaluacion =
   | { tipo: "pregunta"; preguntaId: string; puntos: number; obligatoria: boolean }
@@ -1052,22 +1046,6 @@ export function validarElementosEvaluacion(elementos: unknown, exigirMotivo: boo
   }
   if (vistas > MAX_PREGUNTAS_EVALUACION) return `Lo que ve el estudiante (fijas más las que sortean los grupos) admite como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.`
   if (enGrupos > MAX_PREGUNTAS_EN_GRUPOS) return `Entre todos los grupos puede haber como mucho ${MAX_PREGUNTAS_EN_GRUPOS} preguntas.`
-  if (exigirMotivo && !motivoValido(motivo)) return "Escribe el motivo del cambio (de 3 a 500 caracteres)."
-  return null
-}
-
-/** Lista de preguntas de la evaluación: sin repetidas, hasta 100 y con puntos de 0,01 a 9.999,99 (hasta 2 decimales). */
-export function validarPreguntasEvaluacion(filas: unknown, exigirMotivo: boolean, motivo?: unknown): string | null {
-  if (!Array.isArray(filas)) return "La lista de preguntas no es válida."
-  if (filas.length > MAX_PREGUNTAS_EVALUACION) return `Una evaluación admite como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.`
-  const ids = new Set<string>()
-  for (const f of filas as Partial<FilaPreguntaEvaluacion>[]) {
-    if (!idValido(f?.preguntaId)) return "Una de las preguntas no es válida."
-    if (ids.has(f.preguntaId)) return "Una pregunta no puede aparecer dos veces en la evaluación."
-    ids.add(f.preguntaId)
-    if (!puntosValidos(f.puntos)) return "Los puntos van de 0,01 a 9.999,99, con hasta 2 decimales."
-    if (f.obligatoria != null && typeof f.obligatoria !== "boolean") return "La obligatoriedad no es válida."
-  }
   if (exigirMotivo && !motivoValido(motivo)) return "Escribe el motivo del cambio (de 3 a 500 caracteres)."
   return null
 }

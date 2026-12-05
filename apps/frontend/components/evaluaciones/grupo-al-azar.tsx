@@ -85,7 +85,7 @@ export function FormularioGrupo({ idBase, preguntas, temas, ocupadas, deshabilit
   const [problemas, setProblemas] = useState<{ campo: string; mensaje: string }[]>([])
 
   const delTema = preguntas.filter((p) => p.tema?.id === temaId)
-  const datos: DatosGrupoNuevo = { origen, temaId, disponiblesDelTema: delTema.length, seleccion, cantidad, puntos, nombre }
+  const datos: DatosGrupoNuevo = { origen, temaId, disponiblesDelTema: delTema.length, ocupadasDelTema: delTema.filter((p) => ocupadas.has(p.id)).length, seleccion, cantidad, puntos, nombre }
   const id = (campo: string) => `${idBase}-grupo-${campo}`
   const mensaje = (campo: string) => problemas.find((p) => p.campo === campo)?.mensaje
   const propsCampo = (campo: string) => ({ "aria-invalid": mensaje(campo) ? true : undefined, "aria-describedby": mensaje(campo) ? `${id(campo)}-error` : undefined })
@@ -97,11 +97,14 @@ export function FormularioGrupo({ idBase, preguntas, temas, ocupadas, deshabilit
     )
 
   function anadir() {
+    if (deshabilitado) return
     const encontrados = revisarGrupoNuevo(datos)
     setProblemas(encontrados)
     if (encontrados.length > 0) {
       // Foco al primer campo con problema.
-      requestAnimationFrame(() => document.getElementById(id(encontrados[0]!.campo))?.focus())
+      const primero = encontrados[0]!.campo
+      const destino = primero === "origen" && origen === "tema" && !temaId ? id("tema") : id(primero)
+      requestAnimationFrame(() => document.getElementById(destino)?.focus())
       return
     }
     onAnadir(filaDeGrupoNuevo(datos, temas.find((t) => t.id === temaId)?.nombre ?? null))
@@ -127,7 +130,7 @@ export function FormularioGrupo({ idBase, preguntas, temas, ocupadas, deshabilit
       </h3>
       <p className="text-xs text-muted-foreground">Cada estudiante recibe una cantidad de preguntas sorteadas entre las del grupo.</p>
 
-      <fieldset id={id("origen")} tabIndex={-1} className="flex flex-col gap-2 outline-none" {...propsCampo("origen")}>
+      <fieldset id={id("origen")} tabIndex={-1} className="flex flex-col gap-2 outline-none" {...(origen === "tema" ? {} : propsCampo("origen"))}>
         <legend className="mb-1 text-sm font-medium">Origen de las preguntas</legend>
         <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0">
           <input type="radio" name={id("origen-radio")} checked={origen === "tema"} onChange={() => setOrigen("tema")} className="size-4 accent-primary" />
@@ -139,7 +142,7 @@ export function FormularioGrupo({ idBase, preguntas, temas, ocupadas, deshabilit
         </label>
         {origen === "tema" ? (
           <>
-            <CampoSelect id={id("tema")} etiqueta="Tema" items={temas.map((t) => ({ value: t.id, label: t.nombre }))} valor={temaId} setValor={setTemaId} placeholder="Elige un tema" />
+            <CampoSelect id={id("tema-campo")} etiqueta="Tema" items={temas.map((t) => ({ value: t.id, label: t.nombre }))} valor={temaId} setValor={setTemaId} placeholder="Elige un tema" triggerId={id("tema")} {...propsCampo("origen")} />
             {temaId && (
               <p className="text-xs text-muted-foreground" role="status">
                 El tema tiene {delTema.length} {delTema.length === 1 ? "pregunta disponible" : "preguntas disponibles"} (las archivadas no cuentan). Al guardar se fija la lista.
@@ -156,6 +159,7 @@ export function FormularioGrupo({ idBase, preguntas, temas, ocupadas, deshabilit
                   id={`${id("p")}-${q.id}`}
                   etiqueta={q.enunciado.length > 120 ? `${q.enunciado.slice(0, 120)}…` : q.enunciado}
                   ayuda={q.tema?.nombre}
+                  tactil
                   marcada={seleccion.includes(q.id)}
                   onChange={(v) => setSeleccion((s) => (v ? [...s, q.id] : s.filter((x) => x !== q.id)))}
                 />

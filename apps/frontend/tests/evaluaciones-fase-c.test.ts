@@ -18,6 +18,14 @@ const grupo = (orden: number, ids: string[], nombre: string | null = null): Grup
 const datos = (over: Partial<DatosGrupoNuevo> = {}): DatosGrupoNuevo => ({ origen: "tema", temaId: "t1", disponiblesDelTema: 4, seleccion: [], cantidad: "2", puntos: "3", nombre: "", ...over })
 
 describe("formulario del grupo al azar", () => {
+  it("rechaza un grupo por tema cuyas preguntas ya están en la evaluación", () => {
+    const p = revisarGrupoNuevo(datos({ ocupadasDelTema: 2 }))
+    expect(p[0]?.campo).toBe("origen")
+    expect(p[0]?.mensaje).toBe("2 preguntas de este tema ya están en la evaluación: quítalas o elige las preguntas a mano.")
+    expect(revisarGrupoNuevo(datos({ ocupadasDelTema: 1 }))[0]?.mensaje).toMatch(/^1 pregunta de este tema ya está/)
+    expect(revisarGrupoNuevo(datos({ ocupadasDelTema: 0 }))).toEqual([])
+    expect(revisarGrupoNuevo(datos({ origen: "preguntas", seleccion: ["a", "b"], ocupadasDelTema: 3 }))).toEqual([])
+  })
   it("acepta un grupo válido", () => expect(revisarGrupoNuevo(datos())).toEqual([]))
   it("rechaza una cantidad mayor que las preguntas del grupo", () => {
     const p = revisarGrupoNuevo(datos({ cantidad: "5" }))
@@ -66,6 +74,11 @@ describe("validarElementosEvaluacion", () => {
   it("no repite preguntas entre fijas y grupos y limita lo que ve el estudiante", () => {
     expect(validarElementosEvaluacion([{ tipo: "pregunta", preguntaId: "a", puntos: 1, obligatoria: false }, g], false)).toMatch(/dos veces/)
     expect(validarElementosEvaluacion([{ ...g, preguntaIds: undefined, temaId: "t1", cantidad: 100 }, { tipo: "pregunta", preguntaId: "z", puntos: 1, obligatoria: false }], false)).toMatch(/100/)
+  })
+  it("acepta fijas más un grupo solo por tema", () => {
+    const porTema = { tipo: "grupo" as const, temaId: "t1", cantidad: 5, puntos: 1, obligatoria: false }
+    expect(validarElementosEvaluacion([{ tipo: "pregunta", preguntaId: "a", puntos: 1, obligatoria: false }, porTema], false)).toBeNull()
+    expect(validarElementosEvaluacion([{ tipo: "pregunta", preguntaId: "a", puntos: 1, obligatoria: false }, { ...porTema, cantidad: 100 }], false)).toMatch(/100/)
   })
   it("exige motivo cuando corresponde", () => {
     expect(validarElementosEvaluacion([g], true)).toMatch(/motivo/i)

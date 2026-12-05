@@ -21,8 +21,9 @@ import { DialogoEvaluacion } from "@/components/evaluaciones/formulario-evaluaci
 import { SeccionEstadisticas } from "@/components/evaluaciones/estadisticas-evaluacion"
 import { FormularioGrupo, GrupoDetalle } from "@/components/evaluaciones/grupo-al-azar"
 import { actualizarVersionAction, cambiarEstadoEvaluacionAction, cargarBancoAction, definirPreguntasAction } from "@/lib/evaluaciones/actions"
-import { aTextoPuntos, elementosDeFilas, elementosPorOrden, idsDeFila, nuevoUid, textoSalen, filasIniciales, type FilaEditable } from "@/lib/evaluaciones/grupos"
+import { aTextoPuntos, elementosDeFilas, entero, elementosPorOrden, idsDeFila, nuevoUid, textoSalen, filasIniciales, type FilaEditable } from "@/lib/evaluaciones/grupos"
 import {
+  MAX_NOMBRE_GRUPO,
   MAX_PREGUNTAS_EVALUACION,
   etiquetaMomento,
   etiquetaNavegacion,
@@ -464,10 +465,10 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
   const ocupadas = new Set(filas.flatMap((f) => idsDeFila(f, bancoPreguntas)))
   const disponibles = bancoPreguntas.filter((p) => !ocupadas.has(p.id))
   const puntosLeidos = filas.map((f) => leerPuntos(f.puntos))
-  const total = sumarPuntos(
-    filas.map((f, i) => (puntosLeidos[i] ?? 0) * (f.k === "grupo" ? Number(f.cantidad) || 0 : 1)),
-  )
-  const vistas = filas.reduce((a, f) => a + (f.k === "grupo" ? Number(f.cantidad) || 0 : 1), 0)
+  const cantidades = filas.map((f) => (f.k === "grupo" ? entero(f.cantidad) : 1))
+  const hayCantidadInvalida = cantidades.some((c) => c === null)
+  const total = sumarPuntos(filas.map((f, i) => (puntosLeidos[i] ?? 0) * (cantidades[i] ?? 0)))
+  const vistas = cantidades.reduce<number>((a, c) => a + (c ?? 0), 0)
   const cambiar = (uid: number, parche: Partial<FilaEditable>) => setFilas((fs) => fs.map((x) => (x.uid === uid ? ({ ...x, ...parche } as FilaEditable) : x)))
 
   const mover = (i: number, delta: -1 | 1) =>
@@ -482,12 +483,17 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
   function guardar(ev: React.FormEvent) {
     ev.preventDefault()
     setError(null)
+    // El foco vuelve al aviso aunque el mensaje sea el mismo que la vez anterior.
+    const fallar = (m: string | null) => {
+      setProblema(m)
+      if (m) requestAnimationFrame(() => avisoRef.current?.focus())
+    }
     const r = elementosDeFilas(filas)
-    if (!r.ok) return setProblema(r.mensaje)
+    if (!r.ok) return fallar(r.mensaje)
     const todos = filas.flatMap((f) => idsDeFila(f, bancoPreguntas))
-    if (new Set(todos).size !== todos.length) return setProblema("Una pregunta no puede aparecer dos veces en la evaluación (revisa los grupos por tema).")
+    if (new Set(todos).size !== todos.length) return fallar("Una pregunta no puede aparecer dos veces en la evaluación (revisa los grupos por tema).")
     const msg = validarElementosEvaluacion(r.elementos, exigirMotivo, motivo)
-    setProblema(msg)
+    fallar(msg)
     if (msg) return
     ejecutar(() => definirPreguntasAction(evaluacion.id, r.elementos, motivo.trim() || null, exigirMotivo), "Preguntas guardadas")
   }
@@ -503,7 +509,7 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
 
       <section aria-label="Preguntas de la evaluación" className="flex flex-col gap-2">
         <h3 className="text-sm font-medium tabular-nums">
-          En la evaluación ({vistas} de {MAX_PREGUNTAS_EVALUACION} que ve cada estudiante) · {textoPuntos(total)} pts
+          En la evaluación ({hayCantidadInvalida ? "—" : vistas} de {MAX_PREGUNTAS_EVALUACION} que ve cada estudiante) · {hayCantidadInvalida ? "—" : textoPuntos(total)} pts
         </h3>
         {filas.length === 0 ? (
           <p className="text-sm text-muted-foreground">Todavía no hay preguntas: añádelas desde el banco.</p>
@@ -522,16 +528,22 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
                           <Shuffle className="size-3" aria-hidden />
                           Al azar
                         </ToneBadge>
-                        {f.nombre || "Sin nombre (se llamará «Grupo N»)"}
+                        {f.nombre.trim() || `Grupo ${i + 1}`}
                       </p>
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {textoSalen(Number(f.cantidad) || 0, f.total, leerPuntos(f.puntos) ?? 0)}
+                        {textoSalen(cantidades[i] ?? null, f.total, leerPuntos(f.puntos) ?? 0)}
                         {f.temaNombre ? ` · Tema: ${f.temaNombre}` : ""}
                       </p>
                     </div>
                   )}
                 </div>
                 <div className="flex flex-wrap items-end gap-3">
+                  {f.k === "grupo" && (
+                    <Field className="w-full sm:w-48">
+                      <FieldLabel htmlFor={`${idBase}-nombre-${f.uid}`}>Nombre del grupo</FieldLabel>
+                      <Input id={`${idBase}-nombre-${f.uid}`} value={f.nombre} maxLength={MAX_NOMBRE_GRUPO} placeholder={`Grupo ${i + 1}`} onChange={(ev) => cambiar(f.uid, { nombre: ev.target.value })} />
+                    </Field>
+                  )}
                   {f.k === "grupo" && (
                     <Field className="w-24">
                       <FieldLabel htmlFor={`${idBase}-cant-${f.uid}`}>Cantidad</FieldLabel>
@@ -540,7 +552,7 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
                         inputMode="numeric"
                         value={f.cantidad}
                         aria-label={`Cantidad que sale del grupo ${i + 1}`}
-                        aria-invalid={!/^\d{1,3}$/.test(f.cantidad.trim()) || Number(f.cantidad) < 1 || Number(f.cantidad) > f.total ? true : undefined}
+                        aria-invalid={cantidades[i] === null || (cantidades[i] ?? 0) < 1 || (cantidades[i] ?? 0) > f.total ? true : undefined}
                         aria-describedby={mensajeError ? `${idBase}-error` : undefined}
                         onChange={(ev) => cambiar(f.uid, { cantidad: ev.target.value })}
                       />
@@ -552,7 +564,7 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
                       id={`${idBase}-puntos-${f.uid}`}
                       inputMode="decimal"
                       value={f.puntos}
-                      aria-label={f.k === "grupo" ? `Puntos por pregunta del grupo ${i + 1}` : `Puntos de la pregunta ${i + 1}`}
+                      aria-label={f.k === "grupo" ? `Puntos c/u (por pregunta del grupo ${i + 1})` : `Puntos (de la pregunta ${i + 1})`}
                       aria-invalid={puntosLeidos[i] === null ? true : undefined}
                       aria-describedby={mensajeError ? `${idBase}-error` : undefined}
                       onChange={(ev) => cambiar(f.uid, { puntos: ev.target.value })}
@@ -560,13 +572,13 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
                   </Field>
                   <Casilla id={`${idBase}-obl-${f.uid}`} etiqueta="Obligatoria" nombre={`Obligatoria: ${f.k === "grupo" ? "grupo" : "pregunta"} ${i + 1}`} marcada={f.obligatoria} onChange={(v) => cambiar(f.uid, { obligatoria: v })} />
                   <div className="ml-auto flex gap-1">
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Subir el elemento ${i + 1}`} disabled={i === 0} onClick={() => mover(i, -1)}>
+                    <Button type="button" variant="ghost" size="icon-sm" className="size-11 sm:size-8" aria-label={`Subir el elemento ${i + 1}`} disabled={i === 0} onClick={() => mover(i, -1)}>
                       <ArrowUp />
                     </Button>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Bajar el elemento ${i + 1}`} disabled={i === filas.length - 1} onClick={() => mover(i, 1)}>
+                    <Button type="button" variant="ghost" size="icon-sm" className="size-11 sm:size-8" aria-label={`Bajar el elemento ${i + 1}`} disabled={i === filas.length - 1} onClick={() => mover(i, 1)}>
                       <ArrowDown />
                     </Button>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Quitar el elemento ${i + 1} de la evaluación`} onClick={() => setFilas((fs) => fs.filter((x) => x.uid !== f.uid))}>
+                    <Button type="button" variant="ghost" size="icon-sm" className="size-11 sm:size-8" aria-label={`Quitar el elemento ${i + 1} de la evaluación`} onClick={() => setFilas((fs) => fs.filter((x) => x.uid !== f.uid))}>
                       <Trash2 />
                     </Button>
                   </div>
@@ -590,7 +602,7 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
         {banco.fase === "error" && <ErrorFormulario id={`${idBase}-banco-error`} mensaje={banco.mensaje} />}
         {banco.fase === "listo" &&
           (disponibles.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{banco.preguntas.length === 0 ? "El banco de la asignatura no tiene preguntas." : "Ya añadiste todas las preguntas del banco."}</p>
+            <p className="text-sm text-muted-foreground">{banco.preguntas.length === 0 ? "El banco de la asignatura no tiene preguntas." : "Las preguntas del banco ya están en la evaluación o en sus grupos."}</p>
           ) : (
             <ul className="flex max-h-64 flex-col divide-y overflow-y-auto rounded-md border">
               {disponibles.map((q) => (

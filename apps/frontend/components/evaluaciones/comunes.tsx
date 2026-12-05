@@ -36,12 +36,12 @@ export function TipoBadge({ tipo }: { tipo: TipoPreguntaApi }) {
 }
 
 /** Casilla nativa con su etiqueta: se anuncia bien en lectores de pantalla y no depende de colores nuevos. */
-export function Casilla({ id, etiqueta, nombre, ayuda, marcada, onChange, disabled }: { id: string; etiqueta: string; nombre?: string; ayuda?: string; marcada: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+export function Casilla({ id, etiqueta, nombre, ayuda, marcada, onChange, disabled, tactil }: { tactil?: boolean; id: string; etiqueta: string; nombre?: string; ayuda?: string; marcada: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <div className="flex items-start gap-2">
       <input id={id} type="checkbox" checked={marcada} disabled={disabled} aria-label={nombre} aria-describedby={ayuda ? `${id}-ayuda` : undefined} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <label htmlFor={id} className="text-sm leading-snug font-medium break-words">
+        <label htmlFor={id} className={tactil ? "flex min-h-11 items-center text-sm leading-snug font-medium break-words sm:min-h-0" : "text-sm leading-snug font-medium break-words"}>
           {etiqueta}
         </label>
         {ayuda && (

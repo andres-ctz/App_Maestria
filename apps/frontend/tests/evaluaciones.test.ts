@@ -31,7 +31,6 @@ import {
   umbralCruzado,
   validarDatosEvaluacion,
   validarPregunta,
-  validarPreguntasEvaluacion,
   verdaderaDe,
   cuerpoPregunta,
   type DatosEvaluacion,
@@ -272,15 +271,6 @@ describe("preguntas de la evaluación", () => {
     expect(leerPuntos("1")).toBe(1)
     expect(leerPuntos("0,01")).toBe(0.01)
     for (const malo of ["", "0", "0,00", "1,234", "abc", "-1", "10000", "1,5,2"]) expect(leerPuntos(malo), malo).toBeNull()
-  })
-
-  it("sin repetidas, hasta 100 y con motivo si la evaluación está publicada", () => {
-    expect(validarPreguntasEvaluacion([{ preguntaId: "a", puntos: 1, obligatoria: false }], false)).toBeNull()
-    expect(validarPreguntasEvaluacion([{ preguntaId: "a", puntos: 1 }, { preguntaId: "a", puntos: 1 }], false)).toMatch(/dos veces/)
-    expect(validarPreguntasEvaluacion(Array.from({ length: 101 }, (_, i) => ({ preguntaId: `p${i}`, puntos: 1 })), false)).toMatch(/100/)
-    expect(validarPreguntasEvaluacion([{ preguntaId: "a", puntos: 0 }], false)).toMatch(/puntos/i)
-    expect(validarPreguntasEvaluacion([], true)).toMatch(/motivo/i)
-    expect(validarPreguntasEvaluacion([], true, "Quitar todas")).toBeNull()
   })
 
   it("la suma de puntos no arrastra errores de coma flotante", () => {
