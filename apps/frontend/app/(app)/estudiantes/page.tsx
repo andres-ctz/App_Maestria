@@ -4,20 +4,32 @@ import { Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/page-header"
 import { EstudiantesTable } from "@/components/estudiantes/estudiantes-table"
-import { estudiantes } from "@/lib/mock-data"
-import type { RiskLevel } from "@/lib/types"
+import { listarConvocatorias } from "@/lib/convocatorias/api"
+import { listarCursos } from "@/lib/cursos/api"
+import { listarProgramas } from "@/lib/institucional/api"
+import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
+import { idValido, listarSeguimientoGestion } from "@/lib/seguimiento/api"
 
 export const metadata: Metadata = { title: "Estudiantes y seguimiento" }
 
-export default async function EstudiantesPage({ searchParams }: { searchParams: Promise<{ riesgo?: string; q?: string }> }) {
-  const { riesgo, q } = await searchParams
-  const initialRisk = (["alto", "medio", "bajo"] as const).includes(riesgo as RiskLevel) ? (riesgo as RiskLevel) : "todos"
+type Consulta = { programaId?: string; convocatoriaId?: string; cursoId?: string; incluirRetiradas?: string; q?: string }
+const idONada = (v: unknown) => (idValido(v) ? v : "")
 
+/** Seguimiento en gestión: solo lectura (D-278). El nivel de riesgo queda pendiente de definición institucional (§23). */
+export default async function EstudiantesPage({ searchParams }: { searchParams: Promise<Consulta> }) {
+  const contexto = await prepararPagina("/estudiantes")
+  if (!contexto) return <Provisional ruta="/estudiantes" />
+  const q = await searchParams
+  const filtros = { programaId: idONada(q.programaId), convocatoriaId: idONada(q.convocatoriaId), cursoId: idONada(q.cursoId), incluirRetiradas: q.incluirRetiradas === "true" }
+  const [lista, programas, convocatorias, cursos] = await Promise.all([listarSeguimientoGestion(filtros), listarProgramas(), listarConvocatorias(), listarCursos()])
+  const opciones = {
+    programas: programas.ok ? (programas.datos ?? []).map((p) => ({ id: p.id, nombre: p.nombre })) : [],
+    convocatorias: convocatorias.ok ? (convocatorias.datos ?? []).map((c) => ({ id: c.id, nombre: c.nombre, programaId: c.programa?.id ?? "" })) : [],
+    cursos: cursos.ok ? (cursos.datos.cursos ?? []).map((c) => ({ id: c.id, nombre: c.nombre, convocatoriaId: c.convocatoria?.id ?? "" })) : [],
+  }
   return (
     <>
-      <PageHeader
-        title="Estudiantes y seguimiento"
-        description="Prioriza intervenciones según el nivel de riesgo. Los tutores se asignan en cada curso. La admisión de postulantes se gestiona en Postulaciones."
+      <PageHeader title="Estudiantes y seguimiento" description="Consulta la bitácora y los compromisos de los estudiantes matriculados. Los tutores escriben el seguimiento; aquí es de solo lectura. La admisión de postulantes se gestiona en Postulaciones."
         actions={
           <Button variant="outline" render={<Link href="/reportes" />}>
             <Download data-icon="inline-start" />
@@ -25,7 +37,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
           </Button>
         }
       />
-      <EstudiantesTable data={estudiantes} initialRisk={initialRisk} initialQuery={q ?? ""} />
+      {lista.ok ? <EstudiantesTable filas={lista.datos} opciones={opciones} filtros={filtros} initialQuery={q.q ?? ""} /> : <ErrorCarga mensaje={lista.mensaje} />}
     </>
   )
 }

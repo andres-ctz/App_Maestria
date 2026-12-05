@@ -1,33 +1,42 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { BookOpen, Info } from "lucide-react"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { BookOpen } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/page-header"
+import { TutorEstudiantes } from "@/components/seguimiento/tutor-estudiantes"
+import { indiceGruposDeTutor } from "@/lib/grupos/api"
+import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
+import { idValido, listarSeguimientoTutor } from "@/lib/seguimiento/api"
 
 export const metadata: Metadata = { title: "Mis estudiantes" }
 
-/** Hasta el módulo de seguimiento (§13) no hay estudiantes por tutor: no existe un tutor personal por estudiante (D-087, D-097). */
-export default function TutorPage() {
+type Consulta = { cursoId?: string; asignaturaId?: string; incluirRetiradas?: string }
+const idONada = (v: unknown) => (idValido(v) ? v : "")
+
+/** Estudiantes de los cursos y asignaturas que alcanza el tutor (D-085); no hay un tutor personal por estudiante (D-087). */
+export default async function TutorPage({ searchParams }: { searchParams: Promise<Consulta> }) {
+  const contexto = await prepararPagina("/tutor")
+  if (!contexto) return <Provisional ruta="/tutor" />
+  const q = await searchParams
+  const cursoId = idONada(q.cursoId)
+  const asignaturaId = idONada(q.asignaturaId)
+  const incluirRetiradas = q.incluirRetiradas === "true"
+  const [lista, indice] = await Promise.all([listarSeguimientoTutor({ cursoId, asignaturaId, incluirRetiradas }), indiceGruposDeTutor()])
+  const opciones = { cursos: indice.ok ? (indice.datos.cursos ?? []).map((c) => ({ id: c.id, nombre: c.nombre, asignaturas: (c.asignaturas ?? []).map((a) => ({ id: a.id, nombre: a.nombre })) })) : [] }
   return (
     <>
       <PageHeader
         title="Mis estudiantes"
-        description="El seguimiento de tus estudiantes llegará con el módulo de seguimiento académico."
+        description="Estudiantes matriculados en los cursos y asignaturas que tienes asignados: bitácora de contactos y compromisos."
         actions={
-          <Button render={<Link href="/tutor/cursos" />}>
+          <Button variant="outline" className="min-h-11" render={<Link href="/tutor/cursos" />}>
             <BookOpen data-icon="inline-start" />
             Ver mis cursos
           </Button>
         }
       />
-      <Alert>
-        <Info />
-        <AlertTitle>Seguimiento en preparación</AlertTitle>
-        <AlertDescription>
-          Los estudiantes no se reparten entre tutores: atiendes a los estudiantes matriculados en los cursos y asignaturas que tienes asignados. Consúltalos en «Mis cursos y asignaturas». El riesgo, la bitácora y los compromisos se activarán con el módulo de seguimiento.
-        </AlertDescription>
-      </Alert>
+      {!indice.ok && <ErrorCarga mensaje={indice.mensaje} />}
+      {lista.ok ? <TutorEstudiantes filas={lista.datos} opciones={opciones} cursoId={cursoId} asignaturaId={asignaturaId} incluirRetiradas={incluirRetiradas} /> : <ErrorCarga mensaje={lista.mensaje} />}
     </>
   )
 }

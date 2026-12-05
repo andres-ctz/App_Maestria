@@ -1,77 +1,56 @@
 "use client"
 
-import { useState } from "react"
-import { FileX, Mail, Phone } from "lucide-react"
+import { useEffect, useState } from "react"
+import { Mail } from "lucide-react"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { RiskBadge } from "@/components/status/risk-badge"
-import { ContactTimeline } from "@/components/tutoria/contact-timeline"
-import { ContactForm } from "@/components/tutoria/contact-form"
-import { EntregaReview } from "@/components/entregas/entrega-review"
-import { entregas as todasEntregas, getConvocatoria, getPrograma, getTutor, seguimientos } from "@/lib/mock-data"
-import { formatDate, formatIdentificacion, relativeDays } from "@/lib/format"
-import type { Entrega, EstadoRevision, Estudiante, Seguimiento } from "@/lib/types"
+import { ListaCompromisos, ListaRegistros } from "@/components/seguimiento/vistas"
+import { ToneBadge } from "@/components/status/status-badge"
+import { cargarDetalleGestionAction } from "@/lib/seguimiento/actions"
+import { TEXTO_RIESGO_PENDIENTE, etiquetaEstadoMatricula, nombreEstudiante, type DetalleSeguimientoApi, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
 
-export function EstudianteSheet({
-  estudiante,
-  open,
-  onOpenChange,
-}: {
-  estudiante: Estudiante | null
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
+export function EstudianteSheet({ fila, open, onOpenChange }: { fila: FilaSeguimientoApi | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 sm:max-w-xl">
-        {estudiante && <EstudianteDetail key={estudiante.id} estudiante={estudiante} />}
-      </SheetContent>
+      <SheetContent className="w-full gap-0 sm:max-w-xl">{fila && <EstudianteDetail key={fila.matriculaId} fila={fila} />}</SheetContent>
     </Sheet>
   )
 }
 
-function EstudianteDetail({ estudiante: p }: { estudiante: Estudiante }) {
-  const [log, setLog] = useState<Seguimiento[]>(() =>
-    seguimientos.filter((s) => s.estudianteId === p.id).sort((a, b) => b.fecha.localeCompare(a.fecha)),
-  )
-  const [evs, setEvs] = useState<Entrega[]>(() => todasEntregas.filter((e) => e.estudianteId === p.id))
-  const tutor = getTutor(p.tutorId)
+type Estado = { tipo: "cargando" } | { tipo: "error"; mensaje: string } | { tipo: "listo"; detalle: DetalleSeguimientoApi }
 
-  function handleDecision(id: string, estado: EstadoRevision, feedback: string) {
-    setEvs((prev) =>
-      prev.map((e) =>
-        e.id === id
-          ? {
-              ...e,
-              estado,
-              versiones: [{ ...e.versiones[0], estado, feedback: feedback || undefined, revisor: tutor?.nombre }, ...e.versiones.slice(1)],
-            }
-          : e,
-      ),
-    )
-  }
+/** Ficha de solo lectura (D-278): GET /gestion/seguimiento/matriculas/:id. Gestión ve también las observaciones. */
+function EstudianteDetail({ fila: f }: { fila: FilaSeguimientoApi }) {
+  const [estado, setEstado] = useState<Estado>({ tipo: "cargando" })
+  useEffect(() => {
+    let vigente = true
+    cargarDetalleGestionAction(f.matriculaId).then((r) => {
+      if (vigente) setEstado(r.ok ? { tipo: "listo", detalle: r.detalle } : { tipo: "error", mensaje: r.mensaje })
+    })
+    return () => {
+      vigente = false
+    }
+  }, [f.matriculaId])
 
   return (
     <>
       <SheetHeader className="border-b">
         <div className="flex items-center gap-3">
           <Avatar className="size-11">
-            <AvatarFallback>{p.iniciales}</AvatarFallback>
+            <AvatarFallback>{`${f.estudiante.nombres.charAt(0)}${f.estudiante.apellidos.charAt(0)}`.toUpperCase() || "?"}</AvatarFallback>
           </Avatar>
           <div className="flex min-w-0 flex-col">
-            <SheetTitle className="truncate">{p.nombre}</SheetTitle>
-            <SheetDescription className="truncate">
-              {getPrograma(p.programaId)?.nombre} · {getConvocatoria(p.convocatoriaId)?.nombre}
-            </SheetDescription>
+            <SheetTitle className="break-words">{nombreEstudiante(f.estudiante)}</SheetTitle>
+            <SheetDescription className="break-words">{[f.programa?.nombre, f.convocatoria?.nombre].filter(Boolean).join(" · ") || f.curso.nombre}</SheetDescription>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <RiskBadge level={p.riesgo} reasons={p.motivosRiesgo} />
+          <ToneBadge tone="neutral">Riesgo: {TEXTO_RIESGO_PENDIENTE}</ToneBadge>
+          {f.estado === "retirada" && <ToneBadge tone="warning">Matrícula retirada</ToneBadge>}
         </div>
       </SheetHeader>
 
@@ -80,90 +59,31 @@ function EstudianteDetail({ estudiante: p }: { estudiante: Estudiante }) {
           <TabsList className="w-full">
             <TabsTrigger value="perfil">Perfil</TabsTrigger>
             <TabsTrigger value="bitacora">Bitácora</TabsTrigger>
-            <TabsTrigger value="entregas">Entregas</TabsTrigger>
+            <TabsTrigger value="compromisos">Compromisos</TabsTrigger>
           </TabsList>
         </div>
         <ScrollArea className="min-h-0 flex-1">
-          <TabsContent value="perfil" className="flex flex-col gap-5 p-4">
-            <section className="flex flex-col gap-2">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium">Avance de actividades</span>
-                <span className="tabular-nums text-muted-foreground">
-                  {p.actividadesCompletadas}/{p.actividadesTotales} · {p.avance}%
-                </span>
-              </div>
-              <Progress value={p.avance} aria-label="Avance" />
-              <span className="text-xs text-muted-foreground">Última actividad: {relativeDays(p.ultimaActividad)}</span>
-            </section>
-            {p.motivosRiesgo.length > 0 && (
-              <section className="flex flex-col gap-2 rounded-lg border p-3">
-                <h3 className="text-sm font-medium">Motivos de riesgo</h3>
-                <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
-                  {p.motivosRiesgo.map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            <Separator />
+          <TabsContent value="perfil" className="flex flex-col gap-4 p-4">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-              <Detail label="Grado académico" value={p.formacion.grado} full />
-              <Detail label="Institución de origen" value={p.formacion.institucion} full />
-              <Detail label="Año de egreso" value={String(p.formacion.egreso)} />
-              <Detail label="Identificación" value={formatIdentificacion(p.identificacion)} />
+              <Dato label="Curso" value={f.curso.nombre} full />
+              <Dato label="Estado del curso" value={f.curso.estadoEtiqueta || "—"} />
+              <Dato label="Matrícula" value={etiquetaEstadoMatricula[f.estado] ?? f.estado} />
+              {estado.tipo === "listo" && estado.detalle.matricula.matriculadaEn && <Dato label="Matriculado el" value={estado.detalle.matricula.matriculadaEn.texto} />}
+              {estado.tipo === "listo" && estado.detalle.matricula.retiradaEn && <Dato label="Retirado el" value={estado.detalle.matricula.retiradaEn.texto} />}
             </dl>
             <Separator />
-            <div className="flex flex-col gap-2 text-sm">
-              <a href={`mailto:${p.email}`} className="flex items-center gap-2 hover:underline">
-                <Mail className="size-4 text-muted-foreground" aria-hidden />
-                {p.email}
-              </a>
-              <a href={`tel:${p.telefono}`} className="flex items-center gap-2 hover:underline">
-                <Phone className="size-4 text-muted-foreground" aria-hidden />
-                {p.telefono}
-              </a>
-            </div>
+            <a href={`mailto:${f.estudiante.correo}`} className="inline-flex min-h-11 items-center gap-2 text-sm break-all hover:underline">
+              <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              {f.estudiante.correo}
+            </a>
+            <p className="text-xs text-muted-foreground">El nivel de riesgo no se calcula todavía: los criterios están pendientes de definición institucional.</p>
           </TabsContent>
 
-          <TabsContent value="bitacora" className="flex flex-col gap-6 p-4">
-            <section className="flex flex-col gap-3 rounded-lg border p-4">
-              <h3 className="text-sm font-medium">Registrar nuevo contacto / compromiso</h3>
-              <ContactForm
-                estudianteId={p.id}
-                tutorId={p.tutorId ?? "t-1"}
-                onCreated={(s) => setLog((prev) => [s, ...prev])}
-              />
-            </section>
-            <section className="flex flex-col gap-3">
-              <h3 className="text-sm font-medium">Historial de seguimiento</h3>
-              <ContactTimeline items={log} />
-            </section>
+          <TabsContent value="bitacora" className="flex flex-col gap-3 p-4" aria-live="polite">
+            <Contenido estado={estado}>{(d) => <ListaRegistros registros={d.registros} vacio="Sin registros de seguimiento." />}</Contenido>
           </TabsContent>
-
-          <TabsContent value="entregas" className="flex flex-col gap-4 p-4">
-            {evs.length === 0 ? (
-              <Empty className="border border-dashed">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <FileX />
-                  </EmptyMedia>
-                  <EmptyTitle>Sin entregas cargadas</EmptyTitle>
-                  <EmptyDescription>El estudiante aún no ha subido documentos.</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              evs.map((e) => (
-                <section key={e.id} className="flex flex-col gap-3">
-                  <div className="flex flex-col">
-                    <h3 className="text-sm font-medium">{e.titulo}</h3>
-                    <span className="text-xs text-muted-foreground">
-                      {e.curso} · enviado {formatDate(e.versiones[0].fecha)}
-                    </span>
-                  </div>
-                  <EntregaReview entrega={e} onDecision={handleDecision} />
-                </section>
-              ))
-            )}
+          <TabsContent value="compromisos" className="flex flex-col gap-3 p-4" aria-live="polite">
+            <Contenido estado={estado}>{(d) => <ListaCompromisos compromisos={d.compromisos} vacio="Sin compromisos." />}</Contenido>
           </TabsContent>
         </ScrollArea>
       </Tabs>
@@ -171,7 +91,19 @@ function EstudianteDetail({ estudiante: p }: { estudiante: Estudiante }) {
   )
 }
 
-function Detail({ label, value, full }: { label: string; value: string; full?: boolean }) {
+function Contenido({ estado, children }: { estado: Estado; children: (d: DetalleSeguimientoApi) => React.ReactNode }) {
+  if (estado.tipo === "cargando") return <p className="text-sm text-muted-foreground">Cargando…</p>
+  if (estado.tipo === "error")
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>No se pudo cargar el seguimiento</AlertTitle>
+        <AlertDescription>{estado.mensaje}</AlertDescription>
+      </Alert>
+    )
+  return <>{children(estado.detalle)}</>
+}
+
+function Dato({ label, value, full }: { label: string; value: string; full?: boolean }) {
   return (
     <div className={full ? "col-span-2 flex flex-col gap-0.5" : "flex flex-col gap-0.5"}>
       <dt className="text-xs text-muted-foreground">{label}</dt>

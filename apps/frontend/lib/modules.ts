@@ -38,8 +38,8 @@ const GESTION: Role[] = ["admin", "coordinador"]
 export const RUTAS: DefinicionRuta[] = [
   // ---------------------------------------------------------------- implementadas
   { id: "dashboard", ruta: "/dashboard", titulo: "Panel ejecutivo", descripcion: "Visión consolidada de retención, riesgo académico y vencimientos próximos.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
-  { id: "estudiantes", ruta: "/estudiantes", titulo: "Estudiantes y seguimiento", descripcion: "Prioriza intervenciones según el nivel de riesgo.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
-  { id: "tutor", ruta: "/tutor", titulo: "Mis estudiantes", descripcion: "Seguimiento de los estudiantes de tus cursos (próximamente).", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
+  { id: "estudiantes", ruta: "/estudiantes", titulo: "Estudiantes y seguimiento", descripcion: "Seguimiento de los estudiantes matriculados: bitácora y compromisos.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
+  { id: "tutor", ruta: "/tutor", titulo: "Mis estudiantes", descripcion: "Seguimiento de los estudiantes de los cursos y asignaturas que tienes asignados: bitácora y compromisos.", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   { id: "tutor-por-revisar", ruta: "/tutor/por-revisar", titulo: "Por revisar", descripcion: "Entregas de actividades y evaluaciones que esperan tu revisión, de las asignaturas que alcanzas.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea" },
   { id: "estudiante", ruta: "/estudiante", titulo: "Mi curso", descripcion: "Estado de tu matrícula, avance y próximas entregas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "7. Matrículas" },
   { id: "estudiante-actividades", ruta: "/estudiante/actividades", titulo: "Mis actividades", descripcion: "Consulta tus actividades y entrégalas antes del vencimiento.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "10. Actividades y entregas" },
@@ -217,6 +217,11 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
     prefijo: "/calificaciones/asignaturas/",
     segmento: /^[A-Za-z0-9_-]{1,40}$/,
     definicion: { id: "calificaciones-asignatura", titulo: "Plan de calificación", descripcion: "Plan de calificación de una asignatura: plantilla, cierre, reapertura, publicación e historial de versiones.", roles: ["admin"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones" },
+  },
+  {
+    prefijo: "/tutor/estudiantes/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "tutor-estudiantes-detalle", titulo: "Seguimiento del estudiante", descripcion: "Bitácora y compromisos de un estudiante de tus cursos.", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   },
   {
     prefijo: "/tutor/grupos/",
