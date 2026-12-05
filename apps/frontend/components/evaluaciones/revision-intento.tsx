@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { History, Loader2, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -43,6 +43,15 @@ export function PreguntaRevision({ intento, q, puede, onActualizado }: { intento
   const vigentes = q.adjuntos.filter((a) => a.vigente)
   const retirados = q.adjuntos.filter((a) => !a.vigente)
   const idBase = `revision-${q.id}`
+  // Tras guardar, el formulario desaparece: el foco pasa al botón para modificar la puntuación de esta tarjeta.
+  const botonModificar = useRef<HTMLButtonElement>(null)
+  const devolverFoco = useRef(false)
+  useEffect(() => {
+    if (!mostrarForm && devolverFoco.current) {
+      devolverFoco.current = false
+      botonModificar.current?.focus()
+    }
+  }, [mostrarForm])
 
   return (
     <Card size="sm">
@@ -108,6 +117,7 @@ export function PreguntaRevision({ intento, q, puede, onActualizado }: { intento
             q={q}
             onCancelar={editando || q.puntuacion ? () => setEditando(false) : undefined}
             onListo={(i) => {
+              devolverFoco.current = true
               onActualizado(i)
               setEditando(false)
             }}
@@ -115,7 +125,7 @@ export function PreguntaRevision({ intento, q, puede, onActualizado }: { intento
         ) : (
           puede && (
             <div>
-              <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => setEditando(true)}>
+              <Button ref={botonModificar} size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => setEditando(true)}>
                 <Pencil data-icon="inline-start" />
                 {q.puntuacion && abierta && q.respondida ? "Modificar la puntuación" : "Ajustar los puntos"}
                 <span className="sr-only"> de la pregunta {q.ordenMostrado}</span>

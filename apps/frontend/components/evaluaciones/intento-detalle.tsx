@@ -40,7 +40,7 @@ export function IntentoDetalleTutor({ intento: inicial }: { intento: IntentoDeta
         </h1>
         <div className="flex flex-wrap items-center gap-1.5">
           <EstadoIntentoBadge intento={i} />
-          {i.pendienteRevision && <ToneBadge tone="warning">Pendiente de revisión</ToneBadge>}
+          {(i.pendientes ?? 0) > 0 && <ToneBadge tone="warning">Pendiente de revisión</ToneBadge>}
           {i.cuenta && <ToneBadge tone="info">Es el intento que cuenta</ToneBadge>}
         </div>
       </div>

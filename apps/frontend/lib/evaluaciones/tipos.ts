@@ -1020,6 +1020,20 @@ export function textosPorGuardar(locales: Textos, guardados: Textos): string[] {
   return Object.keys(locales).filter((id) => normalizarTexto(locales[id] ?? "") !== normalizarTexto(guardados[id] ?? ""))
 }
 
+/**
+ * Textos que se pueden enviar ahora: los cambiados que no superan el máximo de su pregunta (el contador ya avisa del exceso).
+ * Un texto inválido no debe impedir que se guarden los demás. `invalidos` son los que se quedan sin enviar.
+ */
+export function textosEnviables(locales: Textos, guardados: Textos, maximoDe: (id: string) => number): { enviables: string[]; invalidos: string[] } {
+  const pendientes = textosPorGuardar(locales, guardados)
+  const invalidos = pendientes.filter((id) => longitudTexto(locales[id] ?? "") > maximoDe(id))
+  return { enviables: pendientes.filter((id) => !invalidos.includes(id)), invalidos }
+}
+
+/** Códigos de error que indican que la pregunta ya no existe o no está disponible: se adopta lo del servidor y no se reintenta. */
+export const CODIGOS_PREGUNTA_NO_DISPONIBLE = ["pregunta-no-disponible", "no-encontrado"] as const
+export const preguntaNoDisponible = (codigo?: string) => codigo !== undefined && (CODIGOS_PREGUNTA_NO_DISPONIBLE as readonly string[]).includes(codigo)
+
 /** Qué debe mostrar el estado de guardado cuando termina un guardado correcto: si quedan cambios locales, «pendiente». */
 export function faseTrasGuardar(locales: Respuestas, guardadas: Respuestas, textosLocales: Textos = {}, textosGuardados: Textos = {}): "pendiente" | "guardado" {
   return preguntasPorGuardar(locales, guardadas).length > 0 || textosPorGuardar(textosLocales, textosGuardados).length > 0 ? "pendiente" : "guardado"

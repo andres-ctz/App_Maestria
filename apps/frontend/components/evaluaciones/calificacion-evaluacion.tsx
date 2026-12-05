@@ -80,6 +80,9 @@ export function SeccionCalificaciones({
   gestiona: boolean
 }) {
   const dlg = useDialogos<Dialogo>()
+  const router = useRouter()
+  // El diálogo de calificar puede cerrarse con Escape o clic fuera: el cambio se recuerda aquí para refrescar en cualquier cierre.
+  const huboCambioRef = useRef(false)
   const d = dlg.d
   const p = datos?.permisos
   const puede = gestiona && !!p?.calificar
@@ -178,9 +181,16 @@ export function SeccionCalificaciones({
         )}
       </CardContent>
 
-      <Dialog open={dlg.abierto} onOpenChange={(o) => !o && dlg.cerrar()}>
+      <Dialog open={dlg.abierto} onOpenChange={(o) => {
+        if (o) return
+        dlg.cerrar()
+        if (huboCambioRef.current) {
+          huboCambioRef.current = false
+          router.refresh()
+        }
+      }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl" finalFocus={dlg.enfocarFinal}>
-          {datos && d?.t === "calificar" && <DialogoCalificar key={dlg.ultimo?.n} evaluacionId={evaluacionId} e={d.e} publicadas={publicadas} onCerrar={dlg.cerrar} />}
+          {datos && d?.t === "calificar" && <DialogoCalificar key={dlg.ultimo?.n} evaluacionId={evaluacionId} e={d.e} publicadas={publicadas} onCerrar={dlg.cerrar} onCambio={() => (huboCambioRef.current = true)} />}
           {datos && d?.t === "no-rendida" && <DialogoNoRendida key={dlg.ultimo?.n} evaluacionId={evaluacionId} e={d.e} cantidad={sinRendir} publicadas={publicadas} onCerrar={dlg.cerrar} />}
           {datos && d?.t === "publicar" && <DialogoPublicar key={dlg.ultimo?.n} evaluacionId={evaluacionId} datos={datos} onCerrar={dlg.cerrar} />}
         </DialogContent>
@@ -250,7 +260,7 @@ function FilaEstudiante({ e, baseIntento }: { e: EstudianteCalificacionApi; base
 }
 
 // ------------------------------------------------------------------ calificar a un estudiante
-function DialogoCalificar({ evaluacionId, e, publicadas, onCerrar }: { evaluacionId: string; e: EstudianteCalificacionApi; publicadas: boolean; onCerrar: (huboCambio?: boolean) => void }) {
+function DialogoCalificar({ evaluacionId, e, publicadas, onCerrar, onCambio }: { evaluacionId: string; e: EstudianteCalificacionApi; publicadas: boolean; onCerrar: (huboCambio?: boolean) => void; onCambio: () => void }) {
   const router = useRouter()
   const [detalle, setDetalle] = useState<CalificacionEvaluacionDetalleApi | null>(null)
   const [cargando, setCargando] = useState(!!e.calificacion)
@@ -321,6 +331,7 @@ function DialogoCalificar({ evaluacionId, e, publicadas, onCerrar }: { evaluacio
           onGuardada={(nueva) => {
             setDetalle(nueva)
             setHuboCambio(true)
+            onCambio()
           }}
         />
       ) : (
@@ -337,9 +348,11 @@ function DialogoCalificar({ evaluacionId, e, publicadas, onCerrar }: { evaluacio
           onCalificacion={(nueva) => {
             setDetalle(nueva)
             setHuboCambio(true)
+            onCambio()
           }}
           onQuitado={async () => {
             setHuboCambio(true)
+            onCambio()
             await cargar()
           }}
         />
@@ -480,9 +493,9 @@ function ArchivosRetroalimentacion({ c, publicadas, onCalificacion, onQuitado }:
       {vigentes.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {vigentes.map((a) => (
-            <Button key={a.archivoId} size="sm" variant="ghost" className={claseBoton} onClick={() => setQuitando(a.archivoId)}>
+            <Button key={a.archivoId} size="sm" variant="ghost" className={claseBoton} aria-label={`Quitar ${a.nombre}`} onClick={() => setQuitando(a.archivoId)}>
               <Trash2 data-icon="inline-start" />
-              Quitar {a.nombre}
+              Quitar
             </Button>
           ))}
         </div>

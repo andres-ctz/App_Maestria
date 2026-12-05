@@ -299,13 +299,13 @@ export async function cargarBancoAction(asignaturaId: string): Promise<{ ok: tru
 export type ResultadoIntento = { ok: true; vista: VistaIntentoApi } | { ok: false; mensaje: string; cerrado?: boolean }
 export type ResultadoEnvio = { ok: true; envio: ResultadoEnvioApi } | { ok: false; mensaje: string; faltantes?: boolean; cerrado?: boolean }
 /** `reintentable`: el fallo es del servicio o de la red (5xx); un 400/404/409 que no cierra el intento no se arregla repitiéndolo. */
-export type ResultadoGuardado = { ok: true; ahora: string; respondida: boolean; guardadoEn: string } | { ok: false; mensaje: string; cerrado?: boolean; reintentable?: boolean }
+export type ResultadoGuardado = { ok: true; ahora: string; respondida: boolean; guardadoEn: string } | { ok: false; mensaje: string; cerrado?: boolean; reintentable?: boolean; codigo?: string }
 
 const sinPermisoEstudiante = async () => !(await rolActivo(ESTUDIANTE))
 
 function falla(r: Extract<ResultadoApi<unknown>, { ok: false }>) {
   // En la rendición, `opciones-no-admitidas` no es el aviso del banco sobre verdadero o falso: se muestra el del servidor.
-  return { ok: false as const, mensaje: r.error === "opciones-no-admitidas" ? r.mensaje : mensajeErrorEvaluacion(r.error, r.mensaje), cerrado: intentoCerrado(r.error), reintentable: r.estado >= 500 || r.estado === 429 }
+  return { ok: false as const, mensaje: r.error === "opciones-no-admitidas" ? r.mensaje : mensajeErrorEvaluacion(r.error, r.mensaje), cerrado: intentoCerrado(r.error), reintentable: r.estado >= 500 || r.estado === 429, codigo: r.error }
 }
 
 export async function iniciarIntentoAction(evaluacionId: string): Promise<{ ok: true; intentoId: string } | { ok: false; mensaje: string }> {

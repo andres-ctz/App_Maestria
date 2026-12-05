@@ -29,6 +29,7 @@ import {
   intentoCerrado,
   longitudTexto,
   maximoDeTexto,
+  preguntaNoDisponible,
   preguntasPorGuardar,
   problemaDeAdjunto,
   resumenEnvio,
@@ -38,7 +39,7 @@ import {
   textoPuntos,
   textoResumenEnvio,
   textoTiempoRestante,
-  textosPorGuardar,
+  textosEnviables,
   tamanoLegibleMb,
   umbralCruzado,
   urlDescargaRespuesta,
@@ -93,6 +94,9 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
   const [indice, setIndice] = useState(0)
   const [ocupado, setOcupado] = useState(false)
+  const [subidas, setSubidas] = useState(0)
+  const subiendoAlguna = subidas > 0
+  const cambiarSubidas = useCallback((d: number) => setSubidas((n) => Math.max(0, n + d)), [])
   const cerrando = useRef(false)
   const fallosCierre = useRef(0)
   const proximoCierre = useRef(0)
@@ -160,8 +164,10 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
   const guardarPendientes = useCallback((): Promise<boolean> => {
     const tarea = cola.current.then(async () => {
       const pendientes = preguntasPorGuardar(respuestasRef.current, guardadasRef.current)
-      const textosPendientes = textosPorGuardar(textosRef.current, textosGuardadosRef.current)
-      if (pendientes.length === 0 && textosPendientes.length === 0) return true
+      const maximoDe = (id: string) => maximoDeTexto(i.preguntas.find((p) => p.id === id)?.tipo ?? "respuesta_larga")
+      // Un texto que supera el máximo no se envía (el contador ya avisa) y no impide guardar los demás.
+      const { enviables: textosPendientes, invalidos } = textosEnviables(textosRef.current, textosGuardadosRef.current, maximoDe)
+      if (pendientes.length === 0 && textosPendientes.length === 0 && invalidos.length === 0) return true
       setGuardado({ fase: "guardando" })
       let guardadoEn = new Date().toISOString()
       for (const id of pendientes) {
@@ -187,6 +193,8 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
         guardadoEn = r.guardadoEn
         guardadasRef.current = { ...guardadasRef.current, [id]: enviado }
       }
+      let fallo = invalidos.length > 0
+      let mensajeFallo = invalidos.length > 0 ? "Una respuesta supera el máximo de caracteres: acórtala para que se guarde." : ""
       for (const id of textosPendientes) {
         const enviado = textosRef.current[id] ?? ""
         const inicio = Date.now()
@@ -196,15 +204,38 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
           return false
         }
         if (!r.ok) {
-          // El texto escrito no se descarta: el estudiante puede acortarlo (o se reintenta si fue un fallo del servidor).
-          if (r.cerrado) void recargarCerrado()
-          setGuardado({ fase: "error", mensaje: r.mensaje })
-          return false
+          if (r.cerrado) {
+            void recargarCerrado()
+            setGuardado({ fase: "error", mensaje: r.mensaje })
+            return false
+          }
+          if (r.reintentable) {
+            setGuardado({ fase: "error", mensaje: r.mensaje })
+            return false
+          }
+          // Error que no se arregla reintentando: se sigue con las demás. El texto escrito no se descarta salvo que la pregunta ya no exista.
+          fallo = true
+          mensajeFallo = r.mensaje
+          if (preguntaNoDisponible(r.codigo)) {
+            textosGuardadosRef.current = { ...textosGuardadosRef.current, [id]: enviado }
+            const inicioCarga = Date.now()
+            const carga = await cargarIntentoAction(i.id).catch(() => null)
+            if (carga?.ok) {
+              sincronizar(carga.vista.ahora, inicioCarga)
+              onVista(carga.vista)
+            }
+            mensajeFallo = `${r.mensaje} Se recargó el intento con lo que tiene el servidor.`
+          }
+          continue
         }
         sincronizar(r.ahora, inicio)
         guardadoEn = r.guardadoEn
         textosGuardadosRef.current = { ...textosGuardadosRef.current, [id]: enviado }
         setRespondidasServidor((x) => ({ ...x, [id]: r.respondida }))
+      }
+      if (fallo) {
+        setGuardado({ fase: "error", mensaje: mensajeFallo })
+        return false
       }
       // Lo que se escribió mientras se guardaba sigue pendiente.
       const fase = faseTrasGuardar(respuestasRef.current, guardadasRef.current, textosRef.current, textosGuardadosRef.current)
@@ -213,7 +244,7 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
     })
     cola.current = tarea.then(() => undefined)
     return tarea
-  }, [i.id, recargarCerrado, aceptarServidor, sincronizar])
+  }, [i.id, i.preguntas, onVista, recargarCerrado, aceptarServidor, sincronizar])
 
   // Guardado del texto de una abierta ~2 s después de dejar de escribir (D-228), además de los disparadores de abajo.
   const guardarRef = useRef(guardarPendientes)
@@ -316,7 +347,7 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
   }, [indice, i.preguntaActual])
 
   function irA(n: number) {
-    if (n < 0 || n >= i.preguntas.length || n === indice) return
+    if (subiendoAlguna || n < 0 || n >= i.preguntas.length || n === indice) return
     void guardarPendientes()
     setIndice(n)
   }
@@ -396,6 +427,12 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
   }
 
   const esUltima = secuencial ? i.preguntaActual === i.totalPreguntas : indice === i.preguntas.length - 1
+  /** Para avanzar en secuencial vale también un texto local válido: «Siguiente» lo guarda antes de avanzar. */
+  const puedeAvanzarDe = (p: PreguntaIntentoApi) => {
+    if (!esAbierta(p.tipo)) return (respuestas[p.id]?.length ?? 0) > 0
+    const local = textos[p.id] ?? ""
+    return respondidasServidor[p.id] === true || (longitudTexto(local) > 0 && longitudTexto(local) <= maximoDeTexto(p.tipo))
+  }
   const respondidaLocal = (p: PreguntaIntentoApi) => (esAbierta(p.tipo) ? respondidasServidor[p.id] === true : (respuestas[p.id]?.length ?? 0) > 0)
   const respondidasLibres = i.preguntas.filter(respondidaLocal).length
   const urgente = restante <= 60
@@ -434,6 +471,7 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
                   variant={n === indice ? "default" : respondidaLocal(p) ? "secondary" : "outline"}
                   aria-current={n === indice ? "step" : undefined}
                   aria-label={`Pregunta ${p.orden}, ${respondidaLocal(p) ? "respondida" : "sin responder"}${p.obligatoria ? ", obligatoria" : ""}`}
+                  disabled={subiendoAlguna}
                   onClick={() => irA(n)}
                 >
                   {p.orden}
@@ -484,6 +522,8 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
                   onCerrado={recargarCerrado}
                   sincronizar={sincronizar}
                   guardarAhora={guardarPendientes}
+                  ocupado={ocupado}
+                  onSubiendo={cambiarSubidas}
                 />
               )}
               <ul className="flex flex-col gap-2">
@@ -515,33 +555,38 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {!secuencial && (
-            <Button type="button" variant="outline" disabled={indice === 0} onClick={() => irA(indice - 1)}>
+            <Button type="button" variant="outline" disabled={indice === 0 || subiendoAlguna} onClick={() => irA(indice - 1)}>
               <ChevronLeft data-icon="inline-start" />
               Anterior
             </Button>
           )}
           {secuencial ? (
             !esUltima && (
-              <Button type="button" disabled={ocupado || restante <= 0 || (Boolean(pregunta?.obligatoria) && !(pregunta && respondidaLocal(pregunta)))} onClick={() => void siguienteSecuencial()}>
+              <Button type="button" disabled={ocupado || subiendoAlguna || restante <= 0 || (Boolean(pregunta?.obligatoria) && !(pregunta && puedeAvanzarDe(pregunta)))} onClick={() => void siguienteSecuencial()}>
                 {ocupado && <Loader2 data-icon="inline-start" className="animate-spin" />}
                 Siguiente
                 <ChevronRight data-icon="inline-end" />
               </Button>
             )
           ) : (
-            <Button type="button" variant="outline" disabled={esUltima} onClick={() => irA(indice + 1)}>
+            <Button type="button" variant="outline" disabled={esUltima || subiendoAlguna} onClick={() => irA(indice + 1)}>
               Siguiente
               <ChevronRight data-icon="inline-end" />
             </Button>
           )}
-          {secuencial && !esUltima && pregunta?.obligatoria && !respondidaLocal(pregunta) && <p className="self-center text-xs text-muted-foreground">Responde esta pregunta obligatoria para avanzar. No podrás volver atrás.</p>}
+          {secuencial && !esUltima && pregunta?.obligatoria && !puedeAvanzarDe(pregunta) && <p className="self-center text-xs text-muted-foreground">Responde esta pregunta obligatoria para avanzar. No podrás volver atrás.</p>}
           {secuencial && !esUltima && !pregunta?.obligatoria && <p className="self-center text-xs text-muted-foreground">Al avanzar no podrás volver a esta pregunta.</p>}
         </div>
-        <Button type="button" disabled={restante <= 0} variant={esUltima || !secuencial ? "default" : "outline"} onClick={() => void abrirEnvio()}>
+        <Button type="button" disabled={restante <= 0 || subiendoAlguna} variant={esUltima || !secuencial ? "default" : "outline"} onClick={() => void abrirEnvio()}>
           <Send data-icon="inline-start" />
           {secuencial ? "Terminar y enviar" : "Revisar y enviar"}
         </Button>
       </div>
+      {subiendoAlguna && (
+        <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+          Esperando a que termine la subida…
+        </p>
+      )}
 
       <div className="flex min-h-5 flex-wrap items-center gap-x-3 text-xs text-muted-foreground tabular-nums" role="status" aria-live="polite">
         {guardado.fase === "guardado" && <span>Guardado a las {guardado.hora}</span>}
@@ -628,6 +673,8 @@ function RespuestaAbierta({
   onCerrado,
   sincronizar,
   guardarAhora,
+  ocupado,
+  onSubiendo,
 }: {
   idBase: string
   intentoId: string
@@ -639,6 +686,8 @@ function RespuestaAbierta({
   onCerrado: () => Promise<void>
   sincronizar: (ahoraIso: string, inicioMs: number) => void
   guardarAhora: () => Promise<boolean>
+  ocupado: boolean
+  onSubiendo: (delta: number) => void
 }) {
   const config: ConfigAdjuntosApi | null = pregunta.adjuntosPermitidos ?? null
   const maximo = maximoDeTexto(pregunta.tipo)
@@ -651,6 +700,7 @@ function RespuestaAbierta({
   const [errorQuitar, setErrorQuitar] = useState<string | null>(null)
   const [quitandoEnCurso, setQuitandoEnCurso] = useState(false)
   const entrada = useRef<HTMLInputElement>(null)
+  const origenQuitar = useRef<HTMLButtonElement | null>(null)
   const boton = useRef<HTMLButtonElement>(null)
   const idTexto = `${idBase}-texto`
   const idContador = `${idBase}-contador`
@@ -662,6 +712,7 @@ function RespuestaAbierta({
     setErrorAdjunto(null)
     setAviso("")
     setSubiendo(true)
+    onSubiendo(1)
     let vigentes = adjuntos.length
     let subidos = 0
     // Un archivo por petición (D-200): se sube en orden y se corta ante el primer problema.
@@ -675,7 +726,7 @@ function RespuestaAbierta({
       const r = await subirArchivoDeRespuesta(intentoId, pregunta.id, archivo)
       if (!r.ok) {
         setErrorAdjunto(r.mensaje)
-        if (intentoCerrado(r.error)) void onCerrado()
+        if (r.estado !== 504 && intentoCerrado(r.error)) void onCerrado()
         break
       }
       sincronizar(r.datos.ahora, inicio)
@@ -685,6 +736,7 @@ function RespuestaAbierta({
     }
     if (subidos > 0) setAviso(subidos === 1 ? "Archivo adjuntado." : `${subidos} archivos adjuntados.`)
     setSubiendo(false)
+    onSubiendo(-1)
     boton.current?.focus()
   }
 
@@ -719,6 +771,7 @@ function RespuestaAbierta({
           id={idTexto}
           className={pregunta.tipo === "respuesta_larga" ? "min-h-48" : "min-h-24"}
           value={texto}
+          disabled={ocupado}
           aria-invalid={excedido ? true : undefined}
           aria-describedby={idContador}
           autoComplete="off"
@@ -746,7 +799,7 @@ function RespuestaAbierta({
               {adjuntos.map((a) => (
                 <li key={a.archivoId} className="flex flex-col gap-1 p-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                    <a href={urlDescargaRespuesta(intentoId, a.archivoId)} className={claseEnlace} aria-label={`Descargar ${a.nombre}`}>
+                    <a href={urlDescargaRespuesta(intentoId, a.archivoId)} className={`${claseEnlace} min-w-0 break-all`} aria-label={`Descargar ${a.nombre}`}>
                       <Download className="size-3.5 shrink-0" aria-hidden />
                       {a.nombre}
                     </a>
@@ -760,7 +813,8 @@ function RespuestaAbierta({
                     size="sm"
                     className="min-h-11 sm:min-h-0"
                     aria-label={`Quitar ${a.nombre}`}
-                    onClick={() => {
+                    onClick={(e) => {
+                      origenQuitar.current = e.currentTarget
                       setErrorQuitar(null)
                       setQuitando(a)
                     }}
@@ -799,7 +853,7 @@ function RespuestaAbierta({
       )}
 
       <Dialog open={quitando !== null} onOpenChange={(o) => !quitandoEnCurso && !o && setQuitando(null)}>
-        <DialogContent finalFocus={boton}>
+        <DialogContent finalFocus={() => (origenQuitar.current?.isConnected ? origenQuitar.current : boton.current && !boton.current.disabled ? boton.current : undefined)}>
           <DialogHeader>
             <DialogTitle>Quitar el archivo</DialogTitle>
             <DialogDescription>
@@ -846,7 +900,7 @@ function IntentoFinalizado({ intento: i }: { intento: IntentoEstudianteApi }) {
         <AlertDescription>
           {i.origenFin ? `${etiquetaOrigenFinEstudiante[i.origenFin]}${i.finalizadoEn ? ` (${i.finalizadoEn.texto})` : ""}. ` : ""}
           {cerradoPorSistema ? "Se conservaron las respuestas que alcanzaron a guardarse; lo que no respondiste vale 0. " : ""}
-          Respondiste {i.respondidas} de {i.totalPreguntas} preguntas. La nota la publica tu tutor.
+          Respondiste {i.respondidas} de {i.totalPreguntas} preguntas. {i.resultado ? "Tu tutor ya publicó las calificaciones." : "La nota la publica tu tutor."}
         </AlertDescription>
       </Alert>
       <div className="flex flex-wrap gap-2">

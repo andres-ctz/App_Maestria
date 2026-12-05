@@ -14,6 +14,8 @@ import {
   leerPuntos,
   normalizarTexto,
   problemaDeAdjunto,
+  preguntaNoDisponible,
+  textosEnviables,
   textosPorGuardar,
   TIPOS_PREGUNTA,
   mensajeErrorEvaluacion,
@@ -399,6 +401,20 @@ describe("guardado del texto de las abiertas", () => {
   it("quedan cambios pendientes si el texto local difiere, aunque las opciones coincidan", () => {
     expect(faseTrasGuardar({ c: ["a"] }, { c: ["a"] }, { t: "x" }, { t: "" })).toBe("pendiente")
     expect(faseTrasGuardar({ c: ["a"] }, { c: ["a"] }, { t: "x" }, { t: "x" })).toBe("guardado")
+  })
+
+  it("un texto que supera el máximo no se envía ni impide guardar los demás", () => {
+    const largo = "x".repeat(501)
+    const r = textosEnviables({ a: "uno", b: largo, c: "tres" }, {}, (id) => (id === "b" ? 500 : 20000))
+    expect(r).toEqual({ enviables: ["a", "c"], invalidos: ["b"] })
+    expect(textosEnviables({ a: "uno" }, { a: "uno" }, () => 500)).toEqual({ enviables: [], invalidos: [] })
+  })
+
+  it("«pregunta-no-disponible» y «no-encontrado» se adoptan del servidor", () => {
+    expect(preguntaNoDisponible("pregunta-no-disponible")).toBe(true)
+    expect(preguntaNoDisponible("no-encontrado")).toBe(true)
+    expect(preguntaNoDisponible("texto-demasiado-largo")).toBe(false)
+    expect(preguntaNoDisponible(undefined)).toBe(false)
   })
 })
 
