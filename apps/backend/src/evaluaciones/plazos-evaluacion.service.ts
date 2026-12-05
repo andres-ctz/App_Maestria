@@ -10,6 +10,7 @@ import { fechaHoraVista, finDelDiaEnZona, instanteEnZona, type FechaHoraVista } 
 import { tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
+import { asignaturaCongelada } from '../calificaciones/congelada.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
@@ -409,6 +410,7 @@ export class PlazosEvaluacionService {
     }
     if (bloqueo === 'update') await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${evaluacionId} FOR UPDATE`;
     else await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${evaluacionId} FOR SHARE`;
+    await asignaturaCongelada(tx, previo.asignaturaId);
     const evaluacion: EvaluacionBloqueada = await tx.evaluacion.findUniqueOrThrow({
       where: { id: evaluacionId },
       select: {

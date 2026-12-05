@@ -35,7 +35,12 @@ export class CalculoCalificacionesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async ver(quien: Quien, asignaturaId: string, ahora: Date = new Date()) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction((tx) => this.calcular(tx, quien, asignaturaId, ahora), OPCIONES_TX);
+  }
+
+  /** El mismo cálculo dentro de una transacción ajena (el cierre lo recalcula con sus bloqueos). */
+  async calcular(tx: Tx, quien: Quien, asignaturaId: string, ahora: Date = new Date()) {
+    {
       const a = await tx.asignatura.findUnique({ where: { id: asignaturaId }, select: { curso: { select: { convocatoriaId: true, convocatoria: { select: { estado: true } } } } } });
       if (!a) throw noEncontrado(MENSAJE_ASIGNATURA);
       const estadoConv = a.curso.convocatoria.estado;
@@ -118,6 +123,11 @@ export class CalculoCalificacionesService {
         };
       });
 
+      const cierreVigente = await tx.cierreCalificacion.findFirst({
+        where: { asignaturaId, estado: { in: ['cerrado', 'publicado'] } },
+        select: { id: true, numero: true, estado: true, cerradoEn: true, cerradoPor: { select: { id: true, nombres: true, apellidos: true } } },
+      });
+
       const precondiciones = precondicionesDeCierre({
         cursoAdmite: estadoCurso === 'en_curso' || estadoCurso === 'finalizado',
         etiquetaCurso: ETIQUETA_ESTADO_CURSO[estadoCurso],
@@ -136,8 +146,11 @@ export class CalculoCalificacionesService {
         elementos: elementos.map((e) => ({ ponderacionId: e.ponderacionId, tipo: e.tipo, id: e.id, titulo: e.titulo, categoria: e.categoria, puntos: e.puntos, calificacionesPublicadas: e.calificacionesPublicadas })),
         estudiantes,
         precondiciones,
+        cierreVigente: cierreVigente
+          ? { id: cierreVigente.id, numero: cierreVigente.numero, estado: cierreVigente.estado, cerradoEn: cierreVigente.cerradoEn, cerradoPor: cierreVigente.cerradoPor, permisos: { reabrir: quien.tipo === 'admin' && cierreVigente.estado === 'cerrado' } }
+          : null,
       };
-    }, OPCIONES_TX);
+    }
   }
 
   /**

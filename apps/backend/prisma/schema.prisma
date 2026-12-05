@@ -135,6 +135,9 @@ model Usuario {
   ponderacionesCreadas        Ponderacion[]                        @relation("ponderacionCreadaPor")
   ponderacionesRetiradas      Ponderacion[]                        @relation("ponderacionRetiradaPor")
   versionesPonderacion        VersionPonderacion[]                 @relation("versionPonderacionPor")
+  cierresCalificacionCerrados   CierreCalificacion[]               @relation("cierreCalificacionCerradoPor")
+  cierresCalificacionReabiertos CierreCalificacion[]               @relation("cierreCalificacionReabiertoPor")
+  cierresCalificacionPublicados CierreCalificacion[]               @relation("cierreCalificacionPublicadoPor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -776,6 +779,7 @@ model Matricula {
   destinatariosPlazo       DestinatarioPlazo[]
   intentosEvaluacion       IntentoEvaluacion[]
   calificacionesEvaluacion CalificacionEvaluacion[]
+  resultadosCierre         ResultadoCierre[]
 
   /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
   @@unique([postulacionId, convocatoriaId, estudianteId])
@@ -870,6 +874,7 @@ model Asignatura {
   preguntas       Pregunta[]
   evaluaciones    Evaluacion[]
   plan            PlanCalificacion?
+  cierres         CierreCalificacion[]
 
   /// Necesario para la clave foránea compuesta de las asignaciones de tutor (D-085).
   @@unique([id, cursoId])
@@ -2155,4 +2160,62 @@ model VersionPonderacion {
   @@unique([ponderacionId, version])
   @@index([cambiadoPorId])
   @@map("versiones_ponderacion")
+}
+
+enum EstadoCierreCalificacion {
+  cerrado
+  reabierto
+  publicado
+
+  @@map("estado_cierre_calificacion")
+}
+
+/// Cierre de las calificaciones de una asignatura (§12.5, D-262). Cada cierre es una versión (`numero`, de 1 en adelante). Reglas en la
+/// migración 20261205110000: índice único parcial (como máximo un cierre en estado cerrado o publicado por asignatura), CHECK de
+/// coherencia de estado y motivo, y disparadores: un cierre publicado es inmutable, nadie borra cierres y reabrir solo se hace desde cerrado.
+/// `notaMinima` guarda la nota mínima usada (P3) y `foto` el plan y las ponderaciones del momento.
+model CierreCalificacion {
+  id               String                   @id @default(cuid())
+  asignaturaId     String                   @map("asignatura_id")
+  numero           Int
+  estado           EstadoCierreCalificacion @default(cerrado)
+  cerradoPorId     String                   @map("cerrado_por_id")
+  cerradoEn        DateTime                 @default(now()) @map("cerrado_en") @db.Timestamptz(3)
+  reabiertoPorId   String?                  @map("reabierto_por_id")
+  reabiertoEn      DateTime?                @map("reabierto_en") @db.Timestamptz(3)
+  motivoReapertura String?                  @map("motivo_reapertura")
+  publicadoPorId   String?                  @map("publicado_por_id")
+  publicadoEn      DateTime?                @map("publicado_en") @db.Timestamptz(3)
+  notaMinima       Decimal                  @map("nota_minima") @db.Decimal(5, 2)
+  foto             Json
+
+  asignatura   Asignatura         @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  cerradoPor   Usuario            @relation("cierreCalificacionCerradoPor", fields: [cerradoPorId], references: [id], onDelete: Restrict)
+  reabiertoPor Usuario?           @relation("cierreCalificacionReabiertoPor", fields: [reabiertoPorId], references: [id], onDelete: Restrict)
+  publicadoPor Usuario?           @relation("cierreCalificacionPublicadoPor", fields: [publicadoPorId], references: [id], onDelete: Restrict)
+  resultados   ResultadoCierre[]
+
+  @@unique([asignaturaId, numero])
+  @@index([cerradoPorId])
+  @@index([reabiertoPorId])
+  @@index([publicadoPorId])
+  @@map("cierres_calificacion")
+}
+
+/// Nota final de una matrícula en un cierre. Inmutable y sin borrado (disparadores).
+model ResultadoCierre {
+  id          String   @id @default(cuid())
+  cierreId    String   @map("cierre_id")
+  matriculaId String   @map("matricula_id")
+  notaFinal   Decimal  @map("nota_final") @db.Decimal(5, 2)
+  aprobado    Boolean
+  detalle     Json
+  creadoEn    DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  cierre    CierreCalificacion @relation(fields: [cierreId], references: [id], onDelete: Restrict)
+  matricula Matricula          @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+
+  @@unique([cierreId, matriculaId])
+  @@index([matriculaId])
+  @@map("resultados_cierre")
 }

@@ -4,6 +4,7 @@ import { finDelDiaEnZona, instanteEnZona } from '../comun/zona-horaria.js';
 import { tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
+import { asignaturaCongelada } from '../calificaciones/congelada.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
@@ -393,6 +394,7 @@ export class PlazosService {
     }
     if (bloqueo === 'update') await tx.$queryRaw`SELECT id FROM actividades WHERE id = ${actividadId} FOR UPDATE`;
     else await tx.$queryRaw`SELECT id FROM actividades WHERE id = ${actividadId} FOR SHARE`;
+    await asignaturaCongelada(tx, previo.asignaturaId);
     const actividad: ActividadBloqueada = await tx.actividad.findUniqueOrThrow({
       where: { id: actividadId },
       select: {

@@ -10,6 +10,7 @@ import { fechaHoraVista, type FechaHoraVista } from '../comun/zona-horaria.js';
 import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
+import { asignaturaCongelada } from '../calificaciones/congelada.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria, type TipoCambioCalificacionEvaluacion } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
@@ -939,6 +940,7 @@ export class CalificacionesEvaluacionService {
     this.exigirCalificar(estado);
     if (bloqueo === 'update') await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${evaluacionId} FOR UPDATE`;
     else await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${evaluacionId} FOR SHARE`;
+    await asignaturaCongelada(tx, previo.asignaturaId);
     const evaluacion = await tx.evaluacion.findUniqueOrThrow({
       where: { id: evaluacionId },
       select: { id: true, titulo: true, estado: true, fechaPublicacion: true, fechaApertura: true, cierreVigente: true, intentosMaximos: true, calificacionesPublicadasEn: true, invalidadaEn: true },

@@ -7,6 +7,7 @@ import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CrearPonderacionDto, EditarPonderacionDto } from './dto.js';
+import { asignaturaCongelada } from './congelada.js';
 import type { Actor } from './plantillas.service.js';
 import { comprobarAsignacion, planCompleto, puntosValidos, resumirCategoria, sumarPuntos, type ResumenCategoria } from './reglas.js';
 
@@ -59,6 +60,7 @@ export class PlanesCalificacionService {
       if (plantilla.estado !== 'activa') throw conflicto('plantilla-inactiva', 'Solo se puede asignar una plantilla activa.');
       const existente = await tx.planCalificacion.findUnique({ where: { asignaturaId }, select: { id: true } });
       if (existente) await bloquearPlan(tx, existente.id);
+      await asignaturaCongelada(tx, asignaturaId);
       const previo = existente
         ? await tx.planCalificacion.findUniqueOrThrow({ where: { id: existente.id }, select: { id: true, plantillaId: true, versionPlantilla: true, plantilla: { select: { nombre: true } } } })
         : null;
@@ -120,6 +122,7 @@ export class PlanesCalificacionService {
       const plan = await tx.planCalificacion.findUnique({ where: { asignaturaId }, select: { id: true } });
       if (!plan) throw conflicto('sin-plan', 'Elige primero una plantilla de calificación para la asignatura.');
       await bloquearPlan(tx, plan.id);
+      await asignaturaCongelada(tx, asignaturaId);
       const categoria = await categoriaDelPlan(tx, plan.id, dto.categoriaPlanId);
       const elemento = await elementoDeAsignatura(tx, asignaturaId, dto.actividadId, dto.evaluacionId);
       if (elemento.invalidada) throw conflicto('elemento-invalidado', 'Una evaluación invalidada no se pondera.');
@@ -149,6 +152,7 @@ export class PlanesCalificacionService {
       const { asignaturaId, planId } = await ubicar(tx, ponderacionId);
       await exigirEscritura(tx, quien, asignaturaId, MENSAJE_PONDERACION);
       await bloquearPlan(tx, planId);
+      await asignaturaCongelada(tx, asignaturaId);
       const actual = await leerPonderacion(tx, ponderacionId);
       if (actual.retiradaEn) throw conflicto('ponderacion-retirada', 'La ponderación ya está retirada.');
       if (actual.evaluacion?.invalidadaEn) throw conflicto('elemento-invalidado', 'La evaluación está invalidada: solo se puede retirar su ponderación.');
@@ -179,6 +183,7 @@ export class PlanesCalificacionService {
       const { asignaturaId, planId } = await ubicar(tx, ponderacionId);
       await exigirEscritura(tx, quien, asignaturaId, MENSAJE_PONDERACION);
       await bloquearPlan(tx, planId);
+      await asignaturaCongelada(tx, asignaturaId);
       const actual = await leerPonderacion(tx, ponderacionId);
       if (actual.retiradaEn) throw conflicto('ponderacion-retirada', 'La ponderación ya está retirada.');
       const motivo = exigirMotivo(motivoEntrada, publicado(actual), 'Este elemento ya tiene calificaciones publicadas: escribe el motivo del retiro.');

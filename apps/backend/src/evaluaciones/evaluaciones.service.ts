@@ -7,6 +7,7 @@ import { gestionCalificaciones } from '../actividades/reglas.js';
 import { cancelarPendientesPorSistema } from '../actividades/plazos.js';
 import { estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
+import { asignaturaCongelada } from '../calificaciones/congelada.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
@@ -653,6 +654,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       if (sustituyeAId) {
         // D-253: solo reemplaza a una evaluación invalidada de ESTA asignatura (una de otra no se revela) y que aún no tenga sustituta.
         await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${sustituyeAId} FOR UPDATE`;
+        await asignaturaCongelada(tx, asignaturaId);
         const previa = await tx.evaluacion.findFirst({ where: { id: sustituyeAId, asignaturaId }, select: { invalidadaEn: true, sustituidaPor: { select: { id: true } } } });
         if (!previa) throw solicitudIncorrecta('sustituta-invalida', 'La evaluación que se sustituye no existe en esta asignatura.');
         if (!previa.invalidadaEn) throw conflicto('evaluacion-no-invalidada', 'Solo se sustituye una evaluación invalidada.');
@@ -945,6 +947,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       if (gestionCalificaciones(estado) !== 'gestion') throw errorSoloLectura(estado);
     }
     await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${evaluacionId} FOR UPDATE`;
+    await asignaturaCongelada(tx, previo.asignaturaId);
     const evaluacion = await tx.evaluacion.findUnique({
       where: { id: evaluacionId },
       select: {

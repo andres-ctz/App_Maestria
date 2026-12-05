@@ -6,6 +6,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
+import { asignaturaCongelada } from '../calificaciones/congelada.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria, type TipoCambioCalificacion } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
@@ -782,6 +783,7 @@ export class CalificacionesService {
     this.exigirGestion(estado);
     if (bloqueo === 'update') await tx.$queryRaw`SELECT id FROM actividades WHERE id = ${actividadId} FOR UPDATE`;
     else await tx.$queryRaw`SELECT id FROM actividades WHERE id = ${actividadId} FOR SHARE`;
+    await asignaturaCongelada(tx, previo.asignaturaId);
     const a = await tx.actividad.findUniqueOrThrow({
       where: { id: actividadId },
       select: { id: true, estado: true, modalidad: true, conjuntoId: true, fechaPublicacion: true, fechaVencimiento: true, vencimientoVigente: true, calificacionesPublicadasEn: true },

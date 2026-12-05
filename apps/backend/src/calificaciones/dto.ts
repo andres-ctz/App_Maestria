@@ -75,3 +75,10 @@ export class RetirarPonderacionDto {
   @MaxLength(2000)
   motivo?: string;
 }
+
+export class ReabrirCierreDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  motivo?: string;
+}
