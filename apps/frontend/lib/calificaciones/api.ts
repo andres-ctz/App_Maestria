@@ -1,5 +1,5 @@
 import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
-import { aPlantilla, aPlantillas, aVistaPlan, type CuerpoEditarPonderacion, type CuerpoPonderar, type CuerpoPlantilla, type PlantillaApi, type PlantillasApi, type VistaPlanApi } from "@/lib/calificaciones/tipos"
+import { aPlantilla, aPlantillas, aVistaCalculo, aVistaPlan, type CuerpoEditarPonderacion, type CuerpoPonderar, type CuerpoPlantilla, type PlantillaApi, type PlantillasApi, type VistaPlanApi } from "@/lib/calificaciones/tipos"
 
 export * from "@/lib/calificaciones/tipos"
 
@@ -31,3 +31,7 @@ export const asignarPlantillaAdmin = (asignaturaId: string, plantillaId: string)
 export const ponderarElemento = (asignaturaId: string, datos: CuerpoPonderar) => enviarApi<unknown>(`/tutor/asignaturas/${id(asignaturaId)}/ponderaciones`, "POST", datos)
 export const editarPonderacion = (ponderacionId: string, datos: CuerpoEditarPonderacion) => enviarApi<unknown>(`/tutor/ponderaciones/${id(ponderacionId)}`, "PUT", datos)
 export const retirarPonderacion = (ponderacionId: string, motivo?: string) => enviarApi<unknown>(`/tutor/ponderaciones/${id(ponderacionId)}/retirar`, "POST", motivo ? { motivo } : {})
+
+// ------------------------------------------------------------------ cálculo provisional (§12.3, §12.4, §12.9): solo lectura
+export const verCalculoDeTutor = (asignaturaId: string) => conAdaptador(llamarApi<unknown>(`/tutor/asignaturas/${id(asignaturaId)}/calificaciones`), aVistaCalculo)
+export const verCalculoDeAdmin = (asignaturaId: string) => conAdaptador(llamarApi<unknown>(`/admin/asignaturas/${id(asignaturaId)}/calificaciones`), aVistaCalculo)

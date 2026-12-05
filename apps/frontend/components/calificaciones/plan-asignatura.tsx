@@ -22,15 +22,17 @@ import {
   type ElementoApi,
   type PonderacionApi,
   type SinPonderarApi,
+  type VistaCalculoApi,
   type VistaPlanApi,
 } from "@/lib/calificaciones/tipos"
+import { CalificacionesProvisionales } from "./calificaciones-provisionales"
 import { DialogoPlantillaPlan } from "./dialogo-plantilla-plan"
 import { DialogoPonderacion, type EstadoDialogoPonderacion } from "./dialogo-ponderacion"
 
 export type ModoPlan = "tutor" | "admin"
 
 /** Plan de calificación de una asignatura (§12.2): el tutor pondera; el administrador consulta y asigna la plantilla (D-264). */
-export function PlanAsignatura({ vista, modo }: { vista: VistaPlanApi; modo: ModoPlan }) {
+export function PlanAsignatura({ vista, modo, calculo = null, errorCalculo }: { vista: VistaPlanApi; modo: ModoPlan; calculo?: VistaCalculoApi | null; errorCalculo?: string }) {
   const { plan, permisos, asignatura } = vista
   const [plantilla, setPlantilla] = useState(false)
   const [ponderando, setPonderando] = useState<EstadoDialogoPonderacion | null>(null)
@@ -130,6 +132,7 @@ export function PlanAsignatura({ vista, modo }: { vista: VistaPlanApi; modo: Mod
 
       {plantilla && <DialogoPlantillaPlan key="plantilla" modo={modo} asignaturaId={asignatura.id} plantillas={vista.plantillasDisponibles} actualId={plan?.plantilla.id ?? null} onClose={() => setPlantilla(false)} />}
       {ponderando && plan && <DialogoPonderacion key={ponderando.tipo === "editar" ? ponderando.ponderacion.id : ponderando.elemento.id} asignaturaId={asignatura.id} categorias={plan.categorias} estado={ponderando} onClose={() => setPonderando(null)} />}
+      <CalificacionesProvisionales calculo={calculo} error={errorCalculo} modo={modo} />
       <ConfirmarCambio confirmacion={confirmacion} onClose={() => setConfirmacion(null)} />
     </div>
   )

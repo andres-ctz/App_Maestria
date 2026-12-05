@@ -449,3 +449,153 @@ export function mensajeErrorPlan(codigo: string, mensajeBackend: string, cifras?
   }
   return MENSAJES_PLAN[codigo] ?? conComaDecimal(mensajeBackend)
 }
+
+// ------------------------------------------------------------------ cálculo provisional (§12.3, §12.4, §12.9)
+export type EstadoElementoEstudiante = "calificada" | "sin-calificar" | "sin-publicar"
+export type MotivoSinNota = "plan-incompleto" | "pendientes"
+
+export interface ElementoCalculoApi {
+  ponderacionId: string
+  tipo: "actividad" | "evaluacion"
+  id: string
+  titulo: string
+  categoria: string
+  puntos: string
+  calificacionesPublicadas: boolean
+}
+
+export interface CeldaCalculoApi {
+  ponderacionId: string
+  estado: EstadoElementoEstudiante
+  nota: string | null
+  aporte: string | null
+}
+
+export interface EstudianteCalculoApi {
+  matriculaId: string
+  estadoMatricula: "vigente" | "finalizada"
+  nombres: string
+  apellidos: string
+  correo: string
+  /** Mismo orden que `VistaCalculoApi.elementos`. */
+  elementos: CeldaCalculoApi[]
+  sumaAportes: string | null
+  notaProvisional: string | null
+  motivoSinNota: MotivoSinNota | null
+  aprobado: boolean | null
+}
+
+export interface MotivoCierreApi {
+  codigo: string
+  texto: string
+  cantidad: number | null
+  elementos: Array<{ tipo: "actividad" | "evaluacion"; id: string; titulo: string }>
+}
+
+export interface VistaCalculoApi {
+  asignatura: { id: string; nombre: string; cursoId: string; curso: string; estadoCurso: string }
+  provisional: boolean
+  notaMinima: number
+  planCompleto: boolean
+  elementos: ElementoCalculoApi[]
+  estudiantes: EstudianteCalculoApi[]
+  precondiciones: { puedeCerrar: boolean; motivos: MotivoCierreApi[] }
+}
+
+const registro = (x: unknown) => (x && typeof x === "object" ? x : {}) as Record<string, unknown>
+const tipoElemento = (v: unknown): "actividad" | "evaluacion" => (v === "evaluacion" ? "evaluacion" : "actividad")
+const decimalONulo = (v: unknown): string | null => (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim()) ? v.trim() : typeof v === "number" && Number.isFinite(v) ? String(v) : null)
+
+/** «84.40» → «84,40»; «80.5» → «80,50». Siempre 2 decimales y coma es-EC; sin valor, «—». */
+export function textoNota(valor: string | null | undefined): string {
+  const d = decimalONulo(valor)
+  if (d === null) return "—"
+  const n = Number(d)
+  // Se redondea sobre el texto para no depender de la coma flotante en los empates de centésima.
+  const [ent, dec = ""] = d.replace("-", "").split(".")
+  const base = dec.length <= 2 ? `${ent}.${dec.padEnd(2, "0")}` : Math.abs(n).toFixed(2)
+  return `${n < 0 ? "-" : ""}${base.replace(".", ",")}`
+}
+
+export function aVistaCalculo(x: unknown): VistaCalculoApi {
+  const d = registro(x)
+  const a = registro(d.asignatura)
+  const pre = registro(d.precondiciones)
+  const elementos = lista(d.elementos).map((e, i): ElementoCalculoApi => {
+    const o = registro(e)
+    return {
+      ponderacionId: texto(o.ponderacionId, `ponderacion-${i}`),
+      tipo: tipoElemento(o.tipo),
+      id: texto(o.id),
+      titulo: texto(o.titulo),
+      categoria: texto(o.categoria),
+      puntos: decimalONulo(o.puntos) ?? "0.00",
+      calificacionesPublicadas: o.calificacionesPublicadas === true,
+    }
+  })
+  const estudiantes = lista(d.estudiantes).map((e, i): EstudianteCalculoApi => {
+    const o = registro(e)
+    const est = registro(o.estudiante)
+    const celdas = lista(o.elementos).map((c, j): CeldaCalculoApi => {
+      const k = registro(c)
+      const estado: EstadoElementoEstudiante = k.estado === "calificada" || k.estado === "sin-publicar" ? k.estado : "sin-calificar"
+      return { ponderacionId: texto(k.ponderacionId, elementos[j]?.ponderacionId ?? `ponderacion-${j}`), estado, nota: decimalONulo(k.nota), aporte: decimalONulo(k.aporte) }
+    })
+    return {
+      matriculaId: texto(o.matriculaId, `matricula-${i}`),
+      estadoMatricula: o.estadoMatricula === "finalizada" ? "finalizada" : "vigente",
+      nombres: texto(est.nombres),
+      apellidos: texto(est.apellidos),
+      correo: texto(est.correo),
+      elementos: celdas,
+      sumaAportes: decimalONulo(o.sumaAportes),
+      notaProvisional: decimalONulo(o.notaProvisional),
+      motivoSinNota: o.motivoSinNota === "plan-incompleto" || o.motivoSinNota === "pendientes" ? o.motivoSinNota : null,
+      aprobado: typeof o.aprobado === "boolean" ? o.aprobado : null,
+    }
+  })
+  return {
+    asignatura: { id: texto(a.id), nombre: texto(a.nombre), cursoId: texto(a.cursoId), curso: texto(a.curso), estadoCurso: texto(a.estadoCurso) },
+    provisional: d.provisional !== false,
+    notaMinima: typeof d.notaMinima === "number" && Number.isFinite(d.notaMinima) ? d.notaMinima : 70,
+    planCompleto: d.planCompleto === true,
+    elementos,
+    estudiantes,
+    precondiciones: {
+      puedeCerrar: pre.puedeCerrar === true,
+      motivos: lista(pre.motivos).map((m): MotivoCierreApi => {
+        const o = registro(m)
+        return {
+          codigo: texto(o.codigo),
+          texto: texto(o.texto),
+          cantidad: typeof o.cantidad === "number" ? o.cantidad : null,
+          elementos: lista(o.elementos).map((e) => {
+            const k = registro(e)
+            return { tipo: tipoElemento(k.tipo), id: texto(k.id), titulo: texto(k.titulo) }
+          }),
+        }
+      }),
+    },
+  }
+}
+
+export const TEXTO_MOTIVO_SIN_NOTA: Record<MotivoSinNota, string> = {
+  "plan-incompleto": "Sin nota: el plan de calificación aún no está completo (los puntos ponderados no suman 100).",
+  pendientes: "Sin nota: faltan calificaciones de elementos ponderados por registrar o publicar.",
+}
+
+export const TEXTO_ESTADO_CELDA: Record<EstadoElementoEstudiante, string> = {
+  calificada: "Calificada",
+  "sin-calificar": "Sin calificar",
+  "sin-publicar": "Sin publicar",
+}
+
+export const AVISO_PROVISIONAL = "Provisional: aún no hay cierre"
+
+/** Ruta del elemento según el rol: tutor por asignatura, administrador por curso. */
+export function enlaceElemento(modo: "tutor" | "admin", asignatura: { id: string; cursoId: string }, e: { tipo: "actividad" | "evaluacion"; id: string }): string {
+  const seg = e.tipo === "actividad" ? "actividades" : "evaluaciones"
+  return modo === "tutor"
+    ? `/tutor/${seg}/${encodeURIComponent(asignatura.id)}/${encodeURIComponent(e.id)}`
+    : `/cursos/${encodeURIComponent(asignatura.cursoId)}/${seg}/${encodeURIComponent(e.id)}`
+}
