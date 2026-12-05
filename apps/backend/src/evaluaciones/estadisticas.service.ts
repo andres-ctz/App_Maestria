@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { concesionesDeEvaluaciones } from '../actividades/plazos.js';
+import { fechaHoraVista, type FechaHoraVista } from '../comun/zona-horaria.js';
 import { resumenDeCurso, type CursoResumenActividades } from '../actividades/vistas.js';
 import { NOTA_MINIMA_APROBACION } from '../comun/calificacion.js';
 import { estadoDeCurso } from '../cursos/estado.js';
@@ -32,7 +34,10 @@ export interface ResumenEstadisticasVista {
   calificadas: number;
   /** Estudiantes esperados que aún no tienen calificación. */
   sinCalificacion: number;
-  /** Antes de que el tutor publique las calificaciones las cifras son provisionales (D-239, D-242). */
+  /**
+   * Antes de que el tutor publique las calificaciones las cifras son provisionales (D-239, D-242), y también mientras algún estudiante
+   * conserve un cierre efectivo futuro. Una evaluación invalidada ya no cambia (solo lectura): no es provisional.
+   */
   provisional: boolean;
   /** Estudiantes del curso (matrículas visibles, sin las retiradas). */
   esperados: number;
@@ -52,7 +57,7 @@ export interface PreguntaEstadisticaVista extends ConteoDePregunta {
 }
 
 export interface EstadisticasEvaluacionVista {
-  evaluacion: { id: string; titulo: string; disponibilidad: DisponibilidadEvaluacion; calificacionesPublicadas: boolean; asignatura: { id: string; nombre: string }; curso: CursoResumenActividades };
+  evaluacion: { id: string; titulo: string; disponibilidad: DisponibilidadEvaluacion; calificacionesPublicadas: boolean; /** D-250: marca de evaluación invalidada (la fase D no recalcula promedios, §12). */ invalidada: { en: FechaHoraVista; motivo: string } | null; asignatura: { id: string; nombre: string }; curso: CursoResumenActividades };
   resumen: ResumenEstadisticasVista;
   /** Todas las preguntas de la evaluación por posición (las de un grupo, tras él), también las que ningún intento llegó a recibir. */
   preguntas: PreguntaEstadisticaVista[];
@@ -87,6 +92,8 @@ export class EstadisticasEvaluacionService {
         fechaApertura: true,
         cierreVigente: true,
         calificacionesPublicadasEn: true,
+        invalidadaEn: true,
+        motivoInvalidacion: true,
         asignatura: { select: { id: true, nombre: true, curso: { select: { id: true, nombre: true, convocatoria: { select: { id: true, estado: true } } } } } },
         preguntas: {
           where: { grupoId: null },
@@ -141,6 +148,8 @@ export class EstadisticasEvaluacionService {
         GROUP BY 1, 2, 3, 4`,
     ]);
 
+    const concesiones = (await concesionesDeEvaluaciones(this.prisma, [evaluacionId])).get(evaluacionId) ?? [];
+    const mayorCierre = concesiones.reduce((mayor, c) => (c.nuevaFecha && c.nuevaFecha.getTime() > mayor.getTime() ? c.nuevaFecha : mayor), e.cierreVigente);
     const calificadas = fila?.calificadas ?? 0;
     const aprobados = fila?.aprobados ?? 0;
     const resumen: ResumenEstadisticasVista = {
@@ -152,7 +161,7 @@ export class EstadisticasEvaluacionService {
       noRendidas: fila?.no_rendidas ?? 0,
       calificadas,
       sinCalificacion: Math.max(esperados - calificadas, 0),
-      provisional: e.calificacionesPublicadasEn === null,
+      provisional: e.invalidadaEn === null && (e.calificacionesPublicadasEn === null || mayorCierre.getTime() > ahora.getTime()),
       esperados,
       notaMinimaAprobacion: NOTA_MINIMA_APROBACION,
     };
@@ -178,8 +187,10 @@ export class EstadisticasEvaluacionService {
       evaluacion: {
         id: e.id,
         titulo: e.titulo,
-        disponibilidad: disponibilidadEvaluacion({ estado: e.estado, fechaApertura: e.fechaApertura, cierreVigente: e.cierreVigente }, ahora),
+        // Con el mayor cierre efectivo: «cerrada» solo cuando nadie puede rendir ya.
+        disponibilidad: disponibilidadEvaluacion({ estado: e.estado, fechaApertura: e.fechaApertura, cierreVigente: mayorCierre }, ahora),
         calificacionesPublicadas: e.calificacionesPublicadasEn !== null,
+        invalidada: e.invalidadaEn ? { en: fechaHoraVista(e.invalidadaEn), motivo: e.motivoInvalidacion! } : null,
         asignatura: { id: e.asignatura.id, nombre: e.asignatura.nombre },
         curso: resumenDeCurso(e.asignatura.curso.id, e.asignatura.curso.nombre, conv.estado),
       },

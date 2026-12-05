@@ -12,6 +12,18 @@ export const OPCIONES_TX = { timeout: 15_000 };
 /** La publicación solo se retira si falta más que esto para que sea visible (como en las actividades). */
 export const MARGEN_RETIRO_MS = 60_000;
 
+/**
+ * D-260: fechas concedidas (extensiones y reaperturas aprobadas «seleccionados») a las matrículas VISIBLES de la evaluación. Con
+ * `cierreEfectivo(e, fechas)` da el MAYOR cierre efectivo de todos: hasta entonces nadie ve lo que el tutor dejó para «al cierre».
+ */
+export async function fechasConcedidasVisibles(cliente: Pick<Tx, 'destinatarioPlazo'>, evaluacionId: string, estadoMatricula: 'vigente' | 'finalizada'): Promise<Date[]> {
+  const filas = await cliente.destinatarioPlazo.findMany({
+    where: { evaluacionId, matricula: { estado: estadoMatricula }, solicitud: { estado: 'aprobada', alcance: 'seleccionados', nuevaFecha: { not: null } } },
+    select: { solicitud: { select: { nuevaFecha: true } } },
+  });
+  return filas.map((f) => f.solicitud.nuevaFecha!);
+}
+
 export const MENSAJE_ASIGNATURA = 'La asignatura no existe.';
 
 export function soloLectura(estado: EstadoConvocatoria) {

@@ -4,14 +4,17 @@ import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { fechaHoraVista, instanteEnZona, type FechaHoraVista } from '../comun/zona-horaria.js';
 import { tutorAlcanzaAsignatura, cursosDeTutor } from '../cursos/alcance-tutor.js';
 import { gestionCalificaciones } from '../actividades/reglas.js';
+import { cancelarPendientesPorSistema } from '../actividades/plazos.js';
 import { estadoDeCurso } from '../cursos/estado.js';
+import { leerEstadoBloqueando } from '../cursos/estructura.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { OpcionTutorVista } from './banco.service.js';
-import { exigirGestion, MARGEN_RETIRO_MS, OPCIONES_TX, type Tx } from './comun.js';
+import { finalizarIntento } from './cierre.js';
+import { exigirGestion, MARGEN_RETIRO_MS, OPCIONES_TX, soloLectura as errorSoloLectura, type Tx } from './comun.js';
 import { preguntaRevisionVista, resumenDeIntento, respondidasDe, seleccionPreguntaLista, seleccionPreguntaRevision, type FilaPuntos, type PreguntaRevisionVista } from './revision.js';
 import { MAX_PREGUNTAS_EVALUACION, type ElementoEvaluacionDto, type EvaluacionDto, type PreguntasEvaluacionDto } from './dto.js';
 import {
@@ -30,6 +33,7 @@ import {
   type Navegacion,
   type OrigenFin,
   type TipoPregunta,
+  visibleParaEstudiante,
 } from './reglas.js';
 
 // ------------------------------------------------------------------------------- vistas
@@ -104,6 +108,8 @@ export interface PermisosEvaluacionVista {
   retirarPublicacion: boolean;
   borrar: boolean;
   actualizarVersiones: boolean;
+  /** D-250: el tutor puede invalidar (curso En curso o Finalizado, visible, sin calificaciones publicadas, no invalidada). */
+  invalidar: boolean;
 }
 
 export interface EvaluacionTutorVista extends EvaluacionResumenVista {
@@ -124,6 +130,11 @@ export interface EvaluacionTutorVista extends EvaluacionResumenVista {
   actualizadaEn: FechaHoraVista;
   /** D-197: cuándo se publicaron las calificaciones (no se retiran). */
   calificacionesPublicadasEn: FechaHoraVista | null;
+  /** D-250…D-252: invalidada = solo lectura e irreversible. `por` es quien la invalidó. */
+  invalidada: { en: FechaHoraVista; motivo: string; por: string } | null;
+  /** D-253: la evaluación invalidada a la que esta sustituye, y la que sustituye a esta. */
+  sustituyeA: { id: string; titulo: string } | null;
+  sustituidaPor: { id: string; titulo: string } | null;
   permisos: PermisosEvaluacionVista;
   avisos: string[];
   totalIntentos: number;
@@ -251,6 +262,11 @@ const seleccionDetalle = {
   creadoEn: true,
   actualizadoEn: true,
   calificacionesPublicadasEn: true,
+  invalidadaEn: true,
+  motivoInvalidacion: true,
+  invalidadaPor: { select: { nombres: true, apellidos: true, correo: true } },
+  sustituyeA: { select: { id: true, titulo: true } },
+  sustituidaPor: { select: { id: true, titulo: true } },
   creadoPor: { select: { nombres: true, apellidos: true, correo: true } },
   asignatura: {
     select: { id: true, nombre: true, curso: { select: { id: true, nombre: true, convocatoria: { select: { id: true, estado: true, programaId: true } } } } },
@@ -629,12 +645,21 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
 
   async crear(actor: Actor, asignaturaId: string, dto: EvaluacionDto): Promise<EvaluacionTutorVista> {
     const datos = datosDe(dto);
+    const sustituyeAId = textoOpcional(dto.sustituyeAId) ?? null;
     const id = await this.prisma.$transaction(async (tx) => {
       await exigirGestion(tx, actor.id, asignaturaId);
-      const creada = await tx.evaluacion.create({ data: { asignaturaId, ...datos, cierreVigente: datos.fechaCierre, creadoPorId: actor.id }, select: { id: true } });
+      if (sustituyeAId) {
+        // D-253: solo reemplaza a una evaluación invalidada de ESTA asignatura (una de otra no se revela) y que aún no tenga sustituta.
+        await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${sustituyeAId} FOR UPDATE`;
+        const previa = await tx.evaluacion.findFirst({ where: { id: sustituyeAId, asignaturaId }, select: { invalidadaEn: true, sustituidaPor: { select: { id: true } } } });
+        if (!previa) throw solicitudIncorrecta('sustituta-invalida', 'La evaluación que se sustituye no existe en esta asignatura.');
+        if (!previa.invalidadaEn) throw conflicto('evaluacion-no-invalidada', 'Solo se sustituye una evaluación invalidada.');
+        if (previa.sustituidaPor) throw conflicto('ya-tiene-sustituta', 'La evaluación invalidada ya tiene una sustituta.');
+      }
+      const creada = await tx.evaluacion.create({ data: { asignaturaId, ...datos, cierreVigente: datos.fechaCierre, creadoPorId: actor.id, sustituyeAId }, select: { id: true } });
       const despues = foto({ ...datos, estado: 'borrador' }, SIN_ESTRUCTURA);
       await tx.versionEvaluacion.create({ data: { evaluacionId: creada.id, version: 1, cambiadoPorId: actor.id, motivo: textoOpcional(dto.motivo) ?? null, antes: Prisma.JsonNull, despues } });
-      await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.creada', recurso: 'evaluacion', recursoId: creada.id, valorNuevo: { asignaturaId, ...despues }, direccionIp: actor.direccionIp }, tx);
+      await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.creada', recurso: 'evaluacion', recursoId: creada.id, valorNuevo: { asignaturaId, ...despues, ...(sustituyeAId ? { sustituyeAId } : {}) }, direccionIp: actor.direccionIp }, tx);
       return creada.id;
     }, OPCIONES_TX);
     return this.vistaDetalle(id);
@@ -666,6 +691,8 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         datos.ordenAleatorioOpciones !== evaluacion.ordenAleatorioOpciones;
       if (cambiaEstructura && !permisos.estructura) throw conflicto('estructura-no-editable', 'La evaluación ya tiene intentos: no se cambian la duración, la navegación ni el orden aleatorio.');
       if (datos.intentosMaximos < evaluacion.intentosMaximos && !permisos.bajarIntentos) throw conflicto('intentos-no-reducibles', 'La evaluación ya tiene intentos: no se pueden bajar los intentos permitidos.');
+      // D-256: con las calificaciones publicadas no se dan intentos adicionales (cambiaría lo ya publicado).
+      if (datos.intentosMaximos > evaluacion.intentosMaximos && evaluacion.calificacionesPublicadasEn) throw conflicto('calificaciones-publicadas', 'Las calificaciones ya están publicadas: no se pueden dar más intentos.');
       const antes = foto(evaluacion, preguntas);
       const despues = foto({ ...datos, estado: evaluacion.estado }, preguntas);
       if (camposCambiados(antes, despues).length === 0) return;
@@ -848,6 +875,42 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
     return this.vistaDetalle(evaluacionId);
   }
 
+  /**
+   * D-250…D-252: invalida la evaluación (irreversible). Solo el tutor que alcanza la asignatura, con el curso En curso o Finalizado, la
+   * evaluación visible y sin calificaciones publicadas. En una sola transacción (evaluación FOR UPDATE) cierra los intentos en curso con lo
+   * guardado (origen `invalidacion`), cancela las solicitudes de plazo pendientes (origen sistema) y deja la versión y la auditoría. Después
+   * la evaluación es de solo lectura; las calificaciones ya registradas no se tocan.
+   */
+  async invalidar(actor: Actor, evaluacionId: string, motivoEntrada: string, ahora: Date = new Date()): Promise<EvaluacionTutorVista> {
+    const motivo = textoOpcional(motivoEntrada) ?? '';
+    if (motivo.length < 3 || motivo.length > 2000) throw solicitudIncorrecta('motivo-obligatorio', 'Escribe el motivo de la invalidación (de 3 a 2000 caracteres).');
+    await this.prisma.$transaction(async (tx) => {
+      const { evaluacion, preguntas } = await this.contexto(tx, actor.id, evaluacionId, 'invalidacion');
+      if (evaluacion.invalidadaEn) throw conflicto('evaluacion-invalidada', 'La evaluación ya está invalidada.');
+      if (!visibleParaEstudiante(evaluacion, ahora)) throw conflicto('evaluacion-no-visible', 'La evaluación todavía no es visible: no hay nada que invalidar.');
+      if (evaluacion.calificacionesPublicadasEn) throw conflicto('calificaciones-publicadas', 'Las calificaciones ya están publicadas: la evaluación no se puede invalidar.');
+      const enCurso = await tx.intentoEvaluacion.findMany({ where: { evaluacionId, estado: 'en_curso' }, select: { id: true }, orderBy: { id: 'asc' } });
+      let intentosCerrados = 0;
+      for (const { id } of enCurso) {
+        await tx.$queryRaw`SELECT id FROM intentos_evaluacion WHERE id = ${id} FOR UPDATE`;
+        const i = await tx.intentoEvaluacion.findUnique({ where: { id }, select: { estado: true, limiteEn: true } });
+        if (!i || i.estado !== 'en_curso') continue;
+        await finalizarIntento(tx, this.auditoria, id, new Date(Math.min(ahora.getTime(), i.limiteEn.getTime())), 'invalidacion', { id: actor.id, direccionIp: actor.direccionIp }, motivo);
+        intentosCerrados += 1;
+      }
+      const solicitudesCanceladas = await cancelarPendientesPorSistema(tx, this.auditoria, { evaluacionId }, ahora, { actorId: actor.id, direccionIp: actor.direccionIp, razon: 'La evaluación fue invalidada' });
+      await tx.evaluacion.update({ where: { id: evaluacionId }, data: { invalidadaEn: ahora, invalidadaPorId: actor.id, motivoInvalidacion: motivo, version: { increment: 1 } } });
+      const antes = foto(evaluacion, preguntas);
+      const despues = { ...foto(evaluacion, preguntas), invalidadaEn: ahora.toISOString(), motivoInvalidacion: motivo };
+      await tx.versionEvaluacion.create({ data: { evaluacionId, version: evaluacion.version + 1, cambiadoPorId: actor.id, motivo, antes, despues } });
+      await this.auditoria.registrar(
+        { actorId: actor.id, accion: 'evaluacion.invalidada', recurso: 'evaluacion', recursoId: evaluacionId, valorAnterior: { invalidada: false }, valorNuevo: { invalidada: true, invalidadaEn: ahora.toISOString(), intentosCerrados, solicitudesCanceladas }, motivo, direccionIp: actor.direccionIp },
+        tx,
+      );
+    }, OPCIONES_TX);
+    return this.vistaDetalle(evaluacionId, ahora);
+  }
+
   /** Solo un borrador que nunca se publicó y sin intentos (como D-157). Devuelve las evaluaciones que quedan en la asignatura. */
   async borrar(actor: Actor, evaluacionId: string): Promise<EvaluacionesDeAsignaturaVista> {
     const asignaturaId = await this.prisma.$transaction(async (tx) => {
@@ -869,10 +932,16 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
   // ================================================================================ contexto y auxiliares
 
   /** Convocatoria FOR SHARE → alcance → evaluación FOR UPDATE; devuelve la evaluación releída ya bloqueada y la foto de sus preguntas. */
-  private async contexto(tx: Tx, usuarioId: string, evaluacionId: string) {
-    const previo = await tx.evaluacion.findUnique({ where: { id: evaluacionId }, select: { asignaturaId: true } });
+  private async contexto(tx: Tx, usuarioId: string, evaluacionId: string, modo: 'edicion' | 'invalidacion' = 'edicion') {
+    const previo = await tx.evaluacion.findUnique({ where: { id: evaluacionId }, select: { asignaturaId: true, asignatura: { select: { curso: { select: { convocatoriaId: true } } } } } });
     if (!previo) throw noEncontrado('La evaluación no existe.');
-    await exigirGestion(tx, usuarioId, previo.asignaturaId, 'La evaluación no existe.');
+    if (modo === 'edicion') await exigirGestion(tx, usuarioId, previo.asignaturaId, 'La evaluación no existe.');
+    else {
+      // D-250: invalidar es de quien califica: tutor con alcance y curso En curso o Finalizado (404 si no alcanza o Cancelado; 409 si es de consulta).
+      const estado = await leerEstadoBloqueando(tx, previo.asignatura.curso.convocatoriaId);
+      if (gestionCalificaciones(estado) === 'sin_acceso' || !(await tutorAlcanzaAsignatura(tx, usuarioId, previo.asignaturaId))) throw noEncontrado('La evaluación no existe.');
+      if (gestionCalificaciones(estado) !== 'gestion') throw errorSoloLectura(estado);
+    }
     await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${evaluacionId} FOR UPDATE`;
     const evaluacion = await tx.evaluacion.findUnique({
       where: { id: evaluacionId },
@@ -895,9 +964,13 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         verAciertos: true,
         verCorrectas: true,
         version: true,
+        calificacionesPublicadasEn: true,
+        invalidadaEn: true,
       },
     });
     if (!evaluacion) throw noEncontrado('La evaluación no existe.');
+    // D-250: una evaluación invalidada es de solo lectura.
+    if (modo === 'edicion' && evaluacion.invalidadaEn) throw conflicto('evaluacion-invalidada', 'La evaluación está invalidada: es de solo lectura.');
     return { evaluacion, preguntas: await this.fotoDePreguntas(tx, evaluacionId) };
   }
 
@@ -1029,7 +1102,8 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       this.prisma.intentoEvaluacion.count({ where: { evaluacionId } }),
     ]);
     const base = this.resumen(f, esperados, ahora);
-    const gestion = !consulta && gestionEvaluaciones(conv.estado) === 'gestion';
+    const invalidada = f.invalidadaEn !== null;
+    const gestion = !consulta && !invalidada && gestionEvaluaciones(conv.estado) === 'gestion';
     const edicion = edicionPermitida(f, ahora, totalIntentos > 0);
     const avisos: string[] = [];
     if (estadoDeCurso(conv.estado) === 'en_preparacion' && f.estado === 'publicada') avisos.push('El curso aún no ha comenzado: la evaluación es visible, pero todavía no se puede rendir.');
@@ -1075,6 +1149,9 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       creadoEn: f.creadoEn.toISOString(),
       actualizadaEn: fechaHoraVista(f.actualizadoEn),
       calificacionesPublicadasEn: f.calificacionesPublicadasEn ? fechaHoraVista(f.calificacionesPublicadasEn) : null,
+      invalidada: f.invalidadaEn ? { en: fechaHoraVista(f.invalidadaEn), motivo: f.motivoInvalidacion!, por: persona(f.invalidadaPor!) } : null,
+      sustituyeA: f.sustituyeA,
+      sustituidaPor: f.sustituidaPor,
       permisos: {
         gestion,
         libre: gestion && edicion.libre,
@@ -1086,6 +1163,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         retirarPublicacion: gestion && f.estado === 'publicada' && totalIntentos === 0 && f.fechaPublicacion.getTime() > ahora.getTime() + MARGEN_RETIRO_MS,
         borrar: gestion && f.estado === 'borrador' && f.cambios.length === 0 && totalIntentos === 0,
         actualizarVersiones: gestion && totalIntentos === 0,
+        invalidar: !consulta && !invalidada && gestionCalificaciones(conv.estado) === 'gestion' && visibleParaEstudiante(f, ahora) && f.calificacionesPublicadasEn === null,
       },
       avisos,
       totalIntentos,

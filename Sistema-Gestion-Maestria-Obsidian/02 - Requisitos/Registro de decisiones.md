@@ -266,5 +266,7 @@ Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Ma
 | D-257 | 04/12/2026 | Se puede extender a quien tiene «No rendida» en borrador, con aviso; si rinde, el tutor recalifica con motivo | Planificación de la fase D de §11 (D-177) | Claude (provisional) | Provisional |
 | D-258 | 04/12/2026 | Si un destinatario ya agotó sus intentos, se avisa (no se rechaza): no podrá rendir sin más intentos | Planificación de la fase D de §11 (§11.9) | Claude (provisional) | Provisional |
 | D-259 | 04/12/2026 | Aprobar una reapertura o extensión para todos también amplía, solo al alza y si no han vencido, los intentos en curso cuyo límite era el cierre anterior; cada ampliación se audita | Implementación de la fase D de §11 (D-247) | Claude (provisional) | Provisional |
+| D-260 | 05/12/2026 | Lo configurado «al cierre» (respuestas, aciertos, correctas) se muestra cuando pasa el mayor cierre efectivo de las matrículas visibles: nadie ve las correctas mientras otro estudiante aún puede rendir | Revisión de la fase D de §11 (D-196, D-248) | Claude (provisional) | Provisional |
+| D-261 | 05/12/2026 | «Más tiempo» no alarga el cierre del estudiante: el límite sigue siendo el menor entre inicio + duración efectiva y su cierre efectivo; la vista de plazos lo advierte al tutor (si hace falta, se pide también una extensión) | Revisión de la fase D de §11 (D-246, §11.5) | Claude (provisional) | Provisional |
 
 Las discrepancias con el v0.2 que siguen abiertas están en [[Decisiones pendientes]].

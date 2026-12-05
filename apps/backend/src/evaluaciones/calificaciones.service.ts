@@ -1,4 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { concesionesDeEvaluaciones, concesionesDelSujeto } from '../actividades/plazos.js';
 import { gestionCalificaciones } from '../actividades/reglas.js';
 import { resumenDeCurso, type AdjuntoVista, type CursoResumenActividades, type PersonaVista } from '../actividades/vistas.js';
 import { MAX_ARCHIVOS_RETROALIMENTACION } from '../actividades/dto.js';
@@ -14,13 +15,15 @@ import { Prisma, type EstadoConvocatoria, type TipoCambioCalificacionEvaluacion 
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
-import { OPCIONES_TX, type Tx } from './comun.js';
+import { fechasConcedidasVisibles, OPCIONES_TX, type Tx } from './comun.js';
 import type { CalificarEvaluacionDto, NoRendidaDto, PuntuacionDto } from './dto.js';
 import { EvaluacionesService, type IntentoDetalleTutorVista, type QuienConsulta } from './evaluaciones.service.js';
 import {
   bloqueoDePublicacion,
+  cierreEfectivo,
   cierresFuturos,
   disponibilidadEvaluacion,
+  disponibilidadParaEstudiante,
   esAbierta,
   estadoDeEstudiante,
   puntosManualValidos,
@@ -108,11 +111,14 @@ export interface EstudianteCalificacionVista {
   intentoPreseleccionadoId: string | null;
   /** Llegó un intento finalizado después del que cuenta: conviene revisarlo. */
   hayIntentoPosterior: boolean;
+  /** Fase D: cierre que rige para este estudiante (el general o el que se le concedió) y si aún puede rendir por él. */
+  cierreEfectivo: FechaHoraVista;
+  plazoAbierto: boolean;
   calificacion: CalificacionEvaluacionVista | null;
 }
 
 export interface CalificacionesDeEvaluacionVista {
-  evaluacion: { id: string; titulo: string; disponibilidad: DisponibilidadEvaluacion; cierreVigente: FechaHoraVista; asignatura: { id: string; nombre: string }; curso: CursoResumenActividades };
+  evaluacion: { id: string; titulo: string; disponibilidad: DisponibilidadEvaluacion; cierreVigente: FechaHoraVista; /** D-250: invalidada = solo lectura (no se califica ni se publica). */ invalidada: { en: FechaHoraVista; motivo: string } | null; asignatura: { id: string; nombre: string }; curso: CursoResumenActividades };
   publicadasEn: FechaHoraVista | null;
   permisos: {
     /** El tutor puede revisar y calificar (curso En curso o Finalizado). */
@@ -401,6 +407,8 @@ export class CalificacionesEvaluacionService {
         orderBy: { id: 'asc' },
       });
       if (dto.matriculaId && !matriculas.length) throw noEncontrado('El estudiante no existe.');
+      // Fase D: a quien aún puede rendir por un plazo individual (cierre efectivo futuro) no se le registra «No rendida».
+      const concesiones = (await concesionesDeEvaluaciones(tx, [evaluacionId])).get(evaluacionId);
       let registradas = 0;
       let omitidas = 0;
       const omitir = (codigo: string, mensaje: string) => {
@@ -409,7 +417,8 @@ export class CalificacionesEvaluacionService {
       };
       for (const m of matriculas) {
         await this.cerrojoDeEstudiante(tx, evaluacionId, m.id);
-        if ((await tx.intentoEvaluacion.count({ where: { evaluacionId, matriculaId: m.id } })) > 0) omitir('ya-rindio', 'Este estudiante ya rindió la evaluación.');
+        if (disponibilidadParaEstudiante(evaluacion, concesionesDelSujeto(concesiones, { matriculaId: m.id }), ahora) !== 'cerrada') omitir('plazo-abierto', 'Este estudiante todavía tiene un plazo abierto para rendir.');
+        else if ((await tx.intentoEvaluacion.count({ where: { evaluacionId, matriculaId: m.id } })) > 0) omitir('ya-rindio', 'Este estudiante ya rindió la evaluación.');
         else if ((await tx.calificacionEvaluacion.count({ where: { evaluacionId, matriculaId: m.id } })) > 0) omitir('ya-calificada', 'Este estudiante ya tiene calificación.');
         else {
           const c = await tx.calificacionEvaluacion.create({ data: { evaluacionId, matriculaId: m.id, noRendida: true, nota: 0, calificadoPorId: actor.id }, select: { id: true } });
@@ -584,6 +593,8 @@ export class CalificacionesEvaluacionService {
         cierreVigente: true,
         intentosMaximos: true,
         calificacionesPublicadasEn: true,
+        invalidadaEn: true,
+        motivoInvalidacion: true,
         asignatura: { select: { id: true, nombre: true, curso: { select: { id: true, nombre: true, convocatoriaId: true, convocatoria: { select: { estado: true } } } } } },
         intentos: this.seleccionDeIntentos,
         calificaciones: { select: seleccionCalificacion },
@@ -595,11 +606,17 @@ export class CalificacionesEvaluacionService {
       select: { id: true, estudiante: { select: { nombres: true, apellidos: true, correo: true } } },
     });
     const disponibilidad = disponibilidadEvaluacion(e, ahora);
-    const estudiantes = this.estudiantes(matriculas, e.intentos, e.calificaciones, ahora).sort((a, b) => porApellidos(a.estudiante, b.estudiante));
+    const concesiones = (await concesionesDeEvaluaciones(this.prisma, [evaluacionId])).get(evaluacionId);
+    const estudiantes = this.estudiantes(matriculas, e.intentos, e.calificaciones, ahora)
+      .map((x) => {
+        const cierre = cierreEfectivo(e, concesionesDelSujeto(concesiones, { matriculaId: x.matriculaId }));
+        return { ...x, cierreEfectivo: fechaHoraVista(cierre), plazoAbierto: e.estado === 'publicada' && cierre.getTime() > ahora.getTime() };
+      })
+      .sort((a, b) => porApellidos(a.estudiante, b.estudiante));
     const resumen = { total: estudiantes.length, sin_rendir: 0, en_curso: 0, por_revisar: 0, sin_calificar: 0, calificada: 0, no_rendida: 0 };
     for (const x of estudiantes) resumen[x.estado] += 1;
     const gestion = gestionCalificaciones(estado) === 'gestion';
-    const calificar = quien.tipo === 'tutor' && gestion && e.estado === 'publicada';
+    const calificar = quien.tipo === 'tutor' && gestion && e.estado === 'publicada' && !e.invalidadaEn;
     const plazos = await this.conteosDePlazos(this.prisma, evaluacionId, estado, ahora);
     const publicacion = {
       calificaciones: e.calificaciones.length,
@@ -622,6 +639,7 @@ export class CalificacionesEvaluacionService {
         titulo: e.titulo,
         disponibilidad,
         cierreVigente: fechaHoraVista(e.cierreVigente),
+        invalidada: e.invalidadaEn ? { en: fechaHoraVista(e.invalidadaEn), motivo: e.motivoInvalidacion! } : null,
         asignatura: { id: e.asignatura.id, nombre: e.asignatura.nombre },
         curso: resumenDeCurso(e.asignatura.curso.id, e.asignatura.curso.nombre, estado),
       },
@@ -631,7 +649,7 @@ export class CalificacionesEvaluacionService {
         registrarNoRendida: calificar && disponibilidad === 'cerrada',
         publicar: calificar && bloqueo === null,
         bloqueoPublicacion: bloqueo,
-        avisoSoloLectura: quien.tipo === 'tutor' && !gestion ? `Con el curso en estado «${ETIQUETA_ESTADO_CURSO[estadoDeCurso(estado)]}» las calificaciones son de solo consulta.` : null,
+        avisoSoloLectura: e.invalidadaEn ? 'La evaluación está invalidada: es de solo lectura.' : quien.tipo === 'tutor' && !gestion ? `Con el curso en estado «${ETIQUETA_ESTADO_CURSO[estadoDeCurso(estado)]}» las calificaciones son de solo consulta.` : null,
       },
       resumen,
       publicacion,
@@ -677,7 +695,7 @@ export class CalificacionesEvaluacionService {
       .map((a) => a.id);
     if (!ids.length) return [];
     const evaluaciones = await this.prisma.evaluacion.findMany({
-      where: { asignaturaId: { in: ids }, estado: 'publicada', asignatura: { curso: { convocatoria: { estado: { notIn: ['cancelada', 'suspendida'] } } } } },
+      where: { asignaturaId: { in: ids }, estado: 'publicada', invalidadaEn: null, asignatura: { curso: { convocatoria: { estado: { notIn: ['cancelada', 'suspendida'] } } } } },
       select: {
         id: true,
         titulo: true,
@@ -699,13 +717,15 @@ export class CalificacionesEvaluacionService {
           select: { id: true, convocatoriaId: true, estado: true, estudiante: { select: { nombres: true, apellidos: true, correo: true } } },
         })
       : [];
+    // Fase D: «cerrada» es por estudiante, con su cierre efectivo (un plazo individual lo mantiene abierto).
+    const concesiones = await concesionesDeEvaluaciones(this.prisma, evaluaciones.map((e) => e.id));
     const salida: EvaluacionPorRevisarVista[] = [];
     for (const e of evaluaciones) {
       const estado = e.asignatura.curso.convocatoria.estado;
       const visible = matriculasVisibles(estadoDeCurso(estado));
       const matriculas = todas.filter((m) => m.convocatoriaId === e.asignatura.curso.convocatoriaId && m.estado === visible);
-      const cerrada = disponibilidadEvaluacion(e, ahora) === 'cerrada';
       for (const x of this.estudiantes(matriculas, e.intentos, e.calificaciones, ahora)) {
+        const cerrada = disponibilidadParaEstudiante(e, concesionesDelSujeto(concesiones.get(e.id), { matriculaId: x.matriculaId }), ahora) === 'cerrada';
         const finalizados = x.intentos.filter((i) => i.estado === 'finalizado');
         const ultimo = finalizados.at(-1) ?? null;
         let motivo: EvaluacionPorRevisarVista['motivo'] | null = null;
@@ -760,6 +780,7 @@ export class CalificacionesEvaluacionService {
                 intento: {
                   select: {
                     estado: true,
+                    evaluacionId: true,
                     estudianteId: true,
                     matricula: { select: { estado: true } },
                     evaluacion: {
@@ -794,7 +815,9 @@ export class CalificacionesEvaluacionService {
     } else {
       const propio = i.estudianteId === usuarioId && i.matricula.estado === matriculasVisibles(estadoDeCurso(conv.estado));
       if (!propio || !fila.vigente) throw noExiste();
-      const visible = i.estado === 'en_curso' || revisionVisible(ev.verRespuestas, true, disponibilidadEvaluacion(ev, ahora), ev.calificacionesPublicadasEn !== null);
+      // D-260: «al cierre» espera al mayor cierre efectivo de todas las matrículas visibles (como la vista del intento).
+      const fechas = i.estado === 'en_curso' ? [] : await fechasConcedidasVisibles(this.prisma, i.evaluacionId, matriculasVisibles(estadoDeCurso(conv.estado)));
+      const visible = i.estado === 'en_curso' || revisionVisible(ev.verRespuestas, true, disponibilidadParaEstudiante(ev, fechas, ahora), ev.calificacionesPublicadasEn !== null);
       if (!visible) throw noExiste();
     }
     if (fila.archivo.subidoPorId !== usuarioId) {
@@ -868,7 +891,7 @@ export class CalificacionesEvaluacionService {
     intentos: { id: string; matriculaId: string; numero: number; estado: 'en_curso' | 'finalizado'; finalizadoEn: Date | null; notaAutomatica: Prisma.Decimal | null; preguntas: FilaPuntos[] }[],
     calificaciones: FilaCalificacion[],
     _ahora: Date,
-  ): EstudianteCalificacionVista[] {
+  ): Omit<EstudianteCalificacionVista, 'cierreEfectivo' | 'plazoAbierto'>[] {
     return matriculas.map((m) => {
       const propios = intentos.filter((i) => i.matriculaId === m.id);
       const c = calificaciones.find((x) => x.matriculaId === m.id) ?? null;
@@ -918,8 +941,10 @@ export class CalificacionesEvaluacionService {
     else await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${evaluacionId} FOR SHARE`;
     const evaluacion = await tx.evaluacion.findUniqueOrThrow({
       where: { id: evaluacionId },
-      select: { id: true, titulo: true, estado: true, fechaPublicacion: true, fechaApertura: true, cierreVigente: true, intentosMaximos: true, calificacionesPublicadasEn: true },
+      select: { id: true, titulo: true, estado: true, fechaPublicacion: true, fechaApertura: true, cierreVigente: true, intentosMaximos: true, calificacionesPublicadasEn: true, invalidadaEn: true },
     });
+    // D-250: una evaluación invalidada es de solo lectura (no se puntúa, califica, registra ni publica).
+    if (evaluacion.invalidadaEn) throw conflicto('evaluacion-invalidada', 'La evaluación está invalidada: es de solo lectura.');
     return { estado, convocatoriaId, evaluacion };
   }
 

@@ -195,7 +195,7 @@ export function motivoSinAvance(
 
 /**
  * ¿Ya puede ver el estudiante lo que configuró el tutor? Solo con el intento finalizado. `al_enviar` siempre; `al_cierre` con el cierre
- * general ya pasado; `al_publicar` cuando el tutor ya publicó las calificaciones de la evaluación (D-197); `nunca` jamás.
+ * general ya pasado (D-260: el MAYOR cierre efectivo de todas las matrículas visibles; quien llama pasa esa disponibilidad); `al_publicar` cuando el tutor ya publicó las calificaciones de la evaluación (D-197); `nunca` jamás.
  */
 export function revisionVisible(momento: MomentoRevision, intentoFinalizado: boolean, disponibilidad: DisponibilidadEvaluacion, calificacionesPublicadas = false): boolean {
   if (!intentoFinalizado) return false;
@@ -215,8 +215,10 @@ export function correctasVisibles(
   disponibilidad: DisponibilidadEvaluacion,
   intentos: { usados: number; maximos: number; enCurso: boolean },
   calificacionesPublicadas = false,
+  /** D-260: disponibilidad con el mayor cierre efectivo de todos (para `al_cierre`); por omisión, la del propio estudiante. */
+  disponibilidadGlobal: DisponibilidadEvaluacion = disponibilidad,
 ): boolean {
-  if (momento !== 'al_enviar') return revisionVisible(momento, intentoFinalizado, disponibilidad, calificacionesPublicadas);
+  if (momento !== 'al_enviar') return revisionVisible(momento, intentoFinalizado, disponibilidadGlobal, calificacionesPublicadas);
   if (!intentoFinalizado) return false;
   return disponibilidad === 'cerrada' || (intentos.usados >= intentos.maximos && !intentos.enCurso);
 }
@@ -344,9 +346,10 @@ export function gestionEvaluaciones(estado: EstadoConvocatoria): GestionActivida
 }
 
 /** Motivo por el que hoy no se puede iniciar un intento (null si se puede). Se rinde solo con el curso En curso (D-184). */
-export type MotivoSinInicio = 'borrador' | 'programada' | 'cerrada' | 'curso-no-iniciado' | 'curso-solo-lectura' | 'intentos-agotados';
+export type MotivoSinInicio = 'invalidada' | 'borrador' | 'programada' | 'cerrada' | 'curso-no-iniciado' | 'curso-solo-lectura' | 'intentos-agotados';
 
-export function motivoSinInicio(d: DisponibilidadEvaluacion, estadoConvocatoria: EstadoConvocatoria, intentosUsados: number, permitidos: number): MotivoSinInicio | null {
+export function motivoSinInicio(d: DisponibilidadEvaluacion, estadoConvocatoria: EstadoConvocatoria, intentosUsados: number, permitidos: number, invalidada = false): MotivoSinInicio | null {
+  if (invalidada) return 'invalidada';
   if (d === 'borrador' || d === 'programada' || d === 'cerrada') return d;
   if (!admiteEntregas(estadoConvocatoria)) return estadoDeCurso(estadoConvocatoria) === 'en_preparacion' ? 'curso-no-iniciado' : 'curso-solo-lectura';
   if (intentosUsados >= permitidos) return 'intentos-agotados';

@@ -89,6 +89,7 @@ interface EvaluacionBloqueada {
   verCorrectas: MomentoRevision;
   version: number;
   calificacionesPublicadasEn: Date | null;
+  invalidadaEn: Date | null;
 }
 
 /** Lo que pide una solicitud, ya validado en forma. */
@@ -148,6 +149,7 @@ export class PlazosEvaluacionService {
         cierreVigente: true,
         duracionMinutos: true,
         calificacionesPublicadasEn: true,
+        invalidadaEn: true,
         asignatura: { select: { id: true, nombre: true, curso: { select: { id: true, nombre: true, convocatoria: { select: { id: true, estado: true, programaId: true } } } } } },
       },
     });
@@ -378,6 +380,7 @@ export class PlazosEvaluacionService {
 
   /** La evaluación está publicada y ya es visible (antes de eso sus fechas se editan) y sin calificaciones publicadas (como D-171). */
   private exigirPlazoAbierto(e: EvaluacionBloqueada, ahora: Date): void {
+    if (e.invalidadaEn) throw conflicto('evaluacion-invalidada', 'La evaluación está invalidada: es de solo lectura y no admite plazos.');
     if (!visibleParaEstudiante(e, ahora)) throw conflicto('evaluacion-no-visible', 'La evaluación todavía no es visible: antes de eso se editan sus fechas.');
     if (e.calificacionesPublicadasEn) throw conflicto('calificaciones-publicadas', 'Las calificaciones de esta evaluación ya están publicadas: no se pueden pedir ni conceder más plazos.');
   }
@@ -415,6 +418,7 @@ export class PlazosEvaluacionService {
         verCorrectas: true,
         version: true,
         calificacionesPublicadasEn: true,
+        invalidadaEn: true,
       },
     });
     const { fechaFin } = await tx.convocatoria.findUniqueOrThrow({ where: { id: convocatoriaId }, select: { fechaFin: true } });
@@ -448,8 +452,9 @@ export class PlazosEvaluacionService {
   }
 
   /** Por qué no se puede pedir ni conceder ahora (para la vista); nulo si se puede. */
-  private motivoSinGestion(estado: EstadoConvocatoria, e: { estado: 'borrador' | 'publicada'; fechaPublicacion: Date; calificacionesPublicadasEn: Date | null }, ahora: Date): string | null {
+  private motivoSinGestion(estado: EstadoConvocatoria, e: { estado: 'borrador' | 'publicada'; fechaPublicacion: Date; calificacionesPublicadasEn: Date | null; invalidadaEn: Date | null }, ahora: Date): string | null {
     if (gestionPlazos(estado) !== 'gestion') return `Con el curso en estado «${ETIQUETA_ESTADO_CURSO[estadoDeCurso(estado)]}» las extensiones y reaperturas son de solo consulta.`;
+    if (e.invalidadaEn) return 'La evaluación está invalidada: es de solo lectura y no admite plazos.';
     if (!visibleParaEstudiante(e, ahora)) return 'La evaluación todavía no es visible: antes de eso se editan sus fechas.';
     if (e.calificacionesPublicadasEn) return 'Las calificaciones ya están publicadas: no se pueden pedir ni conceder más plazos.';
     return null;
@@ -617,6 +622,8 @@ export class PlazosEvaluacionService {
     const noRendida: string[] = [];
     const sinIntentos: string[] = [];
     const vieronCorrectas: string[] = [];
+    // D-260: lo de «al cierre» se revela con el mayor cierre efectivo de todos.
+    const dGlobal = disponibilidadParaEstudiante(e, matriculas.flatMap((m) => concesionesDelSujeto(concesiones, { matriculaId: m.id })), ahora);
     for (const m of matriculas) {
       const nombre = nombreDe(m.estudiante);
       if (m.calificacionesEvaluacion.length) noRendida.push(nombre);
@@ -625,7 +632,7 @@ export class PlazosEvaluacionService {
       if (finalizados >= e.intentosMaximos && !enCurso) sinIntentos.push(nombre);
       if (finalizados > 0) {
         const d = disponibilidadParaEstudiante(e, concesionesDelSujeto(concesiones, { matriculaId: m.id }), ahora);
-        if (correctasVisibles(e.verCorrectas, true, d, { usados: m.intentosEvaluacion.length, maximos: e.intentosMaximos, enCurso }, false)) vieronCorrectas.push(nombre);
+        if (correctasVisibles(e.verCorrectas, true, d, { usados: m.intentosEvaluacion.length, maximos: e.intentosMaximos, enCurso }, false, dGlobal)) vieronCorrectas.push(nombre);
       }
     }
     const lista = (nombres: string[], porNombre: (n: string) => string, resumen: (n: number) => string) => {

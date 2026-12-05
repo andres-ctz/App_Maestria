@@ -179,6 +179,20 @@ export class EvaluacionDto {
   @IsString()
   @MaxLength(500)
   motivo?: string | null;
+
+  /** D-253: solo al crear. La evaluación a la que sustituye (invalidada, de la misma asignatura). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  sustituyeAId?: string | null;
+}
+
+/** D-250: invalidar exige el motivo (3 a 2000 caracteres). */
+export class InvalidarEvaluacionDto {
+  @IsString()
+  @MinLength(3, { message: 'Escribe el motivo.' })
+  @MaxLength(2000)
+  motivo!: string;
 }
 
 export class MotivoDto {

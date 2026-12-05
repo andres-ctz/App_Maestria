@@ -11,7 +11,7 @@ import { actor, alcance } from '../cursos/cursos.controller.js';
 import { ProgramasService } from '../institucional/programas.service.js';
 import { BancoService } from './banco.service.js';
 import { CalificacionesEvaluacionService } from './calificaciones.service.js';
-import { CalificarEvaluacionDto, CopiarPreguntasDto, EvaluacionDto, MotivoDto, MotivoOpcionalDto, NoRendidaDto, PreguntaDto, PreguntasEvaluacionDto, PuntuacionDto, RespuestaDto, TemaDto } from './dto.js';
+import { CalificarEvaluacionDto, CopiarPreguntasDto, EvaluacionDto, InvalidarEvaluacionDto, MotivoDto, MotivoOpcionalDto, NoRendidaDto, PreguntaDto, PreguntasEvaluacionDto, PuntuacionDto, RespuestaDto, TemaDto } from './dto.js';
 import { EstadisticasEvaluacionService } from './estadisticas.service.js';
 import { EvaluacionesService } from './evaluaciones.service.js';
 import { RendicionService } from './rendicion.service.js';
@@ -136,6 +136,13 @@ export class TutorEvaluacionesController {
   @HttpCode(200)
   async retirarPublicacion(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Body() dto: MotivoDto) {
     return { evaluacion: await this.evaluaciones.retirarPublicacion(actor(s), id, dto.motivo) };
+  }
+
+  /** D-250: invalidar es irreversible; la evaluación queda de solo lectura. */
+  @Post('evaluaciones/:id/invalidar')
+  @HttpCode(200)
+  async invalidar(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Body() dto: InvalidarEvaluacionDto) {
+    return { evaluacion: await this.evaluaciones.invalidar(actor(s), id, dto.motivo) };
   }
 
   @Post('evaluaciones/:id/borrar')

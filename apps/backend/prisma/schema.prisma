@@ -121,6 +121,7 @@ model Usuario {
   versionesPregunta           VersionPregunta[]                    @relation("versionPreguntaAutor")
   evaluacionesCreadas         Evaluacion[]                         @relation("evaluacionCreadaPor")
   evaluacionesCalifPublicadas Evaluacion[]                         @relation("evaluacionCalificacionesPublicadasPor")
+  evaluacionesInvalidadas     Evaluacion[]                         @relation("evaluacionInvalidadaPor")
   versionesEvaluacion         VersionEvaluacion[]                  @relation("versionEvaluacionPor")
   cambiosDisponibilidadEval   CambioDisponibilidadEvaluacion[]     @relation("cambioDisponibilidadEvaluacionActor")
   intentosEvaluacion          IntentoEvaluacion[]                  @relation("intentoEvaluacionEstudiante")
@@ -1652,12 +1653,21 @@ model Evaluacion {
   /// D-197: se publican una vez, todas a la vez, y no se retiran.
   calificacionesPublicadasEn    DateTime?            @map("calificaciones_publicadas_en") @db.Timestamptz(3)
   calificacionesPublicadasPorId String?              @map("calificaciones_publicadas_por_id")
+  /// D-250…D-253: invalidada = solo lectura, irreversible (trigger). Los tres campos van juntos (CHECK) y `sustituyeAId` apunta a una invalidada
+  /// de la misma asignatura (trigger).
+  invalidadaEn                  DateTime?            @map("invalidada_en") @db.Timestamptz(3)
+  invalidadaPorId               String?              @map("invalidada_por_id")
+  motivoInvalidacion            String?              @map("motivo_invalidacion")
+  sustituyeAId                  String?              @unique @map("sustituye_a_id")
   creadoEn                      DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn                 DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   asignatura                  Asignatura                       @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
   creadoPor                   Usuario                          @relation("evaluacionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
   calificacionesPublicadasPor Usuario?                         @relation("evaluacionCalificacionesPublicadasPor", fields: [calificacionesPublicadasPorId], references: [id], onDelete: Restrict)
+  invalidadaPor               Usuario?                         @relation("evaluacionInvalidadaPor", fields: [invalidadaPorId], references: [id], onDelete: Restrict)
+  sustituyeA                  Evaluacion?                      @relation("evaluacionSustituta", fields: [sustituyeAId], references: [id], onDelete: Restrict)
+  sustituidaPor               Evaluacion?                      @relation("evaluacionSustituta")
   versiones                   VersionEvaluacion[]
   cambios                     CambioDisponibilidadEvaluacion[]
   preguntas                   PreguntaEvaluacion[]
@@ -1670,6 +1680,7 @@ model Evaluacion {
   @@index([asignaturaId, estado])
   @@index([creadoPorId])
   @@index([calificacionesPublicadasPorId])
+  @@index([invalidadaPorId])
   @@map("evaluaciones")
 }
 

@@ -15,7 +15,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { admiteEntregas } from '../actividades/reglas.js';
 import { finalizarIntento } from './cierre.js';
-import { OPCIONES_TX, type Tx } from './comun.js';
+import { fechasConcedidasVisibles, OPCIONES_TX, type Tx } from './comun.js';
 import type { RespuestaDto } from './dto.js';
 import {
   cierreEfectivo,
@@ -79,6 +79,8 @@ export interface EvaluacionEstudianteResumen {
   motivoSinInicio: MotivoSinInicio | null;
   /** D-213: la nota solo existe tras la publicación de las calificaciones; antes, siempre nulo. */
   nota: number | null;
+  /** D-250, D-252: evaluación invalidada (solo lectura). El estudiante ve cuándo y el motivo; no quién. */
+  invalidada: { en: FechaHoraVista; motivo: string } | null;
 }
 
 export interface MisEvaluacionesVista {
@@ -219,6 +221,8 @@ const seleccionResumen = (matriculaIds: string[]) =>
     titulo: true,
     estado: true,
     calificacionesPublicadasEn: true,
+    invalidadaEn: true,
+    motivoInvalidacion: true,
     calificaciones: { where: { matriculaId: { in: matriculaIds } }, select: { matriculaId: true, nota: true } },
     fechaApertura: true,
     fechaCierre: true,
@@ -421,9 +425,10 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       await tx.$queryRaw`SELECT id FROM evaluaciones WHERE id = ${evaluacionId} FOR SHARE`;
       const e = await tx.evaluacion.findUnique({
         where: { id: evaluacionId },
-        select: { id: true, estado: true, fechaPublicacion: true, fechaApertura: true, cierreVigente: true, duracionMinutos: true, intentosMaximos: true, ordenAleatorioPreguntas: true, ordenAleatorioOpciones: true },
+        select: { id: true, estado: true, fechaPublicacion: true, fechaApertura: true, cierreVigente: true, duracionMinutos: true, intentosMaximos: true, ordenAleatorioPreguntas: true, ordenAleatorioOpciones: true, invalidadaEn: true },
       });
       if (!e || !visibleParaEstudiante(e, ahora)) throw this.noExiste();
+      if (e.invalidadaEn) throw this.sinInicio('invalidada');
       const vigente = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM matriculas WHERE id = ${matriculaId} AND estado::text = ${matriculasVisibles(estadoDeCurso(estadoConv))} FOR SHARE`;
       if (!vigente[0]) throw this.noExiste();
       // Dos inicios simultáneos de la misma matrícula se ponen en fila: el segundo ve el intento del primero.
@@ -610,7 +615,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
         limiteEn: true,
         preguntaActual: true,
         matricula: { select: { estado: true } },
-        evaluacion: { select: { navegacion: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } } },
+        evaluacion: { select: { navegacion: true, invalidadaEn: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } } },
         preguntas: {
           where: { id: preguntaIntentoId },
           select: { ordenMostrado: true, versionPregunta: { select: { permiteAdjuntos: true, formatosAdjuntos: true, tamanoMaximoMb: true, maxAdjuntos: true } } },
@@ -619,6 +624,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     });
     const estado = i?.evaluacion.asignatura.curso.convocatoria.estado;
     if (!i || !estado || estado === 'cancelada' || i.matricula.estado !== matriculasVisibles(estadoDeCurso(estado))) throw this.noExisteIntento();
+    if (i.evaluacion.invalidadaEn) throw this.sinInicio('invalidada');
     const p = i.preguntas[0];
     if (!p) throw noEncontrado('La pregunta no existe.');
     if (i.estado !== 'en_curso') throw this.finalizado();
@@ -766,9 +772,11 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     await tx.$queryRaw`SELECT id FROM intentos_evaluacion WHERE id = ${intentoId} AND estudiante_id = ${estudianteId} FOR UPDATE`;
     const intento = await tx.intentoEvaluacion.findFirst({
       where: { id: intentoId, estudianteId },
-      select: { id: true, evaluacionId: true, matriculaId: true, estado: true, limiteEn: true, preguntaActual: true, evaluacion: { select: { navegacion: true, cierreVigente: true } } },
+      select: { id: true, evaluacionId: true, matriculaId: true, estado: true, limiteEn: true, preguntaActual: true, evaluacion: { select: { navegacion: true, cierreVigente: true, invalidadaEn: true } } },
     });
     if (!intento) throw this.noExisteIntento();
+    // D-250: una evaluación invalidada es de solo lectura (sus intentos en curso se cerraron al invalidarla).
+    if (intento.evaluacion.invalidadaEn) throw this.sinInicio('invalidada');
     return { estadoConv, intento };
   }
 
@@ -816,7 +824,8 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     // Un intento vencido todavía sin cerrar cuenta como usado: lo cierra el temporizador o la siguiente lectura.
     // D-213: la nota solo se conoce con las calificaciones publicadas.
     const calificada = e.calificacionesPublicadasEn ? e.calificaciones.find((c) => c.matriculaId === matriculaId) : undefined;
-    const motivo = enCurso ? (admiteEntregas(estadoConv) ? null : motivoSinInicio(disponibilidad, estadoConv, intentosPropios.length, e.intentosMaximos)) : motivoSinInicio(disponibilidad, estadoConv, intentosPropios.length, e.intentosMaximos);
+    const invalidada = e.invalidadaEn !== null;
+    const motivo = enCurso ? (admiteEntregas(estadoConv) ? null : motivoSinInicio(disponibilidad, estadoConv, intentosPropios.length, e.intentosMaximos, invalidada)) : motivoSinInicio(disponibilidad, estadoConv, intentosPropios.length, e.intentosMaximos, invalidada);
     return {
       id: e.id,
       titulo: e.titulo,
@@ -836,6 +845,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       puedeIniciar: motivo === null,
       motivoSinInicio: motivo,
       nota: calificada ? num(calificada.nota) : null,
+      invalidada: e.invalidadaEn ? { en: fechaHoraVista(e.invalidadaEn), motivo: e.motivoInvalidacion! } : null,
     };
   }
 
@@ -857,7 +867,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
         origenFin: true,
         preguntaActual: true,
         matriculaId: true,
-        evaluacion: { select: { titulo: true, estado: true, fechaApertura: true, cierreVigente: true, intentosMaximos: true, navegacion: true, verRespuestas: true, verAciertos: true, verCorrectas: true, calificacionesPublicadasEn: true } },
+        evaluacion: { select: { titulo: true, estado: true, fechaApertura: true, cierreVigente: true, intentosMaximos: true, navegacion: true, verRespuestas: true, verAciertos: true, verCorrectas: true, calificacionesPublicadasEn: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } } },
         preguntas: {
           orderBy: { ordenMostrado: 'asc' },
           select: {
@@ -898,6 +908,10 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     const concesiones = finalizado ? (await concesionesDeEvaluaciones(this.prisma, [i.evaluacionId], [i.matriculaId])).get(i.evaluacionId) : undefined;
     const d = disponibilidadParaEstudiante(i.evaluacion, concesionesDelSujeto(concesiones, { matriculaId: i.matriculaId }), ahora);
     const publicadas = finalizado && i.evaluacion.calificacionesPublicadasEn !== null;
+    // D-260: «al cierre» espera al MAYOR cierre efectivo de todas las matrículas visibles (nadie ve nada mientras otro puede rendir).
+    const dGlobal = finalizado
+      ? disponibilidadParaEstudiante(i.evaluacion, await fechasConcedidasVisibles(this.prisma, i.evaluacionId, matriculasVisibles(estadoDeCurso(i.evaluacion.asignatura.curso.convocatoria.estado))), ahora)
+      : d;
     // D-205: con «al enviar» las correctas esperan a que ya no queden intentos posibles (se consulta solo si hace falta).
     let intentos = { usados: 0, maximos: i.evaluacion.intentosMaximos, enCurso: false };
     if (finalizado && i.evaluacion.verCorrectas === 'al_enviar' && d !== 'cerrada') {
@@ -905,9 +919,9 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       intentos = { usados: todos.length, maximos: i.evaluacion.intentosMaximos, enCurso: todos.some((x) => x.estado === 'en_curso') };
     }
     const revision = {
-      respuestas: revisionVisible(i.evaluacion.verRespuestas, finalizado, d, publicadas),
-      aciertos: revisionVisible(i.evaluacion.verAciertos, finalizado, d, publicadas),
-      correctas: correctasVisibles(i.evaluacion.verCorrectas, finalizado, d, intentos, publicadas),
+      respuestas: revisionVisible(i.evaluacion.verRespuestas, finalizado, dGlobal, publicadas),
+      aciertos: revisionVisible(i.evaluacion.verAciertos, finalizado, dGlobal, publicadas),
+      correctas: correctasVisibles(i.evaluacion.verCorrectas, finalizado, d, intentos, publicadas, dGlobal),
     };
     const secuencial = i.evaluacion.navegacion === 'secuencial';
     const conPreguntas = !finalizado || revision.respuestas || revision.aciertos || revision.correctas;
@@ -984,6 +998,8 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
 
   private sinInicio(motivo: MotivoSinInicio) {
     switch (motivo) {
+      case 'invalidada':
+        return conflicto('evaluacion-invalidada', 'La evaluación fue invalidada: ya no se puede rendir.');
       case 'programada':
         return conflicto('evaluacion-no-abierta', 'La evaluación aún no abre.');
       case 'cerrada':

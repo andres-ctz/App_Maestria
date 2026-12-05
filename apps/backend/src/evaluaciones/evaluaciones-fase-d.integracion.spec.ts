@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BancoService } from './banco.service.js';
 import { CalificacionesEvaluacionService } from './calificaciones.service.js';
 import type { EvaluacionDto, PreguntaDto } from './dto.js';
+import { EstadisticasEvaluacionService } from './estadisticas.service.js';
 import { EvaluacionesService } from './evaluaciones.service.js';
 import { PlazosEvaluacionService } from './plazos-evaluacion.service.js';
 import { RendicionService } from './rendicion.service.js';
@@ -57,6 +58,7 @@ describeBd('Evaluaciones en línea, fase D — plazos (base local)', () => {
   let archivosSrv: ArchivosService;
   let plazosEv: PlazosEvaluacionService;
   let plazos: PlazosService;
+  let estadisticas: EstadisticasEvaluacionService;
   let otroProgramaId: string;
   let admin: { id: string; direccionIp: string };
   let carpeta: string;
@@ -242,6 +244,7 @@ describeBd('Evaluaciones en línea, fase D — plazos (base local)', () => {
     calificaciones = new CalificacionesEvaluacionService(prisma, auditoria, archivosSrv, evaluaciones);
     plazosEv = new PlazosEvaluacionService(prisma, auditoria);
     plazos = new PlazosService(prisma, auditoria, plazosEv);
+    estadisticas = new EstadisticasEvaluacionService(prisma, evaluaciones);
 
     const facultad = await prisma.facultad.create({ data: { codigo: `ZF${sufijo}`, nombre: 'Facultad de integración (plazos de evaluaciones)' }, select: { id: true } });
     base.facultadId = facultad.id;
@@ -291,6 +294,7 @@ describeBd('Evaluaciones en línea, fase D — plazos (base local)', () => {
           await tx.versionEvaluacion.deleteMany({ where: { evaluacionId: { in: evaluacionesIds } } });
           await tx.preguntaEvaluacion.deleteMany({ where: { evaluacionId: { in: evaluacionesIds } } });
           await tx.grupoAzarEvaluacion.deleteMany({ where: { evaluacionId: { in: evaluacionesIds } } });
+          await tx.evaluacion.updateMany({ where: { id: { in: evaluacionesIds } }, data: { sustituyeAId: null } });
           await tx.evaluacion.deleteMany({ where: { id: { in: evaluacionesIds } } });
           await tx.opcionVersionPregunta.deleteMany({ where: { versionId: { in: versionesIds } } });
           await tx.versionPregunta.deleteMany({ where: { id: { in: versionesIds } } });
@@ -700,6 +704,240 @@ describeBd('Evaluaciones en línea, fase D — plazos (base local)', () => {
     }
     const deB = await vistaDe(b!, ev.id);
     expect(deB).toMatchObject({ plazoExtendido: false, cierreOriginal: null, tiempoAdicional: 0, duracionMinutos: 30 });
+  });
+
+
+  // ------------------------------------------------------------------------------- invalidación y sustituta (D-250…D-256)
+
+  const noEncontrada = (promesa: Promise<unknown>) => expect(promesa).rejects.toBeInstanceOf(NotFoundException);
+  const MOTIVO_INV = `Pregunta mal formulada ${sufijo}`;
+
+  it('invalidar: cierra intentos en curso (origen invalidacion), cancela pendientes por el sistema, audita y deja la evaluación de solo lectura', async () => {
+    const e = await escenario(3);
+    const [a, b, c] = e.estudiantes;
+    const ev = await publicada(e);
+    const rb = await rendirCon(b!, ev.id, {});
+    const enCurso = await iniciar(a!, ev.id);
+    const pendiente = (await plazosEv.solicitar(e.tutor, ev.id, pedir({ matriculaIds: [c!.matriculaId] }))).solicitud;
+
+    // Solo el tutor que alcanza la asignatura (404 al ajeno), con motivo de 3 a 2000 caracteres.
+    await noEncontrada(evaluaciones.invalidar(e.otroTutor, ev.id, MOTIVO_INV));
+    expect(await codigo(evaluaciones.invalidar(e.tutor, ev.id, 'ab'))).toBe('motivo-obligatorio');
+    expect(await codigo(evaluaciones.invalidar(e.tutor, ev.id, 'x'.repeat(2001)))).toBe('motivo-obligatorio');
+    expect((await evaluacionDe(ev.id)).invalidadaEn).toBeNull();
+
+    const vista = await evaluaciones.invalidar(e.tutor, ev.id, MOTIVO_INV);
+    expect(vista.invalidada).toMatchObject({ motivo: MOTIVO_INV, por: expect.stringContaining('Tutor') });
+    expect(vista).toMatchObject({ soloLectura: true, sustituyeA: null, sustituidaPor: null, permisos: { gestion: false, invalidar: false } });
+    expect(await intentoDe(enCurso.intentoId)).toMatchObject({ estado: 'finalizado', origenFin: 'invalidacion' });
+    expect((await intentoDe(rb)).origenFin).toBe('estudiante'); // lo ya enviado no se toca
+    expect(await prisma.solicitudPlazo.findUniqueOrThrow({ where: { id: pendiente.id } })).toMatchObject({ estado: 'cancelada', origenCancelacion: 'sistema' });
+    expect(await auditorias('evaluacion.invalidada', ev.id)).toBe(1);
+    expect(await auditorias('plazo.cancelado', pendiente.id)).toBe(1);
+    const fila = await evaluacionDe(ev.id);
+    expect(fila).toMatchObject({ motivoInvalidacion: MOTIVO_INV, invalidadaPorId: e.tutor.id });
+    expect(await prisma.versionEvaluacion.findFirstOrThrow({ where: { evaluacionId: ev.id, version: fila.version } })).toMatchObject({ motivo: MOTIVO_INV, cambiadoPorId: e.tutor.id });
+    expect((await evaluaciones.detalle(tutorVe(e), ev.id)).historial[0]!.campos).toEqual(expect.arrayContaining(['invalidadaEn', 'motivoInvalidacion']));
+
+    // Irreversible y de solo lectura: todo es 409 evaluacion-invalidada.
+    expect(await codigo(evaluaciones.invalidar(e.tutor, ev.id, MOTIVO_INV))).toBe('evaluacion-invalidada');
+    expect(await codigo(calificaciones.calificar(e.tutor, ev.id, b!.matriculaId, { intentoId: rb }))).toBe('evaluacion-invalidada');
+    expect(await codigo(calificaciones.registrarNoRendida(e.tutor, ev.id, { todos: true }))).toBe('evaluacion-invalidada');
+    expect(await codigo(calificaciones.publicar(e.tutor, ev.id))).toBe('evaluacion-invalidada');
+    expect(await codigo(rendicion.iniciar(c!.actor, ev.id, new Date()))).toBe('evaluacion-invalidada');
+    expect(await codigo(rendicion.enviar(a!.actor, enCurso.intentoId, new Date()))).toBe('evaluacion-invalidada');
+    const pregunta = await prisma.preguntaIntento.findFirstOrThrow({ where: { intentoId: enCurso.intentoId }, select: { id: true } });
+    expect(await codigo(rendicion.responder(a!.actor, enCurso.intentoId, pregunta.id, { opcionIds: [] }, new Date()))).toBe('evaluacion-invalidada');
+    expect(await codigo(plazosEv.solicitar(e.tutor, ev.id, pedir({ matriculaIds: [c!.matriculaId] })))).toBe('evaluacion-invalidada');
+    expect(await codigo(plazosEv.conceder(admin, undefined, ev.id, pedir({ matriculaIds: [c!.matriculaId] })))).toBe('evaluacion-invalidada');
+    expect(await codigo(evaluaciones.publicar(e.tutor, ev.id))).toBe('evaluacion-invalidada');
+    const plazosVista = await plazosEv.deEvaluacion(ev.id, tutorVe(e));
+    expect(plazosVista.permisos).toMatchObject({ solicitar: false, conceder: false });
+    // Las calificaciones se ven, sin permisos de escritura.
+    const cal = await calificaciones.deEvaluacion(tutorVe(e), ev.id);
+    expect(cal.evaluacion.invalidada).toMatchObject({ motivo: MOTIVO_INV });
+    expect(cal.permisos).toMatchObject({ calificar: false, publicar: false, registrarNoRendida: false });
+    // Estadísticas: marca de invalidada y ya no provisional.
+    const est = await estadisticas.deEvaluacion(tutorVe(e), ev.id);
+    expect(est.evaluacion.invalidada).toMatchObject({ motivo: MOTIVO_INV });
+    expect(est.resumen.provisional).toBe(false);
+
+    // El estudiante ve cuándo y el motivo (no quién), y no puede iniciar (todas las matrículas visibles).
+    for (const x of [a!, b!, c!]) {
+      const v = await vistaDe(x, ev.id);
+      expect(v.invalidada).toMatchObject({ motivo: MOTIVO_INV, en: expect.objectContaining({ iso: expect.any(String) }) });
+      expect(v).toMatchObject({ puedeIniciar: false, motivoSinInicio: 'invalidada' });
+      expect(Object.keys(v.invalidada!).sort()).toEqual(['en', 'motivo']);
+    }
+    const lista = await rendicion.mias(a!.estudianteId);
+    expect(lista.cursos.flatMap((c2) => c2.evaluaciones).find((x) => x.id === ev.id)!.invalidada).toMatchObject({ motivo: MOTIVO_INV });
+  });
+
+  it('no se invalida con calificaciones publicadas, borrador, ni con el curso Suspendido o Cancelado (sí Finalizado)', async () => {
+    const e = await escenario(1);
+    const [a] = e.estudiantes;
+    const ev = await publicada(e);
+    const ra = await rendirCon(a!, ev.id, {});
+    await calificaciones.calificar(e.tutor, ev.id, a!.matriculaId, { intentoId: ra });
+    await cerrar(ev.id);
+    await poner(e, 'suspendida');
+    expect(await codigo(evaluaciones.invalidar(e.tutor, ev.id, MOTIVO_INV))).toBe('evaluaciones-solo-lectura');
+    await poner(e, 'cancelada');
+    await noEncontrada(evaluaciones.invalidar(e.tutor, ev.id, MOTIVO_INV));
+    await poner(e, 'en_curso');
+    await calificaciones.publicar(e.tutor, ev.id);
+    expect(await codigo(evaluaciones.invalidar(e.tutor, ev.id, MOTIVO_INV))).toBe('calificaciones-publicadas');
+    expect((await evaluacionDe(ev.id)).invalidadaEn).toBeNull();
+    // D-256: con calificaciones publicadas no se suben los intentos (el cierre se redondea al minuto para que el PUT no cambie fechas).
+    await prisma.$executeRaw`UPDATE evaluaciones SET fecha_cierre = date_trunc('minute', fecha_cierre), cierre_vigente = date_trunc('minute', cierre_vigente) WHERE id = ${ev.id}`;
+    const f = await evaluacionDe(ev.id);
+    const dto: EvaluacionDto = {
+      titulo: f.titulo,
+      instrucciones: f.instrucciones,
+      fechaPublicacion: localEnZona(f.fechaPublicacion),
+      fechaApertura: localEnZona(f.fechaApertura),
+      fechaCierre: localEnZona(f.fechaCierre),
+      duracionMinutos: f.duracionMinutos,
+      intentosMaximos: f.intentosMaximos + 1,
+      navegacion: f.navegacion,
+      motivo: 'Más intentos',
+    };
+    expect(await codigo(evaluaciones.editar(e.tutor, ev.id, dto))).toBe('calificaciones-publicadas');
+    expect((await evaluacionDe(ev.id)).intentosMaximos).toBe(f.intentosMaximos);
+
+    // Borrador: aún no es visible.
+    const [p] = await crearPreguntas(e, 1);
+    const borrador = await nuevaEvaluacion(e);
+    await evaluaciones.definirPreguntas(e.tutor, borrador.id, { elementos: [fija(p!, 10)] });
+    expect(await codigo(evaluaciones.invalidar(e.tutor, borrador.id, MOTIVO_INV))).toBe('evaluacion-no-visible');
+
+    // Con el curso Finalizado sí se invalida.
+    const otra = await publicada(e);
+    await poner(e, 'cerrada');
+    const vista = await evaluaciones.invalidar(e.tutor, otra.id, MOTIVO_INV);
+    expect(vista.invalidada).not.toBeNull();
+  });
+
+  it('D-256 sin publicar: subir los intentos máximos sigue permitido', async () => {
+    const e = await escenario(0);
+    const ev = await publicada(e);
+    const f = await evaluacionDe(ev.id);
+    const vista = await evaluaciones.editar(e.tutor, ev.id, {
+      titulo: f.titulo,
+      instrucciones: f.instrucciones,
+      fechaPublicacion: localEnZona(f.fechaPublicacion),
+      fechaApertura: localEnZona(f.fechaApertura),
+      fechaCierre: localEnZona(f.fechaCierre),
+      duracionMinutos: f.duracionMinutos,
+      intentosMaximos: f.intentosMaximos + 1,
+      navegacion: f.navegacion,
+      motivo: 'Más intentos',
+    });
+    expect(vista.intentosMaximos).toBe(f.intentosMaximos + 1);
+  });
+
+  it('sustituta (D-253): se crea enlazada a una invalidada de la misma asignatura y el enlace se ve en ambos sentidos', async () => {
+    const e = await escenario(0);
+    const ev = await publicada(e);
+    const noInvalidada = await publicada(e);
+    expect(await codigo(evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv({ sustituyeAId: noInvalidada.id })))).toBe('evaluacion-no-invalidada');
+    await evaluaciones.invalidar(e.tutor, ev.id, MOTIVO_INV);
+    const otraAsignatura = await publicada({ ...e, asignaturaId: e.otraAsignaturaId }); // otra asignatura del mismo curso
+    await evaluaciones.invalidar(e.tutor, otraAsignatura.id, MOTIVO_INV);
+    expect(await codigo(evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv({ sustituyeAId: otraAsignatura.id })))).toBe('sustituta-invalida');
+    expect(await codigo(evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv({ sustituyeAId: 'no-existe' })))).toBe('sustituta-invalida');
+
+    const sustituta = await evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv({ sustituyeAId: ev.id }));
+    expect(sustituta.sustituyeA).toMatchObject({ id: ev.id });
+    expect(sustituta.invalidada).toBeNull();
+    const original = await evaluaciones.detalle(tutorVe(e), ev.id);
+    expect(original.sustituidaPor).toMatchObject({ id: sustituta.id, titulo: sustituta.titulo });
+    expect(original.sustituyeA).toBeNull();
+    expect(await codigo(evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv({ sustituyeAId: ev.id })))).toBe('ya-tiene-sustituta');
+    // La nueva es una evaluación normal (editable).
+    expect(sustituta.permisos.gestion).toBe(true);
+  });
+
+  it('CHECK y disparadores de la invalidación con inserciones directas: todo o nada, irreversible, sustituta solo hacia una invalidada de la misma asignatura', async () => {
+    const e = await escenario(0);
+    const ev = await publicada(e);
+    const otra = await publicada({ ...e, asignaturaId: e.otraAsignaturaId });
+    // Todo o nada y motivo de 3 a 2000.
+    await expect(rechazoDeBd(() => prisma.evaluacion.update({ where: { id: ev.id }, data: { invalidadaEn: new Date() } }))).resolves.toMatch(/evaluaciones_invalidacion_completa|violates check/);
+    await expect(rechazoDeBd(() => prisma.evaluacion.update({ where: { id: ev.id }, data: { invalidadaEn: new Date(), invalidadaPorId: e.tutor.id, motivoInvalidacion: 'ab' } }))).resolves.toMatch(/evaluaciones_invalidacion_completa|violates check/);
+    await expect(rechazoDeBd(() => prisma.evaluacion.update({ where: { id: ev.id }, data: { invalidadaEn: new Date(), invalidadaPorId: e.tutor.id, motivoInvalidacion: 'x'.repeat(2001) } }))).resolves.toMatch(/evaluaciones_invalidacion_completa|violates check/);
+    // Sustituta hacia una evaluación NO invalidada.
+    const nueva = (extra: object) =>
+      prisma.evaluacion.create({
+        data: { asignaturaId: e.asignaturaId, titulo: `Directa ${++contador}`, fechaPublicacion: new Date(), fechaApertura: new Date(), fechaCierre: new Date(Date.now() + DIA), cierreVigente: new Date(Date.now() + DIA), duracionMinutos: 30, intentosMaximos: 1, creadoPorId: e.tutor.id, ...extra },
+        select: { id: true },
+      });
+    await expect(rechazoDeBd(() => nueva({ sustituyeAId: ev.id }))).resolves.toMatch(/sustituta/);
+    await evaluaciones.invalidar(e.tutor, ev.id, MOTIVO_INV);
+    await evaluaciones.invalidar(e.tutor, otra.id, MOTIVO_INV);
+    // Hacia una invalidada de OTRA asignatura.
+    await expect(rechazoDeBd(() => nueva({ sustituyeAId: otra.id }))).resolves.toMatch(/sustituta/);
+    // Hacia una inexistente.
+    await expect(rechazoDeBd(() => nueva({ sustituyeAId: 'no-existe' }))).resolves.toBeTruthy();
+    // Válida; la segunda sobre la misma invalidada choca con el índice único.
+    const buena = await nueva({ sustituyeAId: ev.id });
+    await expect(rechazoDeBd(() => nueva({ sustituyeAId: ev.id }))).resolves.toMatch(/sustituye_a_id|Unique|unique/);
+    // Cambiar el enlace hacia algo no válido también se rechaza; quitarlo no.
+    const suelta = await nueva({});
+    await expect(rechazoDeBd(() => prisma.evaluacion.update({ where: { id: suelta.id }, data: { sustituyeAId: otra.id } }))).resolves.toMatch(/sustituta/);
+    // La invalidación no se revierte ni se modifica.
+    await expect(rechazoDeBd(() => prisma.$executeRaw`UPDATE evaluaciones SET invalidada_en = NULL, invalidada_por_id = NULL, motivo_invalidacion = NULL WHERE id = ${ev.id}`)).resolves.toMatch(/no se revierte/);
+    await expect(rechazoDeBd(() => prisma.evaluacion.update({ where: { id: ev.id }, data: { motivoInvalidacion: 'Otro motivo' } }))).resolves.toMatch(/no se revierte/);
+    await expect(rechazoDeBd(() => prisma.evaluacion.update({ where: { id: ev.id }, data: { invalidadaEn: new Date() } }))).resolves.toMatch(/no se revierte/);
+    expect((await evaluacionDe(ev.id)).motivoInvalidacion).toBe(MOTIVO_INV);
+    // Una invalidada con sustituta no se borra (RESTRICT).
+    await expect(rechazoDeBd(() => prisma.evaluacion.delete({ where: { id: ev.id } }))).resolves.toBeTruthy();
+    expect(buena.id).toBeTruthy();
+  });
+
+  // ------------------------------------------------------------------------------- «Por revisar», No rendida y visibilidad con el cierre efectivo
+
+  it('«Por revisar» excluye invalidadas y usa el cierre efectivo de cada estudiante; «No rendida» no se registra a quien aún puede rendir (I1)', async () => {
+    const e = await escenario(3);
+    const [a, b, c] = e.estudiantes;
+    const ev = await publicada(e);
+    const rc = await rendirCon(c!, ev.id, {});
+    await cerrar(ev.id);
+    const filas = async (evaluacionId: string) => (await calificaciones.porRevisar(e.tutor.id)).filter((x) => x.evaluacionId === evaluacionId);
+    expect((await filas(ev.id)).map((x) => [x.matriculaId, x.motivo]).sort()).toEqual(
+      [[a!.matriculaId, 'sin-rendir'], [b!.matriculaId, 'sin-rendir'], [c!.matriculaId, 'sin-calificar']].sort(),
+    );
+    // B tiene una extensión vigente: aún puede rendir, no es «sin rendir» ni se le registra «No rendida».
+    await plazosEv.conceder(admin, undefined, ev.id, pedir({ matriculaIds: [b!.matriculaId] }));
+    expect((await filas(ev.id)).map((x) => x.matriculaId).sort()).toEqual([a!.matriculaId, c!.matriculaId].sort());
+    expect(await codigo(calificaciones.registrarNoRendida(e.tutor, ev.id, { matriculaId: b!.matriculaId }))).toBe('plazo-abierto');
+    expect(await calificaciones.registrarNoRendida(e.tutor, ev.id, { todos: true })).toEqual({ registradas: 1, omitidas: 2 }); // solo A
+    expect(await prisma.calificacionEvaluacion.count({ where: { evaluacionId: ev.id, matriculaId: b!.matriculaId } })).toBe(0);
+    expect((await calificaciones.deEvaluacion(tutorVe(e), ev.id)).estudiantes.find((x) => x.matriculaId === b!.matriculaId)).toMatchObject({ plazoAbierto: true, cierreEfectivo: { iso: expect.any(String) } });
+    expect((await calificaciones.deEvaluacion(tutorVe(e), ev.id)).estudiantes.find((x) => x.matriculaId === a!.matriculaId)).toMatchObject({ plazoAbierto: false });
+
+    // Una invalidada desaparece de «Por revisar».
+    expect((await filas(ev.id)).length).toBeGreaterThan(0);
+    await evaluaciones.invalidar(e.tutor, ev.id, MOTIVO_INV);
+    expect(await filas(ev.id)).toEqual([]);
+    expect(rc).toBeTruthy();
+  });
+
+  it('D-260: «al cierre» se revela con el mayor cierre efectivo de todos; con B extendido, A no ve las correctas tras el cierre general', async () => {
+    const e = await escenario(2);
+    const [a, b] = e.estudiantes;
+    const ev = await publicada(e, { verRespuestas: 'al_cierre', verAciertos: 'al_cierre', verCorrectas: 'al_cierre' });
+    const ra = await rendirCon(a!, ev.id, { [(await prisma.preguntaEvaluacion.findFirstOrThrow({ where: { evaluacionId: ev.id }, select: { preguntaId: true } })).preguntaId]: 'bien' });
+    const revision = async (ahora?: Date) => (await rendicion.intento(a!.estudianteId, ra, ahora)).intento.revision;
+    expect(await revision()).toEqual({ respuestas: false, aciertos: false, correctas: false }); // aún abierta
+    await cerrar(ev.id);
+    expect(await revision()).toEqual({ respuestas: true, aciertos: true, correctas: true }); // sin extensiones, cierra para todos
+    await plazosEv.conceder(admin, undefined, ev.id, pedir({ matriculaIds: [b!.matriculaId] })); // B hasta +2 días
+    expect(await revision()).toEqual({ respuestas: false, aciertos: false, correctas: false });
+    // Vencida la extensión de B, A ve todo.
+    expect(await revision(new Date(Date.now() + 3 * DIA))).toEqual({ respuestas: true, aciertos: true, correctas: true });
+    // La estadística de la evaluación sigue provisional mientras B pueda rendir.
+    expect((await estadisticas.deEvaluacion(tutorVe(e), ev.id)).resumen.provisional).toBe(true);
   });
 
   // ------------------------------------------------------------------------------- restricciones de la base
