@@ -138,6 +138,8 @@ export interface EvaluacionPorRevisarVista {
   sujeto: string;
   intentos: number;
   ultimoEnvio: FechaHoraVista | null;
+  /** Último intento finalizado (para abrir su revisión); nulo si no rindió. */
+  intentoId: string | null;
   /** Abiertas respondidas del último intento sin revisar. */
   pendientes: number;
   /** D-216: abiertas sin revisar, estudiante sin calificación que ya no puede rendir, estudiante que no rindió, o intento posterior al que cuenta. */
@@ -690,6 +692,7 @@ export class CalificacionesEvaluacionService {
           sujeto: `${x.estudiante.apellidos} ${x.estudiante.nombres}`,
           intentos: x.intentos.length,
           ultimoEnvio: ultimo?.finalizadoEn ?? null,
+          intentoId: ultimo?.id ?? null,
           pendientes: ultimo?.pendientes ?? 0,
           motivo,
         });

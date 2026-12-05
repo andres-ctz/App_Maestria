@@ -40,7 +40,8 @@ const nextConfig = {
       { source: '/postulantes', destination: '/estudiantes', permanent: false },
       { source: '/portal', destination: '/estudiante', permanent: false },
       { source: '/portal/actividades', destination: '/estudiante/actividades', permanent: false },
-      { source: '/tutor/evidencias', destination: '/tutor/entregas', permanent: false },
+      { source: '/tutor/evidencias', destination: '/tutor/por-revisar', permanent: false },
+      { source: '/tutor/entregas', destination: '/tutor/por-revisar', permanent: false },
     ]
   },
 }

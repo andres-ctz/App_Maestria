@@ -3,42 +3,62 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Check, ChevronLeft, ChevronRight, Clock, Loader2, Send } from "lucide-react"
+import { Check, ChevronLeft, ChevronRight, Clock, Download, Loader2, Paperclip, Send, Trash2 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Textarea } from "@/components/ui/textarea"
 import { ToneBadge } from "@/components/status/status-badge"
-import { TextoLargo } from "@/components/actividades/comunes"
-import { ErrorFormulario } from "@/components/evaluaciones/comunes"
-import { avanzarIntentoAction, cargarIntentoAction, enviarIntentoAction, guardarRespuestaAction } from "@/lib/evaluaciones/actions"
+import { ListaArchivos, TextoLargo } from "@/components/actividades/comunes"
+import { ErrorFormulario, claseEnlace } from "@/components/evaluaciones/comunes"
+import { avanzarIntentoAction, cargarIntentoAction, enviarIntentoAction, guardarRespuestaAction, guardarTextoRespuestaAction, quitarAdjuntoRespuestaAction } from "@/lib/evaluaciones/actions"
+import { tamanoLegible } from "@/lib/actividades/tipos"
+import { subirArchivoDeRespuesta } from "@/lib/evaluaciones/subida-cliente"
 import {
+  MS_GUARDADO_TEXTO,
   SEGUNDOS_GUARDADO,
   desfaseConViaje,
   desfaseServidor,
+  esAbierta,
   esperaReintentoMs,
   etiquetaOrigenFinEstudiante,
   faseTrasGuardar,
   formatoTemporizador,
   horaLegible,
+  intentoCerrado,
+  longitudTexto,
+  maximoDeTexto,
   preguntasPorGuardar,
+  problemaDeAdjunto,
   resumenEnvio,
   segundosRestantes,
   textoAnuncioTiempo,
+  textoNota,
   textoPuntos,
   textoResumenEnvio,
   textoTiempoRestante,
+  textosPorGuardar,
+  tamanoLegibleMb,
   umbralCruzado,
+  urlDescargaRespuesta,
+  type AdjuntoEstudianteApi,
+  type ConfigAdjuntosApi,
   type IntentoEstudianteApi,
   type PreguntaIntentoApi,
   type Respuestas,
   type ResumenEnvio,
+  type Textos,
   type VistaIntentoApi,
 } from "@/lib/evaluaciones/tipos"
 
 type Guardado = { fase: "limpio" } | { fase: "pendiente" } | { fase: "guardando" } | { fase: "guardado"; hora: string } | { fase: "error"; mensaje: string }
 
-const respuestasDe = (i: IntentoEstudianteApi): Respuestas => Object.fromEntries(i.preguntas.map((p) => [p.id, p.respuesta?.opcionIds ?? []]))
+const respuestasDe = (i: IntentoEstudianteApi): Respuestas => Object.fromEntries(i.preguntas.filter((p) => !esAbierta(p.tipo)).map((p) => [p.id, p.respuesta?.opcionIds ?? []]))
+const textosDe = (i: IntentoEstudianteApi): Textos => Object.fromEntries(i.preguntas.filter((p) => esAbierta(p.tipo)).map((p) => [p.id, p.respuesta?.texto ?? ""]))
+const adjuntosDe = (i: IntentoEstudianteApi): Record<string, AdjuntoEstudianteApi[]> => Object.fromEntries(i.preguntas.filter((p) => esAbierta(p.tipo)).map((p) => [p.id, p.respuesta?.adjuntos ?? []]))
+/** D-210: una abierta está respondida según lo que dice el servidor (texto con contenido o algún adjunto vigente). */
+const respondidasDe = (i: IntentoEstudianteApi): Record<string, boolean> => Object.fromEntries(i.preguntas.filter((p) => esAbierta(p.tipo)).map((p) => [p.id, p.respondida === true]))
 
 /**
  * Pantalla del intento: rendición mientras está en curso y revisión cuando ya terminó. El servidor manda en el tiempo (D-192):
@@ -62,6 +82,12 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
   const [respuestas, setRespuestas] = useState<Respuestas>(() => respuestasDe(i))
   const respuestasRef = useRef(respuestas)
   const guardadasRef = useRef<Respuestas>(respuestasDe(i))
+  const [textos, setTextos] = useState<Textos>(() => textosDe(i))
+  const textosRef = useRef(textos)
+  const textosGuardadosRef = useRef<Textos>(textosDe(i))
+  const [adjuntos, setAdjuntos] = useState(() => adjuntosDe(i))
+  const [respondidasServidor, setRespondidasServidor] = useState(() => respondidasDe(i))
+  const temporizadorTexto = useRef<ReturnType<typeof setTimeout> | null>(null)
   const cola = useRef<Promise<void>>(Promise.resolve())
   const [guardado, setGuardado] = useState<Guardado>({ fase: "limpio" })
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
@@ -83,6 +109,12 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
     guardadasRef.current = { ...guardadasRef.current, ...nuevas }
     respuestasRef.current = { ...nuevas, ...respuestasRef.current }
     setRespuestas(respuestasRef.current)
+    const nuevosTextos = textosDe(i)
+    textosGuardadosRef.current = { ...textosGuardadosRef.current, ...nuevosTextos }
+    textosRef.current = { ...nuevosTextos, ...textosRef.current }
+    setTextos(textosRef.current)
+    setAdjuntos((a) => ({ ...adjuntosDe(i), ...a }))
+    setRespondidasServidor((r) => ({ ...respondidasDe(i), ...r }))
   }, [i])
 
   const pregunta: PreguntaIntentoApi | undefined = i.preguntas[secuencial ? 0 : Math.min(indice, i.preguntas.length - 1)]
@@ -128,7 +160,8 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
   const guardarPendientes = useCallback((): Promise<boolean> => {
     const tarea = cola.current.then(async () => {
       const pendientes = preguntasPorGuardar(respuestasRef.current, guardadasRef.current)
-      if (pendientes.length === 0) return true
+      const textosPendientes = textosPorGuardar(textosRef.current, textosGuardadosRef.current)
+      if (pendientes.length === 0 && textosPendientes.length === 0) return true
       setGuardado({ fase: "guardando" })
       let guardadoEn = new Date().toISOString()
       for (const id of pendientes) {
@@ -154,14 +187,59 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
         guardadoEn = r.guardadoEn
         guardadasRef.current = { ...guardadasRef.current, [id]: enviado }
       }
+      for (const id of textosPendientes) {
+        const enviado = textosRef.current[id] ?? ""
+        const inicio = Date.now()
+        const r = await guardarTextoRespuestaAction(i.id, id, enviado).catch(() => null)
+        if (!r) {
+          setGuardado({ fase: "error", mensaje: "No se pudo conectar con el servidor. Se reintentará en unos segundos." })
+          return false
+        }
+        if (!r.ok) {
+          // El texto escrito no se descarta: el estudiante puede acortarlo (o se reintenta si fue un fallo del servidor).
+          if (r.cerrado) void recargarCerrado()
+          setGuardado({ fase: "error", mensaje: r.mensaje })
+          return false
+        }
+        sincronizar(r.ahora, inicio)
+        guardadoEn = r.guardadoEn
+        textosGuardadosRef.current = { ...textosGuardadosRef.current, [id]: enviado }
+        setRespondidasServidor((x) => ({ ...x, [id]: r.respondida }))
+      }
       // Lo que se escribió mientras se guardaba sigue pendiente.
-      const fase = faseTrasGuardar(respuestasRef.current, guardadasRef.current)
+      const fase = faseTrasGuardar(respuestasRef.current, guardadasRef.current, textosRef.current, textosGuardadosRef.current)
       setGuardado(fase === "pendiente" ? { fase } : { fase, hora: horaLegible(guardadoEn) })
       return true
     })
     cola.current = tarea.then(() => undefined)
     return tarea
   }, [i.id, recargarCerrado, aceptarServidor, sincronizar])
+
+  // Guardado del texto de una abierta ~2 s después de dejar de escribir (D-228), además de los disparadores de abajo.
+  const guardarRef = useRef(guardarPendientes)
+  useEffect(() => {
+    guardarRef.current = guardarPendientes
+  }, [guardarPendientes])
+  useEffect(
+    () => () => {
+      if (temporizadorTexto.current) clearTimeout(temporizadorTexto.current)
+    },
+    [],
+  )
+
+  function escribir(p: PreguntaIntentoApi, texto: string) {
+    textosRef.current = { ...textosRef.current, [p.id]: texto }
+    setTextos(textosRef.current)
+    setGuardado({ fase: "pendiente" })
+    if (temporizadorTexto.current) clearTimeout(temporizadorTexto.current)
+    temporizadorTexto.current = setTimeout(() => void guardarRef.current(), MS_GUARDADO_TEXTO)
+  }
+
+  /** Un adjunto subido o quitado ya está en el servidor: se adopta su lista y su «respondida». */
+  const adoptarAdjuntos = useCallback((preguntaId: string, lista: AdjuntoEstudianteApi[], respondida: boolean) => {
+    setAdjuntos((a) => ({ ...a, [preguntaId]: lista }))
+    setRespondidasServidor((r) => ({ ...r, [preguntaId]: respondida }))
+  }, [])
 
   // Guardado periódico de lo que haya cambiado.
   useEffect(() => {
@@ -318,7 +396,7 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
   }
 
   const esUltima = secuencial ? i.preguntaActual === i.totalPreguntas : indice === i.preguntas.length - 1
-  const respondidaLocal = (p: PreguntaIntentoApi) => (respuestas[p.id]?.length ?? 0) > 0
+  const respondidaLocal = (p: PreguntaIntentoApi) => (esAbierta(p.tipo) ? respondidasServidor[p.id] === true : (respuestas[p.id]?.length ?? 0) > 0)
   const respondidasLibres = i.preguntas.filter(respondidaLocal).length
   const urgente = restante <= 60
 
@@ -387,10 +465,29 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
             <fieldset className="flex min-w-0 flex-col gap-3" disabled={restante <= 0} aria-describedby={`${idBase}-ayuda`}>
               <legend className="mb-2 text-base font-medium break-words whitespace-pre-wrap">{pregunta.enunciado}</legend>
               <p id={`${idBase}-ayuda`} className="text-xs text-muted-foreground">
-                {pregunta.tipo === "seleccion_multiple" ? "Marca todas las opciones correctas. Solo cuenta si marcas exactamente las correctas." : "Elige una sola opción."}
+                {esAbierta(pregunta.tipo)
+                  ? `Escribe tu respuesta (hasta ${maximoDeTexto(pregunta.tipo).toLocaleString("es-EC")} caracteres). Tu tutor la revisa a mano.`
+                  : pregunta.tipo === "seleccion_multiple"
+                    ? "Marca todas las opciones correctas. Solo cuenta si marcas exactamente las correctas."
+                    : "Elige una sola opción."}
               </p>
+              {esAbierta(pregunta.tipo) && (
+                <RespuestaAbierta
+                  key={pregunta.id}
+                  idBase={`${idBase}-${pregunta.id}`}
+                  intentoId={i.id}
+                  pregunta={pregunta}
+                  texto={textos[pregunta.id] ?? ""}
+                  onTexto={(t) => escribir(pregunta, t)}
+                  adjuntos={adjuntos[pregunta.id] ?? []}
+                  onAdjuntos={adoptarAdjuntos}
+                  onCerrado={recargarCerrado}
+                  sincronizar={sincronizar}
+                  guardarAhora={guardarPendientes}
+                />
+              )}
               <ul className="flex flex-col gap-2">
-                {pregunta.opciones.map((o) => {
+                {(esAbierta(pregunta.tipo) ? [] : pregunta.opciones).map((o) => {
                   const marcada = (respuestas[pregunta.id] ?? []).includes(o.id)
                   const inputId = `${idBase}-${pregunta.id}-${o.id}`
                   return (
@@ -449,7 +546,7 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
       <div className="flex min-h-5 flex-wrap items-center gap-x-3 text-xs text-muted-foreground tabular-nums" role="status" aria-live="polite">
         {guardado.fase === "guardado" && <span>Guardado a las {guardado.hora}</span>}
         {guardado.fase === "guardando" && <span>Guardando…</span>}
-        {guardado.fase === "pendiente" && <span>Cambios sin guardar (se guardan al cambiar de pregunta y cada {SEGUNDOS_GUARDADO} segundos)</span>}
+        {guardado.fase === "pendiente" && <span>Cambios sin guardar (se guardan al dejar de escribir, al cambiar de pregunta y cada {SEGUNDOS_GUARDADO} segundos)</span>}
         {guardado.fase === "error" && <span className="text-destructive">{guardado.mensaje}</span>}
       </div>
       <ErrorFormulario id={`${idBase}-error`} mensaje={errorAccion} />
@@ -519,6 +616,212 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
   )
 }
 
+// ------------------------------------------------------------------ pregunta abierta: texto y adjuntos (D-210, D-217, D-228, D-229)
+function RespuestaAbierta({
+  idBase,
+  intentoId,
+  pregunta,
+  texto,
+  onTexto,
+  adjuntos,
+  onAdjuntos,
+  onCerrado,
+  sincronizar,
+  guardarAhora,
+}: {
+  idBase: string
+  intentoId: string
+  pregunta: PreguntaIntentoApi
+  texto: string
+  onTexto: (t: string) => void
+  adjuntos: AdjuntoEstudianteApi[]
+  onAdjuntos: (preguntaId: string, lista: AdjuntoEstudianteApi[], respondida: boolean) => void
+  onCerrado: () => Promise<void>
+  sincronizar: (ahoraIso: string, inicioMs: number) => void
+  guardarAhora: () => Promise<boolean>
+}) {
+  const config: ConfigAdjuntosApi | null = pregunta.adjuntosPermitidos ?? null
+  const maximo = maximoDeTexto(pregunta.tipo)
+  const largo = longitudTexto(texto)
+  const excedido = largo > maximo
+  const [subiendo, setSubiendo] = useState(false)
+  const [errorAdjunto, setErrorAdjunto] = useState<string | null>(null)
+  const [aviso, setAviso] = useState("")
+  const [quitando, setQuitando] = useState<AdjuntoEstudianteApi | null>(null)
+  const [errorQuitar, setErrorQuitar] = useState<string | null>(null)
+  const [quitandoEnCurso, setQuitandoEnCurso] = useState(false)
+  const entrada = useRef<HTMLInputElement>(null)
+  const boton = useRef<HTMLButtonElement>(null)
+  const idTexto = `${idBase}-texto`
+  const idContador = `${idBase}-contador`
+
+  async function elegirArchivos(e: React.ChangeEvent<HTMLInputElement>) {
+    const archivos = Array.from(e.target.files ?? [])
+    e.target.value = ""
+    if (!config || archivos.length === 0) return
+    setErrorAdjunto(null)
+    setAviso("")
+    setSubiendo(true)
+    let vigentes = adjuntos.length
+    let subidos = 0
+    // Un archivo por petición (D-200): se sube en orden y se corta ante el primer problema.
+    for (const archivo of archivos) {
+      const problema = problemaDeAdjunto(archivo, config, vigentes)
+      if (problema) {
+        setErrorAdjunto(problema)
+        break
+      }
+      const inicio = Date.now()
+      const r = await subirArchivoDeRespuesta(intentoId, pregunta.id, archivo)
+      if (!r.ok) {
+        setErrorAdjunto(r.mensaje)
+        if (intentoCerrado(r.error)) void onCerrado()
+        break
+      }
+      sincronizar(r.datos.ahora, inicio)
+      onAdjuntos(pregunta.id, r.datos.adjuntos ?? [], r.datos.respondida)
+      vigentes = (r.datos.adjuntos ?? []).length
+      subidos += 1
+    }
+    if (subidos > 0) setAviso(subidos === 1 ? "Archivo adjuntado." : `${subidos} archivos adjuntados.`)
+    setSubiendo(false)
+    boton.current?.focus()
+  }
+
+  async function confirmarQuitar() {
+    if (!quitando) return
+    setErrorQuitar(null)
+    setQuitandoEnCurso(true)
+    const inicio = Date.now()
+    const r = await quitarAdjuntoRespuestaAction(intentoId, pregunta.id, quitando.archivoId).catch(() => null)
+    setQuitandoEnCurso(false)
+    if (!r) return setErrorQuitar("No se pudo conectar con el servidor. Inténtalo de nuevo.")
+    if (!r.ok) {
+      setErrorQuitar(r.mensaje)
+      if (r.cerrado) void onCerrado()
+      return
+    }
+    sincronizar(r.ahora, inicio)
+    onAdjuntos(pregunta.id, r.adjuntos, r.respondida)
+    setAviso(`Archivo «${quitando.nombre}» quitado.`)
+    setQuitando(null)
+  }
+
+  const llenos = config ? adjuntos.length >= config.maxArchivos : false
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={idTexto} className="text-sm font-medium">
+          Tu respuesta
+        </label>
+        <Textarea
+          id={idTexto}
+          className={pregunta.tipo === "respuesta_larga" ? "min-h-48" : "min-h-24"}
+          value={texto}
+          aria-invalid={excedido ? true : undefined}
+          aria-describedby={idContador}
+          autoComplete="off"
+          onChange={(e) => onTexto(e.target.value)}
+          onBlur={() => void guardarAhora()}
+        />
+        <p id={idContador} className={`text-xs tabular-nums ${excedido ? "font-medium text-destructive" : "text-muted-foreground"}`}>
+          {largo.toLocaleString("es-EC")} de {maximo.toLocaleString("es-EC")} caracteres
+          {excedido ? `: te pasas por ${(largo - maximo).toLocaleString("es-EC")}. Acórtala para que se guarde.` : ""}
+        </p>
+      </div>
+
+      {config && (
+        <section aria-labelledby={`${idBase}-adjuntos`} className="flex flex-col gap-2">
+          <h3 id={`${idBase}-adjuntos`} className="text-sm font-medium">
+            Archivos adjuntos
+          </h3>
+          <p id={`${idBase}-limites`} className="text-xs text-muted-foreground">
+            Formatos: {config.formatos.map((f) => f.toUpperCase()).join(", ")}. Hasta {config.maxArchivos} {config.maxArchivos === 1 ? "archivo" : "archivos"} de {tamanoLegibleMb(config.tamanoMaximoMb)} cada uno. Adjuntados: {adjuntos.length} de {config.maxArchivos}.
+          </p>
+          {adjuntos.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Todavía no adjuntaste archivos.</p>
+          ) : (
+            <ul aria-label="Archivos adjuntados" className="flex flex-col divide-y rounded-md border">
+              {adjuntos.map((a) => (
+                <li key={a.archivoId} className="flex flex-col gap-1 p-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <a href={urlDescargaRespuesta(intentoId, a.archivoId)} className={claseEnlace} aria-label={`Descargar ${a.nombre}`}>
+                      <Download className="size-3.5 shrink-0" aria-hidden />
+                      {a.nombre}
+                    </a>
+                    <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                      {a.formato.toUpperCase()} · {tamanoLegible(a.tamano)}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11 sm:min-h-0"
+                    aria-label={`Quitar ${a.nombre}`}
+                    onClick={() => {
+                      setErrorQuitar(null)
+                      setQuitando(a)
+                    }}
+                  >
+                    <Trash2 data-icon="inline-start" />
+                    Quitar
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={entrada}
+              id={`${idBase}-archivo`}
+              type="file"
+              multiple={config.maxArchivos - adjuntos.length > 1}
+              accept={config.formatos.map((f) => `.${f}`).join(",")}
+              className="sr-only"
+              tabIndex={-1}
+              aria-label="Elegir archivos para adjuntar"
+              aria-describedby={`${idBase}-limites`}
+              onChange={(e) => void elegirArchivos(e)}
+            />
+            <Button ref={boton} type="button" variant="outline" className="min-h-11 sm:min-h-0" disabled={subiendo || llenos} aria-describedby={`${idBase}-limites`} onClick={() => entrada.current?.click()}>
+              {subiendo ? <Loader2 data-icon="inline-start" className="animate-spin" /> : <Paperclip data-icon="inline-start" />}
+              {subiendo ? "Subiendo…" : "Adjuntar archivos"}
+            </Button>
+            {llenos && <span className="text-xs text-muted-foreground">Llegaste al máximo: quita uno para adjuntar otro.</span>}
+          </div>
+          <p role="status" aria-live="polite" className="min-h-4 text-xs text-muted-foreground">
+            {subiendo ? "Subiendo el archivo…" : aviso}
+          </p>
+          <ErrorFormulario id={`${idBase}-error-adjunto`} mensaje={errorAdjunto} />
+        </section>
+      )}
+
+      <Dialog open={quitando !== null} onOpenChange={(o) => !quitandoEnCurso && !o && setQuitando(null)}>
+        <DialogContent finalFocus={boton}>
+          <DialogHeader>
+            <DialogTitle>Quitar el archivo</DialogTitle>
+            <DialogDescription>
+              «{quitando?.nombre}» dejará de formar parte de tu respuesta y tu tutor ya no lo verá como adjunto vigente. Puedes adjuntar otro archivo mientras dure el intento.
+            </DialogDescription>
+          </DialogHeader>
+          <ErrorFormulario id={`${idBase}-error-quitar`} mensaje={errorQuitar} />
+          <DialogFooter>
+            <Button type="button" variant="ghost" disabled={quitandoEnCurso} onClick={() => setQuitando(null)}>
+              Conservar el archivo
+            </Button>
+            <Button type="button" variant="destructive" disabled={quitandoEnCurso} onClick={() => void confirmarQuitar()}>
+              {quitandoEnCurso && <Loader2 data-icon="inline-start" className="animate-spin" />}
+              Quitar archivo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
 // ------------------------------------------------------------------ intento terminado: aviso y revisión (D-196, D-205)
 function IntentoFinalizado({ intento: i }: { intento: IntentoEstudianteApi }) {
   const router = useRouter()
@@ -527,7 +830,7 @@ function IntentoFinalizado({ intento: i }: { intento: IntentoEstudianteApi }) {
     encabezado.current?.focus()
   }, [])
   const cerradoPorSistema = i.origenFin !== null && i.origenFin !== "estudiante"
-  const hayRevision = i.revision.respuestas || i.revision.aciertos || i.revision.correctas
+  const hayRevision = i.revision.respuestas || i.revision.aciertos || i.revision.correctas || i.resultado !== null || i.preguntas.some((p) => p.puntosObtenidos != null || Boolean(p.comentario) || Boolean(p.respuestaModelo))
   const volver = `/estudiante/evaluaciones/${encodeURIComponent(i.evaluacionId)}`
   return (
     <article aria-labelledby="titulo-fin" className="flex flex-col gap-4">
@@ -552,12 +855,32 @@ function IntentoFinalizado({ intento: i }: { intento: IntentoEstudianteApi }) {
           Actualizar
         </Button>
       </div>
+      {i.resultado && <ResultadoIntento r={i.resultado} />}
       {hayRevision ? (
         <Revision intento={i} />
       ) : (
         <p className="text-sm text-muted-foreground">Por ahora no hay nada que revisar de este intento: tu tutor decide cuándo se muestran tus respuestas, tus aciertos y las respuestas correctas.</p>
       )}
     </article>
+  )
+}
+
+/** Puntos y nota del intento: solo llega con las calificaciones publicadas (D-213, D-232). */
+function ResultadoIntento({ r }: { r: NonNullable<IntentoEstudianteApi["resultado"]> }) {
+  return (
+    <Card size="sm">
+      <CardContent className="flex flex-col gap-1">
+        <h2 className="text-sm font-medium">Resultado de este intento</h2>
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-2xl font-semibold tabular-nums">
+            {textoPuntos(r.puntosObtenidos)} de {textoPuntos(r.puntosPosibles)}
+          </span>
+          <span className="text-sm text-muted-foreground">puntos</span>
+          {r.nota !== null && <span className="text-sm tabular-nums">· Nota {textoNota(r.nota)} de 100</span>}
+        </p>
+        {r.pendientes > 0 && <p className="text-xs text-muted-foreground">{r.pendientes === 1 ? "1 pregunta" : `${r.pendientes} preguntas`} todavía sin revisar.</p>}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -581,7 +904,37 @@ function Revision({ intento: i }: { intento: IntentoEstudianteApi }) {
                     {i.revision.respuestas && p.respondida === false && <ToneBadge tone="neutral">Sin responder</ToneBadge>}
                   </div>
                   <TextoLargo>{p.enunciado}</TextoLargo>
-                  <ul aria-label={`Opciones de la pregunta ${p.orden}`} className="flex flex-col gap-0.5 text-sm">
+                  {esAbierta(p.tipo) && p.respuesta?.texto && (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-medium">Tu respuesta</span>
+                      <TextoLargo className="rounded-md border p-2 text-sm">{p.respuesta.texto}</TextoLargo>
+                    </div>
+                  )}
+                  {esAbierta(p.tipo) && (p.respuesta?.adjuntos.length ?? 0) > 0 && (
+                    <ListaArchivos
+                      archivos={(p.respuesta?.adjuntos ?? []).map((a) => ({ archivoId: a.archivoId, nombre: a.nombre, formato: a.formato, tipoMime: "", tamano: a.tamano }))}
+                      urlDe={(a) => urlDescargaRespuesta(i.id, a.archivoId)}
+                      etiqueta={`Archivos de tu respuesta a la pregunta ${p.orden}`}
+                    />
+                  )}
+                  {p.puntosObtenidos != null && (
+                    <p className="text-sm tabular-nums">
+                      Puntos: <span className="font-medium">{textoPuntos(p.puntosObtenidos)}</span> de {textoPuntos(p.puntos)}
+                    </p>
+                  )}
+                  {p.comentario && (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-medium">Comentario de tu tutor</span>
+                      <TextoLargo className="text-sm">{p.comentario}</TextoLargo>
+                    </div>
+                  )}
+                  {p.respuestaModelo && (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-medium">Respuesta modelo</span>
+                      <TextoLargo className="rounded-md border bg-muted/40 p-2 text-sm">{p.respuestaModelo}</TextoLargo>
+                    </div>
+                  )}
+                  <ul aria-label={`Opciones de la pregunta ${p.orden}`} hidden={p.opciones.length === 0} className="flex flex-col gap-0.5 text-sm">
                     {p.opciones.map((o) => (
                       <li key={o.id} className="flex flex-wrap items-baseline gap-x-2 break-words">
                         {i.revision.respuestas && <span aria-hidden>{marcadas.includes(o.id) ? "●" : "○"}</span>}

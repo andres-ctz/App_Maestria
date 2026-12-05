@@ -1069,6 +1069,10 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     expect(m.get(b.matriculaId)).toBe('sin-calificar');
     expect(m.get(c.matriculaId)).toBe('sin-calificar');
     expect(m.get(d.matriculaId)).toBe('sin-rendir');
+    // La bandeja enlaza al último intento finalizado; quien no rindió no tiene intento.
+    const filas = (await calificaciones.porRevisar(e.tutor.id)).filter((x) => x.evaluacionId === evaluacionId);
+    expect(filas.find((x) => x.matriculaId === b.matriculaId)?.intentoId).toBe(rb.intentoId);
+    expect(filas.find((x) => x.matriculaId === d.matriculaId)?.intentoId).toBeNull();
     // Un intento posterior al que cuenta vuelve a poner al estudiante en la bandeja.
     const e2 = await mixta(e, { intentosMaximos: 2 });
     const j1 = await rendir(a, e2.evaluacionId, { unica: 'bien', corta: 'Quito', larga: 'Texto' });

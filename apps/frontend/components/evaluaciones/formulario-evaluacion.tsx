@@ -176,7 +176,7 @@ export function DialogoEvaluacion({ asignaturaId, evaluacion, onCerrar }: { asig
         <CampoSelect id="eval-ver-respuestas" etiqueta="Qué marcó" items={itemsMomento} valor={verRespuestas} setValor={(v) => setVerRespuestas(v as MomentoRevisionApi)} placeholder="Elige el momento" />
         <CampoSelect id="eval-ver-aciertos" etiqueta="Qué acertó" items={itemsMomento} valor={verAciertos} setValor={(v) => setVerAciertos(v as MomentoRevisionApi)} placeholder="Elige el momento" />
         <CampoSelect id="eval-ver-correctas" etiqueta="Las respuestas correctas" items={itemsMomento} valor={verCorrectas} setValor={(v) => setVerCorrectas(v as MomentoRevisionApi)} placeholder="Elige el momento" />
-        <p className="text-xs text-muted-foreground">«Cuando se publiquen las calificaciones» todavía no muestra nada: la publicación de notas llega en la siguiente fase.</p>
+        <p className="text-xs text-muted-foreground">«Cuando se publiquen las calificaciones» lo muestra cuando el tutor publica las calificaciones de la evaluación.</p>
       </FieldSet>
       {exigirMotivo && <CampoMotivo id="eval" valor={motivo} setValor={setMotivo} obligatorio />}
       <ErrorFormulario id="eval-error" mensaje={error?.mensaje ?? null} />

@@ -21,16 +21,24 @@ import { CampoSelect, TextoLargo, useDialogos } from "@/components/actividades/c
 import { ErrorFormulario, TipoBadge, claseEnlace, useAccionEvaluacion } from "@/components/evaluaciones/comunes"
 import { archivarPreguntaAction, cargarBancoAction, cargarPreguntaAction, copiarPreguntasAction, crearTemaAction, editarTemaAction, guardarPreguntaAction } from "@/lib/evaluaciones/actions"
 import {
+  FORMATOS_ADJUNTO,
+  MAX_ADJUNTOS_RESPUESTA,
   MAX_ENUNCIADO,
   MAX_OPCIONES,
+  MAX_RESPUESTA_MODELO,
+  MAX_TAMANO_ADJUNTO_MB,
+  MIN_TAMANO_ADJUNTO_MB,
   MAX_TEMA,
   MAX_TEXTO_OPCION,
   MIN_OPCIONES,
   TIPOS_PREGUNTA,
+  esAbierta,
   etiquetaTipo,
+  longitudTexto,
   revisarPregunta,
   verdaderaDe,
   type BancoApi,
+  type ConfigAdjuntosApi,
   type DatosPregunta,
   type OpcionTutorApi,
   type PreguntaApi,
@@ -135,7 +143,7 @@ export function BancoPreguntas({ banco, mostrandoArchivadas, otras }: { banco: B
               <LibraryBig />
             </EmptyMedia>
             <EmptyTitle>{banco.preguntas.length === 0 ? "El banco está vacío" : "Ninguna pregunta coincide con el filtro"}</EmptyTitle>
-            <EmptyDescription>{banco.preguntas.length === 0 ? (puede ? "Crea preguntas de selección única, selección múltiple o verdadero o falso, o copia las de otra asignatura." : "No hay nada que consultar por ahora.") : "Elige otro tema."}</EmptyDescription>
+            <EmptyDescription>{banco.preguntas.length === 0 ? (puede ? "Crea preguntas de selección, verdadero o falso o de respuesta abierta, o copia las de otra asignatura." : "No hay nada que consultar por ahora.") : "Elige otro tema."}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -172,17 +180,21 @@ function FilaPregunta({ pregunta: p, puede, abrir }: { pregunta: PreguntaApi; pu
           {p.archivada && <ToneBadge tone="warning">Archivada</ToneBadge>}
         </div>
         <TextoLargo className="line-clamp-3">{p.enunciado}</TextoLargo>
-        <ul aria-label="Opciones" className="flex flex-col gap-0.5 text-xs">
-          {p.opciones.map((o) => (
-            <li key={o.id} className="flex items-start gap-1.5 break-words">
-              {o.correcta ? <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden /> : <span className="size-3.5 shrink-0" aria-hidden />}
-              <span>
-                {o.texto}
-                {o.correcta && <span className="ml-1 font-medium">(correcta)</span>}
-              </span>
-            </li>
-          ))}
-        </ul>
+        {esAbierta(p.tipo) ? (
+          <DatosAbierta adjuntos={p.adjuntos} respuestaModelo={p.respuestaModelo} />
+        ) : (
+          <ul aria-label="Opciones" className="flex flex-col gap-0.5 text-xs">
+            {p.opciones.map((o) => (
+              <li key={o.id} className="flex items-start gap-1.5 break-words">
+                {o.correcta ? <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden /> : <span className="size-3.5 shrink-0" aria-hidden />}
+                <span>
+                  {o.texto}
+                  {o.correcta && <span className="ml-1 font-medium">(correcta)</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="text-xs text-muted-foreground">
           {p.enEvaluaciones === 0 ? "Sin usar en evaluaciones" : `Usada en ${p.enEvaluaciones} ${p.enEvaluaciones === 1 ? "evaluación" : "evaluaciones"}`} · creada por {p.creadaPor} el {p.creadaEn.texto}
         </p>
@@ -209,6 +221,27 @@ function FilaPregunta({ pregunta: p, puede, abrir }: { pregunta: PreguntaApi; pu
   )
 }
 
+/** Lo propio de una pregunta abierta: qué adjuntos admite y su respuesta modelo (D-209, D-214). */
+function DatosAbierta({ adjuntos, respuestaModelo }: { adjuntos: ConfigAdjuntosApi | null; respuestaModelo: string | null }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 text-xs">
+      <p className="break-words">
+        {adjuntos
+          ? `Admite adjuntos: ${adjuntos.formatos.map((f) => f.toUpperCase()).join(", ")}; hasta ${adjuntos.maxArchivos} ${adjuntos.maxArchivos === 1 ? "archivo" : "archivos"} de ${adjuntos.tamanoMaximoMb} MB.`
+          : "No admite adjuntos."}
+      </p>
+      {respuestaModelo ? (
+        <div className="flex flex-col gap-0.5">
+          <span className="font-medium">Respuesta modelo</span>
+          <TextoLargo className="line-clamp-3">{respuestaModelo}</TextoLargo>
+        </div>
+      ) : (
+        <p className="text-muted-foreground">Sin respuesta modelo.</p>
+      )}
+    </div>
+  )
+}
+
 // ------------------------------------------------------------------ editor de pregunta
 interface OpcionEditable {
   uid: number
@@ -228,6 +261,11 @@ function DialogoPregunta({ asignaturaId, pregunta, temas, onCerrar }: { asignatu
     pregunta && pregunta.tipo !== "verdadero_falso" ? pregunta.opciones.map((o: OpcionTutorApi) => nuevaOpcion(o.texto, o.correcta)) : [nuevaOpcion(), nuevaOpcion(), nuevaOpcion(), nuevaOpcion()],
   )
   const [verdadera, setVerdadera] = useState<boolean | null>(pregunta ? verdaderaDe(pregunta) : null)
+  const [admiteAdjuntos, setAdmiteAdjuntos] = useState(Boolean(pregunta?.adjuntos))
+  const [formatos, setFormatos] = useState<string[]>(pregunta?.adjuntos?.formatos ?? [])
+  const [tamano, setTamano] = useState(String(pregunta?.adjuntos?.tamanoMaximoMb ?? 10))
+  const [maxArchivos, setMaxArchivos] = useState(String(pregunta?.adjuntos?.maxArchivos ?? 1))
+  const [respuestaModelo, setRespuestaModelo] = useState(pregunta?.respuestaModelo ?? "")
   const [motivo, setMotivo] = useState("")
   const [problema, setProblema] = useState<{ campo: string; mensaje: string } | null>(null)
   const { error, setError, pendiente, ejecutar } = useAccionEvaluacion(onCerrar)
@@ -240,8 +278,9 @@ function DialogoPregunta({ asignaturaId, pregunta, temas, onCerrar }: { asignatu
     tipo,
     enunciado,
     temaId: temaId === SIN_TEMA ? null : temaId,
-    opciones: tipo === "verdadero_falso" ? [] : opciones.map((o) => ({ texto: o.texto, correcta: o.correcta })),
+    opciones: tipo === "verdadero_falso" || esAbierta(tipo) ? [] : opciones.map((o) => ({ texto: o.texto, correcta: o.correcta })),
     verdadera: tipo === "verdadero_falso" ? verdadera : null,
+    ...(esAbierta(tipo) ? { adjuntos: admiteAdjuntos ? { formatos, tamanoMaximoMb: Number(tamano), maxArchivos: Number(maxArchivos) } : null, respuestaModelo } : {}),
     motivo: motivo.trim() || null,
   }
 
@@ -276,7 +315,7 @@ function DialogoPregunta({ asignaturaId, pregunta, temas, onCerrar }: { asignatu
         <DialogDescription>
           {edita
             ? "Guardar crea una versión nueva con todos los datos tal como los ves. Las evaluaciones que ya usan la pregunta conservan su versión; puedes actualizarlas desde la evaluación mientras no tenga intentos. El tipo no cambia."
-            : "Elige el tipo, escribe el enunciado y marca la respuesta correcta."}
+            : "Elige el tipo y escribe el enunciado. En las de selección marca la respuesta correcta; las abiertas se revisan a mano."}
         </DialogDescription>
       </DialogHeader>
 
@@ -296,7 +335,66 @@ function DialogoPregunta({ asignaturaId, pregunta, temas, onCerrar }: { asignatu
         <FieldDescription>Texto plano: los saltos de línea se conservan.</FieldDescription>
       </Field>
 
-      {tipo === "verdadero_falso" ? (
+      {esAbierta(tipo) ? (
+        <>
+          <Field>
+            <FieldLabel htmlFor={`${idBase}-modelo`}>Respuesta modelo (opcional)</FieldLabel>
+            <Textarea
+              id={`${idBase}-modelo`}
+              className="min-h-20"
+              value={respuestaModelo}
+              aria-invalid={invalido("respuestaModelo")}
+              aria-describedby={`${idBase}-modelo-ayuda ${descrito("respuestaModelo") ?? ""}`.trim()}
+              onChange={(e) => setRespuestaModelo(e.target.value)}
+            />
+            <FieldDescription id={`${idBase}-modelo-ayuda`}>
+              Guía para quien revisa; el estudiante la ve solo cuando la evaluación muestra las respuestas correctas. {longitudTexto(respuestaModelo).toLocaleString("es-EC")} de {MAX_RESPUESTA_MODELO.toLocaleString("es-EC")} caracteres.
+            </FieldDescription>
+          </Field>
+          <FieldSet aria-describedby={descrito("adjuntos") ?? descrito("tamanoMaximoMb") ?? descrito("maxArchivos")}>
+            <FieldLegend variant="label">Adjuntos de la respuesta</FieldLegend>
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={admiteAdjuntos} onChange={(e) => setAdmiteAdjuntos(e.target.checked)} className="size-4 shrink-0 accent-primary" />
+              Admite adjuntos
+            </label>
+            {admiteAdjuntos && (
+              <div className="flex flex-col gap-3">
+                <FieldSet>
+                  <FieldLegend variant="label">Formatos admitidos</FieldLegend>
+                  <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                    {FORMATOS_ADJUNTO.map((f) => (
+                      <li key={f}>
+                        <label className="flex min-h-11 items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={formatos.includes(f)}
+                            aria-invalid={invalido("adjuntos")}
+                            onChange={(e) => setFormatos((fs) => (e.target.checked ? [...fs.filter((x) => x !== f), f] : fs.filter((x) => x !== f)))}
+                            className="size-4 shrink-0 accent-primary"
+                          />
+                          {f.toUpperCase()}
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </FieldSet>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor={`${idBase}-tamano`}>Tamaño máximo por archivo (MB)</FieldLabel>
+                    <Input id={`${idBase}-tamano`} type="number" inputMode="numeric" min={MIN_TAMANO_ADJUNTO_MB} max={MAX_TAMANO_ADJUNTO_MB} step={1} value={tamano} aria-invalid={invalido("tamanoMaximoMb")} onChange={(e) => setTamano(e.target.value)} />
+                    <FieldDescription>De {MIN_TAMANO_ADJUNTO_MB} a {MAX_TAMANO_ADJUNTO_MB} MB.</FieldDescription>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${idBase}-max-archivos`}>Cantidad de archivos</FieldLabel>
+                    <Input id={`${idBase}-max-archivos`} type="number" inputMode="numeric" min={1} max={MAX_ADJUNTOS_RESPUESTA} step={1} value={maxArchivos} aria-invalid={invalido("maxArchivos")} onChange={(e) => setMaxArchivos(e.target.value)} />
+                    <FieldDescription>De 1 a {MAX_ADJUNTOS_RESPUESTA} por respuesta.</FieldDescription>
+                  </Field>
+                </div>
+              </div>
+            )}
+          </FieldSet>
+        </>
+      ) : tipo === "verdadero_falso" ? (
         <FieldSet aria-describedby={descrito("verdadera")}>
           <FieldLegend variant="label">La afirmación es…</FieldLegend>
           <div className="flex flex-wrap gap-4">
@@ -386,15 +484,19 @@ function DialogoVersiones({ pregunta, onCerrar }: { pregunta: PreguntaApi; onCer
             </p>
             {v.motivo && <p className="text-xs break-words">Motivo: {v.motivo}</p>}
             <TextoLargo>{v.enunciado}</TextoLargo>
-            <ul aria-label={`Opciones de la versión ${v.numero}`} className="flex flex-col gap-0.5 text-xs">
-              {v.opciones.map((o) => (
-                <li key={o.id} className="break-words">
-                  {o.correcta ? "✓ " : "· "}
-                  {o.texto}
-                  {o.correcta ? " (correcta)" : ""}
-                </li>
-              ))}
-            </ul>
+            {estado.fase === "listo" && esAbierta(estado.pregunta.tipo) ? (
+              <DatosAbierta adjuntos={v.adjuntos} respuestaModelo={v.respuestaModelo} />
+            ) : (
+              <ul aria-label={`Opciones de la versión ${v.numero}`} className="flex flex-col gap-0.5 text-xs">
+                {v.opciones.map((o) => (
+                  <li key={o.id} className="break-words">
+                    {o.correcta ? "✓ " : "· "}
+                    {o.texto}
+                    {o.correcta ? " (correcta)" : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
           </li>
         ))}
       </ol>

@@ -62,7 +62,7 @@ export const ICONOS_NAVEGACION: Record<string, LucideIcon> = {
   reportes: FileText,
   auditoria: ShieldCheck,
   tutor: Users,
-  "tutor-entregas": FileCheck2,
+  "tutor-por-revisar": FileCheck2,
   "tutor-cursos": BookOpen,
   "tutor-actividades": ClipboardList,
   "tutor-evaluaciones": ListChecks,
@@ -93,7 +93,7 @@ export const ESTRUCTURA_NAVEGACION: Record<Role, { label: string; ids: string[] 
     { label: "Seguimiento y control", ids: ["estudiantes", "reportes", "auditoria"] },
   ],
   tutor: [
-    { label: "Tutoría", ids: ["tutor", "tutor-entregas"] },
+    { label: "Tutoría", ids: ["tutor", "tutor-por-revisar"] },
     { label: "Docencia", ids: ["tutor-cursos", "tutor-actividades", "tutor-evaluaciones", "tutor-calificaciones", "tutor-grupos"] },
     { label: "Reportes", ids: ["reportes"] },
   ],
@@ -106,7 +106,7 @@ export const ESTRUCTURA_NAVEGACION: Record<Role, { label: string; ids: string[] 
 export const IDS_CUENTA_COMUN = ["notificaciones", "perfil"]
 
 function insignia(id: string, cuenta: Usuario): string | undefined {
-  if (id === "tutor-entregas") {
+  if (id === "tutor-por-revisar") {
     const suyos = new Set(estudiantes.filter((e) => e.tutorId === cuenta.id).map((e) => e.id))
     const n = entregas.filter((e) => suyos.has(e.estudianteId) && e.estado === "pendiente").length
     return n > 0 ? String(n) : undefined

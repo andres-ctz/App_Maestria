@@ -128,7 +128,7 @@ export async function cargarEntregaAction(entregaId: string): Promise<ResultadoE
 
 function refrescarCalificaciones() {
   refrescar()
-  revalidatePath("/tutor/entregas")
+  revalidatePath("/tutor/por-revisar")
 }
 
 /** Tras una escritura sobre una entrega se devuelve el detalle actualizado, para que el diálogo muestre el resultado sin cerrarse. */

@@ -88,7 +88,7 @@ export function GlobalSearch() {
                 <CommandItem
                   key={e.id}
                   value={`${e.titulo} ${e.versiones[0].archivo}`}
-                  onSelect={() => go("/tutor/entregas")}
+                  onSelect={() => go("/tutor/por-revisar")}
                 >
                   <FileText />
                   <span className="truncate">{e.versiones[0].archivo}</span>

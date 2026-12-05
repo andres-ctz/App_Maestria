@@ -1,7 +1,11 @@
-import { TextoLargo } from "@/components/actividades/comunes"
+"use client"
+
+import { useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ToneBadge } from "@/components/status/status-badge"
-import { EstadoIntentoBadge, TipoBadge } from "@/components/evaluaciones/comunes"
+import { EstadoIntentoBadge } from "@/components/evaluaciones/comunes"
+import { PreguntaRevision } from "@/components/evaluaciones/revision-intento"
+import { textoNotaFinal } from "@/lib/evaluaciones/calificacion"
 import { etiquetaOrigenFin, textoNota, textoPuntos, type IntentoDetalleTutorApi } from "@/lib/evaluaciones/tipos"
 
 function Dato({ t, v }: { t: string; v: string }) {
@@ -13,8 +17,21 @@ function Dato({ t, v }: { t: string; v: string }) {
   )
 }
 
-/** Intento de un estudiante, visto por el tutor, el administrador o el coordinador: solo lectura, con las respuestas correctas. */
-export function IntentoDetalleTutor({ intento: i }: { intento: IntentoDetalleTutorApi }) {
+/**
+ * Intento de un estudiante. El tutor con permiso `revisar` (del backend) puntúa pregunta por pregunta; la administración, la coordinación
+ * y el curso en consulta lo ven en solo lectura, con las respuestas correctas.
+ */
+export function IntentoDetalleTutor({ intento: inicial }: { intento: IntentoDetalleTutorApi }) {
+  // La página entrega el intento del servidor; tras puntuar, la acción devuelve el recalculado y se muestra al instante.
+  const [recibido, setRecibido] = useState(inicial)
+  const [i, setI] = useState(inicial)
+  if (inicial !== recibido) {
+    setRecibido(inicial)
+    setI(inicial)
+  }
+  const puede = i.permisos.revisar
+  const c = i.calificacion
+
   return (
     <article aria-labelledby="titulo-intento" className="flex flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-1">
@@ -24,6 +41,7 @@ export function IntentoDetalleTutor({ intento: i }: { intento: IntentoDetalleTut
         <div className="flex flex-wrap items-center gap-1.5">
           <EstadoIntentoBadge intento={i} />
           {i.pendienteRevision && <ToneBadge tone="warning">Pendiente de revisión</ToneBadge>}
+          {i.cuenta && <ToneBadge tone="info">Es el intento que cuenta</ToneBadge>}
         </div>
       </div>
 
@@ -32,7 +50,9 @@ export function IntentoDetalleTutor({ intento: i }: { intento: IntentoDetalleTut
           <CardTitle>
             <h2>Resumen</h2>
           </CardTitle>
-          <CardDescription>La nota automática es provisional: la revisión y la publicación de calificaciones llegan en la siguiente fase.</CardDescription>
+          <CardDescription>
+            {i.calificacionesPublicadas ? "Las calificaciones ya están publicadas: cada cambio de la revisión exige motivo." : "La nota se confirma en la evaluación, en «Estudiantes y calificaciones»."}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <dl className="grid gap-3 sm:grid-cols-2">
@@ -40,10 +60,17 @@ export function IntentoDetalleTutor({ intento: i }: { intento: IntentoDetalleTut
             <Dato t={i.finalizadoEn ? "Terminó el" : "Límite del intento"} v={(i.finalizadoEn ?? i.limiteEn).texto} />
             {i.origenFin && <Dato t="Cómo terminó" v={etiquetaOrigenFin[i.origenFin]} />}
             <Dato t="Preguntas respondidas" v={`${i.respondidas} de ${i.totalPreguntas}`} />
-            <Dato t="Puntos" v={i.puntosObtenidos === null ? "Sin calcular" : `${textoPuntos(i.puntosObtenidos)} de ${textoPuntos(i.puntosPosibles)}`} />
-            <Dato t="Nota automática (sobre 100)" v={i.notaAutomatica === null ? "Sin calcular" : textoNota(i.notaAutomatica)} />
+            <Dato t="Puntos efectivos" v={i.puntosEfectivos === null ? "Sin calcular" : `${textoPuntos(i.puntosEfectivos)} de ${textoPuntos(i.puntosPosibles)}`} />
+            <Dato t="Abiertas por revisar" v={i.pendientes === null ? "Sin calcular" : String(i.pendientes)} />
+            <Dato t="Nota final del intento" v={i.estado === "en_curso" ? "Sin calcular" : textoNotaFinal(i.notaFinal)} />
+            {i.notaAutomatica !== null && <Dato t="Nota automática (provisional)" v={textoNota(i.notaAutomatica)} />}
+            <Dato
+              t="Calificación del estudiante"
+              v={c ? (c.noRendida ? "No rendida (0 de 100)" : `${textoNota(c.nota)} de 100${c.intentoNumero !== null ? `, con el intento ${c.intentoNumero}` : ""}`) : "Todavía sin calificar"}
+            />
           </dl>
           <p className="mt-3 text-xs text-muted-foreground">Las horas son de Ecuador (America/Guayaquil).</p>
+          {!puede && <p className="mt-1 text-xs text-muted-foreground">Solo lectura: no puedes cambiar la puntuación de este intento.</p>}
         </CardContent>
       </Card>
 
@@ -53,35 +80,8 @@ export function IntentoDetalleTutor({ intento: i }: { intento: IntentoDetalleTut
         </h2>
         <ol className="flex flex-col gap-3">
           {i.preguntas.map((q) => (
-            <li key={q.ordenMostrado}>
-              <Card size="sm">
-                <CardContent className="flex min-w-0 flex-col gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium tabular-nums">{q.ordenMostrado}.</span>
-                    <TipoBadge tipo={q.tipo} />
-                    {q.obligatoria && <ToneBadge tone="info">Obligatoria</ToneBadge>}
-                    {!q.respondida ? <ToneBadge tone="neutral">Sin responder</ToneBadge> : q.correcta === null ? null : <ToneBadge tone={q.correcta ? "success" : "danger"}>{q.correcta ? "Correcta" : "Incorrecta"}</ToneBadge>}
-                    <ToneBadge tone="neutral">
-                      {q.puntosObtenidos === null ? "" : `${textoPuntos(q.puntosObtenidos)} de `}
-                      {textoPuntos(q.puntos)} pts
-                    </ToneBadge>
-                  </div>
-                  <TextoLargo>{q.enunciado}</TextoLargo>
-                  <ul aria-label={`Opciones de la pregunta ${q.ordenMostrado}`} className="flex flex-col gap-0.5 text-sm">
-                    {q.opciones.map((o) => {
-                      const marcada = q.elegidas.includes(o.id)
-                      return (
-                        <li key={o.id} className="flex flex-wrap items-baseline gap-x-2 break-words">
-                          <span aria-hidden>{marcada ? "●" : "○"}</span>
-                          <span>{o.texto}</span>
-                          {marcada && <span className="text-xs font-medium">(marcada)</span>}
-                          {o.correcta && <span className="text-xs font-medium text-success">(correcta)</span>}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </CardContent>
-              </Card>
+            <li key={q.id}>
+              <PreguntaRevision intento={i} q={q} puede={puede} onActualizado={setI} />
             </li>
           ))}
         </ol>

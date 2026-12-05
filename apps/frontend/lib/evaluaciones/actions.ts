@@ -39,6 +39,7 @@ import {
   validarPregunta,
   validarPreguntasEvaluacion,
   validarPuntuacion,
+  verCalificacionDeEstudiante,
   verMiIntento,
   verPregunta,
   type AccionEvaluacion,
@@ -78,7 +79,7 @@ function refrescar() {
   revalidatePath("/tutor/evaluaciones/[asignaturaId]/banco", "page")
   revalidatePath("/tutor/evaluaciones/[asignaturaId]/[evaluacionId]", "page")
   revalidatePath("/tutor/evaluaciones/[asignaturaId]/[evaluacionId]/intentos/[intentoId]", "page")
-  revalidatePath("/tutor/entregas")
+  revalidatePath("/tutor/por-revisar")
   revalidatePath("/estudiante/evaluaciones")
   revalidatePath("/estudiante/evaluaciones/[evaluacionId]", "page")
   revalidatePath("/cursos/[id]/evaluaciones", "page")
@@ -223,6 +224,15 @@ export async function quitarArchivoCalificacionAction(calificacionId: string, ar
   return ejecutar(() => quitarArchivoDeCalificacion(calificacionId, archivoId, m ?? undefined))
 }
 
+/** Detalle (historial y archivos) de la calificación de un estudiante. Solo se llama si ya tiene calificación: si no, el backend da 404. */
+export async function cargarCalificacionEstudianteAction(evaluacionId: string, matriculaId: string): Promise<ResultadoCalificacion> {
+  if (!idValido(evaluacionId) || !idValido(matriculaId)) return ID_INVALIDO
+  if (!(await rolActivo(TUTOR))) return { ok: false, mensaje: SIN_PERMISO }
+  const r = await verCalificacionDeEstudiante(evaluacionId, matriculaId, true)
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorEvaluacion(r.error, r.mensaje) }
+  return { ok: true, calificacion: r.datos.calificacion }
+}
+
 // ------------------------------------------------------------------ tutor: banco
 /** Problema del nombre de un tema, o `null` si es válido. */
 function problemaNombreTema(n: unknown): string | null {
@@ -294,7 +304,8 @@ export type ResultadoGuardado = { ok: true; ahora: string; respondida: boolean; 
 const sinPermisoEstudiante = async () => !(await rolActivo(ESTUDIANTE))
 
 function falla(r: Extract<ResultadoApi<unknown>, { ok: false }>) {
-  return { ok: false as const, mensaje: mensajeErrorEvaluacion(r.error, r.mensaje), cerrado: intentoCerrado(r.error), reintentable: r.estado >= 500 || r.estado === 429 }
+  // En la rendición, `opciones-no-admitidas` no es el aviso del banco sobre verdadero o falso: se muestra el del servidor.
+  return { ok: false as const, mensaje: r.error === "opciones-no-admitidas" ? r.mensaje : mensajeErrorEvaluacion(r.error, r.mensaje), cerrado: intentoCerrado(r.error), reintentable: r.estado >= 500 || r.estado === 429 }
 }
 
 export async function iniciarIntentoAction(evaluacionId: string): Promise<{ ok: true; intentoId: string } | { ok: false; mensaje: string }> {

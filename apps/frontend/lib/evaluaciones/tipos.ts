@@ -3,6 +3,7 @@ import {
   MAX_ARCHIVOS_RETROALIMENTACION,
   MOTIVO_MAX,
   MOTIVO_MIN,
+  EXTENSIONES_ENTREGA,
   aEntregasPorRevisar,
   esFechaHoraLocal,
   idValido,
@@ -397,6 +398,8 @@ export interface EvaluacionPorRevisarApi {
   intentos: number
   /** Nulo si el estudiante no rindió. */
   ultimoEnvio: FechaHoraApi | null
+  /** Último intento finalizado; nulo si no rindió. */
+  intentoId: string | null
   /** Abiertas respondidas del último intento sin revisar. */
   pendientes: number
   motivo: MotivoPorRevisar
@@ -651,8 +654,8 @@ export const etiquetaMomento: Record<MomentoRevisionApi, string> = {
   nunca: "Nunca",
 }
 export const MOMENTOS: MomentoRevisionApi[] = ["al_enviar", "al_cierre", "al_publicar", "nunca"]
-/** Tipos cerrados (con opciones). Las abiertas se suman al editor del banco en su propio paso. */
-export const TIPOS_PREGUNTA: TipoPreguntaApi[] = ["seleccion_unica", "seleccion_multiple", "verdadero_falso"]
+/** Tipos que ofrece el editor del banco: los cerrados (con opciones) y las abiertas. */
+export const TIPOS_PREGUNTA: TipoPreguntaApi[] = ["seleccion_unica", "seleccion_multiple", "verdadero_falso", "respuesta_corta", "respuesta_larga"]
 export const TIPOS_ABIERTOS: TipoPreguntaApi[] = ["respuesta_corta", "respuesta_larga"]
 export const esAbierta = (tipo: TipoPreguntaApi) => tipo === "respuesta_corta" || tipo === "respuesta_larga"
 
@@ -759,8 +762,15 @@ export interface DatosPregunta {
   opciones: { texto: string; correcta: boolean }[]
   /** Solo verdadero o falso: cuál es la respuesta correcta. */
   verdadera: boolean | null
+  /** Solo las abiertas (D-209): lo que admite adjuntar; `null` o ausente = no admite. */
+  adjuntos?: ConfigAdjuntosApi | null
+  /** Solo las abiertas (D-214): opcional, hasta 5000 caracteres. */
+  respuestaModelo?: string | null
   motivo?: string | null
 }
+
+/** Formatos que puede admitir una abierta (D-137, sin ZIP), en minúsculas y sin punto, como los valida el backend. */
+export const FORMATOS_ADJUNTO: string[] = EXTENSIONES_ENTREGA.map((e) => e.slice(1))
 
 /** Un problema del formulario: el campo al que pertenece (para `aria-invalid`) y el mensaje. */
 export interface Problema {
@@ -778,6 +788,13 @@ export function revisarPregunta(d: unknown): Problema | null {
   if (x.enunciado.trim().length > MAX_ENUNCIADO) return p("enunciado", `El enunciado admite hasta ${MAX_ENUNCIADO.toLocaleString("es-EC")} caracteres.`)
   if (x.motivo != null && x.motivo !== "" && !motivoValido(x.motivo)) return p("motivo", "El motivo debe tener de 3 a 500 caracteres.")
   const opciones = Array.isArray(x.opciones) ? x.opciones : []
+  if (esAbierta(x.tipo)) {
+    if (opciones.length > 0) return p("opciones", "Una pregunta abierta no lleva opciones.")
+    if (typeof x.verdadera === "boolean") return p("verdadera", "Solo las preguntas de verdadero o falso usan «verdadera».")
+    if (x.respuestaModelo != null && (typeof x.respuestaModelo !== "string" || longitudTexto(x.respuestaModelo) > MAX_RESPUESTA_MODELO)) return p("respuestaModelo", `La respuesta modelo admite hasta ${MAX_RESPUESTA_MODELO.toLocaleString("es-EC")} caracteres.`)
+    return x.adjuntos == null ? null : revisarAdjuntos(x.adjuntos)
+  }
+  if (x.adjuntos != null || x.respuestaModelo != null) return p("adjuntos", "Solo las preguntas abiertas admiten adjuntos y respuesta modelo.")
   if (x.tipo === "verdadero_falso") {
     if (opciones.length > 0) return p("opciones", "Una pregunta de verdadero o falso no lleva opciones.")
     if (typeof x.verdadera !== "boolean") return p("verdadera", "Indica si la afirmación es verdadera o falsa.")
@@ -795,6 +812,17 @@ export function revisarPregunta(d: unknown): Problema | null {
   return null
 }
 
+/** Adjuntos de una abierta (D-209): al menos un formato de la lista, de 1 a 20 MB y de 1 a 5 archivos. */
+export function revisarAdjuntos(a: unknown): Problema | null {
+  const x = (a && typeof a === "object" ? a : {}) as Partial<ConfigAdjuntosApi>
+  const formatos = Array.isArray(x.formatos) ? x.formatos : []
+  if (formatos.length === 0) return p("adjuntos", "Elige al menos un formato de archivo.")
+  if (formatos.some((f) => typeof f !== "string" || !FORMATOS_ADJUNTO.includes(f))) return p("adjuntos", "Algún formato no está admitido.")
+  if (typeof x.tamanoMaximoMb !== "number" || !Number.isInteger(x.tamanoMaximoMb) || x.tamanoMaximoMb < MIN_TAMANO_ADJUNTO_MB || x.tamanoMaximoMb > MAX_TAMANO_ADJUNTO_MB) return p("tamanoMaximoMb", `El tamaño máximo va de ${MIN_TAMANO_ADJUNTO_MB} a ${MAX_TAMANO_ADJUNTO_MB} MB.`)
+  if (typeof x.maxArchivos !== "number" || !Number.isInteger(x.maxArchivos) || x.maxArchivos < 1 || x.maxArchivos > MAX_ADJUNTOS_RESPUESTA) return p("maxArchivos", `La cantidad de archivos va de 1 a ${MAX_ADJUNTOS_RESPUESTA}.`)
+  return null
+}
+
 export const validarPregunta = (d: unknown): string | null => revisarPregunta(d)?.mensaje ?? null
 
 /** Cuerpo que se envía al backend: lo vacío se normaliza y verdadero/falso va solo con `verdadera`. */
@@ -804,7 +832,14 @@ export function cuerpoPregunta(d: DatosPregunta) {
     tipo: d.tipo,
     enunciado: d.enunciado.trim(),
     temaId: d.temaId || null,
-    ...(d.tipo === "verdadero_falso" ? { verdadera: d.verdadera === true } : { opciones: d.opciones.map((o) => ({ texto: o.texto.trim(), correcta: o.correcta })) }),
+    ...(esAbierta(d.tipo)
+      ? {
+          adjuntos: d.adjuntos ? { formatos: FORMATOS_ADJUNTO.filter((f) => d.adjuntos?.formatos.includes(f)), tamanoMaximoMb: d.adjuntos.tamanoMaximoMb, maxArchivos: d.adjuntos.maxArchivos } : null,
+          respuestaModelo: d.respuestaModelo?.trim() || null,
+        }
+      : d.tipo === "verdadero_falso"
+        ? { verdadera: d.verdadera === true }
+        : { opciones: d.opciones.map((o) => ({ texto: o.texto.trim(), correcta: o.correcta })) }),
     ...(motivo ? { motivo } : {}),
   }
 }
@@ -974,9 +1009,37 @@ export function preguntasPorGuardar(locales: Respuestas, guardadas: Respuestas):
   return Object.keys(locales).filter((id) => !igual(locales[id], guardadas[id]))
 }
 
+/** Textos de las abiertas por pregunta. */
+export type Textos = Record<string, string>
+
+/** El servidor recorta los espacios de los extremos: con ese texto se compara y se envía. */
+export const normalizarTexto = (texto: string): string => texto.trim()
+
+/** Preguntas abiertas cuyo texto local (ya normalizado) difiere del último guardado: son las que hay que enviar. */
+export function textosPorGuardar(locales: Textos, guardados: Textos): string[] {
+  return Object.keys(locales).filter((id) => normalizarTexto(locales[id] ?? "") !== normalizarTexto(guardados[id] ?? ""))
+}
+
 /** Qué debe mostrar el estado de guardado cuando termina un guardado correcto: si quedan cambios locales, «pendiente». */
-export function faseTrasGuardar(locales: Respuestas, guardadas: Respuestas): "pendiente" | "guardado" {
-  return preguntasPorGuardar(locales, guardadas).length > 0 ? "pendiente" : "guardado"
+export function faseTrasGuardar(locales: Respuestas, guardadas: Respuestas, textosLocales: Textos = {}, textosGuardados: Textos = {}): "pendiente" | "guardado" {
+  return preguntasPorGuardar(locales, guardadas).length > 0 || textosPorGuardar(textosLocales, textosGuardados).length > 0 ? "pendiente" : "guardado"
+}
+
+/** Silencio que debe pasar tras la última tecla antes de guardar el texto de una abierta (D-228). */
+export const MS_GUARDADO_TEXTO = 2000
+
+/** «10 MB» (tamaños de los límites, en MB enteros). */
+export const tamanoLegibleMb = (mb: number): string => `${mb.toLocaleString("es-EC")} MB`
+
+/** ¿Cumple el archivo los límites de la pregunta? Devuelve el mensaje del problema o `null`; el servidor vuelve a comprobarlo. */
+export function problemaDeAdjunto(a: { name: string; size: number }, config: ConfigAdjuntosApi, vigentes: number): string | null {
+  const punto = a.name.lastIndexOf(".")
+  const formato = punto > 0 ? a.name.slice(punto + 1).toLowerCase() : ""
+  if (!config.formatos.includes(formato)) return `«${a.name}» no es un formato admitido. Usa ${config.formatos.map((f) => f.toUpperCase()).join(", ")}.`
+  if (a.size <= 0) return `«${a.name}» está vacío.`
+  if (a.size > config.tamanoMaximoMb * 1024 * 1024) return `«${a.name}» supera el máximo de ${config.tamanoMaximoMb} MB.`
+  if (vigentes >= config.maxArchivos) return `Ya adjuntaste el máximo de ${config.maxArchivos} ${config.maxArchivos === 1 ? "archivo" : "archivos"}.`
+  return null
 }
 
 export interface ResumenEnvio {

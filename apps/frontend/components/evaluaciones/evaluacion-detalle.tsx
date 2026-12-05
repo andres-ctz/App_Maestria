@@ -16,6 +16,7 @@ import { Pie } from "@/components/cursos/curso-detalle"
 import { CampoMotivo } from "@/components/cursos/tutores-curso"
 import { DisponibilidadBadge, TextoLargo, useDialogos } from "@/components/actividades/comunes"
 import { Casilla, ErrorFormulario, EstadoIntentoBadge, TipoBadge, claseEnlace, useAccionEvaluacion } from "@/components/evaluaciones/comunes"
+import { SeccionCalificaciones } from "@/components/evaluaciones/calificacion-evaluacion"
 import { DialogoEvaluacion } from "@/components/evaluaciones/formulario-evaluacion"
 import { actualizarVersionAction, cambiarEstadoEvaluacionAction, cargarBancoAction, definirPreguntasAction } from "@/lib/evaluaciones/actions"
 import {
@@ -31,6 +32,7 @@ import {
   textoPuntos,
   validarPreguntasEvaluacion,
   type AccionEvaluacion,
+  type CalificacionesDeEvaluacionApi,
   type EvaluacionTutorApi,
   type IntentosDeEvaluacionApi,
   type PreguntaApi,
@@ -58,12 +60,16 @@ export function EvaluacionDetalle({
   evaluacion: e,
   intentos,
   errorIntentos,
+  calificaciones,
+  errorCalificaciones,
   gestiona,
   baseIntento,
 }: {
   evaluacion: EvaluacionTutorApi
   intentos: IntentosDeEvaluacionApi | null
   errorIntentos: string | null
+  calificaciones: CalificacionesDeEvaluacionApi | null
+  errorCalificaciones: string | null
   gestiona: boolean
   baseIntento: string
 }) {
@@ -226,6 +232,8 @@ export function EvaluacionDetalle({
 
       <SeccionIntentos intentos={intentos} error={errorIntentos} baseIntento={baseIntento} />
 
+      <SeccionCalificaciones evaluacionId={e.id} datos={calificaciones} error={errorCalificaciones} baseIntento={baseIntento} gestiona={gestiona} />
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -283,7 +291,7 @@ function SeccionIntentos({ intentos, error, baseIntento }: { intentos: IntentosD
         <CardTitle>
           <h2>Intentos ({intentos?.intentos.length ?? 0})</h2>
         </CardTitle>
-        <CardDescription>La nota automática es provisional: la revisión y la publicación de calificaciones llegan en la siguiente fase.</CardDescription>
+        <CardDescription>La nota automática es provisional hasta revisar las preguntas abiertas. Abre un intento para revisarlo pregunta por pregunta.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {error && <ErrorFormulario id="intentos-error" mensaje={error} />}
@@ -308,6 +316,8 @@ function SeccionIntentos({ intentos, error, baseIntento }: { intentos: IntentosD
                   </Link>
                   <EstadoIntentoBadge intento={i} />
                   {i.notaAutomatica !== null && <ToneBadge tone="neutral">Nota automática {textoNota(i.notaAutomatica)}</ToneBadge>}
+                  {i.estado === "finalizado" && <ToneBadge tone={i.notaFinal === null ? "warning" : "neutral"}>{i.notaFinal === null ? "Pendiente de revisión" : `Nota final ${textoNota(i.notaFinal)}`}</ToneBadge>}
+                  {i.cuenta && <ToneBadge tone="info">Cuenta</ToneBadge>}
                 </div>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
                   <span>Inició el {i.iniciadoEn.texto}</span>

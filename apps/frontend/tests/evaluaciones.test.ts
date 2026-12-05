@@ -12,6 +12,10 @@ import {
   formatoTemporizador,
   intentoCerrado,
   leerPuntos,
+  normalizarTexto,
+  problemaDeAdjunto,
+  textosPorGuardar,
+  TIPOS_PREGUNTA,
   mensajeErrorEvaluacion,
   preguntasPorGuardar,
   resumenEnvio,
@@ -165,6 +169,42 @@ describe("validación del editor de preguntas", () => {
     const c = cuerpoPregunta(pregunta({ opciones: [opcion(" Quito ", true), opcion("Cuenca")], temaId: "t1", motivo: " Ajuste " }))
     expect(c).toMatchObject({ temaId: "t1", opciones: [{ texto: "Quito", correcta: true }, { texto: "Cuenca", correcta: false }], motivo: "Ajuste" })
     expect(c).not.toHaveProperty("verdadera")
+  })
+
+  it("el selector del banco ofrece las abiertas", () => {
+    expect(TIPOS_PREGUNTA).toEqual(expect.arrayContaining(["respuesta_corta", "respuesta_larga"]))
+  })
+
+  it("una abierta sin adjuntos ni respuesta modelo es válida y viaja con adjuntos nulos", () => {
+    const abierta = pregunta({ tipo: "respuesta_larga", opciones: [], adjuntos: null, respuestaModelo: "" })
+    expect(validarPregunta(abierta)).toBeNull()
+    const c = cuerpoPregunta(abierta)
+    expect(c).toMatchObject({ tipo: "respuesta_larga", adjuntos: null, respuestaModelo: null })
+    expect(c).not.toHaveProperty("opciones")
+    expect(c).not.toHaveProperty("verdadera")
+  })
+
+  it("una abierta con adjuntos: formatos ordenados, tamaño y cantidad", () => {
+    const abierta = pregunta({ tipo: "respuesta_corta", opciones: [], adjuntos: { formatos: ["png", "pdf"], tamanoMaximoMb: 20, maxArchivos: 5 }, respuestaModelo: " Quito " })
+    expect(validarPregunta(abierta)).toBeNull()
+    expect(cuerpoPregunta(abierta)).toMatchObject({ adjuntos: { formatos: ["pdf", "png"], tamanoMaximoMb: 20, maxArchivos: 5 }, respuestaModelo: "Quito" })
+  })
+
+  it("rechaza adjuntos mal configurados y respuesta modelo larga", () => {
+    const base = { tipo: "respuesta_larga" as const, opciones: [] }
+    expect(revisarPregunta(pregunta({ ...base, adjuntos: { formatos: [], tamanoMaximoMb: 5, maxArchivos: 1 } }))?.campo).toBe("adjuntos")
+    expect(revisarPregunta(pregunta({ ...base, adjuntos: { formatos: ["zip"], tamanoMaximoMb: 5, maxArchivos: 1 } }))?.campo).toBe("adjuntos")
+    expect(revisarPregunta(pregunta({ ...base, adjuntos: { formatos: ["pdf"], tamanoMaximoMb: 0, maxArchivos: 1 } }))?.campo).toBe("tamanoMaximoMb")
+    expect(revisarPregunta(pregunta({ ...base, adjuntos: { formatos: ["pdf"], tamanoMaximoMb: 21, maxArchivos: 1 } }))?.campo).toBe("tamanoMaximoMb")
+    expect(revisarPregunta(pregunta({ ...base, adjuntos: { formatos: ["pdf"], tamanoMaximoMb: 5, maxArchivos: 6 } }))?.campo).toBe("maxArchivos")
+    expect(revisarPregunta(pregunta({ ...base, adjuntos: { formatos: ["pdf"], tamanoMaximoMb: 5, maxArchivos: 1.5 } }))?.campo).toBe("maxArchivos")
+    expect(revisarPregunta(pregunta({ ...base, respuestaModelo: "x".repeat(5001) }))?.campo).toBe("respuestaModelo")
+    expect(revisarPregunta(pregunta({ ...base, opciones: [opcion("A", true)] }))?.campo).toBe("opciones")
+  })
+
+  it("las cerradas no admiten adjuntos ni respuesta modelo", () => {
+    expect(revisarPregunta(pregunta({ adjuntos: { formatos: ["pdf"], tamanoMaximoMb: 5, maxArchivos: 1 } }))?.campo).toBe("adjuntos")
+    expect(revisarPregunta(pregunta({ respuestaModelo: "x" }))?.campo).toBe("adjuntos")
   })
 
   it("verdaderaDe recupera la respuesta de una pregunta de verdadero o falso", () => {
@@ -341,6 +381,38 @@ describe("guardado de respuestas", () => {
     expect(preguntasPorGuardar({ p1: ["a"], p2: ["b"] }, { p1: [], p2: ["b"] })).toEqual(["p1"])
     expect(preguntasPorGuardar({ p1: [] }, { p1: ["a"] })).toEqual(["p1"])
     expect(preguntasPorGuardar({ p9: ["z"] }, {})).toEqual(["p9"])
+  })
+})
+
+describe("guardado del texto de las abiertas", () => {
+  it("se normaliza como el servidor: sin espacios en los extremos", () => {
+    expect(normalizarTexto("  Hola mundo \n")).toBe("Hola mundo")
+  })
+
+  it("solo se envían los textos que cambiaron de verdad", () => {
+    expect(textosPorGuardar({ p1: "hola", p2: "  " }, { p1: " hola ", p2: "" })).toEqual([])
+    expect(textosPorGuardar({ p1: "hola mundo" }, { p1: "hola" })).toEqual(["p1"])
+    expect(textosPorGuardar({ p1: "" }, { p1: "algo" })).toEqual(["p1"])
+    expect(textosPorGuardar({ p9: "nuevo" }, {})).toEqual(["p9"])
+  })
+
+  it("quedan cambios pendientes si el texto local difiere, aunque las opciones coincidan", () => {
+    expect(faseTrasGuardar({ c: ["a"] }, { c: ["a"] }, { t: "x" }, { t: "" })).toBe("pendiente")
+    expect(faseTrasGuardar({ c: ["a"] }, { c: ["a"] }, { t: "x" }, { t: "x" })).toBe("guardado")
+  })
+})
+
+describe("adjuntos de una respuesta abierta", () => {
+  const config = { formatos: ["pdf", "png"], tamanoMaximoMb: 2, maxArchivos: 2 }
+  it("acepta un archivo que cumple los límites", () => {
+    expect(problemaDeAdjunto({ name: "Informe.PDF", size: 1024 }, config, 1)).toBeNull()
+  })
+  it("rechaza formato, tamaño y cantidad", () => {
+    expect(problemaDeAdjunto({ name: "datos.xlsx", size: 1024 }, config, 0)).toMatch(/formato/)
+    expect(problemaDeAdjunto({ name: "sin-extension", size: 1024 }, config, 0)).toMatch(/formato/)
+    expect(problemaDeAdjunto({ name: "a.pdf", size: 3 * 1024 * 1024 }, config, 0)).toMatch(/2 MB/)
+    expect(problemaDeAdjunto({ name: "a.pdf", size: 0 }, config, 0)).toMatch(/vacío/)
+    expect(problemaDeAdjunto({ name: "a.pdf", size: 10 }, config, 2)).toMatch(/máximo de 2/)
   })
 })
 

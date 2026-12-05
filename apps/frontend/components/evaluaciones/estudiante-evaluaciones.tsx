@@ -12,8 +12,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { ToneBadge } from "@/components/status/status-badge"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
-import { DisponibilidadBadge, TextoLargo } from "@/components/actividades/comunes"
+import { DisponibilidadBadge, ListaArchivos, TextoLargo } from "@/components/actividades/comunes"
 import { ErrorFormulario, claseEnlace } from "@/components/evaluaciones/comunes"
+import { aprueba } from "@/lib/actividades/tipos"
 import { iniciarIntentoAction } from "@/lib/evaluaciones/actions"
 import {
   etiquetaNavegacion,
@@ -21,6 +22,9 @@ import {
   textoDuracion,
   textoIntentos,
   textoMotivoSinInicio,
+  textoNota,
+  urlDescargaRetroalimentacionEvaluacion,
+  type CalificacionEstudianteEvaluacionApi,
   type EvaluacionEstudianteApi,
   type MisEvaluacionesApi,
   type ResumenEstudianteApi,
@@ -91,6 +95,11 @@ function FilaEvaluacion({ e }: { e: ResumenEstudianteApi }) {
           </h3>
           <DisponibilidadBadge disponibilidad={e.disponibilidad} />
           {e.intentoEnCursoId && <ToneBadge tone="info">Intento en curso</ToneBadge>}
+          {e.nota !== null && (
+            <ToneBadge tone={aprueba(e.nota) ? "success" : "warning"}>
+              <span className="tabular-nums">Nota {textoNota(e.nota)}</span>
+            </ToneBadge>
+          )}
         </div>
         <p className="text-xs break-words text-muted-foreground">{e.asignatura.nombre}</p>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
@@ -164,6 +173,8 @@ export function MiEvaluacionDetalle({ evaluacion: e, ahoraIso }: { evaluacion: E
         </div>
       </div>
 
+      {e.calificacion && <TuCalificacion c={e.calificacion} />}
+
       <Card>
         <CardHeader>
           <CardTitle>
@@ -231,6 +242,7 @@ export function MiEvaluacionDetalle({ evaluacion: e, ahoraIso }: { evaluacion: E
                       <Link href={hrefIntento(e.id, i.id)} className={`${claseEnlace} text-sm font-medium`}>
                         Intento {i.numero}
                       </Link>
+                      {e.calificacion?.intentoNumero === i.numero && <ToneBadge tone="info">Cuenta para tu nota</ToneBadge>}
                       {i.estado === "finalizado" ? <ToneBadge tone="success">Finalizado</ToneBadge> : vencido ? <ToneBadge tone="warning">Tiempo agotado</ToneBadge> : <ToneBadge tone="info">En curso</ToneBadge>}
                     </div>
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
@@ -267,6 +279,42 @@ export function MiEvaluacionDetalle({ evaluacion: e, ahoraIso }: { evaluacion: E
         </DialogContent>
       </Dialog>
     </article>
+  )
+}
+
+/** La calificación publicada de la evaluación (D-197, D-213): solo se muestra lo que llega del servidor (D-232). */
+function TuCalificacion({ c }: { c: CalificacionEstudianteEvaluacionApi }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Tu calificación</h2>
+        </CardTitle>
+        <CardDescription>Publicada el {c.publicadaEn.texto}. Escala de 0 a 100; la nota mínima de aprobación es 70.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-3xl font-semibold tabular-nums">{textoNota(c.nota)}</span>
+          <span className="text-sm text-muted-foreground">de 100</span>
+          {c.noRendida ? <ToneBadge tone="neutral">No rendida</ToneBadge> : <ToneBadge tone={aprueba(c.nota) ? "success" : "warning"}>{aprueba(c.nota) ? "Alcanza la nota mínima" : "Por debajo de la nota mínima"}</ToneBadge>}
+        </div>
+        <p className="text-sm">
+          {c.noRendida ? "Tu tutor registró esta evaluación como no rendida." : c.intentoNumero !== null ? `Cuenta tu intento ${c.intentoNumero}.` : null}
+        </p>
+        {c.retroalimentacion && (
+          <div className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium">Retroalimentación</h3>
+            <TextoLargo>{c.retroalimentacion}</TextoLargo>
+          </div>
+        )}
+        {c.archivos.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium">Archivos de tu tutor</h3>
+            <ListaArchivos archivos={c.archivos} urlDe={(x) => urlDescargaRetroalimentacionEvaluacion(c.calificacionId, x.archivoId)} etiqueta="Archivos de la retroalimentación" />
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
