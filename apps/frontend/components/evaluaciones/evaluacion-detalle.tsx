@@ -179,7 +179,7 @@ export function EvaluacionDetalle({
         )}
       </div>
 
-      {(e.soloLectura || !gestiona) && (
+      {(e.soloLectura || !gestiona) && !e.invalidada && (
         <Alert role="note">
           <Ban />
           <AlertTitle>Solo consulta</AlertTitle>
