@@ -22,6 +22,7 @@ import {
   guardarRespuesta,
   guardarTextoRespuesta,
   idValido,
+  invalidarEvaluacion,
   iniciarIntento,
   intentoCerrado,
   MAX_TEMA,
@@ -36,6 +37,7 @@ import {
   registrarNoRendida,
   validarCalificacionEvaluacion,
   validarDatosEvaluacion,
+  validarMotivoInvalidacion,
   validarPregunta,
   validarElementosEvaluacion,
   validarPuntuacion,
@@ -123,7 +125,10 @@ export async function crearEvaluacionAction(asignaturaId: string, datos: DatosEv
   if (!(await rolActivo(TUTOR))) return { ok: false, mensaje: SIN_PERMISO }
   const problema = validarDatosEvaluacion(datos, false)
   if (problema) return { ok: false, mensaje: problema }
-  const r = await crearEvaluacion(asignaturaId, limpiarEvaluacion(datos))
+  // D-253: el enlace con la evaluación invalidada solo se reenvía si es un id válido.
+  const sustituyeAId = datos.sustituyeAId !== undefined && idValido(datos.sustituyeAId) ? datos.sustituyeAId : undefined
+  if (datos.sustituyeAId !== undefined && !sustituyeAId) return ID_INVALIDO
+  const r = await crearEvaluacion(asignaturaId, { ...limpiarEvaluacion(datos), ...(sustituyeAId ? { sustituyeAId } : {}) })
   if (!r.ok) return { ok: false, mensaje: mensajeErrorEvaluacion(r.error, r.mensaje) }
   refrescar()
   return { ok: true, evaluacionId: r.datos.evaluacion.id }
@@ -173,6 +178,14 @@ export async function cambiarEstadoEvaluacionAction(evaluacionId: string, accion
   if (!idValido(evaluacionId) || !accionValida(accion)) return ID_INVALIDO
   if (accion === "retirar" && !motivoValido(motivo)) return { ok: false, mensaje: mensajeErrorEvaluacion("motivo-obligatorio", "") }
   return ejecutar(() => cambiarEstadoEvaluacion(evaluacionId, accion, accion === "retirar" ? (motivo as string).trim() : undefined))
+}
+
+/** D-250…D-252: invalida la evaluación (irreversible). El motivo es obligatorio. */
+export async function invalidarEvaluacionAction(evaluacionId: string, motivo: string): Promise<ResultadoAccion> {
+  if (!idValido(evaluacionId)) return ID_INVALIDO
+  const problema = validarMotivoInvalidacion(motivo)
+  if (problema) return { ok: false, mensaje: problema }
+  return ejecutar(() => invalidarEvaluacion(evaluacionId, motivo.trim()))
 }
 
 // ------------------------------------------------------------------ tutor: revisión y calificación (fase B)

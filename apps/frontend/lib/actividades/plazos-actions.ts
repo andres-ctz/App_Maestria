@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache"
 import { leerSesion } from "@/lib/auth/session"
-import { aprobarSolicitudPlazo, cancelarSolicitudPlazo, concederPlazo, rechazarSolicitudPlazo, solicitarPlazo } from "@/lib/actividades/plazos-api"
-import { mensajeErrorPlazo, motivoPlazoValido, validarSolicitudPlazo, type DatosSolicitudPlazo } from "@/lib/actividades/plazos"
+import { aprobarSolicitudPlazo, cancelarSolicitudPlazo, concederPlazo, concederPlazoEvaluacion, rechazarSolicitudPlazo, solicitarPlazo, solicitarPlazoEvaluacion } from "@/lib/actividades/plazos-api"
+import { mensajeErrorPlazo, motivoPlazoValido, validarSolicitudPlazo, validarSolicitudPlazoEvaluacion, type DatosSolicitudPlazo } from "@/lib/actividades/plazos"
 import { idValido, type ModalidadApi } from "@/lib/actividades/tipos"
 import type { Role } from "@/lib/types"
 
@@ -23,6 +23,10 @@ async function rolPermitido(roles: Role[]): Promise<boolean> {
 function refrescar() {
   revalidatePath("/tutor/actividades/[asignaturaId]/[actividadId]", "page")
   revalidatePath("/cursos/[id]/actividades/[actividadId]", "page")
+  revalidatePath("/tutor/evaluaciones/[asignaturaId]/[evaluacionId]", "page")
+  revalidatePath("/cursos/[id]/evaluaciones/[evaluacionId]", "page")
+  revalidatePath("/estudiante/evaluaciones")
+  revalidatePath("/estudiante/evaluaciones/[evaluacionId]", "page")
   revalidatePath("/solicitudes-plazo")
   revalidatePath("/estudiante")
   revalidatePath("/estudiante/actividades")
@@ -44,7 +48,8 @@ function limpiar(d: DatosSolicitudPlazo): DatosSolicitudPlazo {
   const ids = (x: unknown) => (Array.isArray(x) ? x.filter(idValido) : undefined)
   const matriculaIds = ids(d.matriculaIds)
   const grupoIds = ids(d.grupoIds)
-  return { tipo: d.tipo, alcance: d.alcance, ...(matriculaIds?.length ? { matriculaIds } : {}), ...(grupoIds?.length ? { grupoIds } : {}), nuevaFecha: d.nuevaFecha, motivo: d.motivo.trim() }
+  const plazo = d.tipo === "tiempo" ? { minutosAdicionales: d.minutosAdicionales } : { nuevaFecha: d.nuevaFecha }
+  return { tipo: d.tipo, alcance: d.alcance, ...(matriculaIds?.length ? { matriculaIds } : {}), ...(grupoIds?.length ? { grupoIds } : {}), ...plazo, motivo: d.motivo.trim() }
 }
 
 /** La modalidad la confirma la pantalla; el backend decide si los destinatarios corresponden a la actividad. */
@@ -64,6 +69,21 @@ export async function concederPlazoAction(actividadId: string, datos: DatosSolic
   const problema = validarSolicitudPlazo(datos, modalidadDe(datos))
   if (problema) return { ok: false, mensaje: problema }
   return ejecutar(GESTION, () => concederPlazo(actividadId, limpiar(datos)))
+}
+
+/** D-245…D-261: lo mismo para evaluaciones (solo estudiantes; incluye «Más tiempo»). */
+export async function solicitarPlazoEvaluacionAction(evaluacionId: string, datos: DatosSolicitudPlazo): Promise<ResultadoPlazoAccion> {
+  if (!idValido(evaluacionId)) return ID_INVALIDO
+  const problema = validarSolicitudPlazoEvaluacion(datos)
+  if (problema) return { ok: false, mensaje: problema }
+  return ejecutar(TUTOR, () => solicitarPlazoEvaluacion(evaluacionId, limpiar(datos)))
+}
+
+export async function concederPlazoEvaluacionAction(evaluacionId: string, datos: DatosSolicitudPlazo): Promise<ResultadoPlazoAccion> {
+  if (!idValido(evaluacionId)) return ID_INVALIDO
+  const problema = validarSolicitudPlazoEvaluacion(datos)
+  if (problema) return { ok: false, mensaje: problema }
+  return ejecutar(GESTION, () => concederPlazoEvaluacion(evaluacionId, limpiar(datos)))
 }
 
 export async function cancelarSolicitudPlazoAction(solicitudId: string): Promise<ResultadoPlazoAccion> {

@@ -35,22 +35,23 @@ const itemsMomento = MOMENTOS.map((m) => ({ value: m, label: etiquetaMomento[m] 
  * Crear o editar una evaluación. Al editar se envía TODO (PUT reemplaza). Lo que `permisos` no deja cambiar se muestra bloqueado con
  * su valor: las fechas con la evaluación visible; la duración, la navegación y el orden aleatorio con intentos hechos (D-187, D-190).
  */
-export function DialogoEvaluacion({ asignaturaId, evaluacion, onCerrar }: { asignaturaId: string; evaluacion?: EvaluacionTutorApi; onCerrar: (huboCambio?: boolean) => void }) {
+export function DialogoEvaluacion({ asignaturaId, evaluacion, sustituye, onCerrar }: { asignaturaId: string; evaluacion?: EvaluacionTutorApi; /** D-253: crea la sustituta de esta evaluación invalidada, con su configuración precargada (sin fechas ni preguntas). */ sustituye?: EvaluacionTutorApi; onCerrar: (huboCambio?: boolean) => void }) {
   const router = useRouter()
+  const base = evaluacion ?? sustituye
   const permisos = evaluacion?.permisos
-  const [titulo, setTitulo] = useState(evaluacion?.titulo ?? "")
-  const [instrucciones, setInstrucciones] = useState(evaluacion?.instrucciones ?? "")
+  const [titulo, setTitulo] = useState(sustituye ? `${sustituye.titulo} (sustituta)`.slice(0, MAX_TITULO) : (evaluacion?.titulo ?? ""))
+  const [instrucciones, setInstrucciones] = useState(base?.instrucciones ?? "")
   const [publicacion, setPublicacion] = useState(evaluacion?.fechaPublicacion.local ?? "")
   const [apertura, setApertura] = useState(evaluacion?.fechaApertura.local ?? "")
   const [cierre, setCierre] = useState(evaluacion?.fechaCierre.local ?? "")
-  const [duracion, setDuracion] = useState(String(evaluacion?.duracionMinutos ?? 60))
-  const [intentos, setIntentos] = useState(String(evaluacion?.intentosMaximos ?? 1))
-  const [navegacion, setNavegacion] = useState<NavegacionApi>(evaluacion?.navegacion ?? "libre")
-  const [azarPreguntas, setAzarPreguntas] = useState(evaluacion?.ordenAleatorioPreguntas ?? false)
-  const [azarOpciones, setAzarOpciones] = useState(evaluacion?.ordenAleatorioOpciones ?? false)
-  const [verRespuestas, setVerRespuestas] = useState<MomentoRevisionApi>(evaluacion?.verRespuestas ?? "al_publicar")
-  const [verAciertos, setVerAciertos] = useState<MomentoRevisionApi>(evaluacion?.verAciertos ?? "al_publicar")
-  const [verCorrectas, setVerCorrectas] = useState<MomentoRevisionApi>(evaluacion?.verCorrectas ?? "al_publicar")
+  const [duracion, setDuracion] = useState(String(base?.duracionMinutos ?? 60))
+  const [intentos, setIntentos] = useState(String(base?.intentosMaximos ?? 1))
+  const [navegacion, setNavegacion] = useState<NavegacionApi>(base?.navegacion ?? "libre")
+  const [azarPreguntas, setAzarPreguntas] = useState(base?.ordenAleatorioPreguntas ?? false)
+  const [azarOpciones, setAzarOpciones] = useState(base?.ordenAleatorioOpciones ?? false)
+  const [verRespuestas, setVerRespuestas] = useState<MomentoRevisionApi>(base?.verRespuestas ?? "al_publicar")
+  const [verAciertos, setVerAciertos] = useState<MomentoRevisionApi>(base?.verAciertos ?? "al_publicar")
+  const [verCorrectas, setVerCorrectas] = useState<MomentoRevisionApi>(base?.verCorrectas ?? "al_publicar")
   const [motivo, setMotivo] = useState("")
   const [error, setError] = useState<{ campo: string; mensaje: string } | null>(null)
   const [pendiente, empezar] = useTransition()
@@ -63,6 +64,7 @@ export function DialogoEvaluacion({ asignaturaId, evaluacion, onCerrar }: { asig
   const descrito = (campo: string) => (error?.campo === campo ? "eval-error" : undefined)
 
   const datos: DatosEvaluacion = {
+    ...(sustituye ? { sustituyeAId: sustituye.id } : {}),
     titulo,
     instrucciones: instrucciones || null,
     fechaPublicacion: publicacion,
@@ -106,11 +108,13 @@ export function DialogoEvaluacion({ asignaturaId, evaluacion, onCerrar }: { asig
   return (
     <form className="flex flex-col gap-4" onSubmit={enviar} noValidate>
       <DialogHeader>
-        <DialogTitle>{evaluacion ? "Editar la evaluación" : "Nueva evaluación"}</DialogTitle>
+        <DialogTitle>{evaluacion ? "Editar la evaluación" : sustituye ? "Crear evaluación sustituta" : "Nueva evaluación"}</DialogTitle>
         <DialogDescription>
           {evaluacion
             ? "Se guardan todos los campos tal como los ves. Los campos bloqueados ya no se pueden cambiar con la evaluación visible o con intentos."
-            : "Se crea como borrador: los estudiantes no la ven hasta que la publiques y llegue su fecha de publicación. Las preguntas se añaden después."}
+            : sustituye
+              ? `Sustituye a «${sustituye.titulo}», que quedó invalidada. Se precarga su configuración; elige las fechas y las preguntas de nuevo. Se crea como borrador y el enlace entre ambas queda registrado.`
+              : "Se crea como borrador: los estudiantes no la ven hasta que la publiques y llegue su fecha de publicación. Las preguntas se añaden después."}
         </DialogDescription>
       </DialogHeader>
       <Field>

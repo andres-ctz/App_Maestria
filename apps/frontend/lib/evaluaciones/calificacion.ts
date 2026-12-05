@@ -64,11 +64,14 @@ export function exigeMotivoCalificacion(a: { tieneCalificacion: boolean; cambiaI
 }
 
 /** D-216: «No rendida» solo para quien no tiene intentos ni calificación, con la evaluación cerrada. */
-export function puedeRegistrarNoRendida(e: Pick<EstudianteCalificacionApi, "estado">, permisos: Pick<CalificacionesDeEvaluacionApi["permisos"], "registrarNoRendida">): boolean {
-  return permisos.registrarNoRendida && e.estado === "sin_rendir"
+type SinRendir = Pick<EstudianteCalificacionApi, "estado"> & Partial<Pick<EstudianteCalificacionApi, "plazoAbierto">>
+
+/** D-246: con su cierre efectivo todavía por llegar, la persona aún puede rendir: no se le registra «No rendida» (409 `plazo-abierto`). */
+export function puedeRegistrarNoRendida(e: SinRendir, permisos: Pick<CalificacionesDeEvaluacionApi["permisos"], "registrarNoRendida">): boolean {
+  return permisos.registrarNoRendida && e.estado === "sin_rendir" && !e.plazoAbierto
 }
 
-export const contarSinRendir = (estudiantes: Pick<EstudianteCalificacionApi, "estado">[]): number => estudiantes.filter((e) => e.estado === "sin_rendir").length
+export const contarSinRendir = (estudiantes: SinRendir[]): number => estudiantes.filter((e) => e.estado === "sin_rendir" && !e.plazoAbierto).length
 
 /** Texto del bloqueo de la publicación (D-197, D-211, D-212); nulo si se puede publicar. */
 export const textoBloqueoPublicacion = (b: BloqueoPublicacion | null): string | null => (b ? (etiquetaBloqueoPublicacion[b] ?? null) : null)

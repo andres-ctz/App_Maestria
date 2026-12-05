@@ -2,28 +2,34 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowDown, ArrowUp, Ban, History, Info, Loader2, Pencil, Plus, RefreshCw, Send, Shuffle, Trash2, Undo2 } from "lucide-react"
+import { ArrowDown, ArrowUp, Ban, History, Info, Loader2, OctagonX, Pencil, Plus, RefreshCw, Send, Shuffle, Trash2, Undo2 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { ToneBadge } from "@/components/status/status-badge"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { Pie } from "@/components/cursos/curso-detalle"
 import { CampoMotivo } from "@/components/cursos/tutores-curso"
 import { DisponibilidadBadge, TextoLargo, useDialogos } from "@/components/actividades/comunes"
 import { Casilla, ErrorFormulario, EstadoIntentoBadge, TipoBadge, claseEnlace, useAccionEvaluacion } from "@/components/evaluaciones/comunes"
+import { SeccionPlazos } from "@/components/actividades/plazos-actividad"
+import { DialogoCancelarPlazo, DialogoPlazo, DialogoResolverPlazo } from "@/components/actividades/dialogos-plazos"
 import { SeccionCalificaciones } from "@/components/evaluaciones/calificacion-evaluacion"
 import { DialogoEvaluacion } from "@/components/evaluaciones/formulario-evaluacion"
 import { SeccionEstadisticas } from "@/components/evaluaciones/estadisticas-evaluacion"
 import { FormularioGrupo, GrupoDetalle } from "@/components/evaluaciones/grupo-al-azar"
-import { actualizarVersionAction, cambiarEstadoEvaluacionAction, cargarBancoAction, definirPreguntasAction } from "@/lib/evaluaciones/actions"
+import { actualizarVersionAction, cambiarEstadoEvaluacionAction, cargarBancoAction, definirPreguntasAction, invalidarEvaluacionAction } from "@/lib/evaluaciones/actions"
+import type { PlazosDeEvaluacionApi, SolicitudPlazoApi } from "@/lib/actividades/plazos"
 import { aTextoPuntos, elementosDeFilas, entero, elementosPorOrden, idsDeFila, nuevoUid, textoSalen, filasIniciales, type FilaEditable } from "@/lib/evaluaciones/grupos"
 import {
   MAX_NOMBRE_GRUPO,
+  MOTIVO_INVALIDACION_MAX,
+  MOTIVO_INVALIDACION_MIN,
   MAX_PREGUNTAS_EVALUACION,
   etiquetaMomento,
   etiquetaNavegacion,
@@ -35,6 +41,7 @@ import {
   textoNota,
   textoPuntos,
   validarElementosEvaluacion,
+  validarMotivoInvalidacion,
   type AccionEvaluacion,
   type CalificacionesDeEvaluacionApi,
   type EstadisticasEvaluacionApi,
@@ -47,7 +54,16 @@ import {
 } from "@/lib/evaluaciones/tipos"
 import { etiquetaCampo } from "@/lib/actividades/tipos"
 
-type Dialogo = { t: "editar" } | { t: "estado"; accion: AccionEvaluacion } | { t: "preguntas" } | { t: "actualizar"; pregunta: PreguntaDeEvaluacionApi; etiqueta: string }
+type Dialogo =
+  | { t: "editar" }
+  | { t: "estado"; accion: AccionEvaluacion }
+  | { t: "preguntas" }
+  | { t: "actualizar"; pregunta: PreguntaDeEvaluacionApi; etiqueta: string }
+  | { t: "invalidar" }
+  | { t: "sustituta" }
+  | { t: "plazo" }
+  | { t: "cancelarPlazo"; solicitud: SolicitudPlazoApi }
+  | { t: "resolverPlazo"; solicitud: SolicitudPlazoApi; accion: "aprobar" | "rechazar" }
 
 function Dato({ t, v }: { t: string; v: string }) {
   return (
@@ -73,6 +89,9 @@ export function EvaluacionDetalle({
   errorEstadisticas,
   gestiona,
   baseIntento,
+  plazos = null,
+  errorPlazos = null,
+  modoPlazos,
 }: {
   evaluacion: EvaluacionTutorApi
   intentos: IntentosDeEvaluacionApi | null
@@ -83,12 +102,20 @@ export function EvaluacionDetalle({
   errorEstadisticas: string | null
   gestiona: boolean
   baseIntento: string
+  /** Plazos (fase D). Sin `modoPlazos` la sección no se muestra. */
+  plazos?: PlazosDeEvaluacionApi | null
+  errorPlazos?: string | null
+  modoPlazos?: "tutor" | "gestion"
 }) {
   const dlg = useDialogos<Dialogo>()
   const p = e.permisos
   const puede = gestiona && p.gestion && !e.soloLectura
   const d = dlg.d
   const puedePreguntas = puede && p.estructura
+  const mostrarInvalidar = gestiona && p.invalidar && !e.invalidada
+  const puedeSustituir = gestiona && !!e.invalidada && !e.sustituidaPor
+  // Enlaces a la evaluación invalidada o a su sustituta: misma base de ruta que los intentos.
+  const baseEvaluacion = baseIntento.replace(/\/[^/]+\/intentos$/, "")
   const sinElementos = e.preguntas.length === 0 && e.grupos.length === 0
   const abrirActualizar = (q: PreguntaDeGrupoApi, etiqueta: string) => dlg.abrir({ t: "actualizar", pregunta: { ...q, orden: 0, puntos: 0, obligatoria: false }, etiqueta })
 
@@ -108,27 +135,40 @@ export function EvaluacionDetalle({
           <div className="flex flex-wrap items-center gap-1.5">
             <DisponibilidadBadge disponibilidad={e.disponibilidad} />
             <ToneBadge tone="neutral">{etiquetaNavegacion[e.navegacion]}</ToneBadge>
+            {e.invalidada && <ToneBadge tone="danger">Invalidada</ToneBadge>}
           </div>
         </div>
-        {puede && (
+        {(puede || mostrarInvalidar || puedeSustituir) && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={dlg.abrir({ t: "editar" })}>
+            {puedeSustituir && (
+              <Button onClick={dlg.abrir({ t: "sustituta" })}>
+                <Plus data-icon="inline-start" />
+                Crear evaluación sustituta
+              </Button>
+            )}
+            {mostrarInvalidar && (
+              <Button variant="outline" onClick={dlg.abrir({ t: "invalidar" })}>
+                <OctagonX data-icon="inline-start" />
+                Invalidar evaluación
+              </Button>
+            )}
+            {puede && <Button variant="outline" onClick={dlg.abrir({ t: "editar" })}>
               <Pencil data-icon="inline-start" />
               Editar
-            </Button>
-            {p.publicar && (
+            </Button>}
+            {puede && p.publicar && (
               <Button onClick={dlg.abrir({ t: "estado", accion: "publicar" })}>
                 <Send data-icon="inline-start" />
                 Publicar
               </Button>
             )}
-            {p.retirarPublicacion && (
+            {puede && p.retirarPublicacion && (
               <Button variant="outline" onClick={dlg.abrir({ t: "estado", accion: "retirar" })}>
                 <Undo2 data-icon="inline-start" />
                 Retirar publicación
               </Button>
             )}
-            {p.borrar && (
+            {puede && p.borrar && (
               <Button variant="ghost" onClick={dlg.abrir({ t: "estado", accion: "borrar" })}>
                 <Trash2 data-icon="inline-start" />
                 Borrar borrador
@@ -144,6 +184,43 @@ export function EvaluacionDetalle({
           <AlertTitle>Solo consulta</AlertTitle>
           <AlertDescription>
             {gestiona ? `Con el curso en estado «${e.curso.estadoEtiqueta}» solo puedes consultar la evaluación y sus intentos.` : "Puedes consultar la evaluación y sus intentos; no puedes cambiarlos."}
+          </AlertDescription>
+        </Alert>
+      )}
+      {e.invalidada && (
+        <Alert variant="destructive" role="note" id="evaluacion-invalidada">
+          <OctagonX />
+          <AlertTitle>Evaluación invalidada</AlertTitle>
+          <AlertDescription>
+            <span className="break-words">
+              Invalidada el {e.invalidada.en.texto} · {e.invalidada.motivo}
+            </span>
+            <span className="block text-xs">Por {e.invalidada.por}. Es de solo lectura y no se puede deshacer.</span>
+          </AlertDescription>
+        </Alert>
+      )}
+      {(e.sustituyeA || e.sustituidaPor) && (
+        <Alert role="note">
+          <Info />
+          <AlertDescription className="flex flex-col gap-1">
+            {e.sustituyeA && (
+              <span className="break-words">
+                Sustituye a la evaluación invalidada{" "}
+                <Link href={`${baseEvaluacion}/${encodeURIComponent(e.sustituyeA.id)}`} className={claseEnlace}>
+                  {e.sustituyeA.titulo}
+                </Link>
+                .
+              </span>
+            )}
+            {e.sustituidaPor && (
+              <span className="break-words">
+                Sustituida por{" "}
+                <Link href={`${baseEvaluacion}/${encodeURIComponent(e.sustituidaPor.id)}`} className={claseEnlace}>
+                  {e.sustituidaPor.titulo}
+                </Link>
+                .
+              </span>
+            )}
           </AlertDescription>
         </Alert>
       )}
@@ -251,6 +328,21 @@ export function EvaluacionDetalle({
 
       <SeccionIntentos intentos={intentos} error={errorIntentos} baseIntento={baseIntento} />
 
+      {modoPlazos && (
+        <SeccionPlazos
+          objeto="evaluacion"
+          plazos={plazos}
+          modo={modoPlazos}
+          error={errorPlazos}
+          onNueva={dlg.abrir({ t: "plazo" })}
+          acciones={{
+            onCancelar: (solicitud) => dlg.abrir({ t: "cancelarPlazo", solicitud }),
+            onAprobar: (solicitud) => dlg.abrir({ t: "resolverPlazo", solicitud, accion: "aprobar" }),
+            onRechazar: (solicitud) => dlg.abrir({ t: "resolverPlazo", solicitud, accion: "rechazar" }),
+          }}
+        />
+      )}
+
       <SeccionCalificaciones evaluacionId={e.id} datos={calificaciones} error={errorCalificaciones} baseIntento={baseIntento} gestiona={gestiona} />
 
       <Card>
@@ -281,6 +373,24 @@ export function EvaluacionDetalle({
           {d?.t === "estado" && <DialogoEstadoEvaluacion key={dlg.ultimo?.n} accion={d.accion} evaluacion={e} onCerrar={dlg.cerrar} />}
           {d?.t === "preguntas" && <DialogoPreguntasEvaluacion key={dlg.ultimo?.n} evaluacion={e} onCerrar={dlg.cerrar} />}
           {d?.t === "actualizar" && <DialogoActualizarVersion key={dlg.ultimo?.n} evaluacion={e} pregunta={d.pregunta} etiqueta={d.etiqueta} onCerrar={dlg.cerrar} />}
+          {d?.t === "invalidar" && <DialogoInvalidar key={dlg.ultimo?.n} evaluacion={e} onCerrar={dlg.cerrar} />}
+          {d?.t === "sustituta" && <DialogoEvaluacion key={dlg.ultimo?.n} asignaturaId={e.asignatura.id} sustituye={e} onCerrar={dlg.cerrar} />}
+          {d?.t === "plazo" && modoPlazos && plazos && (
+            <DialogoPlazo
+              key={dlg.ultimo?.n}
+              objetoId={e.id}
+              objeto="evaluacion"
+              modalidad="individual"
+              modo={modoPlazos === "tutor" ? "solicitar" : "conceder"}
+              sujetos={plazos.sujetos}
+              vencimientoVigente={plazos.evaluacion.cierreVigente}
+              agotados={new Set<string>()}
+              notaTiempo={plazos.notaTiempo}
+              onCerrar={dlg.cerrar}
+            />
+          )}
+          {d?.t === "cancelarPlazo" && <DialogoCancelarPlazo key={dlg.ultimo?.n} solicitud={d.solicitud} onCerrar={dlg.cerrar} />}
+          {d?.t === "resolverPlazo" && <DialogoResolverPlazo key={dlg.ultimo?.n} solicitud={d.solicitud} accion={d.accion} onCerrar={dlg.cerrar} />}
         </DialogContent>
       </Dialog>
     </article>
@@ -401,6 +511,64 @@ function DialogoEstadoEvaluacion({ accion, evaluacion, onCerrar }: { accion: Acc
       {accion === "retirar" && <CampoMotivo id="eval-retirar" valor={motivo} setValor={setMotivo} obligatorio />}
       <ErrorFormulario id="estado-error" mensaje={error} />
       <Pie pendiente={pendiente} deshabilitado={invalido} etiqueta={textos.boton} destructivo={accion === "borrar"} onVolver={() => onCerrar(false)} />
+    </form>
+  )
+}
+
+// ------------------------------------------------------------------ invalidar (D-250…D-252)
+function DialogoInvalidar({ evaluacion, onCerrar }: { evaluacion: EvaluacionTutorApi; onCerrar: (huboCambio?: boolean) => void }) {
+  const id = useId().replace(/:/g, "")
+  const [motivo, setMotivo] = useState("")
+  const [intentado, setIntentado] = useState(false)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  const { error, pendiente, ejecutar } = useAccionEvaluacion(onCerrar)
+  // El foco entra por el título: quien invalida lee primero las consecuencias.
+  useEffect(() => titulo.current?.focus(), [])
+  const problema = validarMotivoInvalidacion(motivo)
+  const mostrar = intentado ? problema : null
+  return (
+    <form
+      className="flex flex-col gap-4"
+      noValidate
+      onSubmit={(ev) => {
+        ev.preventDefault()
+        setIntentado(true)
+        if (!problema) ejecutar(() => invalidarEvaluacionAction(evaluacion.id, motivo), "Evaluación invalidada")
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle ref={titulo} tabIndex={-1} className="outline-none">
+          Invalidar la evaluación
+        </DialogTitle>
+        <DialogDescription id={`${id}-consecuencias`}>
+          «{evaluacion.titulo}» quedará invalidada. No se puede deshacer.
+        </DialogDescription>
+      </DialogHeader>
+      <ul className="list-disc pl-5 text-sm marker:text-muted-foreground" aria-label="Consecuencias de invalidar">
+        <li>Los intentos en curso se cierran con lo que alcanzaron a guardar.</li>
+        <li>Las solicitudes de plazo pendientes se cancelan.</li>
+        <li>La evaluación pasa a solo lectura: no se rinde, no se califica ni se publica.</li>
+        <li>Sale de «Por revisar»; sus estadísticas siguen consultables con un aviso.</li>
+        <li>Después puedes crear una evaluación sustituta enlazada a esta. Solo se puede invalidar mientras las calificaciones no estén publicadas.</li>
+      </ul>
+      <Field>
+        <FieldLabel htmlFor={`${id}-motivo`}>Motivo</FieldLabel>
+        <Textarea
+          id={`${id}-motivo`}
+          value={motivo}
+          maxLength={MOTIVO_INVALIDACION_MAX}
+          required
+          aria-invalid={mostrar ? true : undefined}
+          aria-describedby={`${id}-consecuencias ${id}-motivo-ayuda${mostrar ? ` ${id}-motivo-error` : ""}`}
+          onChange={(ev) => setMotivo(ev.target.value)}
+        />
+        <FieldDescription id={`${id}-motivo-ayuda`}>
+          Obligatorio, de {MOTIVO_INVALIDACION_MIN} a {MOTIVO_INVALIDACION_MAX.toLocaleString("es-EC")} caracteres. Lo ven el tutor, la administración y los estudiantes, y queda en la auditoría.
+        </FieldDescription>
+      </Field>
+      <ErrorFormulario id={`${id}-motivo-error`} mensaje={mostrar} />
+      <ErrorFormulario id={`${id}-error`} mensaje={error} />
+      <Pie pendiente={pendiente} etiqueta="Invalidar evaluación" destructivo onVolver={() => onCerrar(false)} />
     </form>
   )
 }

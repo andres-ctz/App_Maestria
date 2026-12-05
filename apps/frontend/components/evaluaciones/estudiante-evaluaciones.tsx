@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { CalendarDays, Clock, Info, ListChecks, Loader2, Play } from "lucide-react"
+import { CalendarDays, Clock, Info, ListChecks, Loader2, OctagonX, Play } from "lucide-react"
 import { toast } from "sonner"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -32,6 +32,17 @@ import {
 
 const href = (id: string) => `/estudiante/evaluaciones/${encodeURIComponent(id)}`
 const hrefIntento = (evaluacionId: string, intentoId: string) => `${href(evaluacionId)}/intentos/${encodeURIComponent(intentoId)}`
+
+/** D-246, D-250: insignias de plazo extendido, tiempo adicional e invalidada; solo lo que envía el backend (D-232), sin el motivo de la extensión (D-178). */
+function InsigniasPlazo({ e }: { e: Pick<ResumenEstudianteApi, "plazoExtendido" | "cierreOriginal" | "tiempoAdicional" | "invalidada"> }) {
+  return (
+    <>
+      {e.invalidada && <ToneBadge tone="danger">Invalidada</ToneBadge>}
+      {e.plazoExtendido && <ToneBadge tone="info">Plazo extendido{e.cierreOriginal ? ` (cierre original ${e.cierreOriginal.texto})` : ""}</ToneBadge>}
+      {e.tiempoAdicional > 0 && <ToneBadge tone="info">Tiempo adicional: {e.tiempoAdicional} min</ToneBadge>}
+    </>
+  )
+}
 
 /** Evaluaciones publicadas de los cursos del estudiante, por curso (D-189). Las no visibles todavía no aparecen. */
 export function MisEvaluacionesLista({ cursos }: { cursos: MisEvaluacionesApi["cursos"] }) {
@@ -95,6 +106,7 @@ function FilaEvaluacion({ e }: { e: ResumenEstudianteApi }) {
           </h3>
           <DisponibilidadBadge disponibilidad={e.disponibilidad} />
           {e.intentoEnCursoId && <ToneBadge tone="info">Intento en curso</ToneBadge>}
+          <InsigniasPlazo e={e} />
           {e.nota !== null && (
             <ToneBadge tone={aprueba(e.nota) ? "success" : "warning"}>
               <span className="tabular-nums">Nota {textoNota(e.nota)}</span>
@@ -170,8 +182,17 @@ export function MiEvaluacionDetalle({ evaluacion: e, ahoraIso }: { evaluacion: E
         <div className="flex flex-wrap items-center gap-1.5">
           <DisponibilidadBadge disponibilidad={e.disponibilidad} />
           {e.intentoEnCursoId && <ToneBadge tone="info">Intento en curso</ToneBadge>}
+          <InsigniasPlazo e={e} />
         </div>
       </div>
+
+      {e.invalidada && (
+        <Alert variant="destructive" role="note">
+          <OctagonX />
+          <AlertTitle>Evaluación invalidada</AlertTitle>
+          <AlertDescription className="break-words">Evaluación invalidada el {e.invalidada.en.texto} · {e.invalidada.motivo}</AlertDescription>
+        </Alert>
+      )}
 
       {e.calificacion && <TuCalificacion c={e.calificacion} />}
 
@@ -185,7 +206,8 @@ export function MiEvaluacionDetalle({ evaluacion: e, ahoraIso }: { evaluacion: E
           <dl className="grid gap-3 sm:grid-cols-2">
             <Dato t="Abre el" v={e.fechaApertura.texto} />
             <Dato t="Cierra el" v={e.fechaCierre.texto} />
-            <Dato t="Duración" v={textoDuracion(e.duracionMinutos)} />
+            {e.plazoExtendido && e.cierreOriginal && <Dato t="Cierre original" v={e.cierreOriginal.texto} />}
+            <Dato t="Duración" v={e.tiempoAdicional > 0 ? `${textoDuracion(e.duracionMinutos)} (incluye ${e.tiempoAdicional} min adicionales)` : textoDuracion(e.duracionMinutos)} />
             <Dato t="Preguntas" v={String(e.totalPreguntas)} />
             <Dato t="Intentos" v={textoIntentos(e.intentosUsados, e.intentosMaximos)} />
             <Dato t="Navegación" v={e.navegacion === "libre" ? `${etiquetaNavegacion.libre}: puedes ir y volver entre preguntas` : `${etiquetaNavegacion.secuencial}: no puedes volver a una pregunta anterior`} />

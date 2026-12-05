@@ -17,16 +17,23 @@ import {
   aprobarSolicitudPlazoAction,
   cancelarSolicitudPlazoAction,
   concederPlazoAction,
+  concederPlazoEvaluacionAction,
   rechazarSolicitudPlazoAction,
   solicitarPlazoAction,
+  solicitarPlazoEvaluacionAction,
   type ResultadoPlazoAccion,
 } from "@/lib/actividades/plazos-actions"
 import {
+  MINUTOS_ADICIONALES_MAX,
+  MINUTOS_ADICIONALES_MIN,
   MOTIVO_PLAZO_MAX,
   MOTIVO_PLAZO_MIN,
   motivoPlazoValido,
   resumenDestinatarios,
+  textoPlazoSolicitud,
+  tituloDeSolicitud,
   validarSolicitudPlazo,
+  validarSolicitudPlazoEvaluacion,
   etiquetaTipoPlazo,
   type DatosSolicitudPlazo,
   type SolicitudPlazoApi,
@@ -80,9 +87,10 @@ function ErrorPlazo({ id, mensaje }: { id: string; mensaje: string | null }) {
 }
 
 /** Campo que provocó un mensaje de error (local o del backend), para marcar aria-invalid solo donde corresponde. */
-function campoDelError(mensaje: string | null): "fecha" | "motivo" | null {
+function campoDelError(mensaje: string | null): "fecha" | "motivo" | "minutos" | null {
   if (!mensaje) return null
   if (/motivo/i.test(mensaje)) return "motivo"
+  if (/minutos/i.test(mensaje)) return "minutos"
   if (/\bfecha\b/i.test(mensaje)) return "fecha"
   return null
 }
@@ -156,21 +164,28 @@ const claseRadio = "size-4 shrink-0 accent-primary"
  * seleccionados; una reapertura, para todos o para seleccionados. Solo se cambia el plazo: nunca suma intentos.
  */
 export function DialogoPlazo({
-  actividadId,
+  objetoId,
+  objeto = "actividad",
   modalidad,
   modo,
   sujetos,
   vencimientoVigente,
   agotados,
+  notaTiempo,
   onCerrar,
 }: {
-  actividadId: string
+  /** Id de la actividad o de la evaluación. */
+  objetoId: string
+  /** En una evaluación se ofrece «Más tiempo», no hay grupos y el plazo es el cierre. */
+  objeto?: "actividad" | "evaluacion"
   modalidad: ModalidadApi
   modo: "solicitar" | "conceder"
   sujetos: SujetoPlazoApi[]
   vencimientoVigente: FechaHoraApi
   /** Ids (matrícula o grupo) de quienes ya usaron todos sus intentos. */
   agotados: ReadonlySet<string>
+  /** D-261: aclaración del backend sobre «Más tiempo». */
+  notaTiempo?: string | null
   onCerrar: Cerrar
 }) {
   const id = useId().replace(/:/g, "")
@@ -178,10 +193,13 @@ export function DialogoPlazo({
   const [alcance, setAlcance] = useState<"todos" | "seleccionados">("seleccionados")
   const [elegidos, setElegidos] = useState<string[]>([])
   const [fecha, setFecha] = useState("")
+  const [minutos, setMinutos] = useState("")
   const [motivo, setMotivo] = useState("")
   const [errorLocal, setErrorLocal] = useState<string | null>(null)
   const { error, avisos, pendiente, ejecutar } = useEnvioPlazo(onCerrar)
-  const grupal = modalidad === "grupal"
+  const evaluacion = objeto === "evaluacion"
+  const grupal = !evaluacion && modalidad === "grupal"
+  const tiempo = tipo === "tiempo"
   const unidad = grupal ? "grupos" : "estudiantes"
   const claveDe = (s: SujetoPlazoApi) => (grupal ? s.grupoId : s.matriculaId) ?? ""
   const seleccionados = alcance === "seleccionados"
@@ -189,23 +207,29 @@ export function DialogoPlazo({
   const sinIntentos = elegidosSujetos.filter((s) => agotados.has(claveDe(s)))
   // La nueva fecha debe superar el plazo vigente de cada elegido (o el general, si es para todos).
   const plazoMinimo = seleccionados ? elegidosSujetos.map((s) => s.plazo.local).reduce<string | null>((m, l) => (m === null || l > m ? l : m), null) : vencimientoVigente.local
+  // «Más tiempo» debe superar lo que ya tiene cada elegido (D-174: nada se acorta).
+  const minutosVigentes = elegidosSujetos.reduce((m, s) => Math.max(m, s.minutosAdicionales ?? 0), 0)
   const mensaje = errorLocal ?? error
   const verbo = modo === "solicitar" ? "Solicitar" : "Conceder"
-  const titulo = `${verbo} extensión o reapertura`
+  const titulo = evaluacion ? `${verbo} plazo o más tiempo` : `${verbo} extensión o reapertura`
+  const tipos: TipoPlazoApi[] = evaluacion ? ["reapertura", "extension", "tiempo"] : ["extension", "reapertura"]
 
   function elegirTipo(t: TipoPlazoApi) {
     setTipo(t)
-    // D-172: una extensión es solo para seleccionados.
-    if (t === "extension") setAlcance("seleccionados")
+    // D-172: una extensión es solo para seleccionados (y «Más tiempo», D-246).
+    if (t !== "reapertura") setAlcance("seleccionados")
   }
 
   function enviar(e: React.FormEvent) {
     e.preventDefault()
-    const datos: DatosSolicitudPlazo = { tipo, alcance, ...(seleccionados ? (grupal ? { grupoIds: elegidos } : { matriculaIds: elegidos }) : {}), nuevaFecha: fecha, motivo }
-    const problema = validarSolicitudPlazo(datos, modalidad, plazoMinimo)
+    const minutosLeidos = minutos.trim() === "" ? Number.NaN : Number(minutos)
+    const destinatarios = seleccionados ? (grupal ? { grupoIds: elegidos } : { matriculaIds: elegidos }) : {}
+    const datos: DatosSolicitudPlazo = { tipo, alcance, ...destinatarios, ...(tiempo ? { minutosAdicionales: minutosLeidos } : { nuevaFecha: fecha }), motivo }
+    const problema = evaluacion ? validarSolicitudPlazoEvaluacion(datos, plazoMinimo, minutosVigentes) : validarSolicitudPlazo(datos, modalidad, plazoMinimo)
     setErrorLocal(problema)
     if (problema) return
-    ejecutar(() => (modo === "solicitar" ? solicitarPlazoAction(actividadId, datos) : concederPlazoAction(actividadId, datos)), modo === "solicitar" ? "Solicitud enviada" : "Plazo concedido")
+    const accion = evaluacion ? (modo === "solicitar" ? solicitarPlazoEvaluacionAction : concederPlazoEvaluacionAction) : modo === "solicitar" ? solicitarPlazoAction : concederPlazoAction
+    ejecutar(() => accion(objetoId, datos), modo === "solicitar" ? "Solicitud enviada" : "Plazo concedido")
   }
 
   const campo = campoDelError(mensaje)
@@ -218,21 +242,25 @@ export function DialogoPlazo({
         <DialogDescription>
           {modo === "solicitar"
             ? "Un coordinador del programa o un administrador la revisa: hasta entonces no cambia ningún plazo."
-            : "Se aplica de inmediato. Si tienes solicitudes tuyas pendientes en esta actividad, quedan canceladas."}{" "}
-          Solo cambia el plazo; no se suman intentos.
+            : `Se aplica de inmediato. Si tienes solicitudes tuyas pendientes en esta ${evaluacion ? "evaluación" : "actividad"}, quedan canceladas.`}{" "}
+          {evaluacion ? "No se suman intentos." : "Solo cambia el plazo; no se suman intentos."}
         </DialogDescription>
       </DialogHeader>
 
       <FieldSet>
         <FieldLegend variant="label">Tipo</FieldLegend>
         <div className="flex flex-col gap-2">
-          {(["extension", "reapertura"] as const).map((t) => (
+          {tipos.map((t) => (
             <Field key={t} orientation="horizontal">
               <input id={`${id}-tipo-${t}`} type="radio" name={`${id}-tipo`} className={claseRadio} checked={tipo === t} onChange={() => elegirTipo(t)} aria-describedby={`${id}-tipo-${t}-ayuda`} />
               <FieldLabel htmlFor={`${id}-tipo-${t}`} className="flex-col items-start gap-0.5 font-normal">
                 <span className="font-medium">{etiquetaTipoPlazo[t]}</span>
                 <span id={`${id}-tipo-${t}-ayuda`} className="text-xs text-muted-foreground">
-                  {t === "extension" ? `Más plazo para ${unidad} que ya lo necesitan. Solo ${unidad} seleccionados.` : `Vuelve a abrir la actividad: para todos o para ${unidad} seleccionados.`}
+                  {t === "tiempo"
+                    ? "Minutos extra de duración para estudiantes seleccionados; la fecha de cierre no cambia."
+                    : t === "extension"
+                      ? `Más plazo para ${unidad} que ya lo necesitan. Solo ${unidad} seleccionados.`
+                      : `Vuelve a abrir ${evaluacion ? "la evaluación" : "la actividad"}: para todos o para ${unidad} seleccionados.`}
                 </span>
               </FieldLabel>
             </Field>
@@ -279,8 +307,9 @@ export function DialogoPlazo({
                         <FieldLabel htmlFor={`${id}-d-${clave}`} className="min-w-0 flex-col items-start gap-0.5 font-normal">
                           <span className="text-sm break-words">{s.nombre}</span>
                           <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-                            Plazo: {s.plazo.texto}
+                            {evaluacion ? "Cierre" : "Plazo"}: {s.plazo.texto}
                             {s.extendido && <ToneBadge tone="info">Extendido</ToneBadge>}
+                            {(s.minutosAdicionales ?? 0) > 0 && <ToneBadge tone="info">+{s.minutosAdicionales} min</ToneBadge>}
                             {agotados.has(clave) && <ToneBadge tone="warning">Sin intentos</ToneBadge>}
                           </span>
                         </FieldLabel>
@@ -302,23 +331,53 @@ export function DialogoPlazo({
         </Alert>
       )}
 
-      <Field>
-        <FieldLabel htmlFor={`${id}-fecha`}>Nueva fecha y hora</FieldLabel>
-        <Input
-          id={`${id}-fecha`}
-          type="datetime-local"
-          value={fecha}
-          min={ahoraLocalEcuador()}
-          required
-          aria-invalid={campo === "fecha" ? true : undefined}
-          aria-describedby={campo === "fecha" ? `${id}-fecha-ayuda ${id}-error` : `${id}-fecha-ayuda`}
-          onChange={(e) => setFecha(e.target.value)}
-        />
-        <FieldDescription id={`${id}-fecha-ayuda`}>
-          {fechaLocalLegible(fecha) ? `Fecha elegida: ${fechaLocalLegible(fecha)} (hora de Ecuador).` : "Elige la fecha y la hora (hora de Ecuador)."}{" "}
-          {plazoMinimo ? `Debe ser posterior al plazo vigente (${fechaLocalLegible(plazoMinimo)}).` : "Debe ser posterior al plazo vigente."}
-        </FieldDescription>
-      </Field>
+      {tiempo ? (
+        <>
+          <Field>
+            <FieldLabel htmlFor={`${id}-minutos`}>Minutos adicionales</FieldLabel>
+            <Input
+              id={`${id}-minutos`}
+              type="number"
+              inputMode="numeric"
+              min={MINUTOS_ADICIONALES_MIN}
+              max={MINUTOS_ADICIONALES_MAX}
+              step={1}
+              value={minutos}
+              required
+              aria-invalid={campo === "minutos" ? true : undefined}
+              aria-describedby={campo === "minutos" ? `${id}-minutos-ayuda ${id}-error` : `${id}-minutos-ayuda`}
+              onChange={(e) => setMinutos(e.target.value)}
+            />
+            <FieldDescription id={`${id}-minutos-ayuda`}>
+              De {MINUTOS_ADICIONALES_MIN} a {MINUTOS_ADICIONALES_MAX} minutos
+              {minutosVigentes > 0 ? `; debe superar los ${minutosVigentes} min que ya tiene alguno de los elegidos` : ""}. Se suman a la duración de la evaluación.
+            </FieldDescription>
+          </Field>
+          <Alert role="note">
+            <AlertDescription>
+              {notaTiempo || "«Más tiempo» no alarga el cierre: el intento termina al cumplirse la duración o la hora de cierre de la persona, lo que ocurra antes. Si hace falta, pide también una extensión."}
+            </AlertDescription>
+          </Alert>
+        </>
+      ) : (
+        <Field>
+          <FieldLabel htmlFor={`${id}-fecha`}>Nueva fecha y hora</FieldLabel>
+          <Input
+            id={`${id}-fecha`}
+            type="datetime-local"
+            value={fecha}
+            min={ahoraLocalEcuador()}
+            required
+            aria-invalid={campo === "fecha" ? true : undefined}
+            aria-describedby={campo === "fecha" ? `${id}-fecha-ayuda ${id}-error` : `${id}-fecha-ayuda`}
+            onChange={(e) => setFecha(e.target.value)}
+          />
+          <FieldDescription id={`${id}-fecha-ayuda`}>
+            {fechaLocalLegible(fecha) ? `Fecha elegida: ${fechaLocalLegible(fecha)} (hora de Ecuador).` : "Elige la fecha y la hora (hora de Ecuador)."}{" "}
+            {plazoMinimo ? `Debe ser posterior al ${evaluacion ? "cierre" : "plazo"} vigente (${fechaLocalLegible(plazoMinimo)}).` : `Debe ser posterior al ${evaluacion ? "cierre" : "plazo"} vigente.`}
+          </FieldDescription>
+        </Field>
+      )}
 
       <CampoMotivoPlazo
         id={id}
@@ -352,7 +411,7 @@ export function DialogoCancelarPlazo({ solicitud, onCerrar }: { solicitud: Solic
       <DialogHeader>
         <DialogTitle>Cancelar la solicitud</DialogTitle>
         <DialogDescription>
-          Se cancelará tu solicitud de {etiquetaTipoPlazo[solicitud.tipo].toLowerCase()} hasta el {solicitud.nuevaFecha.texto} ({resumenDestinatarios(solicitud)}). Ya no podrá aprobarse; si la necesitas, pide una nueva.
+          Se cancelará tu solicitud de {etiquetaTipoPlazo[solicitud.tipo].toLowerCase()} ({textoPlazoSolicitud(solicitud).toLowerCase()} · {resumenDestinatarios(solicitud)}). Ya no podrá aprobarse; si la necesitas, pide una nueva.
         </DialogDescription>
       </DialogHeader>
       <ErrorPlazo id={`${id}-error`} mensaje={error} />
@@ -387,8 +446,8 @@ export function DialogoResolverPlazo({ solicitud, accion, onCerrar }: { solicitu
         <DialogTitle>{rechazar ? "Rechazar la solicitud" : "Aprobar la solicitud"}</DialogTitle>
         <DialogDescription>
           {rechazar
-            ? `Se rechazará la solicitud de ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()} de ${solicitud.actividad.titulo}. El tutor verá tu motivo.`
-            : `Se aprobará tal como se pidió: ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()} hasta el ${solicitud.nuevaFecha.texto} (hora de Ecuador) para ${solicitud.alcance === "todos" ? resumenDestinatarios(solicitud).toLowerCase() : resumenDestinatarios(solicitud)}. Solo cambia el plazo; no se suman intentos y no se puede acortar después.`}
+            ? `Se rechazará la solicitud de ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()} de ${tituloDeSolicitud(solicitud)}. El tutor verá tu motivo.`
+            : `Se aprobará tal como se pidió: ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()}, ${textoPlazoSolicitud(solicitud).toLowerCase()}${solicitud.tipo === "tiempo" ? "" : " (hora de Ecuador)"}, para ${solicitud.alcance === "todos" ? resumenDestinatarios(solicitud).toLowerCase() : resumenDestinatarios(solicitud)}. Solo cambia el plazo; no se suman intentos y no se puede acortar después.`}
         </DialogDescription>
       </DialogHeader>
       <CampoMotivoPlazo

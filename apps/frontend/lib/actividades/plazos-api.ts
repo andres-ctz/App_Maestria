@@ -2,11 +2,13 @@ import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
 import {
   aListaSolicitudesPlazo,
   aPlazosDeActividad,
+  aPlazosDeEvaluacion,
   aResultadoPlazo,
   type DatosSolicitudPlazo,
   type EstadoSolicitudPlazoApi,
   type ListaSolicitudesPlazoApi,
   type PlazosDeActividadApi,
+  type PlazosDeEvaluacionApi,
   type ResultadoPlazoApi,
 } from "@/lib/actividades/plazos"
 
@@ -23,6 +25,10 @@ async function conAdaptador<T, U>(r: Promise<ResultadoApi<T>>, adaptar: (d: T) =
 export const plazosDeActividad = (actividadId: string, tutor: boolean) =>
   conAdaptador(llamarApi<PlazosDeActividadApi>(`${tutor ? "/tutor" : ""}/actividades/${id(actividadId)}/plazos`), aPlazosDeActividad)
 
+/** Plazos de una evaluación (D-245…D-261): mismo reparto de prefijos. */
+export const plazosDeEvaluacion = (evaluacionId: string, tutor: boolean) =>
+  conAdaptador(llamarApi<PlazosDeEvaluacionApi>(`${tutor ? "/tutor" : ""}/evaluaciones/${id(evaluacionId)}/plazos`), aPlazosDeEvaluacion)
+
 /** Bandeja de gestión; el filtro por estado se aplica en la pantalla, pero el backend también lo admite. */
 export const solicitudesPlazo = (estado?: EstadoSolicitudPlazoApi) =>
   conAdaptador(llamarApi<ListaSolicitudesPlazoApi>(`/solicitudes-plazo${estado ? `?estado=${id(estado)}` : ""}`), aListaSolicitudesPlazo)
@@ -30,6 +36,8 @@ export const solicitudesPlazo = (estado?: EstadoSolicitudPlazoApi) =>
 // ------------------------------------------------------------------ tutor
 export const solicitarPlazo = (actividadId: string, datos: DatosSolicitudPlazo) =>
   conAdaptador(enviarApi<ResultadoPlazoApi>(`/tutor/actividades/${id(actividadId)}/solicitudes-plazo`, "POST", datos), aResultadoPlazo)
+export const solicitarPlazoEvaluacion = (evaluacionId: string, datos: DatosSolicitudPlazo) =>
+  conAdaptador(enviarApi<ResultadoPlazoApi>(`/tutor/evaluaciones/${id(evaluacionId)}/solicitudes-plazo`, "POST", datos), aResultadoPlazo)
 export const cancelarSolicitudPlazo = (solicitudId: string) =>
   conAdaptador(enviarApi<ResultadoPlazoApi>(`/tutor/solicitudes-plazo/${id(solicitudId)}/cancelar`, "POST", {}), aResultadoPlazo)
 
@@ -41,3 +49,5 @@ export const rechazarSolicitudPlazo = (solicitudId: string, motivo: string) =>
 /** Concesión directa (D-168): nace aprobada. */
 export const concederPlazo = (actividadId: string, datos: DatosSolicitudPlazo) =>
   conAdaptador(enviarApi<ResultadoPlazoApi>(`/actividades/${id(actividadId)}/concesiones-plazo`, "POST", datos), aResultadoPlazo)
+export const concederPlazoEvaluacion = (evaluacionId: string, datos: DatosSolicitudPlazo) =>
+  conAdaptador(enviarApi<ResultadoPlazoApi>(`/evaluaciones/${id(evaluacionId)}/concesiones-plazo`, "POST", datos), aResultadoPlazo)

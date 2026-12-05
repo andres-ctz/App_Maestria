@@ -70,6 +70,9 @@ export const definirPreguntasDeEvaluacion = (evaluacionId: string, elementos: El
 export const actualizarVersionDePregunta = (evaluacionId: string, preguntaEvaluacionId: string, motivo?: string) =>
   enviarApi<Evaluacion>(`/tutor/evaluaciones/${id(evaluacionId)}/preguntas/${id(preguntaEvaluacionId)}/actualizar-version`, "POST", motivo ? { motivo } : {})
 
+/** D-250…D-252: invalidar es irreversible; el motivo es obligatorio (3 a 2000 caracteres). */
+export const invalidarEvaluacion = (evaluacionId: string, motivo: string) => enviarApi<Evaluacion>(`/tutor/evaluaciones/${id(evaluacionId)}/invalidar`, "POST", { motivo })
+
 /** Rutas cerradas de los cambios de estado: ninguna parte de la URL viene del usuario. */
 const RUTA_ESTADO = { publicar: "publicar", retirar: "retirar-publicacion", borrar: "borrar" } as const
 export const cambiarEstadoEvaluacion = (evaluacionId: string, accion: AccionEvaluacion, motivo?: string) =>

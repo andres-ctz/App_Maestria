@@ -350,7 +350,7 @@ export function ActividadDetalle({
           {d?.t === "plazo" && modoPlazos && plazos && (
             <DialogoPlazo
               key={dlg.ultimo?.n}
-              actividadId={a.id}
+              objetoId={a.id}
               modalidad={a.modalidad}
               modo={modoPlazos === "tutor" ? "solicitar" : "conceder"}
               sujetos={plazos.sujetos}

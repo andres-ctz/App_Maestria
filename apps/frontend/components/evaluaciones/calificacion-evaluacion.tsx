@@ -164,6 +164,18 @@ export function SeccionCalificaciones({
                             <span className="sr-only"> de {nombrePersona(e.estudiante)}</span>
                           </Button>
                         )}
+                        {p!.registrarNoRendida && e.estado === "sin_rendir" && e.plazoAbierto && (
+                          <Button size="sm" variant="ghost" className={claseBoton} disabled aria-describedby={`plazo-abierto-${e.matriculaId}`}>
+                            <Ban data-icon="inline-start" />
+                            No rendida
+                            <span className="sr-only"> a {nombrePersona(e.estudiante)}</span>
+                          </Button>
+                        )}
+                        {p!.registrarNoRendida && e.estado === "sin_rendir" && e.plazoAbierto && (
+                          <span id={`plazo-abierto-${e.matriculaId}`} className="self-center text-xs text-muted-foreground">
+                            Su plazo sigue abierto: todavía no se le puede registrar «No rendida».
+                          </span>
+                        )}
                         {puedeRegistrarNoRendida(e, p!) && (
                           <Button size="sm" variant="ghost" className={claseBoton} onClick={dlg.abrir({ t: "no-rendida", e })}>
                             <Ban data-icon="inline-start" />
@@ -223,6 +235,7 @@ function FilaEstudiante({ e, baseIntento }: { e: EstudianteCalificacionApi; base
         <span className="min-w-0 text-sm font-medium break-words">{nombrePersona(e.estudiante)}</span>
         <ToneBadge tone={tonoEstadoCalificacion[e.estado]}>{etiquetaEstadoCalificacion[e.estado]}</ToneBadge>
         {e.hayIntentoPosterior && <ToneBadge tone="warning">Intento posterior al que cuenta</ToneBadge>}
+        {e.plazoAbierto && e.cierreEfectivo && <ToneBadge tone="info">Plazo abierto hasta {e.cierreEfectivo.texto}</ToneBadge>}
       </div>
       {c && (
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm tabular-nums">

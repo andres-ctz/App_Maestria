@@ -24,10 +24,10 @@ export type TipoPreguntaApi = "seleccion_unica" | "seleccion_multiple" | "verdad
 export type NavegacionApi = "libre" | "secuencial"
 export type MomentoRevisionApi = "al_enviar" | "al_cierre" | "al_publicar" | "nunca"
 /** `sistema`: el curso pasó a Suspendido, Finalizado o Cancelado con el intento en curso (D-207). */
-export type OrigenFinApi = "estudiante" | "tiempo" | "cierre_general" | "sistema"
+export type OrigenFinApi = "estudiante" | "tiempo" | "cierre_general" | "sistema" | "invalidacion"
 export type EstadoEvaluacionApi = "borrador" | "publicada"
 export type AccionEvaluacion = "publicar" | "retirar" | "borrar"
-export type MotivoSinInicioApi = "borrador" | "programada" | "cerrada" | "curso-no-iniciado" | "curso-solo-lectura" | "intentos-agotados"
+export type MotivoSinInicioApi = "borrador" | "programada" | "cerrada" | "curso-no-iniciado" | "curso-solo-lectura" | "intentos-agotados" | "invalidada"
 
 // ------------------------------------------------------------------ límites (D-190 y banco)
 export const MAX_TITULO = 200
@@ -217,6 +217,8 @@ export interface PermisosEvaluacionApi {
   retirarPublicacion: boolean
   borrar: boolean
   actualizarVersiones: boolean
+  /** D-250: el tutor puede invalidar la evaluación. */
+  invalidar: boolean
 }
 
 export interface EvaluacionTutorApi extends ResumenEvaluacionApi {
@@ -237,6 +239,11 @@ export interface EvaluacionTutorApi extends ResumenEvaluacionApi {
   /** D-197: cuándo se publicaron las calificaciones (no se retiran). */
   calificacionesPublicadasEn: FechaHoraApi | null
   permisos: PermisosEvaluacionApi
+  /** D-250…D-252: invalidada = solo lectura e irreversible. */
+  invalidada: { en: FechaHoraApi; motivo: string; por: string } | null
+  /** D-253: la evaluación invalidada a la que esta sustituye y la que sustituye a esta. */
+  sustituyeA: { id: string; titulo: string } | null
+  sustituidaPor: { id: string; titulo: string } | null
   avisos: string[]
   totalIntentos: number
   historial: { version: number; cambiadoEn: FechaHoraApi; cambiadoPor: string; motivo: string | null; campos: string[] }[]
@@ -364,7 +371,7 @@ export interface IntentoDetalleTutorApi extends IntentoResumenTutorApi {
 
 // ------------------------------------------------------------------ API: calificaciones de la evaluación (fase B, D-197, D-198, D-211, D-216)
 export type EstadoCalificacionEstudiante = "sin_rendir" | "en_curso" | "por_revisar" | "sin_calificar" | "calificada" | "no_rendida"
-export type BloqueoPublicacion = "no-publicada" | "ya-publicadas" | "evaluacion-no-cerrada" | "intentos-en-curso" | "estudiantes-sin-calificar" | "sin-calificaciones"
+export type BloqueoPublicacion = "no-publicada" | "ya-publicadas" | "evaluacion-no-cerrada" | "solicitudes-plazo-pendientes" | "plazos-individuales-abiertos" | "intentos-en-curso" | "estudiantes-sin-calificar" | "sin-calificaciones"
 export type MotivoPorRevisar = "abiertas-sin-revisar" | "sin-calificar" | "sin-rendir" | "intento-posterior"
 
 export interface IntentoDeCalificacionApi {
@@ -420,10 +427,13 @@ export interface EstudianteCalificacionApi {
   /** Llegó un intento finalizado después del que cuenta: conviene revisarlo. */
   hayIntentoPosterior: boolean
   calificacion: CalificacionEvaluacionApi | null
+  /** D-246…D-248: cierre que rige para este estudiante y si todavía está abierto. */
+  cierreEfectivo: FechaHoraApi | null
+  plazoAbierto: boolean
 }
 
 export interface CalificacionesDeEvaluacionApi {
-  evaluacion: { id: string; titulo: string; disponibilidad: DisponibilidadApi; cierreVigente: FechaHoraApi; asignatura: { id: string; nombre: string }; curso: CursoActividadesApi }
+  evaluacion: { id: string; titulo: string; disponibilidad: DisponibilidadApi; cierreVigente: FechaHoraApi; invalidada: { en: FechaHoraApi; motivo: string } | null; asignatura: { id: string; nombre: string }; curso: CursoActividadesApi }
   publicadasEn: FechaHoraApi | null
   permisos: {
     calificar: boolean
@@ -488,6 +498,12 @@ export interface ResumenEstudianteApi {
   motivoSinInicio: MotivoSinInicioApi | null
   /** D-213: la nota solo existe tras la publicación de las calificaciones; antes, nulo. */
   nota: number | null
+  /** D-245…D-248: `fechaCierre` es el cierre efectivo; sin motivo (D-178). */
+  plazoExtendido: boolean
+  cierreOriginal: FechaHoraApi | null
+  /** Minutos adicionales (0 si no hay). `duracionMinutos` ya los incluye. */
+  tiempoAdicional: number
+  invalidada: { en: FechaHoraApi; motivo: string } | null
 }
 
 export interface MisEvaluacionesApi {
@@ -632,6 +648,10 @@ const aGrupo = (g: GrupoDeEvaluacionApi): GrupoDeEvaluacionApi => ({
 export const aEvaluacionTutor = (e: EvaluacionTutorApi): EvaluacionTutorApi => ({
   ...e,
   calificacionesPublicadasEn: e.calificacionesPublicadasEn ?? null,
+  invalidada: e.invalidada ?? null,
+  sustituyeA: e.sustituyeA ?? null,
+  sustituidaPor: e.sustituidaPor ?? null,
+  permisos: { ...e.permisos, invalidar: Boolean(e.permisos?.invalidar) },
   preguntas: lista(e.preguntas).map((p) => ({ ...aAbierta(p), opciones: lista(p.opciones) })),
   grupos: lista(e.grupos).map(aGrupo),
   avisos: lista(e.avisos),
@@ -710,6 +730,15 @@ export const aCalificacionEvaluacionDetalle = (r: { calificacion: CalificacionEv
 })
 
 const RESUMEN_VACIO: CalificacionesDeEvaluacionApi["resumen"] = { total: 0, sin_rendir: 0, en_curso: 0, por_revisar: 0, sin_calificar: 0, calificada: 0, no_rendida: 0 }
+const aEstudianteCalificacion = (e: EstudianteCalificacionApi): EstudianteCalificacionApi => ({
+  ...e,
+  intentos: lista(e.intentos),
+  intentoPreseleccionadoId: e.intentoPreseleccionadoId ?? null,
+  hayIntentoPosterior: Boolean(e.hayIntentoPosterior),
+  calificacion: aCalificacionEvaluacion(e.calificacion),
+  cierreEfectivo: e.cierreEfectivo ?? null,
+  plazoAbierto: Boolean(e.plazoAbierto),
+})
 const PERMISOS_VACIOS: CalificacionesDeEvaluacionApi["permisos"] = { calificar: false, registrarNoRendida: false, publicar: false, bloqueoPublicacion: null, avisoSoloLectura: null }
 const PUBLICACION_VACIA: CalificacionesDeEvaluacionApi["publicacion"] = { calificaciones: 0, sinCalificar: 0, intentosEnCurso: 0 }
 export const aCalificacionesDeEvaluacion = (r: CalificacionesDeEvaluacionApi): CalificacionesDeEvaluacionApi => ({
@@ -718,15 +747,23 @@ export const aCalificacionesDeEvaluacion = (r: CalificacionesDeEvaluacionApi): C
   permisos: { ...PERMISOS_VACIOS, ...(r.permisos ?? {}) },
   resumen: { ...RESUMEN_VACIO, ...(r.resumen ?? {}) },
   publicacion: { ...PUBLICACION_VACIA, ...(r.publicacion ?? {}) },
-  estudiantes: lista(r.estudiantes).map((e) => ({ ...e, intentos: lista(e.intentos), intentoPreseleccionadoId: e.intentoPreseleccionadoId ?? null, hayIntentoPosterior: Boolean(e.hayIntentoPosterior), calificacion: aCalificacionEvaluacion(e.calificacion) })),
+  evaluacion: r.evaluacion ? { ...r.evaluacion, invalidada: r.evaluacion.invalidada ?? null } : r.evaluacion,
+  estudiantes: lista(r.estudiantes).map(aEstudianteCalificacion),
 })
 export const aResultadoNoRendida = (r: ResultadoNoRendidaApi): ResultadoNoRendidaApi => ({ ...r, calificaciones: aCalificacionesDeEvaluacion(r.calificaciones) })
 export const aPorRevisar = (r: PorRevisarApi): PorRevisarApi => ({ entregas: aEntregasPorRevisar(r).entregas, evaluaciones: lista(r.evaluaciones) })
 
-export const aMisEvaluaciones = (r: MisEvaluacionesApi): MisEvaluacionesApi => ({ cursos: lista(r.cursos).map((c) => ({ ...c, evaluaciones: lista(c.evaluaciones).map((e) => ({ ...e, nota: e.nota ?? null })) })) })
+const aPlazoEstudiante = (e: ResumenEstudianteApi) => ({
+  nota: e.nota ?? null,
+  plazoExtendido: Boolean(e.plazoExtendido),
+  cierreOriginal: e.cierreOriginal ?? null,
+  tiempoAdicional: num(e.tiempoAdicional),
+  invalidada: e.invalidada ?? null,
+})
+export const aMisEvaluaciones = (r: MisEvaluacionesApi): MisEvaluacionesApi => ({ cursos: lista(r.cursos).map((c) => ({ ...c, evaluaciones: lista(c.evaluaciones).map((e) => ({ ...e, ...aPlazoEstudiante(e) })) })) })
 export const aEvaluacionEstudiante = (e: EvaluacionEstudianteApi): EvaluacionEstudianteApi => ({
   ...e,
-  nota: e.nota ?? null,
+  ...aPlazoEstudiante(e),
   intentos: lista(e.intentos),
   calificacion: e.calificacion ? { ...e.calificacion, archivos: lista(e.calificacion.archivos) } : null,
 })
@@ -779,6 +816,8 @@ export const etiquetaBloqueoPublicacion: Record<BloqueoPublicacion, string> = {
   "no-publicada": "La evaluación no está publicada.",
   "ya-publicadas": "Las calificaciones ya están publicadas.",
   "evaluacion-no-cerrada": "Las calificaciones se publican cuando la evaluación ya cerró.",
+  "solicitudes-plazo-pendientes": "Hay solicitudes de plazo pendientes: resuélvelas (apruébalas, recházalas o cancélalas) antes de publicar.",
+  "plazos-individuales-abiertos": "Algún estudiante todavía tiene su plazo abierto: espera a que llegue su cierre.",
   "intentos-en-curso": "Hay intentos en curso: espera a que terminen o se cierren solos.",
   "estudiantes-sin-calificar": "Faltan estudiantes por calificar: confirma su intento que cuenta antes de publicar.",
   "sin-calificaciones": "Todavía no hay calificaciones que publicar.",
@@ -801,12 +840,14 @@ export const etiquetaOrigenFin: Record<OrigenFinApi, string> = {
   tiempo: "Se cerró al agotarse el tiempo",
   cierre_general: "Se cerró al terminar la evaluación",
   sistema: "Cerrado por el sistema (el curso cambió de estado)",
+  invalidacion: "Cerrado al invalidar la evaluación",
 }
 export const etiquetaOrigenFinEstudiante: Record<OrigenFinApi, string> = {
   estudiante: "Lo enviaste tú",
   tiempo: "Se cerró al agotarse el tiempo",
   cierre_general: "Se cerró al terminar la evaluación",
   sistema: "Se cerró porque el curso cambió de estado",
+  invalidacion: "Se cerró porque la evaluación fue invalidada",
 }
 
 const MOTIVOS_SIN_INICIO: Record<MotivoSinInicioApi, string> = {
@@ -816,6 +857,7 @@ const MOTIVOS_SIN_INICIO: Record<MotivoSinInicioApi, string> = {
   "curso-no-iniciado": "El curso aún no ha comenzado: todavía no se puede rendir.",
   "curso-solo-lectura": "Con el curso en este estado las evaluaciones son de solo consulta.",
   "intentos-agotados": "Ya usaste todos los intentos permitidos.",
+  invalidada: "La evaluación fue invalidada: ya no se puede rendir.",
 }
 export const textoMotivoSinInicio = (m: MotivoSinInicioApi | null): string | null => (m ? (MOTIVOS_SIN_INICIO[m] ?? null) : null)
 
@@ -956,8 +998,19 @@ export function verdaderaDe(p: Pick<PreguntaApi, "tipo" | "opciones">): boolean 
   return p.opciones.find((o) => o.correcta)?.texto === "Verdadero"
 }
 
+// ------------------------------------------------------------------ invalidación (D-250…D-252)
+export const MOTIVO_INVALIDACION_MIN = 3
+export const MOTIVO_INVALIDACION_MAX = 2000
+/** El motivo de la invalidación es obligatorio: de 3 a 2000 caracteres. Nulo si es válido. */
+export function validarMotivoInvalidacion(motivo: unknown): string | null {
+  const n = typeof motivo === "string" ? motivo.trim().length : 0
+  return n >= MOTIVO_INVALIDACION_MIN && n <= MOTIVO_INVALIDACION_MAX ? null : `Escribe el motivo de la invalidación (de ${MOTIVO_INVALIDACION_MIN} a ${MOTIVO_INVALIDACION_MAX} caracteres).`
+}
+
 // ------------------------------------------------------------------ evaluación: validación del formulario
 export interface DatosEvaluacion {
+  /** D-253: id de la evaluación invalidada a la que sustituye (solo al crear). */
+  sustituyeAId?: string
   titulo: string
   instrucciones: string | null
   /** AAAA-MM-DDTHH:mm, hora de Ecuador, sin desfase. */
@@ -1248,6 +1301,7 @@ const MENSAJES_ERROR: Record<string, string> = {
   "demasiadas-en-grupos": "Entre todos los grupos puede haber como mucho 300 preguntas.",
   "opciones-invalidas": "Alguna de las opciones no es válida para esta pregunta. Actualiza la página.",
   "cierre-pasado": "El cierre ya pasó: corrige las fechas antes de publicar.",
+  "sustituta-invalida": "La evaluación que se quiere sustituir no existe en esta asignatura. Actualiza la página.",
   // 404
   "no-encontrado": "El elemento ya no existe o no está a tu alcance. Actualiza la página.",
   // 409
@@ -1266,6 +1320,14 @@ const MENSAJES_ERROR: Record<string, string> = {
   "ya-visible": "La publicación ya no se puede retirar porque la evaluación ya es visible (o lo será en menos de un minuto).",
   "solo-borrador": "Solo se puede borrar un borrador.",
   "evaluacion-con-historial": "La evaluación estuvo publicada y no se puede borrar: se conserva el historial.",
+  "evaluacion-invalidada": "La evaluación está invalidada: es de solo lectura. Actualiza la página.",
+  "evaluacion-no-invalidada": "Solo se sustituye una evaluación invalidada. Actualiza la página.",
+  "ya-tiene-sustituta": "La evaluación invalidada ya tiene una sustituta.",
+  "evaluacion-no-visible": "La evaluación todavía no es visible: no hay nada que invalidar.",
+  "calificaciones-publicadas": "Las calificaciones ya están publicadas: esto ya no se puede hacer.",
+  "plazo-abierto": "Este estudiante todavía tiene su plazo abierto: no se le puede registrar «No rendida» hasta su cierre.",
+  "solicitudes-plazo-pendientes": "Hay solicitudes de plazo pendientes: resuélvelas antes de publicar las calificaciones.",
+  "plazos-individuales-abiertos": "Algún estudiante todavía tiene su plazo abierto: espera a que llegue su cierre para publicar.",
   // Rendición (estudiante)
   "evaluacion-sin-preguntas": "La evaluación no tiene preguntas todavía.",
   "evaluacion-no-abierta": "La evaluación aún no abre.",

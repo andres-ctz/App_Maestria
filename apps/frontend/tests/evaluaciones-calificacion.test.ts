@@ -123,7 +123,7 @@ describe("estudiantes y publicación", () => {
 
   it("cada bloqueo de la publicación tiene su texto; sin bloqueo no hay texto", () => {
     const bloqueos = Object.keys(etiquetaBloqueoPublicacion) as BloqueoPublicacion[]
-    expect(bloqueos).toHaveLength(6)
+    expect(bloqueos).toHaveLength(8)
     for (const b of bloqueos) expect(textoBloqueoPublicacion(b)).toBe(etiquetaBloqueoPublicacion[b])
     expect(textoBloqueoPublicacion("intentos-en-curso")).toMatch(/intentos en curso/)
     expect(textoBloqueoPublicacion(null)).toBeNull()

@@ -8,7 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { CampoSelect, useDialogos } from "@/components/actividades/comunes"
 import { DialogoResolverPlazo } from "@/components/actividades/dialogos-plazos"
 import { SolicitudPlazoItem } from "@/components/actividades/plazos-actividad"
-import { ESTADOS_SOLICITUD, etiquetaEstadoSolicitud, type EstadoSolicitudPlazoApi, type SolicitudPlazoApi } from "@/lib/actividades/plazos"
+import { ESTADOS_SOLICITUD, etiquetaEstadoSolicitud, tituloDeSolicitud, type EstadoSolicitudPlazoApi, type SolicitudPlazoApi } from "@/lib/actividades/plazos"
 
 type Filtro = EstadoSolicitudPlazoApi | "todas"
 const OPCIONES: { value: Filtro; label: string }[] = [{ value: "pendiente", label: etiquetaEstadoSolicitud.pendiente }, ...ESTADOS_SOLICITUD.filter((e) => e !== "pendiente").map((e) => ({ value: e, label: etiquetaEstadoSolicitud[e] })), { value: "todas", label: "Todas" }]
@@ -55,7 +55,7 @@ export function SolicitudesPlazoBandeja({ solicitudes, filtro }: { solicitudes: 
               <CalendarClock />
             </EmptyMedia>
             <EmptyTitle>{filtro === "pendiente" ? "No hay solicitudes pendientes" : "No hay solicitudes con este estado"}</EmptyTitle>
-            <EmptyDescription>Cuando un tutor pida más plazo para una actividad, aparecerá aquí.</EmptyDescription>
+            <EmptyDescription>Cuando un tutor pida más plazo para una actividad o una evaluación, aparecerá aquí.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -68,14 +68,14 @@ export function SolicitudesPlazoBandeja({ solicitudes, filtro }: { solicitudes: 
               conActividad={
                 <p className="text-sm break-words">
                   <Link
-                    href={`/cursos/${encodeURIComponent(s.curso.id)}/actividades/${encodeURIComponent(s.actividad.id)}`}
+                    href={`/cursos/${encodeURIComponent(s.curso.id)}/${s.evaluacion ? `evaluaciones/${encodeURIComponent(s.evaluacion.id)}` : `actividades/${encodeURIComponent(s.actividad?.id ?? "")}`}`}
                     className="rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:underline focus-visible:outline-none"
                   >
-                    {s.actividad.titulo}
+                    {tituloDeSolicitud(s)}
                   </Link>
                   <span className="text-muted-foreground">
                     {" "}
-                    · {s.asignatura.nombre} · {s.curso.nombre}
+                    · {s.evaluacion ? "Evaluación · " : ""}{s.asignatura.nombre} · {s.curso.nombre}
                   </span>
                 </p>
               }

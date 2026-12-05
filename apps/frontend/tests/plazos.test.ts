@@ -39,6 +39,8 @@ const estudiante = { situacion: { tienePostulaciones: true, tieneMatricula: true
 const solicitud: SolicitudPlazoApi = {
   id: "s1",
   actividad: { id: "a1", titulo: "Ensayo", asignaturaId: "as1", modalidad: "individual" },
+  evaluacion: null,
+  minutosAdicionales: null,
   asignatura: { id: "as1", nombre: "Redacción" },
   curso: { id: "c1", nombre: "Curso 2026-II", estado: "en_curso", estadoEtiqueta: "En curso" },
   tipo: "extension",
@@ -103,7 +105,7 @@ describe("ruta /solicitudes-plazo", () => {
 describe("formato de fecha del plazo", () => {
   it("las fechas llegan como DD/MM/AAAA HH:mm de Ecuador y se conservan en las vistas", () => {
     const s = aSolicitudPlazo(como<SolicitudPlazoApi>({ ...solicitud, destinatarios: null, puedeCancelar: undefined }))
-    expect(s.nuevaFecha.texto).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/)
+    expect(s.nuevaFecha?.texto).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/)
     expect(s.destinatarios).toEqual([])
     expect(s.puedeCancelar).toBe(false)
     expect(fechaLocalLegible("2026-12-12T23:59")).toBe("12/12/2026 23:59")
