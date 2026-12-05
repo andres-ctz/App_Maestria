@@ -185,7 +185,8 @@ describe('controladores de actividades (HTTP real con servicios simulados)', () 
     const http = request(app.getHttpServer());
     expect((await http.put('/tutor/entregas/e1/calificacion').set(como('alumno')).send({ intentoId: 'i1', nota: 80 })).status).toBe(403);
     expect((await http.post('/tutor/actividades/a1/publicar-calificaciones').set(como('alumno'))).status).toBe(403);
-    expect((await http.get('/tutor/entregas-por-revisar').set(como('alumno'))).status).toBe(403);
+    // D-220: la ruta anterior se retiró (la bandeja es GET /tutor/por-revisar).
+    expect((await http.get('/tutor/entregas-por-revisar').set(como('alumno'))).status).toBe(404);
     expect(calificaciones.calificar).not.toHaveBeenCalled();
   });
 

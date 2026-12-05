@@ -860,7 +860,14 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
     };
     const secuencial = i.evaluacion.navegacion === 'secuencial';
     const conPreguntas = !finalizado || revision.respuestas || revision.aciertos || revision.correctas;
-    const visibles = !conPreguntas ? [] : !finalizado && secuencial ? i.preguntas.filter((p) => p.ordenMostrado === i.preguntaActual) : i.preguntas;
+    // Sin nada que revisar, al publicar quedan solo las preguntas con comentario del tutor, que se ve siempre (D-221).
+    const visibles = !conPreguntas
+      ? publicadas
+        ? i.preguntas.filter((p) => !!p.puntuacion?.comentario)
+        : []
+      : !finalizado && secuencial
+        ? i.preguntas.filter((p) => p.ordenMostrado === i.preguntaActual)
+        : i.preguntas;
     const respondidas = i.preguntas.filter(respondidaPregunta).length;
     const resultado = publicadas
       ? (() => {
@@ -909,7 +916,8 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
         }
         if (finalizado && abierta && verCorrectas) vista.respuestaModelo = p.versionPregunta.respuestaModelo;
         if (publicadas) {
-          vista.puntosObtenidos = p.puntuacion ? num(p.puntuacion.puntos) : p.respuesta?.puntosObtenidos == null ? null : num(p.respuesta.puntosObtenidos);
+          // Los puntos por pregunta revelan el acierto: siguen la configuración de aciertos (D-222). El comentario se ve siempre (D-221).
+          if (revision.aciertos) vista.puntosObtenidos = p.puntuacion ? num(p.puntuacion.puntos) : p.respuesta?.puntosObtenidos == null ? null : num(p.respuesta.puntosObtenidos);
           vista.comentario = p.puntuacion?.comentario ?? null;
         }
         return vista;

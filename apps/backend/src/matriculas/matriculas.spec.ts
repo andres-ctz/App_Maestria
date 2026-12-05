@@ -122,6 +122,10 @@ function servicio() {
 }
 
 describe('MatriculasService — registro (D-067, D-071, D-072)', () => {
+  // Cada registro genera el comprobante PDF real (pdfkit); con las suites en paralelo
+  // puede pasar de los 5 s por defecto y fallar de forma intermitente.
+  jest.setTimeout(30_000);
+
   it('bloquea la convocatoria (FOR UPDATE) antes de volver a leer la postulación', async () => {
     const { s, llamadas } = servicio();
     await s.registrar(admin, 'p1');

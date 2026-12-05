@@ -23,6 +23,7 @@ import {
   esAbierta,
   estadoDeEstudiante,
   puntosManualValidos,
+  respondidaDe,
   revisionVisible,
   type BloqueoPublicacion,
   type DisponibilidadEvaluacion,
@@ -166,13 +167,15 @@ interface Foto {
 }
 
 function detalleDeCambio(tipo: TipoCambioCalificacionEvaluacion, antes: Partial<Foto> | null, despues: Partial<Foto>): string | null {
+  // Un cambio de intento o de nota puede traer a la vez la retroalimentación editada: el detalle refleja ambos.
+  const conRetro = (texto: string) => (antes && antes.retroalimentacion !== despues.retroalimentacion ? `${texto} · retroalimentación editada` : texto);
   switch (tipo) {
     case 'calificada':
       return `Intento ${despues.intentoNumero ?? '—'} · nota ${fmt(despues.nota)}`;
     case 'intento_cambiado':
-      return `Intento ${antes?.intentoNumero ?? '—'} → ${despues.intentoNumero ?? '—'} · nota ${fmt(antes?.nota)} → ${fmt(despues.nota)}`;
+      return conRetro(`Intento ${antes?.intentoNumero ?? '—'} → ${despues.intentoNumero ?? '—'} · nota ${fmt(antes?.nota)} → ${fmt(despues.nota)}`);
     case 'nota_recalculada':
-      return `Nota ${fmt(antes?.nota)} → ${fmt(despues.nota)}`;
+      return conRetro(`Nota ${fmt(antes?.nota)} → ${fmt(despues.nota)}`);
     case 'no_rendida':
       return 'Nota 0';
     default:
@@ -246,21 +249,28 @@ export class CalificacionesEvaluacionService {
   // ================================================================================ revisión (D-194, D-199, D-215)
 
   /**
-   * Puntos manuales de una pregunta de un intento FINALIZADO. Abierta: libre antes de publicar, con motivo después. Cerrada: solo como
-   * ajuste, con motivo siempre (D-199). Si el intento es el que cuenta, la nota de la calificación se recalcula en la misma transacción.
+   * Puntos manuales de una pregunta de un intento FINALIZADO. Abierta respondida: libre antes de publicar, con motivo después; sin responder,
+   * con motivo siempre (D-223). Cerrada: solo como ajuste, con motivo siempre (D-199). Si el intento es el que cuenta, la nota de la calificación se recalcula en la misma transacción.
    */
   async puntuar(actor: Actor, intentoId: string, preguntaIntentoId: string, dto: PuntuacionDto): Promise<IntentoDetalleTutorVista> {
     const previo = await this.prisma.intentoEvaluacion.findUnique({ where: { id: intentoId }, select: { evaluacionId: true, matriculaId: true } });
     if (!previo) throw noEncontrado('El intento no existe.');
     await this.prisma.$transaction(async (tx) => {
-      const { evaluacion } = await this.contextoDeEvaluacion(tx, actor.id, previo.evaluacionId, 'share', 'El intento no existe.');
+      const { evaluacion, convocatoriaId, estado } = await this.contextoDeEvaluacion(tx, actor.id, previo.evaluacionId, 'share', 'El intento no existe.');
+      await this.matriculaDelCurso(tx, convocatoriaId, previo.matriculaId, estado, 'El intento no existe.');
       await this.cerrojoDeEstudiante(tx, previo.evaluacionId, previo.matriculaId);
       await tx.$queryRaw`SELECT id FROM intentos_evaluacion WHERE id = ${intentoId} FOR UPDATE`;
       const intento = await tx.intentoEvaluacion.findUniqueOrThrow({ where: { id: intentoId }, select: { estado: true } });
       if (intento.estado !== 'finalizado') throw conflicto('intento-en-curso', 'El intento todavía está en curso: se revisa cuando termina.');
       const p = await tx.preguntaIntento.findFirst({
         where: { id: preguntaIntentoId, intentoId },
-        select: { id: true, puntos: true, versionPregunta: { select: { tipo: true } }, puntuacion: { select: { id: true, puntos: true, comentario: true, version: true } } },
+        select: {
+          id: true,
+          puntos: true,
+          versionPregunta: { select: { tipo: true } },
+          respuesta: { select: { texto: true, archivos: { where: { vigente: true }, select: { id: true } } } },
+          puntuacion: { select: { id: true, puntos: true, comentario: true, version: true } },
+        },
       });
       if (!p) throw noEncontrado('La pregunta no existe.');
       const maximo = Number(p.puntos);
@@ -269,7 +279,13 @@ export class CalificacionesEvaluacionService {
       const previa = p.puntuacion;
       if (previa && Number(previa.puntos) === dto.puntos && previa.comentario === comentario) return;
       const tipo = esAbierta(p.versionPregunta.tipo) ? ('revision' as const) : ('ajuste' as const);
-      const motivo = motivoDe(dto.motivo, tipo === 'ajuste' || !!evaluacion.calificacionesPublicadasEn, tipo === 'ajuste' ? 'Escribe el motivo del ajuste.' : 'Las calificaciones ya están publicadas: escribe el motivo del cambio.');
+      // Una abierta sin responder vale 0 de forma automática: puntuarla se trata como un ajuste, con motivo siempre (D-223).
+      const sinResponder = tipo === 'revision' && !respondidaDe(p.versionPregunta.tipo, p.respuesta ? { texto: p.respuesta.texto, adjuntosVigentes: p.respuesta.archivos.length } : null);
+      const motivo = motivoDe(
+        dto.motivo,
+        tipo === 'ajuste' || sinResponder || !!evaluacion.calificacionesPublicadasEn,
+        tipo === 'ajuste' ? 'Escribe el motivo del ajuste.' : sinResponder ? 'La pregunta quedó sin responder: escribe el motivo de los puntos.' : 'Las calificaciones ya están publicadas: escribe el motivo del cambio.',
+      );
       const antes = previa ? { puntos: Number(previa.puntos), comentario: previa.comentario } : null;
       const despues = { puntos: dto.puntos, comentario };
       let puntuacionId: string;
@@ -324,8 +340,8 @@ export class CalificacionesEvaluacionService {
    */
   async calificar(actor: Actor, evaluacionId: string, matriculaId: string, dto: CalificarEvaluacionDto): Promise<CalificacionEvaluacionDetalleVista> {
     await this.prisma.$transaction(async (tx) => {
-      const { evaluacion, convocatoriaId } = await this.contextoDeEvaluacion(tx, actor.id, evaluacionId, 'share');
-      await this.matriculaDelCurso(tx, convocatoriaId, matriculaId);
+      const { evaluacion, convocatoriaId, estado } = await this.contextoDeEvaluacion(tx, actor.id, evaluacionId, 'share');
+      await this.matriculaDelCurso(tx, convocatoriaId, matriculaId, estado);
       await this.cerrojoDeEstudiante(tx, evaluacionId, matriculaId);
       const intento = await tx.intentoEvaluacion.findFirst({ where: { id: dto.intentoId, evaluacionId, matriculaId }, select: { id: true, numero: true } });
       if (!intento) throw solicitudIncorrecta('intento-invalido', 'El intento no es de este estudiante en esta evaluación.');
@@ -334,11 +350,11 @@ export class CalificacionesEvaluacionService {
       if (actual.estado !== 'finalizado') throw conflicto('intento-en-curso', 'El intento todavía está en curso: no puede ser el que cuenta.');
       const { notaFinal, pendientes } = resumenDeIntento(await tx.preguntaIntento.findMany({ where: { intentoId: intento.id }, select: seleccionPuntos }));
       if (notaFinal === null) throw conflicto('abiertas-sin-revisar', `El intento tiene ${pendientes} pregunta(s) abierta(s) sin revisar: revísalas antes de confirmarlo.`);
-      const retro = textoOpcional(dto.retroalimentacion) ?? null;
       const publicada = !!evaluacion.calificacionesPublicadasEn;
       const c = await tx.calificacionEvaluacion.findUnique({ where: { evaluacionId_matriculaId: { evaluacionId, matriculaId } }, select: { ...seleccionCalificacion } });
 
       if (!c) {
+        const retro = textoOpcional(dto.retroalimentacion) ?? null;
         const motivo = motivoDe(dto.motivo, publicada);
         const nueva = await tx.calificacionEvaluacion.create({
           data: { evaluacionId, matriculaId, intentoId: intento.id, nota: notaFinal, retroalimentacion: retro, calificadoPorId: actor.id },
@@ -350,11 +366,13 @@ export class CalificacionesEvaluacionService {
       if (c.noRendida) throw conflicto('no-rendida', 'El estudiante está registrado como «No rendida».');
       const intentoCambia = c.intentoId !== intento.id;
       const notaCambia = Number(c.nota) !== notaFinal;
+      // `undefined` es «sin cambio»; solo `null` o texto vacío la borran.
+      const retro = dto.retroalimentacion === undefined ? c.retroalimentacion : (textoOpcional(dto.retroalimentacion) ?? null);
       const retroCambia = c.retroalimentacion !== retro;
       if (!intentoCambia && !notaCambia && !retroCambia) return;
       // D-198: cambiar el intento que cuenta lleva motivo; D-197: tras publicar, todo cambio también.
       const motivo = motivoDe(dto.motivo, publicada || intentoCambia);
-      const tipo: TipoCambioCalificacionEvaluacion = intentoCambia ? 'intento_cambiado' : retroCambia ? 'retroalimentacion' : 'nota_recalculada';
+      const tipo: TipoCambioCalificacionEvaluacion = intentoCambia ? 'intento_cambiado' : notaCambia ? 'nota_recalculada' : 'retroalimentacion';
       const antes = this.foto(c);
       await tx.calificacionEvaluacion.update({ where: { id: c.id }, data: { intentoId: intento.id, nota: notaFinal, retroalimentacion: retro, version: { increment: 1 }, calificadoPorId: actor.id } });
       await this.guardarVersion(tx, actor, c.id, c.version + 1, tipo, antes, { ...antes, intentoId: intento.id, intentoNumero: intento.numero, nota: notaFinal, retroalimentacion: retro }, motivo);
@@ -423,7 +441,10 @@ export class CalificacionesEvaluacionService {
         calificaciones: conteos.calificaciones,
       });
       if (bloqueo) throw this.errorDePublicacion(bloqueo, conteos);
-      await tx.evaluacion.update({ where: { id: evaluacionId }, data: { calificacionesPublicadasEn: ahora, calificacionesPublicadasPorId: actor.id } });
+      // Instante tomado ya con la evaluación bloqueada: toda revisión que haya terminado antes quedó antes de la publicación (`ahora` solo
+      // decide la disponibilidad).
+      const publicadasEn = new Date();
+      await tx.evaluacion.update({ where: { id: evaluacionId }, data: { calificacionesPublicadasEn: publicadasEn, calificacionesPublicadasPorId: actor.id } });
       await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.calificaciones_publicadas', recurso: 'evaluacion', recursoId: evaluacionId, valorNuevo: { calificaciones: conteos.calificaciones }, direccionIp: actor.direccionIp }, tx);
     }, OPCIONES_TX);
   }
@@ -622,7 +643,7 @@ export class CalificacionesEvaluacionService {
       .map((a) => a.id);
     if (!ids.length) return [];
     const evaluaciones = await this.prisma.evaluacion.findMany({
-      where: { asignaturaId: { in: ids }, estado: 'publicada', asignatura: { curso: { convocatoria: { estado: { not: 'cancelada' } } } } },
+      where: { asignaturaId: { in: ids }, estado: 'publicada', asignatura: { curso: { convocatoria: { estado: { notIn: ['cancelada', 'suspendida'] } } } } },
       select: {
         id: true,
         titulo: true,
@@ -636,13 +657,19 @@ export class CalificacionesEvaluacionService {
         calificaciones: { select: seleccionCalificacion },
       },
     });
+    // Una sola lectura de matrículas para todas las convocatorias (el estado visible depende del curso).
+    const convocatoriaIds = [...new Set(evaluaciones.map((e) => e.asignatura.curso.convocatoriaId))];
+    const todas = convocatoriaIds.length
+      ? await this.prisma.matricula.findMany({
+          where: { convocatoriaId: { in: convocatoriaIds }, estado: { in: ['vigente', 'finalizada'] } },
+          select: { id: true, convocatoriaId: true, estado: true, estudiante: { select: { nombres: true, apellidos: true, correo: true } } },
+        })
+      : [];
     const salida: EvaluacionPorRevisarVista[] = [];
     for (const e of evaluaciones) {
       const estado = e.asignatura.curso.convocatoria.estado;
-      const matriculas = await this.prisma.matricula.findMany({
-        where: { convocatoriaId: e.asignatura.curso.convocatoriaId, estado: matriculasVisibles(estadoDeCurso(estado)) },
-        select: { id: true, estudiante: { select: { nombres: true, apellidos: true, correo: true } } },
-      });
+      const visible = matriculasVisibles(estadoDeCurso(estado));
+      const matriculas = todas.filter((m) => m.convocatoriaId === e.asignatura.curso.convocatoriaId && m.estado === visible);
       const cerrada = disponibilidadEvaluacion(e, ahora) === 'cerrada';
       for (const x of this.estudiantes(matriculas, e.intentos, e.calificaciones, ahora)) {
         const finalizados = x.intentos.filter((i) => i.estado === 'finalizado');
@@ -877,9 +904,10 @@ export class CalificacionesEvaluacionService {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`calificacion-evaluacion:${evaluacionId}:${matriculaId}`}, 0))`;
   }
 
-  private async matriculaDelCurso(tx: Tx, convocatoriaId: string, matriculaId: string): Promise<void> {
-    const m = await tx.matricula.findFirst({ where: { id: matriculaId, convocatoriaId }, select: { id: true } });
-    if (!m) throw noEncontrado('El estudiante no existe.');
+  /** D-219: solo se califica a quien aparece (matrícula visible para el estado del curso); una retirada es un 404. */
+  private async matriculaDelCurso(tx: Tx, convocatoriaId: string, matriculaId: string, estado: EstadoConvocatoria, mensaje = 'El estudiante no existe.'): Promise<void> {
+    const m = await tx.matricula.findFirst({ where: { id: matriculaId, convocatoriaId, estado: matriculasVisibles(estadoDeCurso(estado)) }, select: { id: true } });
+    if (!m) throw noEncontrado(mensaje);
   }
 
   private foto(c: { intentoId: string | null; noRendida: boolean; nota: Prisma.Decimal; retroalimentacion: string | null; intento?: { numero: number } | null; archivos: { vigente: boolean; archivo: { id: string } }[] }): Foto {

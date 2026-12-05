@@ -14,6 +14,7 @@ import { BancoService } from './banco.service.js';
 import type { EvaluacionDto, PreguntaDto } from './dto.js';
 import { EvaluacionesService } from './evaluaciones.service.js';
 import { RendicionService } from './rendicion.service.js';
+import { MARGEN_BARRIDO_MS } from './reglas.js';
 
 /**
  * Evaluaciones en línea (§11, fase A) contra la base de datos local. Solo con PRUEBAS_BD=true:
@@ -745,10 +746,17 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     expect(await prisma.intentoEvaluacion.count({ where: { id: ia.intento.id, estado: 'en_curso' } })).toBe(1);
 
     // …pero el barrido (cierre automático) finaliza igual, sin tocar el intento ya enviado.
-    expect(await rendicion.cerrarVencidos(new Date())).toBe(0);
+    // Se barren solo los intentos de esta prueba (con el mismo margen del barrido): `cerrarVencidos` cerraría los de otras suites.
+    const barrer = async (ahora: Date, ids: string[]) => {
+      let n = 0;
+      for (const id of ids) if (await rendicion.cerrarSiVencido(id, ahora, MARGEN_BARRIDO_MS)) n += 1;
+      return n;
+    };
+    const propios = [ia, ib, ic].map((x) => x.intento.id);
+    expect(await barrer(new Date(), propios)).toBe(0);
     const reloj = new Date(Date.now() + 6 * MIN);
-    const cerrados = await rendicion.cerrarVencidos(reloj);
-    expect(cerrados).toBeGreaterThanOrEqual(2);
+    const cerrados = await barrer(reloj, propios);
+    expect(cerrados).toBe(2);
     const [da, db, dc] = await Promise.all([ia, ib, ic].map((x) => prisma.intentoEvaluacion.findUniqueOrThrow({ where: { id: x.intento.id } })));
     expect(da).toMatchObject({ estado: 'finalizado', origenFin: 'tiempo' });
     expect(da!.finalizadoEn!.getTime()).toBe(da!.limiteEn.getTime());
@@ -756,7 +764,7 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     expect(db!.finalizadoEn!.getTime()).toBeLessThan(db!.limiteEn.getTime());
     expect(dc).toMatchObject({ estado: 'finalizado', origenFin: 'tiempo', puntosObtenidos: expect.anything() });
     expect(Number(dc!.notaAutomatica)).toBe(0);
-    expect(await rendicion.cerrarVencidos(reloj)).toBe(0); // idempotente
+    expect(await barrer(reloj, propios)).toBe(0); // idempotente
 
     // Lo no respondido vale 0 y queda marcado: respuesta vacía con 0 puntos.
     const respuestas = await prisma.respuestaIntento.findMany({ where: { preguntaIntento: { intentoId: ic.intento.id } }, select: { opcionesElegidas: true, puntosObtenidos: true, correcta: true } });
@@ -771,10 +779,10 @@ describeBd('Evaluaciones en línea — PostgreSQL, servicios y concurrencia (bas
     const limite = (await prisma.intentoEvaluacion.findUniqueOrThrow({ where: { id: id.intento.id } })).limiteEn;
     const ev = await prisma.evaluacion.findUniqueOrThrow({ where: { id: corta.evaluacionId } });
     expect(limite.getTime()).toBe(ev.cierreVigente.getTime());
-    await rendicion.cerrarVencidos(new Date(limite.getTime() + 1));
-    // El barrido espera 5 s tras el límite (una escritura recibida antes del límite alcanza a confirmarse): aún sin cerrar.
+    await barrer(new Date(limite.getTime() + 1), [id.intento.id]);
+    // El barrido espera 35 s tras el límite (una escritura recibida antes del límite alcanza a confirmarse, ClamAV incluido): aún sin cerrar.
     expect(await prisma.intentoEvaluacion.findUniqueOrThrow({ where: { id: id.intento.id } })).toMatchObject({ estado: 'en_curso' });
-    await rendicion.cerrarVencidos(new Date(limite.getTime() + 5_000));
+    await barrer(new Date(limite.getTime() + MARGEN_BARRIDO_MS), [id.intento.id]);
     expect(await prisma.intentoEvaluacion.findUniqueOrThrow({ where: { id: id.intento.id } })).toMatchObject({ estado: 'finalizado', origenFin: 'cierre_general' });
   });
 

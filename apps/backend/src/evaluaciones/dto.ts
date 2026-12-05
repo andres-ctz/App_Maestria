@@ -230,7 +230,8 @@ export class RespuestaDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(20_000)
+  // Sin cota aquí: la longitud (en puntos de código, tras recortar) y su código `texto-demasiado-largo` los decide el servicio según el
+  // tipo de pregunta; el cuerpo de la petición ya está acotado por el límite de Express.
   texto?: string;
 }
 

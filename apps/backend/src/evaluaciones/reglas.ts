@@ -53,8 +53,11 @@ export function intentoVencido(limiteEn: Date, ahora: Date): boolean {
   return ahora.getTime() >= limiteEn.getTime();
 }
 
-/** El barrido solo cierra lo vencido hace al menos este margen: una escritura recibida antes del límite alcanza a confirmarse. */
-export const MARGEN_BARRIDO_MS = 5_000;
+/**
+ * El barrido solo cierra lo vencido hace al menos este margen: una escritura recibida antes del límite alcanza a confirmarse. Cubre el
+ * análisis de ClamAV de una subida de adjuntos (hasta 30 s, `archivos.service.ts`) más 5 s.
+ */
+export const MARGEN_BARRIDO_MS = 35_000;
 
 /** Por qué se cierra un intento vencido: llegó el cierre general, o se agotó su duración. */
 export function origenDeCierreAutomatico(limiteEn: Date, cierreVigente: Date): OrigenFin {

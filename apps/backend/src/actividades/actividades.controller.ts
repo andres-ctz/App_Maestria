@@ -112,12 +112,6 @@ export class TutorActividadesController {
 
   // ------------------------------------------------------------------ calificación (fase B, D-160…D-167)
 
-  /** «Entregas por revisar» (D-141): sin calificar o con un intento posterior al que cuenta. */
-  @Get('entregas-por-revisar')
-  porRevisar(@Req() s: SolicitudAutenticada) {
-    return this.calificaciones.porRevisar(s.usuario.id);
-  }
-
   @Put('entregas/:entregaId/calificacion')
   async calificar(@Req() s: SolicitudAutenticada, @Param('entregaId') entregaId: string, @Body() dto: CalificarDto) {
     return { calificacion: await this.calificaciones.calificar(actor(s), entregaId, dto) };

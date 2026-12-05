@@ -257,8 +257,9 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
 
   /** Revisa las dos abiertas de un intento con los puntos dados y confirma el intento: deja al estudiante calificado. */
   const calificarIntento = async (e: Escenario, est: Estudiante, r: { intentoId: string; pc: string; pl: string }, puntos: [number, number] = [4, 4], retroalimentacion?: string) => {
-    await calificaciones.puntuar(e.tutor, r.intentoId, r.pc, { puntos: puntos[0] });
-    await calificaciones.puntuar(e.tutor, r.intentoId, r.pl, { puntos: puntos[1] });
+    // Con motivo: alguna abierta puede haber quedado sin responder (D-223).
+    await calificaciones.puntuar(e.tutor, r.intentoId, r.pc, { puntos: puntos[0], motivo: 'Revisión de prueba' });
+    await calificaciones.puntuar(e.tutor, r.intentoId, r.pl, { puntos: puntos[1], motivo: 'Revisión de prueba' });
     return calificaciones.calificar(e.tutor, (await prisma.intentoEvaluacion.findUniqueOrThrow({ where: { id: r.intentoId }, select: { evaluacionId: true } })).evaluacionId, est.matriculaId, { intentoId: r.intentoId, retroalimentacion });
   };
 
@@ -749,6 +750,45 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     expect(lista.resumen).toMatchObject({ total: 2, calificada: 1, por_revisar: 1 });
   });
 
+  it('calificación: la retroalimentación omitida no se borra, un cambio doble queda en una versión y la matrícula retirada es un 404 (D-198, D-215, D-219)', async () => {
+    const e = await escenario(3);
+    const { evaluacionId } = await mixta(e, { intentosMaximos: 2 });
+    const [a, b, c] = e.estudiantes as [Estudiante, Estudiante, Estudiante];
+    const i1 = await rendir(a, evaluacionId, { unica: 'bien', corta: 'Quito', larga: 'Texto' });
+    const i2 = await rendir(a, evaluacionId, { unica: 'mal', corta: 'x', larga: 'y' });
+    await calificaciones.puntuar(e.tutor, i1.intentoId, i1.pc, { puntos: 4 });
+    await calificaciones.puntuar(e.tutor, i1.intentoId, i1.pl, { puntos: 4 });
+    await calificaciones.puntuar(e.tutor, i2.intentoId, i2.pc, { puntos: 1 });
+    await calificaciones.puntuar(e.tutor, i2.intentoId, i2.pl, { puntos: 1 });
+    const calificar = (intentoId: string, extra: { retroalimentacion?: string | null; motivo?: string } = {}) => calificaciones.calificar(e.tutor, evaluacionId, a.matriculaId, { intentoId, ...extra });
+    expect(await calificar(i1.intentoId, { retroalimentacion: 'Buen trabajo' })).toMatchObject({ retroalimentacion: 'Buen trabajo', version: 1 });
+    // Omitida (undefined) = sin cambio; solo null o vacío la borran.
+    expect(await calificar(i1.intentoId)).toMatchObject({ retroalimentacion: 'Buen trabajo', version: 1 });
+    expect(await calificar(i1.intentoId, { retroalimentacion: '' })).toMatchObject({ retroalimentacion: null, version: 2 });
+    await calificar(i1.intentoId, { retroalimentacion: 'Otra vez' });
+    expect(await calificar(i1.intentoId, { retroalimentacion: null })).toMatchObject({ retroalimentacion: null, version: 4 });
+    // Intento y retroalimentación a la vez: una versión del tipo principal con el detalle de ambos.
+    const doble = await calificar(i2.intentoId, { retroalimentacion: 'Segundo intento', motivo: 'Prefiero el segundo' });
+    expect(doble).toMatchObject({ retroalimentacion: 'Segundo intento', intentoNumero: 2, version: 5 });
+    expect(doble.historial[0]).toMatchObject({ tipo: 'intento_cambiado', detalle: expect.stringContaining('retroalimentación editada') });
+
+    // D-219: una matrícula retirada no se califica (404); lo ya escrito se conserva.
+    const rb = await rendir(b, evaluacionId, { unica: 'bien', corta: 'Quito', larga: 'Texto' });
+    await prisma.matricula.update({ where: { id: b.matriculaId }, data: { estado: 'retirada', retiradaEn: new Date(), motivoRetiro: 'Prueba', retiradaPorId: e.tutor.id } });
+    expect(await codigo(calificaciones.puntuar(e.tutor, rb.intentoId, rb.pc, { puntos: 1 }))).toBe('no-encontrado');
+    expect(await codigo(calificaciones.calificar(e.tutor, evaluacionId, b.matriculaId, { intentoId: rb.intentoId }))).toBe('no-encontrado');
+    await cerrar(evaluacionId);
+    expect(await codigo(calificaciones.registrarNoRendida(e.tutor, evaluacionId, { matriculaId: b.matriculaId }))).toBe('no-encontrado');
+    expect(await prisma.intentoEvaluacion.count({ where: { id: rb.intentoId } })).toBe(1);
+    expect(await calificaciones.registrarNoRendida(e.tutor, evaluacionId, { todos: true })).toEqual({ registradas: 1, omitidas: 1 }); // registra a c; omite a a (ya calificada); b ni aparece
+    expect(await prisma.calificacionEvaluacion.count({ where: { evaluacionId, matriculaId: { in: [b.matriculaId, c.matriculaId] } } })).toBe(1);
+
+    // «Por revisar» no incluye los cursos Suspendidos.
+    const enBandeja = async () => (await calificaciones.porRevisar(e.tutor.id)).filter((x) => x.evaluacionId === evaluacionId).length;
+    await poner(e, 'suspendida');
+    expect(await enBandeja()).toBe(0);
+  });
+
   // ------------------------------------------------------------------------------- No rendida
 
   it('No rendida: solo tras el cierre, a quien no tiene intentos; «todos» omite a quien ya rindió o ya tiene calificación (D-216)', async () => {
@@ -838,6 +878,8 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     if (rev.status === 'fulfilled') {
       const { actualizadoEn } = await prisma.puntuacionPregunta.findFirstOrThrow({ where: { preguntaIntentoId: ra.pc }, select: { actualizadoEn: true } });
       expect(actualizadoEn.getTime()).toBeLessThanOrEqual(publicadasEn.getTime());
+      // Entró antes de publicar (la publicación esperó su bloqueo y fija su instante después): sin motivo.
+      expect((await prisma.versionPuntuacionPregunta.findFirstOrThrow({ where: { puntuacion: { preguntaIntentoId: ra.pc } }, orderBy: { version: 'desc' }, select: { motivo: true } })).motivo).toBeNull();
     } else {
       expect((((rev.reason as ErrorHttp).getResponse()) as { error: string }).error).toBe('motivo-obligatorio');
       await calificaciones.puntuar(e.tutor, ra.intentoId, ra.pc, { puntos: 3, motivo: 'Revisión previa' });
@@ -924,6 +966,31 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     expect(await codigo(calificaciones.archivoDeRetroalimentacion(a.estudianteId, cal.id, archivoRetro.archivoId, { tipo: 'estudiante' }))).toBe('no-encontrado');
   });
 
+  it('con todo en «nunca»: al publicar, el estudiante ve la nota y los comentarios por pregunta, pero no los puntos por pregunta; dar puntos a una abierta sin responder exige motivo (D-221, D-222, D-223)', async () => {
+    const e = await escenario(1);
+    const { evaluacionId } = await mixta(e, { verRespuestas: 'nunca', verAciertos: 'nunca', verCorrectas: 'nunca' });
+    const [a] = e.estudiantes as [Estudiante];
+    const r = await rendir(a, evaluacionId, { unica: 'bien', corta: 'Quito', larga: null });
+    await calificaciones.puntuar(e.tutor, r.intentoId, r.pc, { puntos: 3, comentario: 'Comentario-visible' });
+    // La larga quedó sin responder (vale 0 sin revisión): darle puntos es un ajuste y exige motivo (D-223).
+    expect(await codigo(calificaciones.puntuar(e.tutor, r.intentoId, r.pl, { puntos: 1 }))).toBe('motivo-obligatorio');
+    const d = await calificaciones.puntuar(e.tutor, r.intentoId, r.pl, { puntos: 1, motivo: 'Respondió en la hoja de apoyo' });
+    expect(d.preguntas[2]).toMatchObject({ respondida: false, puntuacion: { puntos: 1 }, puntosEfectivos: 1 });
+    expect(d.preguntas[2]!.historial[0]).toMatchObject({ motivo: 'Respondió en la hoja de apoyo', puntosDespues: 1 });
+    await calificaciones.calificar(e.tutor, evaluacionId, a.matriculaId, { intentoId: r.intentoId });
+    await cerrar(evaluacionId);
+    await calificaciones.publicar(e.tutor, evaluacionId);
+
+    const v = (await rendicion.intento(a.estudianteId, r.intentoId)).intento;
+    expect(v.revision).toEqual({ respuestas: false, aciertos: false, correctas: false });
+    expect(v.resultado).toMatchObject({ puntosObtenidos: 6, puntosPosibles: 10, nota: 60 });
+    // Solo la pregunta comentada, con su comentario: sin respuesta, acierto, puntos ni respuesta modelo (D-221, D-222).
+    expect(v.preguntas.map((p) => p.id)).toEqual([r.pc]);
+    const pc = v.preguntas[0]!;
+    expect(pc.comentario).toBe('Comentario-visible');
+    for (const campo of ['puntosObtenidos', 'acerto', 'respuesta', 'respuestaModelo']) expect(pc).not.toHaveProperty(campo);
+  });
+
   it('estudiante: sus adjuntos se descargan durante el intento y, después, solo si la configuración deja ver sus respuestas (D-218)', async () => {
     const e = await escenario(1);
     const [a] = e.estudiantes as [Estudiante];
@@ -971,6 +1038,8 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     expect(quitado.archivos.map((x) => x.vigente)).toEqual([false, true, true, true, true]);
     expect(await codigo(calificaciones.quitarArchivo(e.tutor, cal.id, ultimo.archivos[0]!.archivoId, null))).toBe('no-encontrado');
     expect(quitado.historial.map((h) => h.tipo).slice(0, 2)).toEqual(['archivo_retirado', 'archivo_agregado']);
+    // La base no deja volver a poner vigente un archivo retirado.
+    await expect(prisma.$executeRaw`UPDATE archivos_retroalimentacion_evaluacion SET vigente = true, retirado_en = NULL WHERE calificacion_id = ${cal.id} AND archivo_id = ${ultimo.archivos[0]!.archivoId}`).rejects.toThrow();
     // Solo se aceptan los formatos de D-137.
     await expect(calificaciones.agregarArchivo(e.tutor, cal.id, { originalname: 'a.zip', mimetype: 'application/zip', size: 4, buffer: Buffer.from([0x50, 0x4b, 0x05, 0x06]) }, null)).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -1043,10 +1112,6 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     expect(susp.permisos.avisoSoloLectura).toContain('Suspendido');
     expect((await evaluaciones.detalleDeIntento(quien, r.intentoId)).permisos.revisar).toBe(false);
 
-    await poner(e, 'cerrada'); // Finalizado
-    expect((await calificaciones.puntuar(e.tutor, r.intentoId, r.pc, { puntos: 2 })).preguntas[1]!.puntuacion?.puntos).toBe(2);
-    expect((await calificaciones.deEvaluacion(quien, evaluacionId)).permisos.calificar).toBe(true);
-
     await poner(e, 'cancelada');
     expect(await codigo(calificaciones.puntuar(e.tutor, r.intentoId, r.pc, { puntos: 1 }))).toBe('no-encontrado');
     expect(await codigo(calificaciones.deEvaluacion(quien, evaluacionId))).toBe('no-encontrado');
@@ -1054,6 +1119,11 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     expect((await calificaciones.deEvaluacion({ tipo: 'gestion', programas: [base.programaId!] }, evaluacionId)).estudiantes).toHaveLength(2);
     // El estudiante, con el curso Cancelado, no ve su intento ni sube nada.
     expect(await codigo(rendicion.comprobarSubidaPrevia(a.estudianteId, r.intentoId, r.pc, new Date()))).toBe('no-encontrado');
+    // Finalizado: las matrículas visibles son las Finalizadas (D-094, D-100), que es lo que deja el cierre real del curso.
+    await prisma.matricula.updateMany({ where: { convocatoriaId: e.convocatoriaId }, data: { estado: 'finalizada', finalizadaEn: new Date() } });
+    await poner(e, 'cerrada');
+    expect((await calificaciones.puntuar(e.tutor, r.intentoId, r.pc, { puntos: 2 })).preguntas[1]!.puntuacion?.puntos).toBe(2);
+    expect((await calificaciones.deEvaluacion(quien, evaluacionId)).permisos.calificar).toBe(true);
   });
 
   it('lista de calificaciones: un curso con varios estudiantes responde completo, con sus conteos y estados', async () => {

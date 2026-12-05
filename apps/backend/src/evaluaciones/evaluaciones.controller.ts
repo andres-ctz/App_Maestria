@@ -229,7 +229,7 @@ export class TutorEvaluacionesController {
     return descarga(await this.calificaciones.archivoDeRetroalimentacion(s.usuario.id, calificacionId, archivoId, { tipo: 'tutor' }));
   }
 
-  /** D-216: bandeja «Por revisar» unificada: entregas de actividades (como `entregas-por-revisar`) y evaluaciones. */
+  /** D-216: bandeja «Por revisar» unificada: entregas de actividades y evaluaciones (D-220: reemplaza a `entregas-por-revisar`). */
   @Get('por-revisar')
   @Header(...SIN_CACHE)
   async porRevisar(@Req() s: SolicitudAutenticada) {
