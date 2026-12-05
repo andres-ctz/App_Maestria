@@ -10,7 +10,7 @@ import { ToneBadge } from "@/components/status/status-badge"
 import { ConfirmarCambio, type Confirmacion } from "@/components/institucional/comun"
 import { retirarPonderacionAction } from "@/lib/calificaciones/actions"
 import {
-  AVISO_CIERRE_SOLO_LECTURA,
+  avisoSoloLecturaCierre,
   AVISO_LIBERADOS,
   AVISO_SIN_PONDERAR,
   ETIQUETA_TIPO,
@@ -82,7 +82,7 @@ export function PlanAsignatura({
       {congelada && modo === "tutor" && (
         <Alert role="status">
           <Lock />
-          <AlertDescription>{AVISO_CIERRE_SOLO_LECTURA}</AlertDescription>
+          <AlertDescription>{avisoSoloLecturaCierre(calculo?.cierreVigente ?? null)}</AlertDescription>
         </Alert>
       )}
       {!permisos.ponderar && !congelada && (
@@ -160,7 +160,7 @@ export function PlanAsignatura({
 
       {plantilla && <DialogoPlantillaPlan key="plantilla" modo={modo} asignaturaId={asignatura.id} plantillas={vista.plantillasDisponibles} actualId={plan?.plantilla.id ?? null} onClose={() => setPlantilla(false)} />}
       {ponderando && plan && <DialogoPonderacion key={ponderando.tipo === "editar" ? ponderando.ponderacion.id : ponderando.elemento.id} asignaturaId={asignatura.id} categorias={plan.categorias} estado={ponderando} onClose={() => setPonderando(null)} />}
-      <CalificacionesProvisionales calculo={calculo} error={errorCalculo} modo={modo} />
+      <CalificacionesProvisionales calculo={calculo} error={errorCalculo} modo={modo} historial={historial} />
       <HistorialCierres historial={historial} error={errorHistorial} />
       <ConfirmarCambio confirmacion={confirmacion} onClose={() => setConfirmacion(null)} />
     </div>

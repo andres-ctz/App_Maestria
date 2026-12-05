@@ -16,13 +16,14 @@ import {
   textoPuntosApi,
   type CeldaCalculoApi,
   type EstudianteCalculoApi,
+  type HistorialCierresApi,
   type VistaCalculoApi,
 } from "@/lib/calificaciones/tipos"
 import { BloqueCierre } from "./bloque-cierre"
 import type { ModoPlan } from "./plan-asignatura"
 
 /** Calificaciones provisionales y condiciones de cierre (§12.3, §12.4, §12.9). El cierre lo hace el administrador (§12.5). */
-export function CalificacionesProvisionales({ calculo, error, modo }: { calculo: VistaCalculoApi | null; error?: string; modo: ModoPlan }) {
+export function CalificacionesProvisionales({ calculo, error, modo, historial = null }: { calculo: VistaCalculoApi | null; error?: string; modo: ModoPlan; historial?: HistorialCierresApi | null }) {
   return (
     <section aria-labelledby="titulo-provisionales" className="flex flex-col gap-4">
       <h2 id="titulo-provisionales" className="flex items-center gap-2 font-heading text-lg font-semibold">
@@ -45,7 +46,7 @@ export function CalificacionesProvisionales({ calculo, error, modo }: { calculo:
             </AlertDescription>
           </Alert>
           <TablaProvisional calculo={calculo} />
-          <CondicionesCierre calculo={calculo} modo={modo} />
+          <CondicionesCierre calculo={calculo} modo={modo} historial={historial} />
         </>
       )}
     </section>
@@ -166,7 +167,7 @@ function NotaFinal({ s, notaMinima }: { s: EstudianteCalculoApi; notaMinima: num
   )
 }
 
-function CondicionesCierre({ calculo, modo }: { calculo: VistaCalculoApi; modo: ModoPlan }) {
+function CondicionesCierre({ calculo, modo, historial }: { calculo: VistaCalculoApi; modo: ModoPlan; historial: HistorialCierresApi | null }) {
   const { puedeCerrar, motivos } = calculo.precondiciones
   return (
     <Card>
@@ -186,7 +187,7 @@ function CondicionesCierre({ calculo, modo }: { calculo: VistaCalculoApi; modo: 
         <CardDescription>{modo === "admin" ? "Al cerrar se congelan las calificaciones, las ponderaciones y los plazos de la asignatura." : "El cierre de la asignatura lo realiza la administración."}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {modo === "admin" && <BloqueCierre asignaturaId={calculo.asignatura.id} puedeCerrar={puedeCerrar} cierre={calculo.cierreVigente} />}
+        {modo === "admin" && <BloqueCierre asignaturaId={calculo.asignatura.id} puedeCerrar={puedeCerrar} cierre={calculo.cierreVigente} version={historial?.cierres.find((c) => c.id === calculo.cierreVigente?.id) ?? null} />}
         {motivos.length === 0 ? (
           <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">No hay condiciones pendientes.</p>
         ) : (

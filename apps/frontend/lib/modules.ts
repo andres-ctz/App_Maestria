@@ -102,7 +102,7 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Estado de cada postulación", "Carga y corrección de documentos", "Resultado de la admisión"] },
   { id: "estudiante-evaluaciones", ruta: "/estudiante/evaluaciones", titulo: "Evaluaciones", descripcion: "Evaluaciones disponibles en tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "11. Evaluaciones en línea",
     incluira: ["Evaluaciones disponibles y su ventana de fechas", "Rendición en línea con temporizador y revisión según la configuración de cada evaluación"] },
-  { id: "estudiante-calificaciones", ruta: "/estudiante/calificaciones", titulo: "Calificaciones", descripcion: "Calificaciones publicadas de tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "provisional", modulo: "12. Calificaciones y ponderaciones",
+  { id: "estudiante-calificaciones", ruta: "/estudiante/calificaciones", titulo: "Calificaciones", descripcion: "Calificaciones publicadas de tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "12. Calificaciones y ponderaciones",
     incluira: [TEXTO_ESCALA, "Calificaciones publicadas por asignatura", "Reporte final en PDF"] },
 
   // ---------------------------------------------------------------- transversales

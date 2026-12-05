@@ -13,6 +13,8 @@ import {
   cerrarCurso,
   cuerpoPlantilla,
   cuerpoReapertura,
+  publicarCierre,
+  publicarCurso,
   desactivarPlantilla,
   cuerpoEditarPonderacion,
   cuerpoPonderar,
@@ -24,6 +26,7 @@ import {
   reabrirCierre,
   validarMotivoReapertura,
   type LoteCierresApi,
+  type LotePublicacionesApi,
   type MotivoCierreApi,
   mensajeErrorPlantilla,
   ponderarElemento,
@@ -175,4 +178,28 @@ export async function reabrirCierreAction(asignaturaId: string, cierreId: string
   if (!r.ok) return { ok: false, mensaje: mensajeErrorCierre(r.error, r.mensaje) }
   revalidatePath(`/calificaciones/asignaturas/${asignaturaId}`)
   return { ok: true }
+}
+
+// ------------------------------------------------------------------ publicación (§12.6): solo el administrador; irreversible
+export type ResultadoLotePublicacion = { ok: true; lote: LotePublicacionesApi } | { ok: false; mensaje: string }
+
+export async function publicarCierreAction(asignaturaId: string, cierreId: string): Promise<ResultadoAccion> {
+  if (!idValido(asignaturaId) || !idValido(cierreId)) return { ok: false, mensaje: "El cierre no es válido. Actualiza la página." }
+  if (!(await esAdmin())) return { ok: false, mensaje: SIN_PERMISO }
+  const r = await publicarCierre(cierreId)
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorCierre(r.error, r.mensaje) }
+  revalidatePath(`/calificaciones/asignaturas/${asignaturaId}`)
+  revalidatePath("/estudiante/calificaciones")
+  return { ok: true }
+}
+
+export async function publicarCursoAction(cursoId: string): Promise<ResultadoLotePublicacion> {
+  if (!idValido(cursoId)) return { ok: false, mensaje: "El curso no es válido. Actualiza la página." }
+  if (!(await esAdmin())) return { ok: false, mensaje: SIN_PERMISO }
+  const r = await publicarCurso(cursoId)
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorCierre(r.error, r.mensaje) }
+  revalidatePath("/calificaciones")
+  revalidatePath(`/cursos/${cursoId}`)
+  revalidatePath("/estudiante/calificaciones")
+  return { ok: true, lote: r.datos }
 }

@@ -1,5 +1,6 @@
 /** Tipos, adaptadores, aritmética en centésimas, validación y mensajes de las plantillas institucionales de calificación (§12.1, D-262…D-263). Sin dependencias de servidor. */
 
+import type { EstadoCursoApi } from "@/lib/cursos/tipos"
 export const MAX_NOMBRE = 100
 export const MAX_CATEGORIAS = 20
 /** La suma exacta que exige activar una plantilla, en centésimas. */
@@ -773,6 +774,9 @@ export const cuerpoReapertura = (motivo: string): { motivo: string } => ({ motiv
 
 export const MENSAJE_ASIGNATURA_CERRADA = "Las calificaciones de esta asignatura están cerradas: no se pueden cambiar calificaciones, ponderaciones ni plazos. La administración puede reabrirlas."
 export const AVISO_CIERRE_SOLO_LECTURA = "Calificaciones cerradas por la administración: no se pueden cambiar calificaciones, ponderaciones ni plazos de esta asignatura."
+export const AVISO_PUBLICADO_SOLO_LECTURA = "Calificaciones publicadas por la administración: no se pueden cambiar calificaciones, ponderaciones ni plazos de esta asignatura."
+/** Texto según el estado del cierre vigente (cerrado o publicado) para el aviso de solo lectura. */
+export const avisoSoloLecturaCierre = (c: CierreVigenteApi | null) => (c?.estado === "publicado" ? AVISO_PUBLICADO_SOLO_LECTURA : AVISO_CIERRE_SOLO_LECTURA)
 
 const MENSAJES_CIERRE: Record<string, string> = {
   "sin-permiso": "Tu sesión no tiene permiso para cerrar ni reabrir calificaciones.",
@@ -781,6 +785,7 @@ const MENSAJES_CIERRE: Record<string, string> = {
   "ya-cerrada": "La asignatura ya está cerrada. Actualiza la página.",
   "asignatura-cerrada": MENSAJE_ASIGNATURA_CERRADA,
   "cierre-publicado": "El cierre ya está publicado: no se puede reabrir.",
+  "ya-publicado": "Las calificaciones de esta asignatura ya están publicadas. Actualiza la página.",
   "cierre-no-vigente": "Este cierre ya no está vigente (se reabrió antes). Actualiza la página.",
   "motivo-obligatorio": "El motivo de la reapertura es obligatorio.",
   "motivo-invalido": `El motivo debe tener entre ${MIN_MOTIVO} y ${MAX_MOTIVO} caracteres.`,
@@ -797,3 +802,124 @@ export function fechaCierre(iso: string | null): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? "—" : formatoFechaEc.format(d)
 }
+
+
+// =================================================================== Publicación y vista del estudiante (§12.6, §12.7, §8.3)
+export const MENSAJE_PUBLICACION_IRREVERSIBLE = "No se puede deshacer; los estudiantes verán su nota final."
+
+/** Con el cierre en estado «cerrado» el administrador puede publicar; publicada, ya no se reabre. */
+export const puedePublicar = (c: CierreVigenteApi | null) => c !== null && c.estado === "cerrado"
+
+export type ResultadoPublicacionAsignatura =
+  | { asignaturaId: string; asignatura: string; estado: "publicado"; numero: number | null }
+  | { asignaturaId: string; asignatura: string; estado: "no-publicado"; mensaje: string }
+export interface LotePublicacionesApi {
+  cursoId: string
+  curso: string
+  publicadas: number
+  noPublicadas: number
+  resultados: ResultadoPublicacionAsignatura[]
+}
+export function aLotePublicaciones(x: unknown): LotePublicacionesApi {
+  const d = registro(x)
+  const resultados = lista(d.resultados).map((r): ResultadoPublicacionAsignatura => {
+    const o = registro(r)
+    if (o.estado === "publicado") {
+      const n = registro(o.cierre).numero
+      return { asignaturaId: texto(o.asignaturaId), asignatura: texto(o.asignatura), estado: "publicado", numero: typeof n === "number" ? n : null }
+    }
+    return { asignaturaId: texto(o.asignaturaId), asignatura: texto(o.asignatura), estado: "no-publicado", mensaje: mensajeErrorCierre(texto(o.error), texto(o.mensaje)) }
+  })
+  return {
+    cursoId: texto(d.cursoId),
+    curso: texto(d.curso),
+    publicadas: typeof d.publicadas === "number" ? d.publicadas : resultados.filter((r) => r.estado === "publicado").length,
+    noPublicadas: typeof d.noPublicadas === "number" ? d.noPublicadas : resultados.filter((r) => r.estado === "no-publicado").length,
+    resultados,
+  }
+}
+
+export interface DetalleNotaEstudianteApi {
+  titulo: string
+  tipo: string
+  categoria: string
+  puntos: string | null
+  nota: string | null
+  aporte: string | null
+}
+export interface AsignaturaPublicadaApi {
+  asignaturaId: string
+  asignatura: string
+  numero: number
+  publicadoEn: string | null
+  notaFinal: string | null
+  aprobado: boolean | null
+  notaMinima: string
+  detalle: DetalleNotaEstudianteApi[]
+}
+export interface AsignaturaPendienteApi {
+  asignaturaId: string
+  asignatura: string
+  estado: string
+}
+export interface CursoCalificacionesApi {
+  id: string
+  nombre: string
+  estado: EstadoCursoApi
+  estadoEtiqueta: string
+  matriculaId: string
+  soloLectura: boolean
+  /** El promedio del curso no se calcula: depende de una decisión institucional pendiente (P2). */
+  promedioPendiente: boolean
+  asignaturas: AsignaturaPublicadaApi[]
+  pendientes: AsignaturaPendienteApi[]
+}
+export interface MisCalificacionesApi {
+  cursos: CursoCalificacionesApi[]
+}
+const ESTADOS_CURSO: EstadoCursoApi[] = ["en_preparacion", "en_curso", "finalizado", "suspendido", "cancelado"]
+export const TEXTO_PROMEDIO_PENDIENTE = "Promedio del curso: pendiente de definición institucional"
+export const TEXTO_PDF_PENDIENTE = "El reporte en PDF estará disponible más adelante."
+
+export function aMisCalificaciones(x: unknown): MisCalificacionesApi {
+  const d = registro(x)
+  return {
+    cursos: lista(d.cursos).map((c, i): CursoCalificacionesApi => {
+      const o = registro(c)
+      return {
+        id: texto(o.id, `curso-${i}`),
+        nombre: texto(o.nombre, "Curso"),
+        estado: ESTADOS_CURSO.includes(o.estado as EstadoCursoApi) ? (o.estado as EstadoCursoApi) : "en_curso",
+        estadoEtiqueta: texto(o.estadoEtiqueta, texto(o.estado)),
+        matriculaId: texto(o.matriculaId),
+        soloLectura: o.soloLectura === true,
+        // Sin cálculo alguno: aunque el servidor enviara un número, no se muestra (P2).
+        promedioPendiente: true,
+        asignaturas: lista(o.asignaturas).map((a, j): AsignaturaPublicadaApi => {
+          const k = registro(a)
+          const cierre = registro(k.cierre)
+          return {
+            asignaturaId: texto(k.asignaturaId, `asignatura-${j}`),
+            asignatura: texto(k.asignatura, "Asignatura"),
+            numero: num(cierre.numero, 1),
+            publicadoEn: fechaOnula(cierre.publicadoEn),
+            notaFinal: decimalONulo(k.notaFinal),
+            aprobado: typeof k.aprobado === "boolean" ? k.aprobado : null,
+            notaMinima: decimalONulo(k.notaMinima) ?? "70.00",
+            detalle: lista(k.detalle).map((e): DetalleNotaEstudianteApi => {
+              const m = registro(e)
+              return { titulo: texto(m.titulo, "Elemento"), tipo: texto(m.tipo), categoria: texto(m.categoria), puntos: decimalONulo(m.puntos), nota: decimalONulo(m.nota), aporte: decimalONulo(m.aporte) }
+            }),
+          }
+        }),
+        pendientes: lista(o.pendientes).map((p, j): AsignaturaPendienteApi => {
+          const k = registro(p)
+          return { asignaturaId: texto(k.asignaturaId, `pendiente-${j}`), asignatura: texto(k.asignatura, "Asignatura"), estado: texto(k.estado, "Pendiente de publicación") }
+        }),
+      }
+    }),
+  }
+}
+
+/** Etiqueta del tipo de elemento en el detalle («actividad» → «Actividad»). */
+export const etiquetaTipoDetalle = (t: string) => (t === "evaluacion" || t === "evaluación" ? "Evaluación" : t === "actividad" ? "Actividad" : t ? t.charAt(0).toUpperCase() + t.slice(1) : "—")

@@ -3,24 +3,34 @@
 import { useId, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Lock, LockOpen } from "lucide-react"
+import { Lock, LockOpen, Send } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
-import { cerrarAsignaturaAction, reabrirCierreAction } from "@/lib/calificaciones/actions"
-import { ETIQUETA_ESTADO_CIERRE, MAX_MOTIVO, fechaCierre, nombrePersona, validarMotivoReapertura, type CierreVigenteApi, type MotivoCierreApi } from "@/lib/calificaciones/tipos"
+import { cerrarAsignaturaAction, publicarCierreAction, reabrirCierreAction } from "@/lib/calificaciones/actions"
+import { ETIQUETA_ESTADO_CIERRE, MAX_MOTIVO, MENSAJE_PUBLICACION_IRREVERSIBLE, fechaCierre, nombrePersona, puedePublicar, validarMotivoReapertura, type CierreApi, type CierreVigenteApi, type MotivoCierreApi } from "@/lib/calificaciones/tipos"
 
 const ID_TITULO_CERRAR = "titulo-cerrar-calificaciones"
+const ID_TITULO_PUBLICAR = "titulo-publicar-calificaciones"
 const ID_TITULO_REABRIR = "titulo-reabrir-calificaciones"
 
 /** Cierre y reapertura de las calificaciones de la asignatura (§12.5). Solo el administrador; el backend vuelve a exigir el rol. */
-export function BloqueCierre({ asignaturaId, puedeCerrar, cierre }: { asignaturaId: string; puedeCerrar: boolean; cierre: CierreVigenteApi | null }) {
-  const [dialogo, setDialogo] = useState<"cerrar" | "reabrir" | null>(null)
+export function BloqueCierre({ asignaturaId, puedeCerrar, cierre, version = null }: { asignaturaId: string; puedeCerrar: boolean; cierre: CierreVigenteApi | null; version?: CierreApi | null }) {
+  const [dialogo, setDialogo] = useState<"cerrar" | "reabrir" | "publicar" | null>(null)
+  const publicado = cierre?.estado === "publicado"
   return (
     <div className="flex flex-col gap-3">
-      {cierre ? (
+      {cierre && publicado ? (
+        <Alert role="status">
+          <Send />
+          <AlertTitle>
+            {version?.publicadoEn ? `Publicadas el ${fechaCierre(version.publicadoEn)} por ${nombrePersona(version.publicadoPor)}` : `Publicadas (versión ${cierre.numero})`}
+          </AlertTitle>
+          <AlertDescription>Los estudiantes ya ven su nota final. Una versión publicada no se reabre; las calificaciones, las ponderaciones y los plazos siguen congelados.</AlertDescription>
+        </Alert>
+      ) : cierre ? (
         <Alert role="status">
           <Lock />
           <AlertTitle>
@@ -32,12 +42,20 @@ export function BloqueCierre({ asignaturaId, puedeCerrar, cierre }: { asignatura
         </Alert>
       ) : null}
       {cierre ? (
-        cierre.permisos.reabrir && (
-          <Button variant="outline" className="min-h-11 self-start" onClick={() => setDialogo("reabrir")}>
-            <LockOpen data-icon="inline-start" />
-            Reabrir
-          </Button>
-        )
+        <div className="flex flex-wrap gap-2">
+          {puedePublicar(cierre) && (
+            <Button className="min-h-11" onClick={() => setDialogo("publicar")}>
+              <Send data-icon="inline-start" />
+              Publicar calificaciones
+            </Button>
+          )}
+          {cierre.permisos.reabrir && !publicado && (
+            <Button variant="outline" className="min-h-11" onClick={() => setDialogo("reabrir")}>
+              <LockOpen data-icon="inline-start" />
+              Reabrir
+            </Button>
+          )}
+        </div>
       ) : (
         <Button className="min-h-11 self-start" disabled={!puedeCerrar} aria-describedby={puedeCerrar ? undefined : "ayuda-cerrar"} onClick={() => setDialogo("cerrar")}>
           <Lock data-icon="inline-start" />
@@ -50,6 +68,7 @@ export function BloqueCierre({ asignaturaId, puedeCerrar, cierre }: { asignatura
         </p>
       )}
       {dialogo === "cerrar" && <DialogoCerrar asignaturaId={asignaturaId} onClose={() => setDialogo(null)} />}
+      {dialogo === "publicar" && cierre && <DialogoPublicar asignaturaId={asignaturaId} cierre={cierre} onClose={() => setDialogo(null)} />}
       {dialogo === "reabrir" && cierre && <DialogoReabrir asignaturaId={asignaturaId} cierre={cierre} onClose={() => setDialogo(null)} />}
     </div>
   )
@@ -109,6 +128,50 @@ function DialogoCerrar({ asignaturaId, onClose }: { asignaturaId: string; onClos
           <DialogClose render={<Button type="button" variant="outline" className="min-h-11" disabled={pendiente} />}>Cancelar</DialogClose>
           <Button type="button" className="min-h-11" disabled={pendiente} onClick={confirmar}>
             {pendiente ? "Cerrando…" : "Cerrar calificaciones"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function DialogoPublicar({ asignaturaId, cierre, onClose }: { asignaturaId: string; cierre: CierreVigenteApi; onClose: () => void }) {
+  const router = useRouter()
+  const [error, setError] = useState<string | null>(null)
+  const [pendiente, startTransition] = useTransition()
+
+  function confirmar() {
+    setError(null)
+    startTransition(async () => {
+      const r = await publicarCierreAction(asignaturaId, cierre.id)
+      if (r.ok) {
+        toast.success("Calificaciones publicadas")
+        onClose()
+        router.refresh()
+      } else setError(r.mensaje)
+    })
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !pendiente && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" initialFocus={() => document.getElementById(ID_TITULO_PUBLICAR) ?? true}>
+        <DialogHeader>
+          <DialogTitle id={ID_TITULO_PUBLICAR} tabIndex={-1} className="outline-none">
+            ¿Publicar las calificaciones de la versión {cierre.numero}?
+          </DialogTitle>
+          <DialogDescription>{MENSAJE_PUBLICACION_IRREVERSIBLE} Una versión publicada ya no se puede reabrir.</DialogDescription>
+        </DialogHeader>
+        <div aria-live="polite">
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" className="min-h-11" disabled={pendiente} />}>Cancelar</DialogClose>
+          <Button type="button" className="min-h-11" disabled={pendiente} onClick={confirmar}>
+            {pendiente ? "Publicando…" : "Publicar calificaciones"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,5 +1,5 @@
 import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
-import { aHistorialCierres, aLoteCierres, aPlantilla, aPlantillas, aVistaCalculo, aVistaPlan, type CuerpoEditarPonderacion, type CuerpoPonderar, type CuerpoPlantilla, type PlantillaApi, type PlantillasApi, type VistaPlanApi } from "@/lib/calificaciones/tipos"
+import { aHistorialCierres, aLoteCierres, aLotePublicaciones, aMisCalificaciones, aPlantilla, aPlantillas, aVistaCalculo, aVistaPlan, type CuerpoEditarPonderacion, type CuerpoPonderar, type CuerpoPlantilla, type PlantillaApi, type PlantillasApi, type VistaPlanApi } from "@/lib/calificaciones/tipos"
 
 export * from "@/lib/calificaciones/tipos"
 
@@ -42,3 +42,8 @@ export const verCierresDeTutor = (asignaturaId: string) => conAdaptador(llamarAp
 export const cerrarAsignatura = (asignaturaId: string) => enviarApi<unknown>(`/admin/asignaturas/${id(asignaturaId)}/cierres`, "POST", {})
 export const cerrarCurso = (cursoId: string) => conAdaptador(enviarApi<unknown>(`/admin/cursos/${id(cursoId)}/cierres`, "POST", {}), aLoteCierres)
 export const reabrirCierre = (cierreId: string, datos: { motivo: string }) => enviarApi<unknown>(`/admin/cierres/${id(cierreId)}/reabrir`, "POST", datos)
+
+// ------------------------------------------------------------------ publicación (§12.6): solo el administrador; el estudiante consulta lo publicado
+export const publicarCierre = (cierreId: string) => enviarApi<unknown>(`/admin/cierres/${id(cierreId)}/publicar`, "POST", {})
+export const publicarCurso = (cursoId: string) => conAdaptador(enviarApi<unknown>(`/admin/cursos/${id(cursoId)}/publicaciones`, "POST", {}), aLotePublicaciones)
+export const listarMisCalificaciones = () => conAdaptador(llamarApi<unknown>("/mi-curso/calificaciones"), aMisCalificaciones)
