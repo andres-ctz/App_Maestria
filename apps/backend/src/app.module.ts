@@ -4,6 +4,7 @@ import Joi from 'joi';
 import { ActividadesModule } from './actividades/actividades.module.js';
 import { AdmisionesModule } from './admisiones/admisiones.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CalificacionesModule } from './calificaciones/calificaciones.module.js';
 import { ConvocatoriasModule } from './convocatorias/convocatorias.module.js';
 import { CursosModule } from './cursos/cursos.module.js';
 import { EvaluacionesModule } from './evaluaciones/evaluaciones.module.js';
@@ -55,6 +56,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     GruposModule,
     ActividadesModule,
     EvaluacionesModule,
+    CalificacionesModule,
   ],
 })
 export class AppModule {}

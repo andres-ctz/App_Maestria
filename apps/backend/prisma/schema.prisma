@@ -130,6 +130,7 @@ model Usuario {
   calificacionesEvaluacion    CalificacionEvaluacion[]             @relation("calificacionEvaluacionPor")
   versionesCalifEvaluacion    VersionCalificacionEvaluacion[]      @relation("versionCalificacionEvaluacionPor")
   retroEvaluacionAgregada     ArchivoRetroalimentacionEvaluacion[] @relation("retroalimentacionEvaluacionAgregadaPor")
+  plantillasCalificacion      PlantillaCalificacion[]              @relation("plantillaCalificacionCreadaPor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -2002,4 +2003,43 @@ model ArchivoRetroalimentacionEvaluacion {
   @@index([calificacionId, vigente])
   @@index([agregadoPorId])
   @@map("archivos_retroalimentacion_evaluacion")
+}
+
+enum EstadoPlantillaCalificacion {
+  activa
+  inactiva
+
+  @@map("estado_plantilla_calificacion")
+}
+
+/// Plantilla institucional de calificación (§12.1): categorías con puntos que suman 100 para poder activarla. `version` sube con cada edición (D-263: los planes copiarán las categorías).
+model PlantillaCalificacion {
+  id            String                      @id @default(cuid())
+  nombre        String
+  estado        EstadoPlantillaCalificacion @default(inactiva)
+  version       Int                         @default(1)
+  creadoPorId   String                      @map("creado_por_id")
+  creadoEn      DateTime                    @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime                    @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  creadoPor  Usuario            @relation("plantillaCalificacionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  categorias CategoriaPlantilla[]
+
+  @@index([estado])
+  @@map("plantillas_calificacion")
+}
+
+/// Categoría de una plantilla: nombre único por plantilla (sin distinguir mayúsculas) y puntos (0,01 a 100,00).
+model CategoriaPlantilla {
+  id          String   @id @default(cuid())
+  plantillaId String   @map("plantilla_id")
+  nombre      String
+  puntos      Decimal  @db.Decimal(5, 2)
+  orden       Int      @default(0)
+  creadoEn    DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  plantilla PlantillaCalificacion @relation(fields: [plantillaId], references: [id], onDelete: Cascade)
+
+  @@index([plantillaId, orden])
+  @@map("categorias_plantilla")
 }
