@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { ArchivosService, type ArchivoPreparado, type ArchivoRecibido } from '../archivos/archivos.service.js';
 import { FORMATOS_ENTREGA } from '../archivos/validacion.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { asignaturaCongelada } from '../calificaciones/congelada.js';
 import { instanteEnZona } from '../comun/zona-horaria.js';
 import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
@@ -396,6 +397,8 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       if (!a) throw noEncontrado('La asignatura no existe.');
       await this.comprobarGestion(tx, actor.id, asignaturaId, a.curso.convocatoriaId);
       if (datos.conjuntoId) await this.exigirConjuntoUsable(tx, datos.conjuntoId, asignaturaId);
+      // D-274: con la asignatura congelada tampoco se crean actividades.
+      await asignaturaCongelada(tx, asignaturaId);
       const creada = await this.conConjuntoValido(() =>
         tx.actividad.create({ data: { asignaturaId, ...datos, vencimientoVigente: datos.fechaVencimiento, creadoPorId: actor.id }, select: { id: true } }),
       );
@@ -525,6 +528,8 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       if ((await tx.cambioDisponibilidadActividad.count({ where: { actividadId } })) > 0) {
         throw conflicto('actividad-con-historial', 'La actividad estuvo publicada: no se borra para conservar el historial.');
       }
+      // D-277: una actividad con ponderación (vigente o retirada) no se borra.
+      if ((await tx.ponderacion.count({ where: { actividadId } })) > 0) throw conflicto('elemento-ponderado', 'La actividad tiene ponderación en el plan de calificación: no se borra.');
       const adjuntos = await tx.archivoActividad.findMany({ where: { actividadId }, select: { archivoId: true } });
       try {
         await tx.archivoActividad.deleteMany({ where: { actividadId } });
@@ -684,6 +689,8 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       throw error;
     }
     await tx.$queryRaw`SELECT id FROM actividades WHERE id = ${actividadId} FOR UPDATE`;
+    // D-274: con la asignatura congelada no se edita, publica, retira ni borra (después del bloqueo de la actividad, como en congelada.ts).
+    await asignaturaCongelada(tx, previo.asignaturaId);
     const actividad = await tx.actividad.findUnique({
       where: { id: actividadId },
       select: { id: true, asignaturaId: true, titulo: true, descripcion: true, instrucciones: true, fechaPublicacion: true, fechaVencimiento: true, vencimientoVigente: true, intentosMaximos: true, modalidad: true, conjuntoId: true, estado: true, version: true },

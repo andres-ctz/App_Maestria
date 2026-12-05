@@ -122,9 +122,10 @@ export class PlanesCalificacionService {
       const plan = await tx.planCalificacion.findUnique({ where: { asignaturaId }, select: { id: true } });
       if (!plan) throw conflicto('sin-plan', 'Elige primero una plantilla de calificación para la asignatura.');
       await bloquearPlan(tx, plan.id);
+      // Orden de bloqueos (congelada.ts): el elemento (evaluación FOR SHARE) antes que la asignatura.
+      const elemento = await elementoDeAsignatura(tx, asignaturaId, dto.actividadId, dto.evaluacionId);
       await asignaturaCongelada(tx, asignaturaId);
       const categoria = await categoriaDelPlan(tx, plan.id, dto.categoriaPlanId);
-      const elemento = await elementoDeAsignatura(tx, asignaturaId, dto.actividadId, dto.evaluacionId);
       if (elemento.invalidada) throw conflicto('elemento-invalidado', 'Una evaluación invalidada no se pondera.');
       const ya = await tx.ponderacion.count({ where: { retiradaEn: null, ...(dto.actividadId ? { actividadId: dto.actividadId } : { evaluacionId: dto.evaluacionId }) } });
       if (ya > 0) throw conflicto('elemento-ya-ponderado', 'Ese elemento ya tiene una ponderación vigente: edítala o retírala.');

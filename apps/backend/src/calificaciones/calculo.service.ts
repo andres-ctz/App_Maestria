@@ -224,7 +224,13 @@ export class CalculoCalificacionesService {
             {
               OR: [
                 { estado: 'pendiente' },
-                { estado: 'aprobada', alcance: 'seleccionados', nuevaFecha: { gt: ahora }, destinatarios: { some: { matricula: { estado: { in: [...ESTADOS_MATRICULA] } } } } },
+                {
+                  estado: 'aprobada',
+                  alcance: 'seleccionados',
+                  nuevaFecha: { gt: ahora },
+                  // M1: también los plazos concedidos a un grupo (no archivado).
+                  destinatarios: { some: { OR: [{ matriculaId: { not: null }, matricula: { estado: { in: [...ESTADOS_MATRICULA] } } }, { grupoId: { not: null }, grupo: { archivadoEn: null } }] } },
+                },
               ],
             },
           ],

@@ -2,8 +2,9 @@ import { ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { notaMinimaPara } from '../comun/calificacion.js';
 import { tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
+import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
-import { Prisma } from '../generated/prisma/client.js';
+import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CalculoCalificacionesService } from './calculo.service.js';
@@ -41,17 +42,22 @@ export class CierresCalificacionService {
   // ------------------------------------------------------------------ cerrar
 
   /** Cierra una asignatura: recalcula con las precondiciones y guarda la versión y la nota final de cada matrícula. */
-  async cerrar(actor: Actor, asignaturaId: string, ahora: Date = new Date()) {
+  async cerrar(actor: Actor, asignaturaId: string, ahoraEntrada?: Date) {
     const admin: Quien = { tipo: 'admin' };
     return this.prisma.$transaction(async (tx) => {
-      await bloquear(tx, asignaturaId);
+      const { convocatoriaId } = await bloquear(tx, asignaturaId);
+      const ahora = ahoraEntrada ?? new Date(); // M3: se toma después de los bloqueos
       const vigente = await tx.cierreCalificacion.findFirst({ where: { asignaturaId, estado: { in: [...ESTADOS_VIGENTES] } }, select: { numero: true } });
       if (vigente) throw conflicto('ya-cerrada', `La asignatura ya tiene un cierre vigente (versión ${vigente.numero}): reábrelo para cerrar de nuevo.`);
 
+      // M7: las matrículas que cuentan no cambian de estado mientras se calcula y se guarda (orden por id: sin ciclos entre cierres).
+      await tx.$queryRaw`SELECT id FROM matriculas WHERE convocatoria_id = ${convocatoriaId} AND estado IN ('vigente', 'finalizada') ORDER BY id FOR SHARE`;
       const vista = await this.calculo.calcular(tx, admin, asignaturaId, ahora);
       if (!vista.precondiciones.puedeCerrar) {
         throw new ConflictException({ error: 'no-se-puede-cerrar', mensaje: 'La asignatura no cumple las condiciones de cierre.', motivos: vista.precondiciones.motivos });
       }
+      // D-276: sin estudiantes vigentes ni finalizados no hay nada que cerrar.
+      if (!vista.estudiantes.length) throw conflicto('sin-estudiantes', 'La asignatura no tiene estudiantes vigentes ni finalizados: no hay calificaciones que cerrar.');
       const sinNota = vista.estudiantes.filter((e) => e.notaProvisional === null);
       if (sinNota.length) {
         throw new ConflictException({
@@ -110,7 +116,7 @@ export class CierresCalificacionService {
   }
 
   /** D-262: intenta cerrar cada asignatura del curso, cada una en su transacción; devuelve por asignatura «cerrado» o sus motivos. */
-  async cerrarCurso(actor: Actor, cursoId: string, ahora: Date = new Date()) {
+  async cerrarCurso(actor: Actor, cursoId: string, ahora?: Date) {
     const curso = await this.prisma.curso.findUnique({ where: { id: cursoId }, select: { id: true, nombre: true, asignaturas: { orderBy: [{ orden: 'asc' }, { nombre: 'asc' }], select: { id: true, nombre: true } } } });
     if (!curso) throw noEncontrado('El curso no existe.');
     const resultados: Array<{ asignaturaId: string; asignatura: string } & (
@@ -140,11 +146,12 @@ export class CierresCalificacionService {
     return this.prisma.$transaction(async (tx) => {
       const previo = await tx.cierreCalificacion.findUnique({ where: { id: cierreId }, select: { asignaturaId: true } });
       if (!previo) throw noEncontrado('El cierre no existe.');
-      await bloquear(tx, previo.asignaturaId);
+      const { estado } = await bloquear(tx, previo.asignaturaId);
       await tx.$queryRaw`SELECT id FROM cierres_calificacion WHERE id = ${cierreId} FOR UPDATE`;
       const c = await tx.cierreCalificacion.findUniqueOrThrow({ where: { id: cierreId }, select: { estado: true, numero: true } });
       if (c.estado === 'publicado') throw conflicto('cierre-publicado', 'Un cierre publicado no se reabre.');
       if (c.estado !== 'cerrado') throw conflicto('cierre-no-vigente', 'Ese cierre ya fue reabierto.');
+      exigirCursoAdmite(estado, 'reabrir');
       await tx.cierreCalificacion.update({ where: { id: cierreId }, data: { estado: 'reabierto', reabiertoPorId: actor.id, reabiertoEn: new Date(), motivoReapertura: motivo } });
       await this.auditoria.registrar(
         {
@@ -184,11 +191,12 @@ export class CierresCalificacionService {
   }
 
   private async publicarEn(tx: Tx, actor: Actor, cierreId: string, asignaturaId: string) {
-    await bloquear(tx, asignaturaId);
+    const { estado } = await bloquear(tx, asignaturaId);
     await tx.$queryRaw`SELECT id FROM cierres_calificacion WHERE id = ${cierreId} FOR UPDATE`;
     const c = await tx.cierreCalificacion.findUniqueOrThrow({ where: { id: cierreId }, select: { estado: true, numero: true, asignatura: { select: { nombre: true } }, _count: { select: { resultados: true } } } });
     if (c.estado === 'publicado') throw conflicto('ya-publicado', 'Ese cierre ya está publicado.');
     if (c.estado !== 'cerrado') throw conflicto('cierre-no-vigente', 'Ese cierre fue reabierto: ya no es el vigente y no se publica.');
+    exigirCursoAdmite(estado, 'publicar');
     await tx.cierreCalificacion.update({ where: { id: cierreId }, data: { estado: 'publicado', publicadoPorId: actor.id, publicadoEn: new Date() } });
     await this.auditoria.registrar(
       {
@@ -241,13 +249,22 @@ export class CierresCalificacionService {
   }
 }
 
-/** Convocatoria FOR SHARE → plan FOR UPDATE → asignatura FOR NO KEY UPDATE (la asignatura debe existir). */
-async function bloquear(tx: Tx, asignaturaId: string): Promise<void> {
+/** D-275: publicar y reabrir exigen el curso En curso o Finalizado. */
+function exigirCursoAdmite(estado: EstadoConvocatoria, accion: 'publicar' | 'reabrir'): void {
+  const curso = estadoDeCurso(estado);
+  if (curso !== 'en_curso' && curso !== 'finalizado') {
+    throw conflicto('curso-no-admite', `Con el curso en estado «${ETIQUETA_ESTADO_CURSO[curso]}» no se puede ${accion} el cierre: solo En curso o Finalizado.`);
+  }
+}
+
+/** Convocatoria FOR SHARE → plan FOR UPDATE → asignatura FOR NO KEY UPDATE (la asignatura debe existir). Devuelve la convocatoria y su estado. */
+async function bloquear(tx: Tx, asignaturaId: string): Promise<{ convocatoriaId: string; estado: EstadoConvocatoria }> {
   const a = await tx.asignatura.findUnique({ where: { id: asignaturaId }, select: { curso: { select: { convocatoriaId: true } } } });
   if (!a) throw noEncontrado(MENSAJE_ASIGNATURA);
-  await leerEstadoBloqueando(tx, a.curso.convocatoriaId);
+  const estado = await leerEstadoBloqueando(tx, a.curso.convocatoriaId);
   await tx.$queryRaw`SELECT id FROM planes_calificacion WHERE asignatura_id = ${asignaturaId} FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM asignaturas WHERE id = ${asignaturaId} FOR NO KEY UPDATE`;
+  return { convocatoriaId: a.curso.convocatoriaId, estado };
 }
 
 function vistaCierre(c: CierreLeido, puedeReabrir = true) {

@@ -79,6 +79,6 @@ export class RetirarPonderacionDto {
 export class ReabrirCierreDto {
   @IsOptional()
   @IsString()
-  @MaxLength(5000)
+  @MaxLength(2000)
   motivo?: string;
 }

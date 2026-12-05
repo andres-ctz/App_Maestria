@@ -14,6 +14,7 @@ import { TutoresService } from '../cursos/tutores.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CalculoCalificacionesService } from './calculo.service.js';
+import { ActividadesService } from '../actividades/actividades.service.js';
 import { PlazosService } from '../actividades/plazos.service.js';
 import { CalificacionesService } from '../actividades/calificaciones.service.js';
 import { CalificacionesEvaluacionService } from '../evaluaciones/calificaciones.service.js';
@@ -43,6 +44,7 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
   let mis: MisCalificacionesService;
   let califActividades: CalificacionesService;
   let evaluacionesSrv: EvaluacionesService;
+  let actividadesSrv: ActividadesService;
   let califEvaluaciones: CalificacionesEvaluacionService;
   let plazosActividades: PlazosService;
   let plazosEvaluaciones: PlazosEvaluacionService;
@@ -173,8 +175,9 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
   };
   /** Nota de una evaluación: intento finalizado y calificación que cuenta. */
   const calificarEvaluacion = async (e: Escenario, evaluacionId: string, matriculaId: string, estudianteId: string, nota: number) => {
+    const fin = new Date(Date.now() - 3 * DIA); // el mismo instante en el límite y en el fin (la base exige finalizado <= límite)
     const intento = await prisma.intentoEvaluacion.create({
-      data: { evaluacionId, matriculaId, estudianteId, numero: 1, iniciadoEn: new Date(Date.now() - 4 * DIA), limiteEn: new Date(Date.now() - 3 * DIA), estado: 'finalizado', finalizadoEn: new Date(Date.now() - 3 * DIA), origenFin: 'estudiante', puntosPosibles: 10, puntosObtenidos: 9, notaAutomatica: nota },
+      data: { evaluacionId, matriculaId, estudianteId, numero: 1, iniciadoEn: new Date(Date.now() - 4 * DIA), limiteEn: fin, estado: 'finalizado', finalizadoEn: fin, origenFin: 'estudiante', puntosPosibles: 10, puntosObtenidos: 9, notaAutomatica: nota },
       select: { id: true },
     });
     await prisma.calificacionEvaluacion.create({ data: { evaluacionId, matriculaId, intentoId: intento.id, nota, calificadoPorId: e.tutor.id } });
@@ -214,6 +217,7 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
     mis = new MisCalificacionesService(prisma);
     califActividades = new CalificacionesService(prisma, auditoria, archivos);
     evaluacionesSrv = new EvaluacionesService(prisma, auditoria);
+    actividadesSrv = new ActividadesService(prisma, auditoria, archivos);
     califEvaluaciones = new CalificacionesEvaluacionService(prisma, auditoria, archivos, evaluacionesSrv);
     plazosEvaluaciones = new PlazosEvaluacionService(prisma, auditoria);
     plazosActividades = new PlazosService(prisma, auditoria, plazosEvaluaciones);
@@ -269,6 +273,8 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
           await tx.evaluacion.deleteMany({ where: { id: { in: evaluacionesIds } } });
           await tx.versionActividad.deleteMany({ where: { actividadId: { in: actividadesIds } } });
           await tx.actividad.deleteMany({ where: { id: { in: actividadesIds } } });
+          await tx.grupo.deleteMany({ where: { conjunto: { asignaturaId: { in: asignaturasIds } } } });
+          await tx.conjuntoGrupos.deleteMany({ where: { asignaturaId: { in: asignaturasIds } } });
         }),
       );
       await paso(() => prisma.plantillaCalificacion.deleteMany({ where: { id: { in: plantillasCreadas } } }));
@@ -564,6 +570,280 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
       expect(fin[0]!.asignaturas[0]).toMatchObject({ notaFinal: '84.40' });
       await prisma.matricula.update({ where: { id: b!.matriculaId }, data: { estado: 'retirada', motivoRetiro: 'Retiro de prueba', retiradaEn: new Date(), retiradaPorId: admin.id } });
       expect(await delCurso(b!.estudianteId, b!.matriculaId)).toEqual([]);
+    });
+  });
+
+  describe('ajustes de la revisión (D-274…D-277)', () => {
+    const FECHA_PASADA = '2026-12-01T08:00';
+    const pdf = (): { originalname: string; mimetype: string; size: number; buffer: Buffer } => {
+      const buffer = Buffer.from(`%PDF-1.4\n% ${randomBytes(8).toString('hex')}\n%%EOF`);
+      return { originalname: 'retro.pdf', mimetype: 'application/pdf', size: buffer.length, buffer };
+    };
+    const dtoActividad = () => ({ titulo: `Borrador ${++contador}`, descripcion: 'Descripción', instrucciones: 'Instrucciones', fechaPublicacion: FECHA_PASADA, fechaVencimiento: FECHA_FUTURA, intentosMaximos: 1, modalidad: 'individual' as const });
+    const dtoEvaluacion = () => ({ titulo: `Examen borrador ${++contador}`, instrucciones: 'Instrucciones', fechaPublicacion: FECHA_PASADA, fechaApertura: '2026-12-02T08:00', fechaCierre: FECHA_FUTURA, duracionMinutos: 30, intentosMaximos: 1, navegacion: 'libre' as const });
+    const abiertaAct = (e: Escenario) =>
+      prisma.actividad.create({
+        data: { asignaturaId: e.asignaturaId, titulo: `Abierta ${++contador}`, fechaPublicacion: new Date(Date.now() - 10 * DIA), fechaVencimiento: new Date(Date.now() + DIA), vencimientoVigente: new Date(Date.now() + DIA), intentosMaximos: 1, modalidad: 'individual', creadoPorId: e.tutor.id, estado: 'publicada' },
+        select: { id: true },
+      });
+    const abiertaEv = (e: Escenario) =>
+      prisma.evaluacion.create({
+        data: { asignaturaId: e.asignaturaId, titulo: `Abierta ${++contador}`, fechaPublicacion: new Date(Date.now() - 6 * DIA), fechaApertura: new Date(Date.now() - 5 * DIA), fechaCierre: new Date(Date.now() + DIA), cierreVigente: new Date(Date.now() + DIA), duracionMinutos: 30, intentosMaximos: 1, creadoPorId: e.tutor.id, estado: 'publicada' },
+        select: { id: true },
+      });
+
+    it('con el cierre vigente se bloquean TODOS los puntos de entrada enganchados (D-166, D-274)', async () => {
+      const { e, act, ev } = await listaParaCerrar();
+      const [a] = e.estudiantes;
+      const entrega = await prisma.entrega.findFirstOrThrow({ where: { actividadId: act.id, matriculaId: a!.matriculaId }, include: { intentos: { select: { id: true } } } });
+      const intentoEv = await prisma.intentoEvaluacion.findFirstOrThrow({ where: { evaluacionId: ev.id, matriculaId: a!.matriculaId }, select: { id: true } });
+      const califEv = await prisma.calificacionEvaluacion.findFirstOrThrow({ where: { evaluacionId: ev.id, matriculaId: a!.matriculaId }, select: { id: true } });
+      // elementos sin ponderar para lo que necesita un borrador, una publicada o una solicitud pendiente
+      const act2 = await abiertaAct(e);
+      const ev2 = await abiertaEv(e);
+      const borradorAct = await actividadesSrv.crear(e.tutor, e.asignaturaId, dtoActividad());
+      const borradorEv = await evaluacionesSrv.crear(e.tutor, e.asignaturaId, dtoEvaluacion());
+      const pedido = { tipo: 'extension' as const, alcance: 'seleccionados' as const, matriculaIds: [a!.matriculaId], nuevaFecha: FECHA_FUTURA, motivo: 'Motivo de prueba' };
+      const solAct = (await plazosActividades.solicitar(e.tutor, act2.id, pedido)).solicitud.id;
+      const solEv = (await plazosEvaluaciones.solicitar(e.tutor, ev2.id, pedido)).solicitud.id;
+      const plantilla2 = await plantillas.crear(admin, { nombre: `Otra plantilla ${sufijo} ${++contador}`, categorias: [{ nombre: 'Única', puntos: 100 }] });
+      plantillasCreadas.push(plantilla2.id);
+      await plantillas.activar(admin, plantilla2.id);
+      const categoriaId = (await planes.ver(tutor(e), e.asignaturaId)).plan!.categorias[0]!.id;
+      const ponderacionId = (await planes.ver(tutor(e), e.asignaturaId)).plan!.categorias[0]!.ponderaciones[0]!.id;
+      const cierre = await cierres.cerrar(admin, e.asignaturaId);
+
+      const entradas: Record<string, () => Promise<unknown>> = {
+        // actividades: calificaciones
+        calificarActividad: () => califActividades.calificar(e.tutor, entrega.id, { intentoId: entrega.intentos[0]!.id, nota: 55, motivo: 'Corrección' }),
+        penalizar: () => califActividades.penalizar(e.tutor, entrega.id, { puntos: 5, motivo: 'Entrega tardía' }),
+        ajustar: () => califActividades.ajustar(e.tutor, entrega.id, a!.matriculaId, { nota: 50, justificacion: 'Ajuste individual' }),
+        sinEntrega: () => califActividades.registrarSinEntrega(e.tutor, act2.id, { todos: true }),
+        publicarActividad: () => califActividades.publicar(e.tutor, act.id),
+        quitarArchivoActividad: () => califActividades.quitarArchivo(e.tutor, entrega.id, 'no-existe', 'Motivo de prueba'),
+        // evaluaciones: calificaciones
+        calificarEvaluacion: () => califEvaluaciones.calificar(e.tutor, ev.id, a!.matriculaId, { intentoId: intentoEv.id, nota: 55, motivo: 'Corrección' }),
+        puntuar: () => califEvaluaciones.puntuar(e.tutor, intentoEv.id, 'no-existe', { puntos: 1, motivo: 'Corrección' }),
+        noRendida: () => califEvaluaciones.registrarNoRendida(e.tutor, ev2.id, { todos: true }),
+        publicarEvaluacion: () => califEvaluaciones.publicar(e.tutor, ev.id),
+        agregarArchivoEvaluacion: () => califEvaluaciones.agregarArchivo(e.tutor, califEv.id, pdf(), 'Motivo de prueba'),
+        quitarArchivoEvaluacion: () => califEvaluaciones.quitarArchivo(e.tutor, califEv.id, 'no-existe', 'Motivo de prueba'),
+        sustituta: () => evaluacionesSrv.crear(e.tutor, e.asignaturaId, { ...dtoEvaluacion(), sustituyeAId: ev.id }),
+        invalidar: () => evaluacionesSrv.invalidar(e.tutor, ev.id, 'Error en el enunciado'),
+        actualizarVersion: () => evaluacionesSrv.actualizarVersion(e.tutor, borradorEv.id, 'no-existe'),
+        // plazos
+        solicitarActividad: () => plazosActividades.solicitar(e.tutor, act2.id, pedido),
+        aprobarActividad: () => plazosActividades.aprobar(admin, undefined, solAct, {}),
+        rechazarActividad: () => plazosActividades.rechazar(admin, undefined, solAct, { motivo: 'Motivo de prueba' }),
+        concederActividad: () => plazosActividades.conceder(admin, undefined, act2.id, pedido),
+        solicitarEvaluacion: () => plazosEvaluaciones.solicitar(e.tutor, ev2.id, pedido),
+        aprobarEvaluacion: () => plazosEvaluaciones.aprobar(admin, undefined, solEv, {}),
+        rechazarEvaluacion: () => plazosEvaluaciones.rechazar(admin, undefined, solEv, { motivo: 'Motivo de prueba' }),
+        concederEvaluacion: () => plazosEvaluaciones.conceder(admin, undefined, ev2.id, pedido),
+        // plan
+        crearPonderacion: () => planes.crearPonderacion(e.tutor, e.asignaturaId, { categoriaPlanId: categoriaId, actividadId: act2.id, puntos: 1 }),
+        editarPonderacion: () => planes.editarPonderacion(e.tutor, ponderacionId, { puntos: 50, motivo: 'Motivo de prueba' }),
+        retirarPonderacion: () => planes.retirarPonderacion(e.tutor, ponderacionId, 'Motivo de prueba'),
+        asignarPlantilla: () => planes.asignarPlantilla(e.tutor, tutor(e), e.asignaturaId, plantilla2.id),
+        // D-274: actividades y evaluaciones de la asignatura
+        crearActividad: () => actividadesSrv.crear(e.tutor, e.asignaturaId, dtoActividad()),
+        editarActividad: () => actividadesSrv.editar(e.tutor, borradorAct.id, { ...dtoActividad(), motivo: 'Motivo de prueba' }),
+        publicarActividadEntrega: () => actividadesSrv.publicar(e.tutor, borradorAct.id),
+        retirarActividad: () => actividadesSrv.retirarPublicacion(e.tutor, act2.id, 'Motivo de prueba'),
+        borrarActividad: () => actividadesSrv.borrar(e.tutor, borradorAct.id),
+        crearEvaluacion: () => evaluacionesSrv.crear(e.tutor, e.asignaturaId, dtoEvaluacion()),
+        editarEvaluacion: () => evaluacionesSrv.editar(e.tutor, borradorEv.id, { ...dtoEvaluacion(), motivo: 'Motivo de prueba' }),
+        publicarEvaluacionEntrega: () => evaluacionesSrv.publicar(e.tutor, borradorEv.id),
+        retirarEvaluacion: () => evaluacionesSrv.retirarPublicacion(e.tutor, ev2.id, 'Motivo de prueba'),
+        borrarEvaluacion: () => evaluacionesSrv.borrar(e.tutor, borradorEv.id),
+      };
+      const resultado: Array<[string, string | undefined]> = [];
+      for (const [nombre, accion] of Object.entries(entradas)) resultado.push([nombre, await codigo(accion())]);
+      expect(resultado).toEqual(Object.keys(entradas).map((n) => [n, 'asignatura-cerrada']));
+      expect(await prisma.actividad.count({ where: { id: borradorAct.id } })).toBe(1);
+      expect(await prisma.evaluacion.count({ where: { id: borradorEv.id } })).toBe(1);
+
+      // al reabrir se vuelve a poder crear y borrar
+      await cierres.reabrir(admin, cierre.id, 'Revisión por reclamo');
+      await actividadesSrv.borrar(e.tutor, borradorAct.id);
+      await evaluacionesSrv.borrar(e.tutor, borradorEv.id);
+      expect(await prisma.actividad.count({ where: { id: borradorAct.id } })).toBe(0);
+    });
+
+    it('cerrar y calificar a la vez: la nota queda en el cierre o la escritura recibe 409', async () => {
+      const { e, act } = await listaParaCerrar();
+      const [a] = e.estudiantes;
+      const entrega = await prisma.entrega.findFirstOrThrow({ where: { actividadId: act.id, matriculaId: a!.matriculaId }, include: { intentos: { select: { id: true } } } });
+      const [cierre, escritura] = await Promise.allSettled([
+        cierres.cerrar(admin, e.asignaturaId),
+        califActividades.calificar(e.tutor, entrega.id, { intentoId: entrega.intentos[0]!.id, nota: 55, motivo: 'Corrección simultánea' }),
+      ]);
+      expect(cierre.status).toBe('fulfilled');
+      const v = (cierre as PromiseFulfilledResult<Awaited<ReturnType<typeof cierres.cerrar>>>).value;
+      const mia = v.resultados.find((r) => r.matriculaId === a!.matriculaId)!;
+      if (escritura.status === 'fulfilled') {
+        expect(mia.notaFinal).toBe('69.10'); // 0,6 × 55 + 0,4 × 90,25: la nota nueva entró antes del cierre
+      } else {
+        expect(escritura.reason).toBeInstanceOf(ConflictException);
+        expect((escritura.reason as ConflictException).getResponse()).toMatchObject({ error: 'asignatura-cerrada' });
+        expect(mia.notaFinal).toBe('84.40');
+      }
+      const enBd = await prisma.calificacion.findFirstOrThrow({ where: { entregaId: entrega.id }, select: { nota: true } });
+      expect(Number(enBd.nota)).toBe(escritura.status === 'fulfilled' ? 55 : 80.5);
+    });
+
+    it('una actividad o evaluación con ponderación (vigente o retirada) no se borra (D-277)', async () => {
+      const e = await escenario();
+      const p = await plantillas.crear(admin, { nombre: `Plantilla borrar ${sufijo} ${++contador}`, categorias: [{ nombre: 'Todo', puntos: 100 }] });
+      plantillasCreadas.push(p.id);
+      await plantillas.activar(admin, p.id);
+      const { plan } = await planes.asignarPlantilla(e.tutor, tutor(e), e.asignaturaId, p.id);
+      const categoriaPlanId = plan!.categorias[0]!.id;
+      const act = await actividadesSrv.crear(e.tutor, e.asignaturaId, dtoActividad());
+      const ev = await evaluacionesSrv.crear(e.tutor, e.asignaturaId, dtoEvaluacion());
+      const pa = await planes.crearPonderacion(e.tutor, e.asignaturaId, { categoriaPlanId, actividadId: act.id, puntos: 40 });
+      const pe = await planes.crearPonderacion(e.tutor, e.asignaturaId, { categoriaPlanId, evaluacionId: ev.id, puntos: 40 });
+      expect(await codigo(actividadesSrv.borrar(e.tutor, act.id))).toBe('elemento-ponderado');
+      expect(await codigo(evaluacionesSrv.borrar(e.tutor, ev.id))).toBe('elemento-ponderado');
+      // retirada sigue siendo historial
+      await planes.retirarPonderacion(e.tutor, pa.ponderacionId, undefined);
+      await planes.retirarPonderacion(e.tutor, pe.ponderacionId, undefined);
+      expect(await codigo(actividadesSrv.borrar(e.tutor, act.id))).toBe('elemento-ponderado');
+      expect(await codigo(evaluacionesSrv.borrar(e.tutor, ev.id))).toBe('elemento-ponderado');
+      expect(await prisma.actividad.count({ where: { id: act.id } })).toBe(1);
+      expect(await prisma.evaluacion.count({ where: { id: ev.id } })).toBe(1);
+    });
+
+    it('publicar y reabrir exigen el curso En curso o Finalizado (D-275)', async () => {
+      const { e } = await listaParaCerrar();
+      const v = await cierres.cerrar(admin, e.asignaturaId);
+      await prisma.convocatoria.update({ where: { id: e.convocatoriaId }, data: { estado: 'suspendida', estadoAnterior: 'en_curso' } });
+      expect(await codigo(cierres.publicar(admin, v.id))).toBe('curso-no-admite');
+      expect(await codigo(cierres.reabrir(admin, v.id, 'Revisión por reclamo'))).toBe('curso-no-admite');
+      expect(await prisma.cierreCalificacion.findUniqueOrThrow({ where: { id: v.id } })).toMatchObject({ estado: 'cerrado' });
+      // Finalizado sí lo admite
+      await prisma.convocatoria.update({ where: { id: e.convocatoriaId }, data: { estado: 'cerrada', estadoAnterior: null, cerradaEn: new Date() } });
+      expect((await cierres.publicar(admin, v.id)).estado).toBe('publicado');
+    });
+
+    it('sin estudiantes vigentes ni finalizados no se cierra (D-276)', async () => {
+      const { e, act, ev } = await conPlan(0);
+      await publicar('actividad', act.id, e);
+      await publicar('evaluacion', ev.id, e);
+      expect(await codigo(cierres.cerrar(admin, e.asignaturaId))).toBe('sin-estudiantes');
+      expect(await prisma.cierreCalificacion.count({ where: { asignaturaId: e.asignaturaId } })).toBe(0);
+    });
+
+    it('un plazo concedido a un grupo cuenta en «plazos-pendientes» mientras el grupo no esté archivado', async () => {
+      const e = await escenario();
+      const p = await plantillas.crear(admin, { nombre: `Plantilla grupal ${sufijo} ${++contador}`, categorias: [{ nombre: 'Todo', puntos: 100 }] });
+      plantillasCreadas.push(p.id);
+      await plantillas.activar(admin, p.id);
+      const { plan } = await planes.asignarPlantilla(e.tutor, tutor(e), e.asignaturaId, p.id);
+      const conjunto = await prisma.conjuntoGrupos.create({ data: { asignaturaId: e.asignaturaId, nombre: 'Conjunto de plazos', modo: 'manual', creadoPorId: e.tutor.id }, select: { id: true } });
+      const grupo = await prisma.grupo.create({ data: { conjuntoId: conjunto.id, nombre: 'Grupo 1', capacidadMaxima: 5 }, select: { id: true } });
+      const act = await prisma.actividad.create({
+        data: { asignaturaId: e.asignaturaId, titulo: `Grupal ${++contador}`, fechaPublicacion: new Date(Date.now() - 10 * DIA), fechaVencimiento: new Date(Date.now() - 2 * DIA), vencimientoVigente: new Date(Date.now() - 2 * DIA), intentosMaximos: 1, modalidad: 'grupal', conjuntoId: conjunto.id, creadoPorId: e.tutor.id, estado: 'publicada' },
+        select: { id: true },
+      });
+      await planes.crearPonderacion(e.tutor, e.asignaturaId, { categoriaPlanId: plan!.categorias[0]!.id, actividadId: act.id, puntos: 100 });
+      const solicitud = await prisma.solicitudPlazo.create({
+        data: { actividadId: act.id, tipo: 'extension', alcance: 'seleccionados', nuevaFecha: new Date(Date.now() + 5 * DIA), motivo: 'Motivo de prueba', solicitadoPorId: e.tutor.id},
+        select: { id: true },
+      });
+      await prisma.destinatarioPlazo.create({ data: { solicitudId: solicitud.id, actividadId: act.id, modalidad: 'grupal', grupoId: grupo.id, conjuntoId: conjunto.id } });
+      await prisma.solicitudPlazo.update({ where: { id: solicitud.id }, data: { estado: 'aprobada', resueltoPorId: admin.id, resueltoEn: new Date() } });
+      const motivos = async () => (await servicio.ver({ tipo: 'admin' }, e.asignaturaId)).precondiciones.motivos.map((m) => m.codigo);
+      expect(await motivos()).toContain('plazos-pendientes');
+      await prisma.grupo.update({ where: { id: grupo.id }, data: { archivadoEn: new Date(), archivadoPorId: admin.id } });
+      expect(await motivos()).not.toContain('plazos-pendientes');
+    });
+
+    it('el tutor con alcance parcial solo ve las asignaturas que tiene asignadas (dos asignaturas del mismo curso)', async () => {
+      const { e } = await listaParaCerrar();
+      const { cursoId } = await prisma.asignatura.findUniqueOrThrow({ where: { id: e.asignaturaId }, select: { cursoId: true } });
+      const otra = await prisma.asignatura.create({ data: { cursoId, nombre: 'Sin asignar al tutor', orden: 7 }, select: { id: true } });
+      await cierres.cerrar(admin, e.asignaturaId);
+      expect((await cierres.historial(tutor(e), e.asignaturaId)).cierres).toHaveLength(1);
+      await expect(cierres.historial(tutor(e), otra.id)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(servicio.ver(tutor(e), otra.id)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(planes.ver(tutor(e), otra.id)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(planes.crearPonderacion(e.tutor, otra.id, { categoriaPlanId: 'x', actividadId: 'y', puntos: 1 })).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('publicar el curso con una asignatura reabierta publica solo la cerrada', async () => {
+      const { e } = await listaParaCerrar();
+      const { cursoId } = await prisma.asignatura.findUniqueOrThrow({ where: { id: e.asignaturaId }, select: { cursoId: true } });
+      const b = await prisma.asignatura.create({ data: { cursoId, nombre: 'Segunda', orden: 6 }, select: { id: true } });
+      await tutoresSrv.asignar(admin, cursoId, { tutorId: e.tutor.id, asignaturaId: b.id });
+      const p = await plantillas.crear(admin, { nombre: `Plantilla segunda ${sufijo} ${++contador}`, categorias: [{ nombre: 'Tareas', puntos: 60 }, { nombre: 'Examen', puntos: 40 }] });
+      plantillasCreadas.push(p.id);
+      await plantillas.activar(admin, p.id);
+      const { plan } = await planes.asignarPlantilla(e.tutor, tutor(e), b.id, p.id);
+      const cat = (n: string) => plan!.categorias.find((c) => c.nombre === n)!.id;
+      const actB = await actividad({ ...e, asignaturaId: b.id });
+      const evB = await evaluacion({ ...e, asignaturaId: b.id });
+      await planes.crearPonderacion(e.tutor, b.id, { categoriaPlanId: cat('Tareas'), actividadId: actB.id, puntos: 60 });
+      await planes.crearPonderacion(e.tutor, b.id, { categoriaPlanId: cat('Examen'), evaluacionId: evB.id, puntos: 40 });
+      for (const m of e.estudiantes) {
+        await calificarActividad(e, actB.id, m.matriculaId, m.estudianteId, 75);
+        await calificarEvaluacion(e, evB.id, m.matriculaId, m.estudianteId, 85);
+      }
+      await publicar('actividad', actB.id, e);
+      await publicar('evaluacion', evB.id, e);
+      await cierres.cerrar(admin, e.asignaturaId);
+      const cierreB = await cierres.cerrar(admin, b.id);
+      await cierres.reabrir(admin, cierreB.id, 'Revisión por reclamo');
+      const lote = await cierres.publicarCurso(admin, cursoId);
+      expect(lote).toMatchObject({ publicadas: 1, noPublicadas: 1 });
+      const porId = new Map(lote.resultados.map((r) => [r.asignaturaId, r]));
+      expect(porId.get(e.asignaturaId)).toMatchObject({ estado: 'publicado' });
+      expect(porId.get(b.id)).toMatchObject({ estado: 'no-publicado', error: 'cierre-no-vigente' });
+      expect(await prisma.cierreCalificacion.findUniqueOrThrow({ where: { id: cierreB.id } })).toMatchObject({ estado: 'reabierto' });
+    });
+
+    it('cambiar de plantilla audita plan.plantilla_asignada con el valor anterior', async () => {
+      const e = await escenario();
+      const crearPlantilla = async (nombre: string) => {
+        const p = await plantillas.crear(admin, { nombre: `${nombre} ${sufijo} ${++contador}`, categorias: [{ nombre: 'Única', puntos: 100 }] });
+        plantillasCreadas.push(p.id);
+        await plantillas.activar(admin, p.id);
+        return p;
+      };
+      const p1 = await crearPlantilla('Primera');
+      const p2 = await crearPlantilla('Segunda');
+      const { plan } = await planes.asignarPlantilla(e.tutor, tutor(e), e.asignaturaId, p1.id);
+      await planes.asignarPlantilla(e.tutor, tutor(e), e.asignaturaId, p2.id);
+      const registros = await prisma.auditoria.findMany({ where: { accion: 'plan.plantilla_asignada', recursoId: plan!.id }, orderBy: { creadoEn: 'asc' } });
+      expect(registros).toHaveLength(2);
+      expect(registros[0]!.valorAnterior).toBeNull();
+      expect(registros[1]!.valorAnterior).toMatchObject({ plantillaId: p1.id, version: 1 });
+      expect(registros[1]!.valorNuevo).toMatchObject({ plantillaId: p2.id, asignaturaId: e.asignaturaId });
+    });
+
+    it('la base impide un resultado incoherente con la nota mínima y ponderar en una categoría reemplazada', async () => {
+      const { e } = await listaParaCerrar();
+      const v = await cierres.cerrar(admin, e.asignaturaId);
+      const [a] = e.estudiantes;
+      // la nota de la primera persona es 84,40 (aprobada): marcarla como reprobada es incoherente
+      await expect(
+        prisma.$executeRaw`INSERT INTO resultados_cierre (id, cierre_id, matricula_id, nota_final, aprobado, detalle) VALUES (${`r${sufijo}`}, ${v.id}, ${a!.matriculaId}, 84.40, false, '{}'::jsonb)`,
+      ).rejects.toThrow(/nota mínima|resultado-incoherente/);
+
+      const e2 = await escenario();
+      const crear = async (nombre: string) => {
+        const p = await plantillas.crear(admin, { nombre: `${nombre} ${sufijo} ${++contador}`, categorias: [{ nombre: 'Única', puntos: 100 }] });
+        plantillasCreadas.push(p.id);
+        await plantillas.activar(admin, p.id);
+        return p;
+      };
+      const { plan } = await planes.asignarPlantilla(e2.tutor, tutor(e2), e2.asignaturaId, (await crear('Antes')).id);
+      const vieja = plan!.categorias[0]!.id;
+      await planes.asignarPlantilla(e2.tutor, tutor(e2), e2.asignaturaId, (await crear('Después')).id);
+      const act = await actividad(e2);
+      await expect(
+        prisma.ponderacion.create({ data: { planId: plan!.id, categoriaPlanId: vieja, actividadId: act.id, puntos: 10, creadoPorId: e2.tutor.id } }),
+      ).rejects.toThrow(/categoría ya no pertenece|categoria-reemplazada/);
     });
   });
 

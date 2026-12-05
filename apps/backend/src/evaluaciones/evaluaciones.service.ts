@@ -659,6 +659,9 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         if (!previa) throw solicitudIncorrecta('sustituta-invalida', 'La evaluación que se sustituye no existe en esta asignatura.');
         if (!previa.invalidadaEn) throw conflicto('evaluacion-no-invalidada', 'Solo se sustituye una evaluación invalidada.');
         if (previa.sustituidaPor) throw conflicto('ya-tiene-sustituta', 'La evaluación invalidada ya tiene una sustituta.');
+      } else {
+        // D-274: con la asignatura congelada tampoco se crean evaluaciones.
+        await asignaturaCongelada(tx, asignaturaId);
       }
       const creada = await tx.evaluacion.create({ data: { asignaturaId, ...datos, cierreVigente: datos.fechaCierre, creadoPorId: actor.id, sustituyeAId }, select: { id: true } });
       const despues = foto({ ...datos, estado: 'borrador' }, SIN_ESTRUCTURA);
@@ -923,10 +926,17 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       if ((await tx.cambioDisponibilidadEvaluacion.count({ where: { evaluacionId } })) > 0 || (await tx.intentoEvaluacion.count({ where: { evaluacionId } })) > 0) {
         throw conflicto('evaluacion-con-historial', 'La evaluación estuvo publicada: no se borra para conservar el historial.');
       }
-      await tx.preguntaEvaluacion.deleteMany({ where: { evaluacionId } });
-      await tx.grupoAzarEvaluacion.deleteMany({ where: { evaluacionId } });
-      await tx.versionEvaluacion.deleteMany({ where: { evaluacionId } });
-      await tx.evaluacion.delete({ where: { id: evaluacionId } });
+      // D-277: una evaluación con ponderación (vigente o retirada) no se borra.
+      if ((await tx.ponderacion.count({ where: { evaluacionId } })) > 0) throw conflicto('elemento-ponderado', 'La evaluación tiene ponderación en el plan de calificación: no se borra.');
+      try {
+        await tx.preguntaEvaluacion.deleteMany({ where: { evaluacionId } });
+        await tx.grupoAzarEvaluacion.deleteMany({ where: { evaluacionId } });
+        await tx.versionEvaluacion.deleteMany({ where: { evaluacionId } });
+        await tx.evaluacion.delete({ where: { id: evaluacionId } });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw conflicto('elemento-ponderado', 'La evaluación tiene ponderación en el plan de calificación: no se borra.');
+        throw error;
+      }
       await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.borrada', recurso: 'evaluacion', recursoId: evaluacionId, valorAnterior: foto(evaluacion, preguntas), direccionIp: actor.direccionIp }, tx);
       return evaluacion.asignaturaId;
     }, OPCIONES_TX);
