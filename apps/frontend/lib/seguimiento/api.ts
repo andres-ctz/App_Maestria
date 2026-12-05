@@ -1,5 +1,5 @@
 import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
-import { aDetalleSeguimiento, aListaSeguimiento, aMiSeguimiento, consultaFiltros, type CursoMiSeguimientoApi, type DetalleSeguimientoApi, type FiltrosGestion, type FiltrosTutor, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
+import { aDetalleSeguimiento, aListaSeguimiento, aMiSeguimiento, aResumenGestion, consultaFiltros, type CursoMiSeguimientoApi, type DetalleSeguimientoApi, type FiltrosGestion, type FiltrosTutor, type FilaSeguimientoApi, type ResumenGestionApi } from "@/lib/seguimiento/tipos"
 
 export * from "@/lib/seguimiento/tipos"
 
@@ -38,6 +38,14 @@ export async function idUsuarioBackend(): Promise<string | null> {
 const GESTION = "/gestion/seguimiento"
 export const listarSeguimientoGestion = (f: FiltrosGestion = {}): Promise<ResultadoApi<FilaSeguimientoApi[]>> => conAdaptador(llamarApi<unknown>(`${GESTION}/estudiantes${consultaFiltros(f)}`), aListaSeguimiento)
 export const verSeguimientoGestion = (matriculaId: string) => detalle(llamarApi<unknown>(`${GESTION}/matriculas/${id(matriculaId)}`))
+
+/** Conteos del panel de gestión (admin todo; coordinador sus programas). */
+export async function resumenSeguimientoGestion(): Promise<ResultadoApi<ResumenGestionApi>> {
+  const x = await llamarApi<unknown>(`${GESTION}/resumen`)
+  if (!x.ok) return x
+  const v = aResumenGestion(x.datos)
+  return v ? { ok: true, datos: v } : { ok: false, estado: 502, error: "respuesta-invalida", mensaje: "La respuesta del servidor no es válida." }
+}
 
 // ------------------------------------------------------------------ estudiante
 export const listarMiSeguimiento = (): Promise<ResultadoApi<CursoMiSeguimientoApi[]>> => conAdaptador(llamarApi<unknown>("/mi-seguimiento"), aMiSeguimiento)

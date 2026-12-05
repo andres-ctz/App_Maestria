@@ -26,7 +26,6 @@ import {
 } from "lucide-react"
 import { puedeAcceder } from "@/lib/access"
 import { RUTAS } from "@/lib/modules"
-import { entregas, estudiantes } from "@/lib/mock-data"
 import type { Role, Usuario } from "@/lib/types"
 
 export interface NavItem {
@@ -105,15 +104,6 @@ export const ESTRUCTURA_NAVEGACION: Record<Role, { label: string; ids: string[] 
 
 export const IDS_CUENTA_COMUN = ["notificaciones", "perfil"]
 
-function insignia(id: string, cuenta: Usuario): string | undefined {
-  if (id === "tutor-por-revisar") {
-    const suyos = new Set(estudiantes.filter((e) => e.tutorId === cuenta.id).map((e) => e.id))
-    const n = entregas.filter((e) => suyos.has(e.estudianteId) && e.estado === "pendiente").length
-    return n > 0 ? String(n) : undefined
-  }
-  return undefined
-}
-
 /** Construye el menú de un rol para una cuenta. Solo incluye rutas a las que realmente puede entrar. */
 export function construirNavegacion(rol: Role, cuenta: Usuario): NavSection[] {
   const secciones = [...ESTRUCTURA_NAVEGACION[rol], { label: "Mi cuenta", ids: IDS_CUENTA_COMUN }]
@@ -123,7 +113,7 @@ export function construirNavegacion(rol: Role, cuenta: Usuario): NavSection[] {
       items: s.ids.flatMap((id): NavItem[] => {
         const ruta = RUTAS.find((r) => r.id === id)
         if (!ruta || !puedeAcceder(ruta.ruta, rol, cuenta)) return []
-        return [{ title: ruta.titulo, href: ruta.ruta, icon: ICONOS_NAVEGACION[id], badge: insignia(id, cuenta) }]
+        return [{ title: ruta.titulo, href: ruta.ruta, icon: ICONOS_NAVEGACION[id] }]
       }),
     }))
     .filter((s) => s.items.length > 0)

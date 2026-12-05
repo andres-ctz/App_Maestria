@@ -1,10 +1,11 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ToneBadge } from "@/components/status/status-badge"
+import { SeccionIndicadores } from "@/components/seguimiento/indicadores"
 import { ListaCompromisos, ListaRegistros } from "@/components/seguimiento/vistas"
-import type { CursoMiSeguimientoApi } from "@/lib/seguimiento/tipos"
+import { enlacesEstudiante, type CursoMiSeguimientoApi } from "@/lib/seguimiento/tipos"
 
 /**
- * «Mi seguimiento» (§2.3, D-283): compromisos con su historial y los contactos y seguimientos propios. No muestra
+ * «Mi seguimiento» (§2.3, D-283): indicadores factuales propios (§13.2), compromisos con su historial y los contactos y seguimientos propios. No muestra
  * observaciones internas, registros anulados, autoría ni nivel de riesgo (Pendientes C).
  */
 export function MiSeguimiento({ cursos }: { cursos: CursoMiSeguimientoApi[] }) {
@@ -20,19 +21,30 @@ export function MiSeguimiento({ cursos }: { cursos: CursoMiSeguimientoApi[] }) {
             </CardTitle>
             <CardDescription className="break-words">{c.curso.nombre}</CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-6 lg:grid-cols-2">
-            <section className="flex flex-col gap-3" aria-labelledby={`compromisos-${c.matriculaId}`}>
-              <h3 id={`compromisos-${c.matriculaId}`} className="text-sm font-medium">
-                Compromisos
-              </h3>
-              <ListaCompromisos compromisos={c.compromisos} mostrarAutor={false} vacio="No tienes compromisos." />
-            </section>
-            <section className="flex flex-col gap-3" aria-labelledby={`contactos-${c.matriculaId}`}>
-              <h3 id={`contactos-${c.matriculaId}`} className="text-sm font-medium">
-                Contactos y seguimientos
-              </h3>
-              <ListaRegistros registros={c.registros} mostrarAutor={false} vacio="Todavía no hay contactos registrados." />
-            </section>
+          <CardContent className="flex flex-col gap-6">
+            {c.indicadores && (
+              <section className="flex flex-col gap-3" aria-labelledby={`avance-${c.matriculaId}`}>
+                <h3 id={`avance-${c.matriculaId}`} className="text-sm font-medium">
+                  Tu avance en el curso
+                </h3>
+                <p className="text-sm text-muted-foreground">Un resumen para que sepas qué sigue. Si algo no cuadra, escribe a tu tutor.</p>
+                <SeccionIndicadores indicadores={c.indicadores} enlaces={enlacesEstudiante} propio />
+              </section>
+            )}
+            <div className="grid gap-6 lg:grid-cols-2">
+              <section className="flex flex-col gap-3" aria-labelledby={`compromisos-${c.matriculaId}`}>
+                <h3 id={`compromisos-${c.matriculaId}`} className="text-sm font-medium">
+                  Compromisos
+                </h3>
+                <ListaCompromisos compromisos={c.compromisos} mostrarAutor={false} vacio="No tienes compromisos." />
+              </section>
+              <section className="flex flex-col gap-3" aria-labelledby={`contactos-${c.matriculaId}`}>
+                <h3 id={`contactos-${c.matriculaId}`} className="text-sm font-medium">
+                  Contactos y seguimientos
+                </h3>
+                <ListaRegistros registros={c.registros} mostrarAutor={false} vacio="Todavía no hay contactos registrados." />
+              </section>
+            </div>
           </CardContent>
         </Card>
       ))}

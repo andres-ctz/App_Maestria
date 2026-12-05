@@ -11,10 +11,11 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { EstudianteSheet } from "@/components/estudiantes/estudiante-sheet"
+import { ChipsIndicadores } from "@/components/seguimiento/indicadores"
 import { VencidosInsignia } from "@/components/seguimiento/tutor-estudiantes"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { ToneBadge } from "@/components/status/status-badge"
-import { TEXTO_RIESGO_PENDIENTE, etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
+import { TEXTO_RIESGO_PENDIENTE, etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, textoRiesgo, tieneAlertas, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
 
 export interface OpcionesGestion {
   programas: { id: string; nombre: string }[]
@@ -37,6 +38,7 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "" }
   const [query, setQuery] = useState(initialQuery)
   const [selected, setSelected] = useState<FilaSeguimientoApi | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [soloAlertas, setSoloAlertas] = useState(false)
 
   const convocatorias = opciones.convocatorias.filter((c) => !filtros.programaId || c.programaId === filtros.programaId)
   const cursos = opciones.cursos.filter((c) => !filtros.convocatoriaId || c.convocatoriaId === filtros.convocatoriaId)
@@ -60,12 +62,14 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "" }
 
   const filtradas = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return q ? filas.filter((f) => nombreEstudiante(f.estudiante).toLowerCase().includes(q) || f.estudiante.correo.toLowerCase().includes(q)) : filas
-  }, [filas, query])
+    const base = soloAlertas ? filas.filter((f) => tieneAlertas(f.indicadores, f.conteos)) : filas
+    return q ? base.filter((f) => nombreEstudiante(f.estudiante).toLowerCase().includes(q) || f.estudiante.correo.toLowerCase().includes(q)) : base
+  }, [filas, query, soloAlertas])
 
-  const hayFiltros = Boolean(query || filtros.programaId || filtros.convocatoriaId || filtros.cursoId || filtros.incluirRetiradas)
+  const hayFiltros = Boolean(query || soloAlertas || filtros.programaId || filtros.convocatoriaId || filtros.cursoId || filtros.incluirRetiradas)
   function limpiar() {
     setQuery("")
+    setSoloAlertas(false)
     if (filtros.programaId || filtros.convocatoriaId || filtros.cursoId || filtros.incluirRetiradas) router.push(ruta)
   }
   function abrir(f: FilaSeguimientoApi) {
@@ -115,6 +119,10 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "" }
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" className="size-5" checked={filtros.incluirRetiradas} onChange={(e) => aplicar({ incluirRetiradas: e.target.checked })} />
           Incluir matrículas retiradas
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-5" checked={soloAlertas} onChange={(e) => setSoloAlertas(e.target.checked)} />
+          Solo con alertas
         </label>
         {hayFiltros && (
           <Button variant="ghost" className="min-h-11" onClick={limpiar}>
@@ -172,9 +180,10 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "" }
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">Riesgo</dt>
-                    <dd className="text-muted-foreground">{TEXTO_RIESGO_PENDIENTE}</dd>
+                    <dd className="text-muted-foreground">{textoRiesgo(f.riesgo)}</dd>
                   </div>
                 </dl>
+                <ChipsIndicadores indicadores={f.indicadores} />
                 <Button variant="outline" className="min-h-11" onClick={() => abrir(f)}>
                   <Eye data-icon="inline-start" />
                   Ver ficha de {nombreEstudiante(f.estudiante)}
@@ -192,6 +201,7 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "" }
                   <TableHead className="text-right">Registros</TableHead>
                   <TableHead className="text-right">Pendientes</TableHead>
                   <TableHead>Vencidos</TableHead>
+                  <TableHead>Indicadores</TableHead>
                   <TableHead className="hidden xl:table-cell">Riesgo</TableHead>
                   <TableHead className="pr-4">
                     <span className="sr-only">Acciones</span>
@@ -225,7 +235,10 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "" }
                     <TableCell>
                       <VencidosInsignia n={f.conteos.compromisosVencidos} />
                     </TableCell>
-                    <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">{TEXTO_RIESGO_PENDIENTE}</TableCell>
+                    <TableCell className="max-w-64">
+                      <ChipsIndicadores indicadores={f.indicadores} />
+                    </TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">{textoRiesgo(f.riesgo)}</TableCell>
                     <TableCell className="pr-4">
                       <Button variant="outline" className="min-h-11" aria-label={`Ver ficha de ${nombreEstudiante(f.estudiante)}`} onClick={() => abrir(f)}>
                         <Eye data-icon="inline-start" />

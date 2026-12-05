@@ -52,7 +52,16 @@ export interface ConteosApi {
   compromisosPendientes: number
   compromisosVencidos: number
 }
+/** Riesgo que informa el backend (§13.3): hoy siempre pendiente, sin nivel. Nunca se calcula en el frontend. */
+export interface RiesgoApi {
+  estado: string
+  nivel: null
+}
 export interface FilaSeguimientoApi {
+  /** Ausente en la respuesta del estudiante. */
+  riesgo: RiesgoApi | null
+  /** Conteos factuales (§13.2); `null` si la respuesta no los trae. */
+  indicadores: ResumenIndicadoresApi | null
   matriculaId: string
   estado: string
   estudiante: EstudianteSegApi
@@ -104,6 +113,7 @@ export interface CompromisoApi {
   historial: HistorialCompromisoApi[]
 }
 export interface DetalleSeguimientoApi {
+  riesgo: RiesgoApi | null
   matricula: {
     id: string
     estado: string
@@ -117,13 +127,64 @@ export interface DetalleSeguimientoApi {
   }
   registros: RegistroApi[]
   compromisos: CompromisoApi[]
+  indicadores: IndicadoresApi | null
+  /** Solo para el tutor y el administrador (P4): el coordinador no la recibe. `null` = no llegó. */
+  notasProvisionales: NotaProvisionalApi[] | null
 }
 export interface CursoMiSeguimientoApi {
+  indicadores: IndicadoresApi | null
   matriculaId: string
   curso: CursoSegApi
   soloLectura: boolean
   registros: RegistroApi[]
   compromisos: CompromisoApi[]
+}
+
+// ------------------------------------------------------------------ indicadores (§13.2, D-285: conteos sin umbrales ni niveles)
+export interface AsignaturaIndicadorApi {
+  id: string
+  nombre: string
+}
+export interface ProgresoApi {
+  actividades: { total: number; entregadas: number; vencidas: number; pendientes: number }
+  evaluaciones: { total: number; rendidas: number; sinRendir: number; pendientes: number }
+  calificaciones: { ponderados: number; calificados: number }
+}
+export interface ResumenIndicadoresApi {
+  actividadesVencidas: number
+  evaluacionesSinRendir: number
+  calificacionesBajoMinimo: number
+  calificacionesBajoMinimoProvisionales: number
+  asignaturasNoAprobadas: number
+  fechasLimitePendientes: number
+  compromisosVencidos: number
+  progreso: ProgresoApi
+}
+export interface IndicadoresApi {
+  calculadoEn: FechaHoraApi | null
+  actividadesVencidas: { cantidad: number; items: { id: string; titulo: string; asignatura: AsignaturaIndicadorApi; plazo: FechaHoraApi | null }[] }
+  evaluacionesSinRendir: { cantidad: number; items: { id: string; titulo: string; asignatura: AsignaturaIndicadorApi; cierre: FechaHoraApi | null; motivo: "sin-intentos" | "no-rendida" }[] }
+  calificacionesBajoMinimo: { cantidad: number; provisionales: number; items: { tipo: "actividad" | "evaluacion"; id: string; titulo: string; asignatura: AsignaturaIndicadorApi; nota: string; notaMinima: string; provisional: boolean }[] }
+  progreso: ProgresoApi
+  asignaturasNoAprobadas: { cantidad: number; items: { asignatura: AsignaturaIndicadorApi; notaFinal: string; notaMinima: string; cierreNumero: number; publicadoEn: FechaHoraApi | null }[] }
+  fechasLimitePendientes: { cantidad: number; items: { tipo: "actividad" | "evaluacion"; id: string; titulo: string; asignatura: AsignaturaIndicadorApi; fechaLimite: FechaHoraApi | null }[] }
+  compromisosVencidos: { cantidad: number; items: { id: string; descripcion: string; fechaLimite: { fecha: string; texto: string } }[] }
+}
+export interface NotaProvisionalApi {
+  asignatura: AsignaturaIndicadorApi
+  planCompleto: boolean
+  notaProvisional: string | null
+  motivoSinNota: "plan-incompleto" | "pendientes" | null
+  notaMinima: number | null
+  aprobado: boolean | null
+}
+export interface ResumenGestionApi {
+  calculadoEn: FechaHoraApi | null
+  matriculasVigentes: number
+  postulacionesEnProceso: number
+  entregasPorRevisar: number
+  compromisosVencidos: number
+  estudiantesConCalificacionBajoMinimo: number
 }
 
 // ------------------------------------------------------------------ adaptadores defensivos
@@ -208,6 +269,123 @@ function aCompromiso(x: unknown): CompromisoApi | null {
 const registros = (x: unknown) => lista(x).flatMap((r) => aRegistro(r) ?? [])
 const compromisos = (x: unknown) => lista(x).flatMap((c) => aCompromiso(c) ?? [])
 
+/** Solo se acepta el estado pendiente; cualquier otra forma (incluido un nivel) se descarta: la definición es institucional (§23). */
+export function aRiesgo(x: unknown): RiesgoApi | null {
+  const o = obj(x)
+  return o && typeof o.estado === "string" ? { estado: o.estado, nivel: null } : null
+}
+/** Texto del riesgo según el estado que informa el backend; un estado desconocido también es «pendiente»: no hay niveles que mostrar. */
+const TEXTO_ESTADO_RIESGO: Record<string, string> = { "pendiente-definicion-institucional": TEXTO_RIESGO_PENDIENTE }
+export const textoRiesgo = (r: RiesgoApi | null | undefined): string => TEXTO_ESTADO_RIESGO[r?.estado ?? ""] ?? TEXTO_RIESGO_PENDIENTE
+
+const aAsignatura = (x: unknown): AsignaturaIndicadorApi => {
+  const o = obj(x)
+  return { id: texto(o?.id), nombre: texto(o?.nombre, "Asignatura") }
+}
+const aProgreso = (x: unknown): ProgresoApi => {
+  const p = obj(x)
+  const a = obj(p?.actividades)
+  const e = obj(p?.evaluaciones)
+  const c = obj(p?.calificaciones)
+  return {
+    actividades: { total: entero(a?.total), entregadas: entero(a?.entregadas), vencidas: entero(a?.vencidas), pendientes: entero(a?.pendientes) },
+    evaluaciones: { total: entero(e?.total), rendidas: entero(e?.rendidas), sinRendir: entero(e?.sinRendir), pendientes: entero(e?.pendientes) },
+    calificaciones: { ponderados: entero(c?.ponderados), calificados: entero(c?.calificados) },
+  }
+}
+const bloque = (x: unknown) => {
+  const o = obj(x)
+  return { cantidad: entero(o?.cantidad), items: lista(o?.items) }
+}
+const tipoItem = (x: unknown): "actividad" | "evaluacion" => (x === "evaluacion" ? "evaluacion" : "actividad")
+
+/** Conteos de una fila de lista (§13.2). Sin el objeto, `null`: la pantalla dice que no están disponibles en vez de mostrar ceros falsos. */
+export function aResumenIndicadores(x: unknown): ResumenIndicadoresApi | null {
+  const o = obj(x)
+  if (!o) return null
+  return {
+    actividadesVencidas: entero(o.actividadesVencidas),
+    evaluacionesSinRendir: entero(o.evaluacionesSinRendir),
+    calificacionesBajoMinimo: entero(o.calificacionesBajoMinimo),
+    calificacionesBajoMinimoProvisionales: entero(o.calificacionesBajoMinimoProvisionales),
+    asignaturasNoAprobadas: entero(o.asignaturasNoAprobadas),
+    fechasLimitePendientes: entero(o.fechasLimitePendientes),
+    compromisosVencidos: entero(o.compromisosVencidos),
+    progreso: aProgreso(o.progreso),
+  }
+}
+
+/** Indicadores con sus listas (detalle y «Mi seguimiento»). Los elementos sin id se descartan; la cantidad sale de lo que queda. */
+export function aIndicadores(x: unknown): IndicadoresApi | null {
+  const o = obj(x)
+  if (!o) return null
+  const conId = (items: unknown[]) => items.flatMap((i) => (obj(i) && typeof obj(i)!.id === "string" ? [obj(i)!] : []))
+  const act = conId(bloque(o.actividadesVencidas).items)
+  const ev = conId(bloque(o.evaluacionesSinRendir).items)
+  const bm = conId(bloque(o.calificacionesBajoMinimo).items)
+  const fl = conId(bloque(o.fechasLimitePendientes).items)
+  const cv = conId(bloque(o.compromisosVencidos).items)
+  const na = bloque(o.asignaturasNoAprobadas).items.flatMap((i) => (obj(i) ? [obj(i)!] : []))
+  return {
+    calculadoEn: aFecha(o.calculadoEn),
+    actividadesVencidas: { cantidad: act.length, items: act.map((i) => ({ id: texto(i.id), titulo: texto(i.titulo, "Actividad"), asignatura: aAsignatura(i.asignatura), plazo: aFecha(i.plazo) })) },
+    evaluacionesSinRendir: { cantidad: ev.length, items: ev.map((i) => ({ id: texto(i.id), titulo: texto(i.titulo, "Evaluación"), asignatura: aAsignatura(i.asignatura), cierre: aFecha(i.cierre), motivo: i.motivo === "no-rendida" ? "no-rendida" : "sin-intentos" })) },
+    calificacionesBajoMinimo: {
+      cantidad: bm.length,
+      provisionales: bm.filter((i) => i.provisional === true).length,
+      items: bm.map((i) => ({ tipo: tipoItem(i.tipo), id: texto(i.id), titulo: texto(i.titulo, "Calificación"), asignatura: aAsignatura(i.asignatura), nota: texto(i.nota, "—"), notaMinima: texto(i.notaMinima, "—"), provisional: i.provisional === true })),
+    },
+    progreso: aProgreso(o.progreso),
+    asignaturasNoAprobadas: {
+      cantidad: na.length,
+      items: na.map((i) => ({ asignatura: aAsignatura(i.asignatura), notaFinal: texto(i.notaFinal, "—"), notaMinima: texto(i.notaMinima, "—"), cierreNumero: entero(i.cierreNumero), publicadoEn: aFecha(i.publicadoEn) })),
+    },
+    fechasLimitePendientes: { cantidad: fl.length, items: fl.map((i) => ({ tipo: tipoItem(i.tipo), id: texto(i.id), titulo: texto(i.titulo, "Elemento"), asignatura: aAsignatura(i.asignatura), fechaLimite: aFecha(i.fechaLimite) })) },
+    compromisosVencidos: {
+      cantidad: cv.length,
+      items: cv.map((i) => {
+        const f = obj(i.fechaLimite)
+        const fecha = texto(f?.fecha)
+        return { id: texto(i.id), descripcion: texto(i.descripcion), fechaLimite: { fecha, texto: texto(f?.texto) || (fecha ? fechaDiaLegible(fecha) : "Sin fecha") } }
+      }),
+    },
+  }
+}
+
+/** Notas provisionales por asignatura. `null` si no llegaron (el coordinador no las recibe, P4): la sección no se muestra. */
+export function aNotasProvisionales(x: unknown): NotaProvisionalApi[] | null {
+  if (!Array.isArray(x)) return null
+  return x.flatMap((i) => {
+    const o = obj(i)
+    if (!o || !obj(o.asignatura)) return []
+    const motivo = o.motivoSinNota === "plan-incompleto" || o.motivoSinNota === "pendientes" ? o.motivoSinNota : null
+    return [
+      {
+        asignatura: aAsignatura(o.asignatura),
+        planCompleto: o.planCompleto === true,
+        notaProvisional: textoONulo(o.notaProvisional),
+        motivoSinNota: motivo,
+        notaMinima: typeof o.notaMinima === "number" && Number.isFinite(o.notaMinima) ? o.notaMinima : null,
+        aprobado: typeof o.aprobado === "boolean" ? o.aprobado : null,
+      },
+    ]
+  })
+}
+
+/** Conteos del panel de gestión; una respuesta sin la forma esperada es `null`. */
+export function aResumenGestion(datos: unknown): ResumenGestionApi | null {
+  const o = obj(datos)
+  if (!o) return null
+  return {
+    calculadoEn: aFecha(o.calculadoEn),
+    matriculasVigentes: entero(o.matriculasVigentes),
+    postulacionesEnProceso: entero(o.postulacionesEnProceso),
+    entregasPorRevisar: entero(o.entregasPorRevisar),
+    compromisosVencidos: entero(o.compromisosVencidos),
+    estudiantesConCalificacionBajoMinimo: entero(o.estudiantesConCalificacionBajoMinimo),
+  }
+}
+
 export function aListaSeguimiento(datos: unknown): FilaSeguimientoApi[] {
   return lista(obj(datos)?.estudiantes).flatMap((x) => {
     const o = obj(x)
@@ -216,6 +394,8 @@ export function aListaSeguimiento(datos: unknown): FilaSeguimientoApi[] {
     return [
       {
         matriculaId: o.matriculaId,
+        indicadores: aResumenIndicadores(o.indicadores),
+        riesgo: aRiesgo(o.riesgo),
         estado: texto(o.estado, "vigente"),
         estudiante: aEstudiante(o.estudiante),
         curso: aCurso(o.curso),
@@ -243,8 +423,11 @@ export function aDetalleSeguimiento(datos: unknown): DetalleSeguimientoApi | nul
       convocatoria: aRef(m.convocatoria),
       puedeEscribir: m.puedeEscribir === true,
     },
+    riesgo: aRiesgo(o.riesgo),
     registros: registros(o.registros),
     compromisos: compromisos(o.compromisos),
+    indicadores: aIndicadores(o.indicadores),
+    notasProvisionales: aNotasProvisionales(o.notasProvisionales),
   }
 }
 
@@ -252,7 +435,7 @@ export function aMiSeguimiento(datos: unknown): CursoMiSeguimientoApi[] {
   return lista(obj(datos)?.cursos).flatMap((x) => {
     const o = obj(x)
     if (!o || typeof o.matriculaId !== "string") return []
-    return [{ matriculaId: o.matriculaId, curso: aCurso(o.curso), soloLectura: o.soloLectura !== false, registros: registros(o.registros), compromisos: compromisos(o.compromisos) }]
+    return [{ matriculaId: o.matriculaId, indicadores: aIndicadores(o.indicadores), curso: aCurso(o.curso), soloLectura: o.soloLectura !== false, registros: registros(o.registros), compromisos: compromisos(o.compromisos) }]
   })
 }
 
@@ -292,6 +475,41 @@ export function puedeAnularRegistro(r: RegistroApi, usuarioId: string | null, pu
 }
 export const puedeCambiarEstado = (c: CompromisoApi, puedeEscribir: boolean) => puedeEscribir && c.estado === "pendiente"
 export const exigeMotivoEstado = (estado: EstadoNuevoApi) => estado === "no_cumplido" || estado === "cancelado"
+
+/** Alertas factuales de una fila (D-285: sin umbrales). Los compromisos vencidos vienen de los indicadores o, a falta de ellos, de los conteos. */
+export function totalAlertas(i: ResumenIndicadoresApi | null, c?: ConteosApi): number {
+  if (!i) return c?.compromisosVencidos ?? 0
+  return i.actividadesVencidas + i.evaluacionesSinRendir + i.calificacionesBajoMinimo + i.asignaturasNoAprobadas + i.compromisosVencidos
+}
+export const tieneAlertas = (i: ResumenIndicadoresApi | null, c?: ConteosApi) => totalAlertas(i, c) > 0
+
+/** Etiquetas de los conteos de las listas, en orden. Solo los que valen más de cero. */
+export function etiquetasIndicadores(i: ResumenIndicadoresApi): string[] {
+  const n = (v: number, uno: string, varios: string) => (v === 1 ? `1 ${uno}` : `${v} ${varios}`)
+  const sal: string[] = []
+  if (i.actividadesVencidas) sal.push(n(i.actividadesVencidas, "actividad vencida", "actividades vencidas"))
+  if (i.evaluacionesSinRendir) sal.push(n(i.evaluacionesSinRendir, "evaluación sin rendir", "evaluaciones sin rendir"))
+  if (i.calificacionesBajoMinimo) {
+    const base = n(i.calificacionesBajoMinimo, "calificación bajo el mínimo", "calificaciones bajo el mínimo")
+    const p = i.calificacionesBajoMinimoProvisionales
+    sal.push(p > 0 ? `${base} (${p === 1 ? "1 provisional" : `${p} provisionales`})` : base)
+  }
+  if (i.asignaturasNoAprobadas) sal.push(n(i.asignaturasNoAprobadas, "asignatura no aprobada", "asignaturas no aprobadas"))
+  if (i.compromisosVencidos) sal.push(n(i.compromisosVencidos, "compromiso vencido", "compromisos vencidos"))
+  return sal
+}
+
+/** Rutas conocidas de cada rol hacia una actividad o evaluación; la gestión entra por el curso. */
+export interface EnlacesIndicador {
+  actividad: (id: string, asignaturaId: string) => string
+  evaluacion: (id: string, asignaturaId: string) => string
+}
+const cod = encodeURIComponent
+export const enlacesTutor: EnlacesIndicador = { actividad: (id, a) => `/tutor/actividades/${cod(a)}/${cod(id)}`, evaluacion: (id, a) => `/tutor/evaluaciones/${cod(a)}/${cod(id)}` }
+export const enlacesGestion = (cursoId: string): EnlacesIndicador => ({ actividad: (id) => `/cursos/${cod(cursoId)}/actividades/${cod(id)}`, evaluacion: (id) => `/cursos/${cod(cursoId)}/evaluaciones/${cod(id)}` })
+export const enlacesEstudiante: EnlacesIndicador = { actividad: (id) => `/estudiante/actividades/${cod(id)}`, evaluacion: (id) => `/estudiante/evaluaciones/${cod(id)}` }
+
+export const etiquetaMotivoSinNota = { "plan-incompleto": "El plan de calificación está incompleto.", pendientes: "Faltan calificaciones por registrar." } as const
 
 // ------------------------------------------------------------------ formularios
 export interface FormularioRegistro {

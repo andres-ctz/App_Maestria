@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { AlertTriangle, Eye, Inbox } from "lucide-react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -10,7 +11,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { ToneBadge } from "@/components/status/status-badge"
-import { etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
+import { ChipsIndicadores } from "@/components/seguimiento/indicadores"
+import { etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, tieneAlertas, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
 
 export interface OpcionesFiltroTutor {
   cursos: { id: string; nombre: string; asignaturas: { id: string; nombre: string }[] }[]
@@ -29,9 +31,11 @@ export function VencidosInsignia({ n }: { n: number }) {
 }
 
 /** «Mis estudiantes»: filas reales del backend con filtros por curso y asignatura; tarjetas en pantallas angostas. */
-export function TutorEstudiantes({ filas, opciones, cursoId, asignaturaId, incluirRetiradas }: { filas: FilaSeguimientoApi[]; opciones: OpcionesFiltroTutor; cursoId: string; asignaturaId: string; incluirRetiradas: boolean }) {
+export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId, incluirRetiradas }: { filas: FilaSeguimientoApi[]; opciones: OpcionesFiltroTutor; cursoId: string; asignaturaId: string; incluirRetiradas: boolean }) {
   const router = useRouter()
   const ruta = usePathname()
+  const [soloAlertas, setSoloAlertas] = useState(false)
+  const filas = soloAlertas ? todas.filter((f) => tieneAlertas(f.indicadores, f.conteos)) : todas
   const asignaturas = opciones.cursos.filter((c) => !cursoId || c.id === cursoId).flatMap((c) => c.asignaturas)
   const itemsCurso = [{ value: TODOS, label: "Todos los cursos" }, ...opciones.cursos.map((c) => ({ value: c.id, label: c.nombre }))]
   const itemsAsignatura = [{ value: TODOS, label: "Todas las asignaturas" }, ...asignaturas.map((a) => ({ value: a.id, label: a.nombre }))]
@@ -84,6 +88,10 @@ export function TutorEstudiantes({ filas, opciones, cursoId, asignaturaId, inclu
           <input type="checkbox" className="size-5" checked={incluirRetiradas} onChange={(e) => aplicar({ incluirRetiradas: e.target.checked })} />
           Incluir matrículas retiradas
         </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-5" checked={soloAlertas} onChange={(e) => setSoloAlertas(e.target.checked)} />
+          Solo con alertas
+        </label>
         {hayFiltros && (
           <Button variant="ghost" className="min-h-11" onClick={() => router.push(ruta)}>
             Limpiar filtros
@@ -98,7 +106,7 @@ export function TutorEstudiantes({ filas, opciones, cursoId, asignaturaId, inclu
               <Inbox />
             </EmptyMedia>
             <EmptyTitle>No hay estudiantes para mostrar</EmptyTitle>
-            <EmptyDescription>{hayFiltros ? "Ningún estudiante coincide con estos filtros." : "Cuando haya estudiantes matriculados en los cursos y asignaturas que tienes asignados, aparecerán aquí."}</EmptyDescription>
+            <EmptyDescription>{hayFiltros || soloAlertas ? "Ningún estudiante coincide con estos filtros." : "Cuando haya estudiantes matriculados en los cursos y asignaturas que tienes asignados, aparecerán aquí."}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -131,6 +139,7 @@ export function TutorEstudiantes({ filas, opciones, cursoId, asignaturaId, inclu
                     </dd>
                   </div>
                 </dl>
+                <ChipsIndicadores indicadores={f.indicadores} />
                 <Button variant="outline" className="min-h-11" render={<Link href={`/tutor/estudiantes/${encodeURIComponent(f.matriculaId)}`} />}>
                   <Eye data-icon="inline-start" />
                   Ver seguimiento de {nombreEstudiante(f.estudiante)}
@@ -147,6 +156,7 @@ export function TutorEstudiantes({ filas, opciones, cursoId, asignaturaId, inclu
                   <TableHead className="text-right">Registros</TableHead>
                   <TableHead className="text-right">Compromisos pendientes</TableHead>
                   <TableHead>Vencidos</TableHead>
+                  <TableHead>Indicadores</TableHead>
                   <TableHead className="pr-4">
                     <span className="sr-only">Acciones</span>
                   </TableHead>
@@ -173,6 +183,9 @@ export function TutorEstudiantes({ filas, opciones, cursoId, asignaturaId, inclu
                     <TableCell>
                       <VencidosInsignia n={f.conteos.compromisosVencidos} />
                     </TableCell>
+                    <TableCell className="max-w-64">
+                      <ChipsIndicadores indicadores={f.indicadores} />
+                    </TableCell>
                     <TableCell className="pr-4">
                       <Button variant="outline" className="min-h-11" render={<Link href={`/tutor/estudiantes/${encodeURIComponent(f.matriculaId)}`} aria-label={`Ver seguimiento de ${nombreEstudiante(f.estudiante)}`} />}>
                         <Eye data-icon="inline-start" />
@@ -187,7 +200,7 @@ export function TutorEstudiantes({ filas, opciones, cursoId, asignaturaId, inclu
         </>
       )}
       <p className="text-xs text-muted-foreground" aria-live="polite">
-        {filas.length === 1 ? "1 estudiante" : `${filas.length} estudiantes`}
+        {filas.length === 1 ? "1 estudiante" : `${filas.length} estudiantes`}{soloAlertas ? ` con alertas (de ${todas.length})` : ""}
       </p>
     </div>
   )

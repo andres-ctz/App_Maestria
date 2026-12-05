@@ -248,7 +248,7 @@ describe("riesgo pendiente y sin datos de ejemplo", () => {
     expect(TEXTO_RIESGO_PENDIENTE).toBe("Pendiente de definición institucional")
     for (const f of ["components/estudiantes/estudiantes-table.tsx", "components/estudiantes/estudiante-sheet.tsx"]) {
       const c = leer(f)
-      expect(c, f).toContain("TEXTO_RIESGO_PENDIENTE")
+      expect(c, f).toMatch(/TEXTO_RIESGO_PENDIENTE|textoRiesgo/)
       expect(c, f).not.toMatch(/mock-data|RiskBadge|motivosRiesgo|MessageSquarePlus|ContactForm/)
     }
   })

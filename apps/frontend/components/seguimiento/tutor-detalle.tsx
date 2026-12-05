@@ -8,15 +8,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { ToneBadge } from "@/components/status/status-badge"
 import { DialogoAnular, DialogoCompromiso, DialogoEstado, DialogoRegistro, type OpcionAsignatura } from "@/components/seguimiento/dialogos"
+import { NotasProvisionales, SeccionIndicadores } from "@/components/seguimiento/indicadores"
 import { ListaCompromisos, ListaRegistros } from "@/components/seguimiento/vistas"
-import { etiquetaEstadoMatricula, nombreEstudiante, puedeAnularRegistro, puedeCambiarEstado, type CompromisoApi, type DetalleSeguimientoApi, type RegistroApi } from "@/lib/seguimiento/tipos"
+import { enlacesTutor, etiquetaEstadoMatricula, nombreEstudiante, puedeAnularRegistro, puedeCambiarEstado, type CompromisoApi, type DetalleSeguimientoApi, type RegistroApi } from "@/lib/seguimiento/tipos"
 
 type Dialogo = { tipo: "registro" } | { tipo: "compromiso" } | { tipo: "estado"; compromiso: CompromisoApi } | { tipo: "anular"; registro: RegistroApi } | null
 
 /** Detalle del seguimiento de un estudiante para el tutor (§13.1). `usuarioId` es el de la cuenta en el backend. */
 export function TutorSeguimientoDetalle({ detalle, usuarioId, asignaturas }: { detalle: DetalleSeguimientoApi; usuarioId: string | null; asignaturas: OpcionAsignatura[] }) {
   const [dialogo, setDialogo] = useState<Dialogo>(null)
-  const { matricula: m, registros, compromisos } = detalle
+  const { matricula: m, registros, compromisos, indicadores, notasProvisionales } = detalle
   const escribe = m.puedeEscribir
   const cerrar = () => setDialogo(null)
   const vencidos = compromisos.filter((c) => c.vencido).length
@@ -68,6 +69,19 @@ export function TutorSeguimientoDetalle({ detalle, usuarioId, asignaturas }: { d
               <AlertDescription>{m.estado === "retirada" ? "La matrícula está retirada: puedes consultar el seguimiento, pero no añadir ni cambiar nada." : "Con el curso en este estado solo puedes consultar el seguimiento."}</AlertDescription>
             </Alert>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Indicadores</h2>
+          </CardTitle>
+          <CardDescription>Hechos académicos de las asignaturas que tienes asignadas; no son un nivel de riesgo.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-5">
+          {indicadores ? <SeccionIndicadores indicadores={indicadores} enlaces={enlacesTutor} /> : <p className="text-sm text-muted-foreground">Los indicadores no están disponibles por ahora.</p>}
+          <NotasProvisionales notas={notasProvisionales} />
         </CardContent>
       </Card>
 
