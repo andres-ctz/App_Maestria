@@ -1,0 +1,412 @@
+import { Injectable } from '@nestjs/common';
+import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { fechaHoraVista, instanteEnZona } from '../comun/zona-horaria.js';
+import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
+import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
+import { leerEstadoBloqueando } from '../cursos/estructura.js';
+import type { EstadoConvocatoria, Prisma } from '../generated/prisma/client.js';
+import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { Actor } from '../usuarios/usuarios.service.js';
+import type { AnularRegistroDto, CambiarEstadoCompromisoDto, CompromisoDto, FiltroSeguimientoGestionDto, FiltroSeguimientoTutorDto, RegistroSeguimientoDto } from './dto.js';
+import { cursoPermiteEscribir, esFutura, estaVencido, fechaTexto, hoyEnZona, validarCambioEstado, validarDatosDeTipo, type EstadoCompromiso } from './reglas.js';
+
+type Tx = Prisma.TransactionClient;
+
+const PERSONA = { select: { id: true, nombres: true, apellidos: true } } as const;
+
+const INCLUIR_REGISTRO = {
+  asignatura: { select: { id: true, nombre: true } },
+  autor: PERSONA,
+  anuladoPor: PERSONA,
+  reemplazo: { select: { id: true } },
+} satisfies Prisma.RegistroSeguimientoInclude;
+
+const INCLUIR_COMPROMISO = {
+  autor: PERSONA,
+  historial: { orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }], select: { estadoAnterior: true, estadoNuevo: true, motivo: true, creadoEn: true, actor: PERSONA } },
+} satisfies Prisma.CompromisoInclude;
+
+type RegistroLeido = Prisma.RegistroSeguimientoGetPayload<{ include: typeof INCLUIR_REGISTRO }>;
+type CompromisoLeido = Prisma.CompromisoGetPayload<{ include: typeof INCLUIR_COMPROMISO }>;
+
+const DATOS_MATRICULA = {
+  id: true,
+  estado: true,
+  matriculadaEn: true,
+  retiradaEn: true,
+  estudiante: { select: { id: true, nombres: true, apellidos: true, correo: true } },
+  convocatoria: { select: { id: true, nombre: true, estado: true, programa: { select: { id: true, codigo: true, nombre: true } }, curso: { select: { id: true, nombre: true } } } },
+} satisfies Prisma.MatriculaSelect;
+
+type MatriculaLeida = Prisma.MatriculaGetPayload<{ select: typeof DATOS_MATRICULA }>;
+
+interface MatriculaConCurso extends MatriculaLeida {
+  curso: { id: string; nombre: string };
+}
+
+function cursoResumen(m: MatriculaConCurso) {
+  const estado = estadoDeCurso(m.convocatoria.estado);
+  return { id: m.curso.id, nombre: m.curso.nombre, estado, estadoEtiqueta: ETIQUETA_ESTADO_CURSO[estado] };
+}
+
+function vistaRegistro(r: RegistroLeido) {
+  return {
+    id: r.id,
+    tipo: r.tipo,
+    medio: r.medio,
+    resultado: r.resultado,
+    fechaContacto: fechaHoraVista(r.fechaContacto),
+    descripcion: r.descripcion,
+    asignatura: r.asignatura,
+    autor: r.autor,
+    creadoEn: fechaHoraVista(r.creadoEn),
+    anulacion: r.anuladoEn && r.anuladoPor ? { anuladoPor: r.anuladoPor, anuladoEn: fechaHoraVista(r.anuladoEn), motivo: r.motivoAnulacion } : null,
+    reemplazaAId: r.reemplazaAId,
+    reemplazadoPorId: r.reemplazo?.id ?? null,
+  };
+}
+
+function fechaLimiteVista(f: Date) {
+  const fecha = deFecha(f);
+  return { fecha, texto: fechaTexto(fecha) };
+}
+
+function vistaCompromiso(c: CompromisoLeido, ahora: Date) {
+  return {
+    id: c.id,
+    registroId: c.registroId,
+    descripcion: c.descripcion,
+    fechaLimite: fechaLimiteVista(c.fechaLimite),
+    estado: c.estado,
+    vencido: estaVencido(c.estado, c.fechaLimite, ahora),
+    autor: c.autor,
+    creadoEn: fechaHoraVista(c.creadoEn),
+    historial: c.historial.map((h) => ({ estadoAnterior: h.estadoAnterior, estadoNuevo: h.estadoNuevo, motivo: h.motivo, actor: h.actor, creadoEn: fechaHoraVista(h.creadoEn) })),
+  };
+}
+
+/**
+ * Seguimiento académico: registros, compromisos y su historial (§13.1; D-278…D-288). Solo el tutor escribe, dentro de su alcance
+ * (D-085, D-089; fuera de él, 404). Coordinación (sus programas) y administración solo leen (D-278). El estudiante ve lo suyo sin las
+ * observaciones internas, sin los registros anulados y sin autoría (D-283). Las tablas son el historial: crear no se audita aparte (D-287).
+ */
+@Injectable()
+export class SeguimientoService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  // ------------------------------------------------------------------ lecturas del tutor
+
+  async listarTutor(tutorId: string, filtros: FiltroSeguimientoTutorDto) {
+    const alcance = await cursosDeTutor(this.prisma, tutorId);
+    if (filtros.cursoId && !alcance.has(filtros.cursoId)) throw noEncontrado('El curso no existe.');
+    let cursoIds = filtros.cursoId ? [filtros.cursoId] : [...alcance.keys()];
+    if (filtros.asignaturaId) {
+      const a = await this.prisma.asignatura.findUnique({ where: { id: filtros.asignaturaId }, select: { cursoId: true } });
+      if (!a || !(await tutorAlcanzaAsignatura(this.prisma, tutorId, filtros.asignaturaId)) || (filtros.cursoId && a.cursoId !== filtros.cursoId)) {
+        throw noEncontrado('La asignatura no existe.');
+      }
+      cursoIds = [a.cursoId];
+    }
+    const donde: Prisma.MatriculaWhereInput = { convocatoria: { curso: { id: { in: cursoIds } } } };
+    return { estudiantes: await this.listar(donde, filtros.incluirRetiradas === 'true', filtros.asignaturaId, false) };
+  }
+
+  async detalleTutor(tutorId: string, matriculaId: string) {
+    const m = await this.matriculaDeTutor(this.prisma, tutorId, matriculaId);
+    return this.detalle(this.prisma, m, false);
+  }
+
+  // ------------------------------------------------------------------ lecturas de gestión
+
+  /** `alcance`: programas del coordinador; `undefined` para el administrador. */
+  async listarGestion(filtros: FiltroSeguimientoGestionDto, alcance: string[] | undefined) {
+    if (alcance && filtros.programaId && !alcance.includes(filtros.programaId)) throw noEncontrado('El programa no existe.');
+    const donde: Prisma.MatriculaWhereInput = {
+      convocatoria: {
+        ...(filtros.convocatoriaId && { id: filtros.convocatoriaId }),
+        ...(filtros.programaId ? { programaId: filtros.programaId } : alcance && { programaId: { in: alcance } }),
+        ...(filtros.cursoId && { curso: { id: filtros.cursoId } }),
+      },
+    };
+    return { estudiantes: await this.listar(donde, filtros.incluirRetiradas === 'true', undefined, true) };
+  }
+
+  async detalleGestion(matriculaId: string, alcance: string[] | undefined) {
+    const m = await this.cargarMatricula(this.prisma, matriculaId);
+    if (!m || (alcance && !alcance.includes(m.convocatoria.programa.id))) throw noEncontrado('La matrícula no existe.');
+    return this.detalle(this.prisma, m, true);
+  }
+
+  // ------------------------------------------------------------------ vista del estudiante
+
+  /** D-283: solo SUS matrículas (la sesión), contactos y seguimientos no anulados, compromisos con historial; sin observaciones, sin autoría. */
+  async miSeguimiento(usuarioId: string) {
+    const ahora = new Date();
+    const matriculas = await this.prisma.matricula.findMany({
+      where: { estudianteId: usuarioId, estado: { in: ['vigente', 'finalizada'] }, convocatoria: { estado: { not: 'cancelada' }, curso: { isNot: null } } },
+      orderBy: [{ matriculadaEn: 'desc' }, { id: 'asc' }],
+      select: { id: true, estado: true, convocatoria: { select: { estado: true, curso: { select: { id: true, nombre: true } } } } },
+    });
+    const cursos = [];
+    for (const m of matriculas) {
+      const curso = m.convocatoria.curso!;
+      const estado = estadoDeCurso(m.convocatoria.estado);
+      const [registros, compromisos] = await Promise.all([
+        this.prisma.registroSeguimiento.findMany({
+          where: { matriculaId: m.id, anuladoEn: null, tipo: { in: ['contacto_tutoria', 'seguimiento'] } },
+          orderBy: [{ fechaContacto: 'desc' }, { id: 'asc' }],
+          select: { id: true, tipo: true, medio: true, resultado: true, fechaContacto: true, descripcion: true, asignatura: { select: { id: true, nombre: true } } },
+        }),
+        this.prisma.compromiso.findMany({
+          where: { matriculaId: m.id },
+          orderBy: [{ fechaLimite: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            registroId: true,
+            descripcion: true,
+            fechaLimite: true,
+            estado: true,
+            creadoEn: true,
+            historial: { orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }], select: { estadoAnterior: true, estadoNuevo: true, motivo: true, creadoEn: true } },
+          },
+        }),
+      ]);
+      cursos.push({
+        matriculaId: m.id,
+        curso: { id: curso.id, nombre: curso.nombre, estado, estadoEtiqueta: ETIQUETA_ESTADO_CURSO[estado] },
+        soloLectura: m.estado === 'finalizada',
+        registros: registros.map((r) => ({ id: r.id, tipo: r.tipo, medio: r.medio, resultado: r.resultado, fechaContacto: fechaHoraVista(r.fechaContacto), descripcion: r.descripcion, asignatura: r.asignatura })),
+        compromisos: compromisos.map((c) => ({
+          id: c.id,
+          registroId: c.registroId,
+          descripcion: c.descripcion,
+          fechaLimite: fechaLimiteVista(c.fechaLimite),
+          estado: c.estado,
+          vencido: estaVencido(c.estado, c.fechaLimite, ahora),
+          creadoEn: fechaHoraVista(c.creadoEn),
+          historial: c.historial.map((h) => ({ estadoAnterior: h.estadoAnterior, estadoNuevo: h.estadoNuevo, motivo: h.motivo, creadoEn: fechaHoraVista(h.creadoEn) })),
+        })),
+      });
+    }
+    return { cursos };
+  }
+
+  // ------------------------------------------------------------------ escrituras del tutor
+
+  async crearRegistro(actor: Actor, matriculaId: string, dto: RegistroSeguimientoDto, ahora = new Date()) {
+    return this.prisma.$transaction(async (tx) => {
+      const m = await this.matriculaEscribible(tx, actor.id, matriculaId);
+      const id = await this.insertarRegistro(tx, actor, m, dto, ahora, null);
+      return { registro: vistaRegistro(await tx.registroSeguimiento.findUniqueOrThrow({ where: { id }, include: INCLUIR_REGISTRO })) };
+    });
+  }
+
+  async crearCompromiso(actor: Actor, matriculaId: string, dto: CompromisoDto, ahora = new Date()) {
+    const descripcion = textoDe(dto.descripcion, 'descripcion', 'La descripción');
+    const fechaLimite = aFecha(dto.fechaLimite, 'fecha límite');
+    if (dto.fechaLimite < hoyEnZona(ahora)) throw solicitudIncorrecta('fecha-pasada', 'La fecha límite no puede ser anterior a hoy.');
+    return this.prisma.$transaction(async (tx) => {
+      const m = await this.matriculaEscribible(tx, actor.id, matriculaId);
+      if (dto.registroId) {
+        const r = await tx.registroSeguimiento.findFirst({ where: { id: dto.registroId, matriculaId: m.id }, select: { id: true, anuladoEn: true } });
+        if (!r) throw noEncontrado('El registro no existe.');
+        if (r.anuladoEn) throw conflicto('registro-anulado', 'El registro está anulado: no puede originar un compromiso.');
+      }
+      const c = await tx.compromiso.create({ data: { matriculaId: m.id, registroId: dto.registroId ?? null, autorId: actor.id, descripcion, fechaLimite }, select: { id: true } });
+      await tx.historialCompromiso.create({ data: { compromisoId: c.id, estadoAnterior: null, estadoNuevo: 'pendiente', actorId: actor.id } });
+      return { compromiso: vistaCompromiso(await tx.compromiso.findUniqueOrThrow({ where: { id: c.id }, include: INCLUIR_COMPROMISO }), ahora) };
+    });
+  }
+
+  /** D-281: solo desde pendiente; «no cumplido» y «cancelado» exigen motivo; el cambio queda en el historial y en la auditoría (D-287). */
+  async cambiarEstadoCompromiso(actor: Actor, compromisoId: string, dto: CambiarEstadoCompromisoDto, ahora = new Date()) {
+    const motivo = dto.motivo?.trim() ? dto.motivo.trim().replace(/\s+/g, ' ') : null;
+    return this.prisma.$transaction(async (tx) => {
+      const previo = await tx.compromiso.findUnique({ where: { id: compromisoId }, select: { matriculaId: true } });
+      if (!previo) throw noEncontrado('El compromiso no existe.');
+      const m = await this.matriculaEscribible(tx, actor.id, previo.matriculaId);
+      // Bloqueo de la fila: dos cambios simultáneos no pueden salir ambos de «pendiente».
+      await tx.$queryRaw`SELECT id FROM compromisos WHERE id = ${compromisoId} FOR UPDATE`;
+      const c = await tx.compromiso.findUniqueOrThrow({ where: { id: compromisoId }, select: { estado: true } });
+      const error = validarCambioEstado(c.estado, dto.estado, motivo);
+      if (error === 'transicion-invalida') throw conflicto(error, `Un compromiso ${etiquetaEstado(c.estado)} no cambia de estado.`);
+      if (error === 'motivo-obligatorio') throw solicitudIncorrecta(error, 'Escribe el motivo (al menos 3 caracteres).');
+      if (motivo && motivo.length > 2000) throw solicitudIncorrecta('motivo-largo', 'El motivo no puede superar 2000 caracteres.');
+      await tx.compromiso.update({ where: { id: compromisoId }, data: { estado: dto.estado } });
+      await tx.historialCompromiso.create({ data: { compromisoId, estadoAnterior: c.estado, estadoNuevo: dto.estado, actorId: actor.id, motivo } });
+      await this.auditoria.registrar(
+        {
+          actorId: actor.id,
+          accion: 'seguimiento.compromiso_estado',
+          recurso: 'compromiso',
+          recursoId: compromisoId,
+          valorAnterior: { estado: c.estado },
+          valorNuevo: { estado: dto.estado, matriculaId: m.id },
+          motivo,
+          direccionIp: actor.direccionIp,
+        },
+        tx,
+      );
+      return { compromiso: vistaCompromiso(await tx.compromiso.findUniqueOrThrow({ where: { id: compromisoId }, include: INCLUIR_COMPROMISO }), ahora) };
+    });
+  }
+
+  /** D-280 y D-282: solo el autor anula; con motivo; opcionalmente crea en la misma transacción el registro corregido, enlazado. */
+  async anularRegistro(actor: Actor, registroId: string, dto: AnularRegistroDto, ahora = new Date()) {
+    const motivo = textoDe(dto.motivo, 'motivo', 'El motivo');
+    if (motivo.length < 3) throw solicitudIncorrecta('motivo-obligatorio', 'Escribe el motivo (al menos 3 caracteres).');
+    return this.prisma.$transaction(async (tx) => {
+      const previo = await tx.registroSeguimiento.findUnique({ where: { id: registroId }, select: { matriculaId: true } });
+      if (!previo) throw noEncontrado('El registro no existe.');
+      const m = await this.matriculaEscribible(tx, actor.id, previo.matriculaId);
+      await tx.$queryRaw`SELECT id FROM registros_seguimiento WHERE id = ${registroId} FOR UPDATE`;
+      const r = await tx.registroSeguimiento.findUniqueOrThrow({ where: { id: registroId }, select: { autorId: true, anuladoEn: true, tipo: true } });
+      if (r.autorId !== actor.id) throw conflicto('solo-el-autor', 'Solo quien escribió el registro puede anularlo.');
+      if (r.anuladoEn) throw conflicto('ya-anulado', 'El registro ya está anulado.');
+      await tx.registroSeguimiento.update({ where: { id: registroId }, data: { anuladoPorId: actor.id, anuladoEn: ahora, motivoAnulacion: motivo } });
+      const nuevoId = dto.reemplazo ? await this.insertarRegistro(tx, actor, m, dto.reemplazo, ahora, registroId) : null;
+      await this.auditoria.registrar(
+        {
+          actorId: actor.id,
+          accion: 'seguimiento.registro_anulado',
+          recurso: 'registro_seguimiento',
+          recursoId: registroId,
+          valorAnterior: { anulado: false },
+          valorNuevo: { anulado: true, matriculaId: m.id, tipo: r.tipo, reemplazoId: nuevoId },
+          motivo,
+          direccionIp: actor.direccionIp,
+        },
+        tx,
+      );
+      const anulado = await tx.registroSeguimiento.findUniqueOrThrow({ where: { id: registroId }, include: INCLUIR_REGISTRO });
+      const reemplazo = nuevoId ? await tx.registroSeguimiento.findUniqueOrThrow({ where: { id: nuevoId }, include: INCLUIR_REGISTRO }) : null;
+      return { registro: vistaRegistro(anulado), reemplazo: reemplazo && vistaRegistro(reemplazo) };
+    });
+  }
+
+  // ------------------------------------------------------------------ internos
+
+  private async insertarRegistro(tx: Tx, actor: Actor, m: MatriculaConCurso, dto: RegistroSeguimientoDto, ahora: Date, reemplazaAId: string | null): Promise<string> {
+    const descripcion = textoDe(dto.descripcion, 'descripcion', 'La descripción');
+    const error = validarDatosDeTipo(dto.tipo, dto.medio, dto.resultado);
+    if (error) throw solicitudIncorrecta('datos-invalidos', error);
+    const fecha = instanteEnZona(dto.fechaContacto);
+    if (!fecha) throw solicitudIncorrecta('fecha-invalida', 'La fecha y hora del contacto no son válidas.');
+    if (esFutura(fecha, ahora)) throw solicitudIncorrecta('fecha-futura', 'La fecha del contacto no puede ser futura.');
+    if (dto.asignaturaId) {
+      const a = await tx.asignatura.findUnique({ where: { id: dto.asignaturaId }, select: { cursoId: true } });
+      if (!a || a.cursoId !== m.curso.id || !(await tutorAlcanzaAsignatura(tx, actor.id, dto.asignaturaId))) throw noEncontrado('La asignatura no existe.');
+    }
+    const r = await tx.registroSeguimiento.create({
+      data: {
+        matriculaId: m.id,
+        cursoId: m.curso.id,
+        asignaturaId: dto.asignaturaId ?? null,
+        autorId: actor.id,
+        tipo: dto.tipo,
+        medio: dto.medio ?? null,
+        resultado: dto.resultado ?? null,
+        fechaContacto: fecha,
+        descripcion,
+        reemplazaAId,
+      },
+      select: { id: true },
+    });
+    return r.id;
+  }
+
+  private async cargarMatricula(cliente: Tx | PrismaService, matriculaId: string): Promise<MatriculaConCurso | null> {
+    const m = await cliente.matricula.findUnique({ where: { id: matriculaId }, select: DATOS_MATRICULA });
+    return m?.convocatoria.curso ? { ...m, curso: m.convocatoria.curso } : null;
+  }
+
+  /** El tutor solo alcanza matrículas de los cursos de su alcance; el resto no existe para él (404). */
+  private async matriculaDeTutor(cliente: Tx | PrismaService, tutorId: string, matriculaId: string): Promise<MatriculaConCurso> {
+    const m = await this.cargarMatricula(cliente, matriculaId);
+    if (!m || !(await cursosDeTutor(cliente, tutorId)).has(m.curso.id)) throw noEncontrado('La matrícula no existe.');
+    return m;
+  }
+
+  /** Alcance + D-284: matrícula no retirada y curso En curso o Finalizado; con el estado de la convocatoria y de la matrícula bloqueados. */
+  private async matriculaEscribible(tx: Tx, tutorId: string, matriculaId: string): Promise<MatriculaConCurso> {
+    const m = await this.matriculaDeTutor(tx, tutorId, matriculaId);
+    const estadoConvocatoria: EstadoConvocatoria = await leerEstadoBloqueando(tx, m.convocatoria.id);
+    const filas = await tx.$queryRaw<{ estado: string }[]>`SELECT estado::text AS estado FROM matriculas WHERE id = ${matriculaId} FOR SHARE`;
+    if (filas[0]?.estado === 'retirada') throw conflicto('seguimiento-solo-lectura', 'La matrícula está retirada: el seguimiento es de solo lectura.');
+    if (!cursoPermiteEscribir(estadoDeCurso(estadoConvocatoria))) throw conflicto('seguimiento-solo-lectura', 'En este estado del curso el seguimiento es de solo lectura.');
+    return m;
+  }
+
+  private async listar(donde: Prisma.MatriculaWhereInput, incluirRetiradas: boolean, asignaturaId: string | undefined, conPrograma: boolean) {
+    const ahora = new Date();
+    const matriculas = await this.prisma.matricula.findMany({
+      where: { AND: [donde, { estado: { in: incluirRetiradas ? ['vigente', 'finalizada', 'retirada'] : ['vigente', 'finalizada'] } }] },
+      orderBy: [{ estudiante: { apellidos: 'asc' } }, { estudiante: { nombres: 'asc' } }, { id: 'asc' }],
+      select: DATOS_MATRICULA,
+    });
+    const ids = matriculas.map((m) => m.id);
+    const [registros, compromisos] = await Promise.all([
+      this.prisma.registroSeguimiento.groupBy({ by: ['matriculaId'], where: { matriculaId: { in: ids }, anuladoEn: null, ...(asignaturaId && { asignaturaId }) }, _count: { _all: true } }),
+      this.prisma.compromiso.findMany({ where: { matriculaId: { in: ids }, estado: 'pendiente' }, select: { matriculaId: true, fechaLimite: true } }),
+    ]);
+    const nRegistros = new Map(registros.map((g) => [g.matriculaId, g._count._all]));
+    return matriculas.flatMap((m) => {
+      if (!m.convocatoria.curso) return [];
+      const mc = { ...m, curso: m.convocatoria.curso };
+      const propios = compromisos.filter((c) => c.matriculaId === m.id);
+      return [
+        {
+          matriculaId: m.id,
+          estado: m.estado,
+          estudiante: m.estudiante,
+          curso: cursoResumen(mc),
+          ...(conPrograma && { programa: m.convocatoria.programa, convocatoria: { id: m.convocatoria.id, nombre: m.convocatoria.nombre } }),
+          conteos: {
+            registros: nRegistros.get(m.id) ?? 0,
+            compromisosPendientes: propios.length,
+            compromisosVencidos: propios.filter((c) => estaVencido('pendiente', c.fechaLimite, ahora)).length,
+          },
+        },
+      ];
+    });
+  }
+
+  private async detalle(cliente: Tx | PrismaService, m: MatriculaConCurso, conPrograma: boolean) {
+    const ahora = new Date();
+    const [registros, compromisos] = await Promise.all([
+      cliente.registroSeguimiento.findMany({ where: { matriculaId: m.id }, orderBy: [{ fechaContacto: 'desc' }, { id: 'asc' }], include: INCLUIR_REGISTRO }),
+      cliente.compromiso.findMany({ where: { matriculaId: m.id }, orderBy: [{ fechaLimite: 'asc' }, { id: 'asc' }], include: INCLUIR_COMPROMISO }),
+    ]);
+    const estado = estadoDeCurso(m.convocatoria.estado);
+    return {
+      matricula: {
+        id: m.id,
+        estado: m.estado,
+        matriculadaEn: fechaHoraVista(m.matriculadaEn),
+        retiradaEn: m.retiradaEn ? fechaHoraVista(m.retiradaEn) : null,
+        estudiante: m.estudiante,
+        curso: cursoResumen(m),
+        ...(conPrograma && { programa: m.convocatoria.programa, convocatoria: { id: m.convocatoria.id, nombre: m.convocatoria.nombre } }),
+        // D-284: lo que se puede hacer hoy; la gestión nunca escribe (D-278).
+        puedeEscribir: !conPrograma && m.estado !== 'retirada' && cursoPermiteEscribir(estado),
+      },
+      registros: registros.map(vistaRegistro),
+      compromisos: compromisos.map((c) => vistaCompromiso(c, ahora)),
+    };
+  }
+}
+
+function etiquetaEstado(e: EstadoCompromiso): string {
+  return { pendiente: 'pendiente', cumplido: 'cumplido', no_cumplido: 'no cumplido', cancelado: 'cancelado' }[e];
+}
+
+function textoDe(valor: string, campo: string, nombre: string): string {
+  const limpio = valor.trim().replace(/[ \t]+/g, ' ');
+  if (!limpio) throw solicitudIncorrecta(`${campo}-obligatoria`, `${nombre} es obligatoria.`);
+  if (limpio.length > 2000) throw solicitudIncorrecta(`${campo}-larga`, `${nombre} no puede superar 2000 caracteres.`);
+  return limpio;
+}

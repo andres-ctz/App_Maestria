@@ -77,67 +77,71 @@ model Usuario {
   creadoEn           DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  auditorias                  Auditoria[]
-  asignacionesCoordinador     AsignacionCoordinador[]              @relation("coordinadorAsignado")
-  asignacionesHechas          AsignacionCoordinador[]              @relation("asignacionHechaPor")
-  asignacionesTutor           AsignacionTutor[]                    @relation("tutorAsignado")
-  asignacionesTutorHechas     AsignacionTutor[]                    @relation("asignacionTutorHechaPor")
-  conjuntosGruposCreados      ConjuntoGrupos[]                     @relation("conjuntoCreadoPor")
-  pertenenciasGrupo           PertenenciaGrupo[]                   @relation("pertenenciaEstudiante")
-  pertenenciasRegistradas     PertenenciaGrupo[]                   @relation("pertenenciaRegistradaPor")
-  pertenenciasFinalizadas     PertenenciaGrupo[]                   @relation("pertenenciaFinalizadaPor")
-  conjuntosGruposArchivados   ConjuntoGrupos[]                     @relation("conjuntoArchivadoPor")
-  gruposArchivados            Grupo[]                              @relation("grupoArchivadoPor")
-  roles                       UsuarioRol[]                         @relation("rolesDelUsuario")
-  rolesAsignados              UsuarioRol[]                         @relation("rolesAsignadosPor")
-  contactosEmergencia         ContactoEmergencia[]
-  sesiones                    Sesion[]
-  tokens                      TokenCuenta[]
-  postulaciones               Postulacion[]                        @relation("postulante")
-  archivosSubidos             Archivo[]                            @relation("archivoSubidoPor")
-  revisionesDocumento         RevisionDocumento[]                  @relation("revisor")
-  historialPostulaciones      HistorialPostulacion[]               @relation("historialActor")
-  decisionesAdmision          DecisionAdmision[]                   @relation("decisionResponsable")
-  ofertasCreadas              OfertaVacante[]                      @relation("ofertaCreadaPor")
-  ofertasAnuladas             OfertaVacante[]                      @relation("ofertaAnuladaPor")
-  asignacionesCupoHechas      AsignacionCupo[]                     @relation("cupoAsignadoPor")
-  matriculas                  Matricula[]                          @relation("matriculaEstudiante")
-  matriculasRegistradas       Matricula[]                          @relation("matriculaResponsable")
-  matriculasRetiradas         Matricula[]                          @relation("matriculaRetiradaPor")
-  historialMatriculas         HistorialMatricula[]                 @relation("historialMatriculaActor")
-  actividadesCreadas          Actividad[]                          @relation("actividadCreadaPor")
-  versionesActividad          VersionActividad[]                   @relation("versionActividadPor")
-  adjuntosActividad           ArchivoActividad[]                   @relation("adjuntoAgregadoPor")
-  cambiosDisponibilidad       CambioDisponibilidadActividad[]      @relation("cambioDisponibilidadActor")
-  intentosEnviados            IntentoEntrega[]                     @relation("intentoEnviadoPor")
-  calificacionesHechas        Calificacion[]                       @relation("calificacionPor")
-  versionesCalificacion       VersionCalificacion[]                @relation("versionCalificacionPor")
-  retroalimentacionAgregada   ArchivoRetroalimentacion[]           @relation("retroalimentacionAgregadaPor")
-  calificacionesPublicadas    Actividad[]                          @relation("calificacionesPublicadasPor")
-  solicitudesPlazo            SolicitudPlazo[]                     @relation("solicitudPlazoSolicitadaPor")
-  solicitudesPlazoResueltas   SolicitudPlazo[]                     @relation("solicitudPlazoResueltaPor")
-  solicitudesPlazoCanceladas  SolicitudPlazo[]                     @relation("solicitudPlazoCanceladaPor")
-  preguntasCreadas            Pregunta[]                           @relation("preguntaCreadaPor")
-  versionesPregunta           VersionPregunta[]                    @relation("versionPreguntaAutor")
-  evaluacionesCreadas         Evaluacion[]                         @relation("evaluacionCreadaPor")
-  evaluacionesCalifPublicadas Evaluacion[]                         @relation("evaluacionCalificacionesPublicadasPor")
-  evaluacionesInvalidadas     Evaluacion[]                         @relation("evaluacionInvalidadaPor")
-  versionesEvaluacion         VersionEvaluacion[]                  @relation("versionEvaluacionPor")
-  cambiosDisponibilidadEval   CambioDisponibilidadEvaluacion[]     @relation("cambioDisponibilidadEvaluacionActor")
-  intentosEvaluacion          IntentoEvaluacion[]                  @relation("intentoEvaluacionEstudiante")
-  puntuacionesRevisadas       PuntuacionPregunta[]                 @relation("puntuacionRevisadaPor")
-  versionesPuntuacion         VersionPuntuacionPregunta[]          @relation("versionPuntuacionPor")
-  calificacionesEvaluacion    CalificacionEvaluacion[]             @relation("calificacionEvaluacionPor")
-  versionesCalifEvaluacion    VersionCalificacionEvaluacion[]      @relation("versionCalificacionEvaluacionPor")
-  retroEvaluacionAgregada     ArchivoRetroalimentacionEvaluacion[] @relation("retroalimentacionEvaluacionAgregadaPor")
-  plantillasCalificacion      PlantillaCalificacion[]              @relation("plantillaCalificacionCreadaPor")
-  planesCalificacionCreados   PlanCalificacion[]                   @relation("planCalificacionCreadoPor")
-  ponderacionesCreadas        Ponderacion[]                        @relation("ponderacionCreadaPor")
-  ponderacionesRetiradas      Ponderacion[]                        @relation("ponderacionRetiradaPor")
-  versionesPonderacion        VersionPonderacion[]                 @relation("versionPonderacionPor")
-  cierresCalificacionCerrados   CierreCalificacion[]               @relation("cierreCalificacionCerradoPor")
-  cierresCalificacionReabiertos CierreCalificacion[]               @relation("cierreCalificacionReabiertoPor")
-  cierresCalificacionPublicados CierreCalificacion[]               @relation("cierreCalificacionPublicadoPor")
+  auditorias                    Auditoria[]
+  asignacionesCoordinador       AsignacionCoordinador[]              @relation("coordinadorAsignado")
+  asignacionesHechas            AsignacionCoordinador[]              @relation("asignacionHechaPor")
+  asignacionesTutor             AsignacionTutor[]                    @relation("tutorAsignado")
+  asignacionesTutorHechas       AsignacionTutor[]                    @relation("asignacionTutorHechaPor")
+  conjuntosGruposCreados        ConjuntoGrupos[]                     @relation("conjuntoCreadoPor")
+  pertenenciasGrupo             PertenenciaGrupo[]                   @relation("pertenenciaEstudiante")
+  pertenenciasRegistradas       PertenenciaGrupo[]                   @relation("pertenenciaRegistradaPor")
+  pertenenciasFinalizadas       PertenenciaGrupo[]                   @relation("pertenenciaFinalizadaPor")
+  conjuntosGruposArchivados     ConjuntoGrupos[]                     @relation("conjuntoArchivadoPor")
+  gruposArchivados              Grupo[]                              @relation("grupoArchivadoPor")
+  roles                         UsuarioRol[]                         @relation("rolesDelUsuario")
+  rolesAsignados                UsuarioRol[]                         @relation("rolesAsignadosPor")
+  contactosEmergencia           ContactoEmergencia[]
+  sesiones                      Sesion[]
+  tokens                        TokenCuenta[]
+  postulaciones                 Postulacion[]                        @relation("postulante")
+  archivosSubidos               Archivo[]                            @relation("archivoSubidoPor")
+  revisionesDocumento           RevisionDocumento[]                  @relation("revisor")
+  historialPostulaciones        HistorialPostulacion[]               @relation("historialActor")
+  decisionesAdmision            DecisionAdmision[]                   @relation("decisionResponsable")
+  ofertasCreadas                OfertaVacante[]                      @relation("ofertaCreadaPor")
+  ofertasAnuladas               OfertaVacante[]                      @relation("ofertaAnuladaPor")
+  asignacionesCupoHechas        AsignacionCupo[]                     @relation("cupoAsignadoPor")
+  matriculas                    Matricula[]                          @relation("matriculaEstudiante")
+  matriculasRegistradas         Matricula[]                          @relation("matriculaResponsable")
+  matriculasRetiradas           Matricula[]                          @relation("matriculaRetiradaPor")
+  historialMatriculas           HistorialMatricula[]                 @relation("historialMatriculaActor")
+  actividadesCreadas            Actividad[]                          @relation("actividadCreadaPor")
+  versionesActividad            VersionActividad[]                   @relation("versionActividadPor")
+  adjuntosActividad             ArchivoActividad[]                   @relation("adjuntoAgregadoPor")
+  cambiosDisponibilidad         CambioDisponibilidadActividad[]      @relation("cambioDisponibilidadActor")
+  intentosEnviados              IntentoEntrega[]                     @relation("intentoEnviadoPor")
+  calificacionesHechas          Calificacion[]                       @relation("calificacionPor")
+  versionesCalificacion         VersionCalificacion[]                @relation("versionCalificacionPor")
+  retroalimentacionAgregada     ArchivoRetroalimentacion[]           @relation("retroalimentacionAgregadaPor")
+  calificacionesPublicadas      Actividad[]                          @relation("calificacionesPublicadasPor")
+  solicitudesPlazo              SolicitudPlazo[]                     @relation("solicitudPlazoSolicitadaPor")
+  solicitudesPlazoResueltas     SolicitudPlazo[]                     @relation("solicitudPlazoResueltaPor")
+  solicitudesPlazoCanceladas    SolicitudPlazo[]                     @relation("solicitudPlazoCanceladaPor")
+  preguntasCreadas              Pregunta[]                           @relation("preguntaCreadaPor")
+  versionesPregunta             VersionPregunta[]                    @relation("versionPreguntaAutor")
+  evaluacionesCreadas           Evaluacion[]                         @relation("evaluacionCreadaPor")
+  evaluacionesCalifPublicadas   Evaluacion[]                         @relation("evaluacionCalificacionesPublicadasPor")
+  evaluacionesInvalidadas       Evaluacion[]                         @relation("evaluacionInvalidadaPor")
+  registrosSeguimiento          RegistroSeguimiento[]                @relation("registroSeguimientoAutor")
+  registrosSeguimientoAnulados  RegistroSeguimiento[]                @relation("registroSeguimientoAnuladoPor")
+  compromisosCreados            Compromiso[]                         @relation("compromisoAutor")
+  cambiosCompromiso             HistorialCompromiso[]                @relation("historialCompromisoActor")
+  versionesEvaluacion           VersionEvaluacion[]                  @relation("versionEvaluacionPor")
+  cambiosDisponibilidadEval     CambioDisponibilidadEvaluacion[]     @relation("cambioDisponibilidadEvaluacionActor")
+  intentosEvaluacion            IntentoEvaluacion[]                  @relation("intentoEvaluacionEstudiante")
+  puntuacionesRevisadas         PuntuacionPregunta[]                 @relation("puntuacionRevisadaPor")
+  versionesPuntuacion           VersionPuntuacionPregunta[]          @relation("versionPuntuacionPor")
+  calificacionesEvaluacion      CalificacionEvaluacion[]             @relation("calificacionEvaluacionPor")
+  versionesCalifEvaluacion      VersionCalificacionEvaluacion[]      @relation("versionCalificacionEvaluacionPor")
+  retroEvaluacionAgregada       ArchivoRetroalimentacionEvaluacion[] @relation("retroalimentacionEvaluacionAgregadaPor")
+  plantillasCalificacion        PlantillaCalificacion[]              @relation("plantillaCalificacionCreadaPor")
+  planesCalificacionCreados     PlanCalificacion[]                   @relation("planCalificacionCreadoPor")
+  ponderacionesCreadas          Ponderacion[]                        @relation("ponderacionCreadaPor")
+  ponderacionesRetiradas        Ponderacion[]                        @relation("ponderacionRetiradaPor")
+  versionesPonderacion          VersionPonderacion[]                 @relation("versionPonderacionPor")
+  cierresCalificacionCerrados   CierreCalificacion[]                 @relation("cierreCalificacionCerradoPor")
+  cierresCalificacionReabiertos CierreCalificacion[]                 @relation("cierreCalificacionReabiertoPor")
+  cierresCalificacionPublicados CierreCalificacion[]                 @relation("cierreCalificacionPublicadoPor")
 
   @@unique([tipoIdentificacion, numeroIdentificacion])
   @@index([estado])
@@ -780,6 +784,8 @@ model Matricula {
   intentosEvaluacion       IntentoEvaluacion[]
   calificacionesEvaluacion CalificacionEvaluacion[]
   resultadosCierre         ResultadoCierre[]
+  registrosSeguimiento     RegistroSeguimiento[]
+  compromisos              Compromiso[]
 
   /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
   @@unique([postulacionId, convocatoriaId, estudianteId])
@@ -822,12 +828,13 @@ model Curso {
   creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn  DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  convocatoria Convocatoria      @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
-  origen       Curso?            @relation("cursosDuplicados", fields: [origenId], references: [id], onDelete: Restrict)
-  duplicados   Curso[]           @relation("cursosDuplicados")
-  modulos      ModuloCurso[]
-  asignaturas  Asignatura[]
-  tutores      AsignacionTutor[]
+  convocatoria         Convocatoria          @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  origen               Curso?                @relation("cursosDuplicados", fields: [origenId], references: [id], onDelete: Restrict)
+  duplicados           Curso[]               @relation("cursosDuplicados")
+  modulos              ModuloCurso[]
+  asignaturas          Asignatura[]
+  tutores              AsignacionTutor[]
+  registrosSeguimiento RegistroSeguimiento[]
 
   @@index([origenId])
   @@map("cursos")
@@ -865,16 +872,17 @@ model Asignatura {
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  curso           Curso             @relation(fields: [cursoId], references: [id], onDelete: Restrict)
-  modulo          ModuloCurso?      @relation(fields: [moduloId, cursoId], references: [id, cursoId], onDelete: Restrict)
-  tutores         AsignacionTutor[]
-  conjuntosGrupos ConjuntoGrupos[]
-  actividades     Actividad[]
-  temasPregunta   TemaPregunta[]
-  preguntas       Pregunta[]
-  evaluaciones    Evaluacion[]
-  plan            PlanCalificacion?
-  cierres         CierreCalificacion[]
+  curso                Curso                 @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  modulo               ModuloCurso?          @relation(fields: [moduloId, cursoId], references: [id, cursoId], onDelete: Restrict)
+  tutores              AsignacionTutor[]
+  conjuntosGrupos      ConjuntoGrupos[]
+  actividades          Actividad[]
+  temasPregunta        TemaPregunta[]
+  preguntas            Pregunta[]
+  evaluaciones         Evaluacion[]
+  plan                 PlanCalificacion?
+  cierres              CierreCalificacion[]
+  registrosSeguimiento RegistroSeguimiento[]
 
   /// Necesario para la clave foránea compuesta de las asignaciones de tutor (D-085).
   @@unique([id, cursoId])
@@ -2189,10 +2197,10 @@ model CierreCalificacion {
   notaMinima       Decimal                  @map("nota_minima") @db.Decimal(5, 2)
   foto             Json
 
-  asignatura   Asignatura         @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
-  cerradoPor   Usuario            @relation("cierreCalificacionCerradoPor", fields: [cerradoPorId], references: [id], onDelete: Restrict)
-  reabiertoPor Usuario?           @relation("cierreCalificacionReabiertoPor", fields: [reabiertoPorId], references: [id], onDelete: Restrict)
-  publicadoPor Usuario?           @relation("cierreCalificacionPublicadoPor", fields: [publicadoPorId], references: [id], onDelete: Restrict)
+  asignatura   Asignatura        @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  cerradoPor   Usuario           @relation("cierreCalificacionCerradoPor", fields: [cerradoPorId], references: [id], onDelete: Restrict)
+  reabiertoPor Usuario?          @relation("cierreCalificacionReabiertoPor", fields: [reabiertoPorId], references: [id], onDelete: Restrict)
+  publicadoPor Usuario?          @relation("cierreCalificacionPublicadoPor", fields: [publicadoPorId], references: [id], onDelete: Restrict)
   resultados   ResultadoCierre[]
 
   @@unique([asignaturaId, numero])
@@ -2218,4 +2226,119 @@ model ResultadoCierre {
   @@unique([cierreId, matriculaId])
   @@index([matriculaId])
   @@map("resultados_cierre")
+}
+
+/// Tipo de registro de seguimiento (§13.1, D-279).
+enum TipoRegistroSeguimiento {
+  contacto_tutoria
+  seguimiento
+  observacion
+
+  @@map("tipo_registro_seguimiento")
+}
+
+enum MedioContacto {
+  presencial
+  videollamada
+  llamada
+  correo
+  mensaje
+
+  @@map("medio_contacto")
+}
+
+enum ResultadoContacto {
+  contactado
+  no_contesta
+
+  @@map("resultado_contacto")
+}
+
+enum EstadoCompromiso {
+  pendiente
+  cumplido
+  no_cumplido
+  cancelado
+
+  @@map("estado_compromiso")
+}
+
+/// Registro de seguimiento de una matrícula (§13.1, D-278…D-284). Migración 20261205140000: CHECK de coherencia y disparadores; solo admite
+/// el UPDATE que lo anula (una vez, con motivo; D-280) y nunca se borra. `reemplazaAId` enlaza la corrección con el registro anulado.
+/// El contacto de tutoría exige medio y resultado; los demás tipos no los llevan. `observacion` es interna: el estudiante no la ve (D-283).
+model RegistroSeguimiento {
+  id              String                  @id @default(cuid())
+  matriculaId     String                  @map("matricula_id")
+  cursoId         String                  @map("curso_id")
+  asignaturaId    String?                 @map("asignatura_id")
+  autorId         String                  @map("autor_id")
+  tipo            TipoRegistroSeguimiento
+  medio           MedioContacto?
+  resultado       ResultadoContacto?
+  fechaContacto   DateTime                @map("fecha_contacto") @db.Timestamptz(3)
+  descripcion     String
+  anuladoPorId    String?                 @map("anulado_por_id")
+  anuladoEn       DateTime?               @map("anulado_en") @db.Timestamptz(3)
+  motivoAnulacion String?                 @map("motivo_anulacion")
+  reemplazaAId    String?                 @unique @map("reemplaza_a_id")
+  creadoEn        DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  matricula   Matricula            @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  curso       Curso                @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  asignatura  Asignatura?          @relation(fields: [asignaturaId, cursoId], references: [id, cursoId], onDelete: Restrict, onUpdate: Restrict)
+  autor       Usuario              @relation("registroSeguimientoAutor", fields: [autorId], references: [id], onDelete: Restrict)
+  anuladoPor  Usuario?             @relation("registroSeguimientoAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict)
+  reemplazaA  RegistroSeguimiento? @relation("registroReemplazo", fields: [reemplazaAId], references: [id], onDelete: Restrict)
+  reemplazo   RegistroSeguimiento? @relation("registroReemplazo")
+  compromisos Compromiso[]
+
+  /// Clave compuesta para que un compromiso enlace solo registros de su misma matrícula.
+  @@unique([id, matriculaId])
+  @@index([matriculaId, fechaContacto])
+  @@index([cursoId])
+  @@index([autorId])
+  @@index([anuladoPorId])
+  @@index([asignaturaId, cursoId])
+  @@map("registros_seguimiento")
+}
+
+/// Compromiso de seguimiento (§13.1, D-281). Solo cambia `estado` (desde «pendiente», una vez) y no se borra; cada cambio deja una fila
+/// en `HistorialCompromiso`. «Vencido» no se guarda: se deriva de la fecha límite (fin del día en America/Guayaquil).
+model Compromiso {
+  id          String           @id @default(cuid())
+  matriculaId String           @map("matricula_id")
+  registroId  String?          @map("registro_id")
+  autorId     String           @map("autor_id")
+  descripcion String
+  fechaLimite DateTime         @map("fecha_limite") @db.Date
+  estado      EstadoCompromiso @default(pendiente)
+  creadoEn    DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  matricula Matricula             @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  registro  RegistroSeguimiento?  @relation(fields: [registroId, matriculaId], references: [id, matriculaId], onDelete: Restrict, onUpdate: Restrict)
+  autor     Usuario               @relation("compromisoAutor", fields: [autorId], references: [id], onDelete: Restrict)
+  historial HistorialCompromiso[]
+
+  @@index([matriculaId, estado])
+  @@index([autorId])
+  @@index([registroId, matriculaId])
+  @@map("compromisos")
+}
+
+/// Cambios de estado de un compromiso: solo inserciones (D-281). El primero (sin estado anterior) es la creación.
+model HistorialCompromiso {
+  id             String            @id @default(cuid())
+  compromisoId   String            @map("compromiso_id")
+  estadoAnterior EstadoCompromiso? @map("estado_anterior")
+  estadoNuevo    EstadoCompromiso  @map("estado_nuevo")
+  actorId        String            @map("actor_id")
+  motivo         String?
+  creadoEn       DateTime          @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  compromiso Compromiso @relation(fields: [compromisoId], references: [id], onDelete: Restrict)
+  actor      Usuario    @relation("historialCompromisoActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([compromisoId, creadoEn])
+  @@index([actorId])
+  @@map("historial_compromisos")
 }

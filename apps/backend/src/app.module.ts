@@ -13,6 +13,7 @@ import { HealthModule } from './health/health.module.js';
 import { InstitucionalModule } from './institucional/institucional.module.js';
 import { MatriculasModule } from './matriculas/matriculas.module.js';
 import { PostulacionesModule } from './postulaciones/postulaciones.module.js';
+import { SeguimientoModule } from './seguimiento/seguimiento.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
 
 @Module({
@@ -57,6 +58,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     ActividadesModule,
     EvaluacionesModule,
     CalificacionesModule,
+    SeguimientoModule,
   ],
 })
 export class AppModule {}
