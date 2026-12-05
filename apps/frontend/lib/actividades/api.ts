@@ -6,7 +6,6 @@ import {
   aActividadTutor,
   aDetalleEntrega,
   aEntregasDeActividad,
-  aEntregasPorRevisar,
   aIndiceActividades,
   aMisActividades,
   type ActividadEstudianteApi,
@@ -17,7 +16,6 @@ import {
   type DatosActividad,
   type DatosCalificacion,
   type DetalleEntregaApi,
-  type EntregasPorRevisarApi,
   type EntregasDeActividadApi,
   type IndiceActividadesApi,
   type MisActividadesApi,
@@ -60,7 +58,6 @@ export const entregasDeActividad = (actividadId: string, tutor: boolean) =>
 export const verEntrega = (entregaId: string, tutor: boolean) => conAdaptador(llamarApi<DetalleEntregaApi>(`${tutor ? "/tutor" : ""}/entregas/${id(entregaId)}`), aDetalleEntrega)
 
 // ------------------------------------------------------------------ calificación (tutor, fase B)
-export const entregasPorRevisar = () => conAdaptador(llamarApi<EntregasPorRevisarApi>("/tutor/entregas-por-revisar"), aEntregasPorRevisar)
 export const calificarEntrega = (entregaId: string, datos: DatosCalificacion) => enviarApi<unknown>(`/tutor/entregas/${id(entregaId)}/calificacion`, "PUT", datos)
 export const penalizarEntrega = (entregaId: string, puntos: number, motivo: string) => enviarApi<unknown>(`/tutor/entregas/${id(entregaId)}/penalizacion`, "POST", { puntos, motivo })
 export const ajustarIntegrante = (entregaId: string, matriculaId: string, nota: number | null, justificacion: string) =>

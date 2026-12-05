@@ -8,6 +8,7 @@ import {
   archivarPregunta,
   avanzarIntento,
   bancoDeAsignatura,
+  calificarEstudiante,
   cambiarEstadoEvaluacion,
   copiarPreguntas,
   crearEvaluacion,
@@ -19,22 +20,37 @@ import {
   editarTema,
   enviarIntento,
   guardarRespuesta,
+  guardarTextoRespuesta,
   idValido,
   iniciarIntento,
   intentoCerrado,
   MAX_TEMA,
+  MAX_PUNTOS,
+  MAX_TEXTO_LARGA,
   mensajeErrorEvaluacion,
   motivoValido,
+  publicarCalificacionesDeEvaluacion,
+  puntuarPregunta,
+  quitarAdjuntoDeRespuesta,
+  quitarArchivoDeCalificacion,
+  registrarNoRendida,
+  validarCalificacionEvaluacion,
   validarDatosEvaluacion,
   validarPregunta,
   validarPreguntasEvaluacion,
+  validarPuntuacion,
   verMiIntento,
   verPregunta,
   type AccionEvaluacion,
+  type AdjuntoEstudianteApi,
   type BancoApi,
+  type CalificacionEvaluacionDetalleApi,
+  type DatosCalificacionEvaluacion,
   type DatosEvaluacion,
   type DatosPregunta,
+  type DatosPuntuacion,
   type FilaPreguntaEvaluacion,
+  type IntentoDetalleTutorApi,
   type PreguntaApi,
   type ResultadoEnvioApi,
   type VistaIntentoApi,
@@ -61,8 +77,12 @@ function refrescar() {
   revalidatePath("/tutor/evaluaciones/[asignaturaId]", "page")
   revalidatePath("/tutor/evaluaciones/[asignaturaId]/banco", "page")
   revalidatePath("/tutor/evaluaciones/[asignaturaId]/[evaluacionId]", "page")
+  revalidatePath("/tutor/evaluaciones/[asignaturaId]/[evaluacionId]/intentos/[intentoId]", "page")
+  revalidatePath("/tutor/entregas")
   revalidatePath("/estudiante/evaluaciones")
+  revalidatePath("/estudiante/evaluaciones/[evaluacionId]", "page")
   revalidatePath("/cursos/[id]/evaluaciones", "page")
+  revalidatePath("/cursos/[id]/evaluaciones/[evaluacionId]", "page")
 }
 
 async function ejecutar(operacion: () => Promise<ResultadoApi<unknown>>): Promise<ResultadoAccion> {
@@ -139,6 +159,68 @@ export async function cambiarEstadoEvaluacionAction(evaluacionId: string, accion
   if (!idValido(evaluacionId) || !accionValida(accion)) return ID_INVALIDO
   if (accion === "retirar" && !motivoValido(motivo)) return { ok: false, mensaje: mensajeErrorEvaluacion("motivo-obligatorio", "") }
   return ejecutar(() => cambiarEstadoEvaluacion(evaluacionId, accion, accion === "retirar" ? (motivo as string).trim() : undefined))
+}
+
+// ------------------------------------------------------------------ tutor: revisión y calificación (fase B)
+export type ResultadoPuntuacion = { ok: true; intento: IntentoDetalleTutorApi } | { ok: false; mensaje: string }
+export type ResultadoCalificacion = { ok: true; calificacion: CalificacionEvaluacionDetalleApi } | { ok: false; mensaje: string }
+
+/**
+ * Puntos manuales de una pregunta (D-199). `maximo` son los puntos de la pregunta y `exigirMotivo` lo decide la pantalla con
+ * `exigeMotivoPuntuacion`; el backend vuelve a comprobar ambos.
+ */
+export async function puntuarPreguntaAction(intentoId: string, preguntaIntentoId: string, datos: DatosPuntuacion, maximo: number, exigirMotivo: boolean): Promise<ResultadoPuntuacion> {
+  if (!idValido(intentoId) || !idValido(preguntaIntentoId) || typeof maximo !== "number" || !(maximo > 0 && maximo <= MAX_PUNTOS)) return ID_INVALIDO
+  if (!(await rolActivo(TUTOR))) return { ok: false, mensaje: SIN_PERMISO }
+  const problema = validarPuntuacion(datos, maximo, exigirMotivo === true)
+  if (problema) return { ok: false, mensaje: problema }
+  const motivo = texto(datos.motivo)
+  const r = await puntuarPregunta(intentoId, preguntaIntentoId, { puntos: datos.puntos, comentario: texto(datos.comentario), ...(motivo ? { motivo } : {}) })
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorEvaluacion(r.error, r.mensaje) }
+  refrescar()
+  return { ok: true, intento: r.datos.intento }
+}
+
+/** D-198: confirma el intento que cuenta y la retroalimentación general. `exigirMotivo`: cambia el intento o ya se publicó (D-197). */
+export async function calificarEstudianteAction(evaluacionId: string, matriculaId: string, datos: DatosCalificacionEvaluacion, exigirMotivo: boolean): Promise<ResultadoCalificacion> {
+  if (!idValido(evaluacionId) || !idValido(matriculaId)) return ID_INVALIDO
+  if (!(await rolActivo(TUTOR))) return { ok: false, mensaje: SIN_PERMISO }
+  const problema = validarCalificacionEvaluacion(datos, exigirMotivo === true)
+  if (problema) return { ok: false, mensaje: problema }
+  const motivo = texto(datos.motivo)
+  const r = await calificarEstudiante(evaluacionId, matriculaId, { intentoId: datos.intentoId, retroalimentacion: texto(datos.retroalimentacion), ...(motivo ? { motivo } : {}) })
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorEvaluacion(r.error, r.mensaje) }
+  refrescar()
+  return { ok: true, calificacion: r.datos.calificacion }
+}
+
+/** D-216: «No rendida» a un estudiante o a todos los que no rindieron; con las calificaciones publicadas pide motivo (D-197). */
+export async function registrarNoRendidaAction(evaluacionId: string, sujeto: { todos: true } | { matriculaId: string }, motivo: string | null, exigirMotivo: boolean): Promise<ResultadoAccion & { registradas?: number; omitidas?: number }> {
+  if (!idValido(evaluacionId)) return ID_INVALIDO
+  const s = sujeto as Record<string, unknown> | null
+  const todos = s?.todos === true
+  if (todos === (s?.matriculaId !== undefined) || (!todos && !idValido(s?.matriculaId))) return ID_INVALIDO
+  if (!(await rolActivo(TUTOR))) return { ok: false, mensaje: SIN_PERMISO }
+  const m = texto(motivo)
+  if ((exigirMotivo === true || m) && !motivoValido(m)) return { ok: false, mensaje: mensajeErrorEvaluacion("motivo-obligatorio", "") }
+  const r = await registrarNoRendida(evaluacionId, todos ? { todos: true } : { matriculaId: s!.matriculaId as string }, m ?? undefined)
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorEvaluacion(r.error, r.mensaje) }
+  refrescar()
+  return { ok: true, registradas: r.datos.registradas, omitidas: r.datos.omitidas }
+}
+
+/** D-197, D-212: publica todas las calificaciones a la vez (una sola vez). */
+export const publicarCalificacionesEvaluacionAction = async (evaluacionId: string): Promise<ResultadoAccion> => {
+  if (!idValido(evaluacionId)) return ID_INVALIDO
+  return ejecutar(() => publicarCalificacionesDeEvaluacion(evaluacionId))
+}
+
+/** Quita un archivo de la retroalimentación (D-215); con las calificaciones publicadas el motivo es obligatorio. */
+export async function quitarArchivoCalificacionAction(calificacionId: string, archivoId: string, motivo: string | null, exigirMotivo: boolean): Promise<ResultadoAccion> {
+  if (!idValido(calificacionId) || !idValido(archivoId)) return ID_INVALIDO
+  const m = texto(motivo)
+  if ((exigirMotivo === true || m) && !motivoValido(m)) return { ok: false, mensaje: mensajeErrorEvaluacion("motivo-obligatorio", "") }
+  return ejecutar(() => quitarArchivoDeCalificacion(calificacionId, archivoId, m ?? undefined))
 }
 
 // ------------------------------------------------------------------ tutor: banco
@@ -255,4 +337,25 @@ export async function enviarIntentoAction(intentoId: string): Promise<ResultadoE
     return { ok: true, envio: r.datos }
   }
   return { ...falla(r), faltantes: r.error === "obligatorias-sin-responder" }
+}
+
+// ------------------------------------------------------------------ estudiante: respuestas abiertas (D-210, D-217)
+export type ResultadoAdjuntos = { ok: true; ahora: string; respondida: boolean; adjuntos: AdjuntoEstudianteApi[] } | { ok: false; mensaje: string; cerrado?: boolean; reintentable?: boolean }
+
+/** Guarda el texto de una pregunta abierta. El tope exacto (500 o 20.000 puntos de código) lo aplica el servidor según el tipo. */
+export async function guardarTextoRespuestaAction(intentoId: string, preguntaIntentoId: string, textoRespuesta: string): Promise<ResultadoGuardado> {
+  if (!idValido(intentoId) || !idValido(preguntaIntentoId) || typeof textoRespuesta !== "string") return ID_INVALIDO
+  // Un punto de código ocupa hasta 2 unidades de `length`: este corte solo frena abusos, no sustituye al del servidor.
+  if (textoRespuesta.length > MAX_TEXTO_LARGA * 2) return { ok: false, mensaje: mensajeErrorEvaluacion("texto-demasiado-largo", "La respuesta es demasiado larga.") }
+  if (await sinPermisoEstudiante()) return { ok: false, mensaje: SIN_PERMISO }
+  const r = await guardarTextoRespuesta(intentoId, preguntaIntentoId, textoRespuesta)
+  return r.ok ? { ok: true, ahora: r.datos.ahora, respondida: r.datos.respondida, guardadoEn: r.datos.guardadoEn.iso } : falla(r)
+}
+
+/** Quita un adjunto de la respuesta mientras el intento está en curso (D-217); queda marcado como retirado. */
+export async function quitarAdjuntoRespuestaAction(intentoId: string, preguntaIntentoId: string, archivoId: string): Promise<ResultadoAdjuntos> {
+  if (!idValido(intentoId) || !idValido(preguntaIntentoId) || !idValido(archivoId)) return ID_INVALIDO
+  if (await sinPermisoEstudiante()) return { ok: false, mensaje: SIN_PERMISO }
+  const r = await quitarAdjuntoDeRespuesta(intentoId, preguntaIntentoId, archivoId)
+  return r.ok ? { ok: true, ahora: r.datos.ahora, respondida: r.datos.respondida, adjuntos: r.datos.adjuntos } : falla(r)
 }

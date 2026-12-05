@@ -57,7 +57,7 @@ export function rutaBackendArchivoRetroalimentacion(rol: Role, calificacionId: u
 }
 
 /** Subidas permitidas: quién puede y adónde van. Lista cerrada: ninguna parte de la URL del backend viene del navegador. */
-export type TipoSubida = "intento" | "adjunto" | "retroalimentacion" | "postulacion"
+export type TipoSubida = "intento" | "adjunto" | "retroalimentacion" | "postulacion" | "respuesta-evaluacion" | "retro-evaluacion"
 const MB = 1024 * 1024
 export const SUBIDAS: Record<TipoSubida, { roles: Role[]; /** Cantidad de ids de la ruta. */ ids: number; ruta: (ids: string[]) => string; maxBytes: number }> = {
   // Hasta cinco archivos del tamaño máximo más el margen del multipart (D-137, D-150).
@@ -68,6 +68,10 @@ export const SUBIDAS: Record<TipoSubida, { roles: Role[]; /** Cantidad de ids de
   retroalimentacion: { roles: ["tutor"], ids: 1, ruta: ([e]) => `/tutor/entregas/${id(e)}/retroalimentacion/archivos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
   // Documento de una postulación (§6.4): un archivo por petición.
   postulacion: { roles: ["postulante"], ids: 2, ruta: ([p, r]) => `/mis-postulaciones/${id(p)}/documentos/${id(r)}/archivos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
+  // Archivo de la respuesta a una pregunta abierta (§11, D-200): intento y pregunta del intento; un archivo por petición.
+  "respuesta-evaluacion": { roles: ["postulante"], ids: 2, ruta: ([i, p]) => `/mi-curso/evaluaciones/intentos/${id(i)}/respuestas/${id(p)}/archivos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
+  // Archivo de la retroalimentación de la calificación de una evaluación (D-215): un archivo por petición.
+  "retro-evaluacion": { roles: ["tutor"], ids: 1, ruta: ([c]) => `/tutor/calificaciones-evaluacion/${id(c)}/retroalimentacion/archivos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
 }
 
 /** Una petición de escritura solo vale si su `Origin` es el sitio mismo (defensa contra CSRF, como en las acciones de servidor). */

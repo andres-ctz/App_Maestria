@@ -1,6 +1,9 @@
 import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
 import {
+  aAdjuntosRespuesta,
   aBanco,
+  aCalificacionEvaluacionDetalle,
+  aCalificacionesDeEvaluacion,
   aEvaluacionEstudiante,
   aEvaluacionTutor,
   aEvaluacionesDeAsignatura,
@@ -9,11 +12,18 @@ import {
   aIntentoDetalleTutor,
   aIntentosDeEvaluacion,
   aMisEvaluaciones,
+  aPorRevisar,
   aPregunta,
+  aResultadoNoRendida,
   aVistaIntento,
   type AccionEvaluacion,
+  type AdjuntosRespuestaApi,
   type BancoApi,
+  type CalificacionEvaluacionDetalleApi,
+  type CalificacionesDeEvaluacionApi,
+  type DatosCalificacionEvaluacion,
   type DatosEvaluacion,
+  type DatosPuntuacion,
   type EvaluacionEstudianteApi,
   type EvaluacionTutorApi,
   type EvaluacionesDeAsignaturaApi,
@@ -23,8 +33,10 @@ import {
   type IntentoDetalleTutorApi,
   type IntentosDeEvaluacionApi,
   type MisEvaluacionesApi,
+  type PorRevisarApi,
   type PreguntaApi,
   type ResultadoEnvioApi,
+  type ResultadoNoRendidaApi,
   type TemaApi,
   type VistaIntentoApi,
   cuerpoPregunta,
@@ -33,7 +45,7 @@ import {
 
 export * from "@/lib/evaluaciones/tipos"
 
-/** Llamadas de evaluaciones (§11, fase A). Solo servidor: llevan la sesión del usuario. */
+/** Llamadas de evaluaciones (§11, fases A y B). Solo servidor: llevan la sesión del usuario. */
 
 const id = encodeURIComponent
 type Evaluacion = { evaluacion: EvaluacionTutorApi }
@@ -68,6 +80,29 @@ export const intentosDeEvaluacion = (evaluacionId: string, tutor: boolean) =>
 export const verIntentoDeEvaluacion = (intentoId: string, tutor: boolean) =>
   conAdaptador(llamarApi<{ intento: IntentoDetalleTutorApi }>(`${tutor ? "/tutor" : ""}/intentos-evaluacion/${id(intentoId)}`), aIntentoDetalleTutor)
 
+// ------------------------------------------------------------------ revisión y calificación (fase B)
+/** D-199: puntos manuales y comentario de una pregunta de un intento finalizado; devuelve el intento ya recalculado. */
+export const puntuarPregunta = (intentoId: string, preguntaIntentoId: string, datos: DatosPuntuacion) =>
+  conAdaptador(enviarApi<{ intento: IntentoDetalleTutorApi }>(`/tutor/intentos-evaluacion/${id(intentoId)}/preguntas/${id(preguntaIntentoId)}/puntuacion`, "PUT", datos), aIntentoDetalleTutor)
+/** El tutor usa su prefijo; el administrador y el coordinador, el de consulta. */
+export const calificacionesDeEvaluacion = (evaluacionId: string, tutor: boolean) =>
+  conAdaptador(llamarApi<CalificacionesDeEvaluacionApi>(`${tutor ? "/tutor" : ""}/evaluaciones/${id(evaluacionId)}/calificaciones`), aCalificacionesDeEvaluacion)
+export const verCalificacionDeEstudiante = (evaluacionId: string, matriculaId: string, tutor: boolean) =>
+  conAdaptador(llamarApi<{ calificacion: CalificacionEvaluacionDetalleApi }>(`${tutor ? "/tutor" : ""}/evaluaciones/${id(evaluacionId)}/estudiantes/${id(matriculaId)}/calificacion`), aCalificacionEvaluacionDetalle)
+/** D-198: confirma el intento que cuenta y la retroalimentación general (REEMPLAZA). */
+export const calificarEstudiante = (evaluacionId: string, matriculaId: string, datos: DatosCalificacionEvaluacion) =>
+  conAdaptador(enviarApi<{ calificacion: CalificacionEvaluacionDetalleApi }>(`/tutor/evaluaciones/${id(evaluacionId)}/estudiantes/${id(matriculaId)}/calificacion`, "PUT", datos), aCalificacionEvaluacionDetalle)
+/** D-216: «No rendida» a un estudiante o a todos los que no rindieron. */
+export const registrarNoRendida = (evaluacionId: string, sujeto: { todos: true } | { matriculaId: string }, motivo?: string) =>
+  conAdaptador(enviarApi<ResultadoNoRendidaApi>(`/tutor/evaluaciones/${id(evaluacionId)}/no-rendida`, "POST", { ...sujeto, ...(motivo ? { motivo } : {}) }), aResultadoNoRendida)
+/** D-197, D-212: una vez, todas a la vez; devuelve la lista actualizada. */
+export const publicarCalificacionesDeEvaluacion = (evaluacionId: string) =>
+  conAdaptador(enviarApi<CalificacionesDeEvaluacionApi>(`/tutor/evaluaciones/${id(evaluacionId)}/publicar-calificaciones`, "POST", {}), aCalificacionesDeEvaluacion)
+export const quitarArchivoDeCalificacion = (calificacionId: string, archivoId: string, motivo?: string) =>
+  conAdaptador(enviarApi<{ calificacion: CalificacionEvaluacionDetalleApi }>(`/tutor/calificaciones-evaluacion/${id(calificacionId)}/retroalimentacion/archivos/${id(archivoId)}/quitar`, "POST", motivo ? { motivo } : {}), aCalificacionEvaluacionDetalle)
+/** D-216, D-220: bandeja «Por revisar» (entregas de actividades y evaluaciones). */
+export const porRevisar = () => conAdaptador(llamarApi<PorRevisarApi>("/tutor/por-revisar"), aPorRevisar)
+
 // ------------------------------------------------------------------ tutor: banco
 export const bancoDeAsignatura = (asignaturaId: string, archivadas = false) =>
   conAdaptador(llamarApi<BancoApi>(`/tutor/asignaturas/${id(asignaturaId)}/preguntas${archivadas ? "?archivadas=true" : ""}`), aBanco)
@@ -98,5 +133,15 @@ export const guardarRespuesta = (intentoId: string, preguntaIntentoId: string, o
     "PUT",
     { opcionIds },
   )
+/** D-210: texto de una pregunta abierta (vacío la deja sin texto). */
+export const guardarTextoRespuesta = (intentoId: string, preguntaIntentoId: string, texto: string) =>
+  enviarApi<{ ahora: string; preguntaId: string; respondida: boolean; guardadoEn: { iso: string; texto: string; local: string } }>(
+    `/mi-curso/evaluaciones/intentos/${id(intentoId)}/respuestas/${id(preguntaIntentoId)}`,
+    "PUT",
+    { texto },
+  )
+/** D-217: quita un adjunto mientras el intento está en curso (queda marcado como retirado). */
+export const quitarAdjuntoDeRespuesta = (intentoId: string, preguntaIntentoId: string, archivoId: string) =>
+  conAdaptador(enviarApi<AdjuntosRespuestaApi>(`/mi-curso/evaluaciones/intentos/${id(intentoId)}/respuestas/${id(preguntaIntentoId)}/archivos/${id(archivoId)}/quitar`, "POST", {}), aAdjuntosRespuesta)
 export const avanzarIntento = (intentoId: string) => conAdaptador(enviarApi<VistaIntentoApi>(`/mi-curso/evaluaciones/intentos/${id(intentoId)}/avanzar`, "POST", {}), aVistaIntento)
 export const enviarIntento = (intentoId: string) => conAdaptador(enviarApi<ResultadoEnvioApi>(`/mi-curso/evaluaciones/intentos/${id(intentoId)}/enviar`, "POST", {}), aVistaIntento)

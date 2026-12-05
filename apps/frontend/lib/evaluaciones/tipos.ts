@@ -1,19 +1,24 @@
-/** Tipos, adaptadores, validaciones, mensajes y reloj de las evaluaciones en línea (§11, fase A, D-181…D-207). Sin dependencias de servidor. */
+/** Tipos, adaptadores, validaciones, mensajes y reloj de las evaluaciones en línea (§11, fases A y B, D-181…D-232). Sin dependencias de servidor. */
 import {
+  MAX_ARCHIVOS_RETROALIMENTACION,
   MOTIVO_MAX,
   MOTIVO_MIN,
+  aEntregasPorRevisar,
   esFechaHoraLocal,
   idValido,
   motivoValido,
+  type AdjuntoApi,
   type CursoActividadesApi,
   type DisponibilidadApi,
+  type EntregaPorRevisarApi,
   type FechaHoraApi,
+  type PersonaApi,
 } from "@/lib/actividades/tipos"
 
-export { esFechaHoraLocal, idValido, motivoValido, MOTIVO_MAX, MOTIVO_MIN }
-export type { CursoActividadesApi, DisponibilidadApi, FechaHoraApi }
+export { esFechaHoraLocal, idValido, motivoValido, MAX_ARCHIVOS_RETROALIMENTACION, MOTIVO_MAX, MOTIVO_MIN }
+export type { AdjuntoApi, CursoActividadesApi, DisponibilidadApi, FechaHoraApi, PersonaApi }
 
-export type TipoPreguntaApi = "seleccion_unica" | "seleccion_multiple" | "verdadero_falso"
+export type TipoPreguntaApi = "seleccion_unica" | "seleccion_multiple" | "verdadero_falso" | "respuesta_corta" | "respuesta_larga"
 export type NavegacionApi = "libre" | "secuencial"
 export type MomentoRevisionApi = "al_enviar" | "al_cierre" | "al_publicar" | "nunca"
 /** `sistema`: el curso pasó a Suspendido, Finalizado o Cancelado con el intento en curso (D-207). */
@@ -34,12 +39,28 @@ export const MAX_DURACION_MINUTOS = 480
 export const MAX_INTENTOS = 10
 export const MAX_PREGUNTAS_EVALUACION = 100
 export const MAX_PUNTOS = 9999.99
+/** Preguntas abiertas (D-209, D-210, D-214, D-215): cotas del backend (`reglas.ts` y `dto.ts`). */
+export const MAX_TEXTO_CORTA = 500
+export const MAX_TEXTO_LARGA = 20_000
+export const MAX_RESPUESTA_MODELO = 5000
+export const MAX_COMENTARIO_PREGUNTA = 2000
+export const MAX_RETROALIMENTACION_EVALUACION = 5000
+export const MIN_TAMANO_ADJUNTO_MB = 1
+export const MAX_TAMANO_ADJUNTO_MB = 20
+export const MAX_ADJUNTOS_RESPUESTA = 5
 /** Cada cuántos segundos se guardan las respuestas pendientes durante la rendición. */
 export const SEGUNDOS_GUARDADO = 20
 /** Umbrales (segundos restantes) en que el lector de pantalla anuncia el tiempo. */
 export const UMBRALES_ANUNCIO = [300, 60] as const
 
 // ------------------------------------------------------------------ API: banco
+/** Adjuntos que admite una pregunta abierta (D-209); `null` = no admite. */
+export interface ConfigAdjuntosApi {
+  formatos: string[]
+  tamanoMaximoMb: number
+  maxArchivos: number
+}
+
 export interface OpcionTutorApi {
   id: string
   orden: number
@@ -60,6 +81,9 @@ export interface VersionPreguntaApi {
   autor: string
   creadoEn: FechaHoraApi
   opciones: OpcionTutorApi[]
+  /** Solo las abiertas. */
+  adjuntos: ConfigAdjuntosApi | null
+  respuestaModelo: string | null
 }
 
 export interface PreguntaApi {
@@ -71,6 +95,8 @@ export interface PreguntaApi {
   archivada: boolean
   enunciado: string
   opciones: OpcionTutorApi[]
+  adjuntos: ConfigAdjuntosApi | null
+  respuestaModelo: string | null
   enEvaluaciones: number
   creadaPor: string
   creadaEn: FechaHoraApi
@@ -118,6 +144,8 @@ export interface PreguntaDeEvaluacionApi {
   archivada: boolean
   enunciado: string
   opciones: OpcionTutorApi[]
+  adjuntos: ConfigAdjuntosApi | null
+  respuestaModelo: string | null
 }
 
 export interface PermisosEvaluacionApi {
@@ -147,6 +175,8 @@ export interface EvaluacionTutorApi extends ResumenEvaluacionApi {
   creadoPor: string
   creadoEn: string
   actualizadaEn: FechaHoraApi
+  /** D-197: cuándo se publicaron las calificaciones (no se retiran). */
+  calificacionesPublicadasEn: FechaHoraApi | null
   permisos: PermisosEvaluacionApi
   avisos: string[]
   totalIntentos: number
@@ -175,6 +205,7 @@ export interface IndiceEvaluacionesApi {
 
 export interface IntentoResumenTutorApi {
   id: string
+  matriculaId: string
   estudiante: string
   numero: number
   estado: "en_curso" | "finalizado"
@@ -186,6 +217,14 @@ export interface IntentoResumenTutorApi {
   puntosPosibles: number
   notaAutomatica: number | null
   pendienteRevision: boolean
+  /** Puntos con la revisión y los ajustes manuales; nulo mientras el intento está en curso. */
+  puntosEfectivos: number | null
+  /** Abiertas respondidas todavía sin revisar; nulo mientras el intento está en curso. */
+  pendientes: number | null
+  /** Nota sobre 100 con los puntos efectivos; nulo con pendientes o en curso. */
+  notaFinal: number | null
+  /** Es el intento que cuenta para la calificación del estudiante (D-198). */
+  cuenta: boolean
   /** En curso con el límite ya pasado, todavía sin cerrar: no es un intento activo. */
   vencido: boolean
   respondidas: number
@@ -197,20 +236,175 @@ export interface IntentosDeEvaluacionApi {
   intentos: IntentoResumenTutorApi[]
 }
 
+export interface AdjuntoRespuestaApi extends AdjuntoApi {
+  /** ISO UTC. */
+  subidoEn: string
+}
+
+export interface PuntuacionApi {
+  puntos: number
+  tipo: "revision" | "ajuste"
+  comentario: string | null
+  version: number
+  revisadaPor: string
+  actualizadaEn: FechaHoraApi
+}
+
+export interface CambioPuntuacionApi {
+  version: number
+  tipo: "revision" | "ajuste"
+  cambiadoEn: FechaHoraApi
+  cambiadoPor: string
+  motivo: string | null
+  puntosAntes: number | null
+  puntosDespues: number
+  comentario: string | null
+}
+
+/** Una pregunta de un intento finalizado, para la revisión del tutor y de la administración. */
+export interface PreguntaRevisionApi {
+  /** Id de la pregunta del intento: es el que va en la ruta de la puntuación. */
+  id: string
+  ordenMostrado: number
+  tipo: TipoPreguntaApi
+  enunciado: string
+  puntos: number
+  obligatoria: boolean
+  respondida: boolean
+  /** Acierto automático de las cerradas; nulo en las abiertas. */
+  correcta: boolean | null
+  /** Puntos automáticos del cierre: nulo en una abierta respondida (por revisar). */
+  puntosObtenidos: number | null
+  /** Manual si existe; si no, el automático; nulo = pendiente de revisión. */
+  puntosEfectivos: number | null
+  pendiente: boolean
+  elegidas: string[]
+  opciones: OpcionTutorApi[]
+  /** Solo las abiertas. */
+  texto: string | null
+  adjuntos: AdjuntoRespuestaApi[]
+  adjuntosPermitidos: ConfigAdjuntosApi | null
+  respuestaModelo: string | null
+  puntuacion: PuntuacionApi | null
+  historial: CambioPuntuacionApi[]
+}
+
 export interface IntentoDetalleTutorApi extends IntentoResumenTutorApi {
   evaluacionId: string
-  preguntas: {
-    ordenMostrado: number
-    tipo: TipoPreguntaApi
-    enunciado: string
-    puntos: number
-    obligatoria: boolean
-    respondida: boolean
-    correcta: boolean | null
-    puntosObtenidos: number | null
-    elegidas: string[]
-    opciones: OpcionTutorApi[]
-  }[]
+  evaluacionTitulo: string
+  /** D-197: tras publicar, todo cambio de la revisión lleva motivo. */
+  calificacionesPublicadas: boolean
+  /** `revisar`: el tutor con alcance puede puntuar (intento finalizado y curso que admite calificar). */
+  permisos: { revisar: boolean }
+  /** Calificación del estudiante en la evaluación (del intento que cuenta, que puede ser otro). */
+  calificacion: { id: string; intentoNumero: number | null; nota: number; noRendida: boolean } | null
+  preguntas: PreguntaRevisionApi[]
+}
+
+// ------------------------------------------------------------------ API: calificaciones de la evaluación (fase B, D-197, D-198, D-211, D-216)
+export type EstadoCalificacionEstudiante = "sin_rendir" | "en_curso" | "por_revisar" | "sin_calificar" | "calificada" | "no_rendida"
+export type BloqueoPublicacion = "no-publicada" | "ya-publicadas" | "evaluacion-no-cerrada" | "intentos-en-curso" | "estudiantes-sin-calificar" | "sin-calificaciones"
+export type MotivoPorRevisar = "abiertas-sin-revisar" | "sin-calificar" | "sin-rendir" | "intento-posterior"
+
+export interface IntentoDeCalificacionApi {
+  id: string
+  numero: number
+  estado: "en_curso" | "finalizado"
+  finalizadoEn: FechaHoraApi | null
+  /** Nota automática del cierre (parcial si había abiertas por revisar). */
+  notaAutomatica: number | null
+  puntosEfectivos: number | null
+  pendientes: number | null
+  /** Nulo con abiertas por revisar o con el intento en curso. */
+  notaFinal: number | null
+  cuenta: boolean
+}
+
+export interface CalificacionEvaluacionApi {
+  id: string
+  matriculaId: string
+  nota: number
+  noRendida: boolean
+  intentoId: string | null
+  intentoNumero: number | null
+  retroalimentacion: string | null
+  version: number
+  calificadoPor: string
+  actualizadaEn: FechaHoraApi
+  /** Vigentes y retirados (el tutor y la administración ven el historial). */
+  archivos: AdjuntoApi[]
+}
+
+export interface CambioCalificacionEvaluacionApi {
+  version: number
+  tipo: string
+  etiqueta: string
+  cambiadoPor: string
+  cambiadoEn: FechaHoraApi
+  motivo: string | null
+  detalle: string | null
+}
+
+export interface CalificacionEvaluacionDetalleApi extends CalificacionEvaluacionApi {
+  historial: CambioCalificacionEvaluacionApi[]
+}
+
+export interface EstudianteCalificacionApi {
+  matriculaId: string
+  estudiante: PersonaApi
+  estado: EstadoCalificacionEstudiante
+  intentos: IntentoDeCalificacionApi[]
+  /** D-198: el último intento finalizado, que el tutor confirma (o cambia con motivo). */
+  intentoPreseleccionadoId: string | null
+  /** Llegó un intento finalizado después del que cuenta: conviene revisarlo. */
+  hayIntentoPosterior: boolean
+  calificacion: CalificacionEvaluacionApi | null
+}
+
+export interface CalificacionesDeEvaluacionApi {
+  evaluacion: { id: string; titulo: string; disponibilidad: DisponibilidadApi; cierreVigente: FechaHoraApi; asignatura: { id: string; nombre: string }; curso: CursoActividadesApi }
+  publicadasEn: FechaHoraApi | null
+  permisos: {
+    calificar: boolean
+    /** D-216: tras el cierre de la evaluación. */
+    registrarNoRendida: boolean
+    publicar: boolean
+    /** Por qué no se puede publicar hoy (nulo si se puede). */
+    bloqueoPublicacion: BloqueoPublicacion | null
+    avisoSoloLectura: string | null
+  }
+  resumen: Record<EstadoCalificacionEstudiante, number> & { total: number }
+  /** Conteos del diálogo de publicación. */
+  publicacion: { calificaciones: number; sinCalificar: number; intentosEnCurso: number }
+  estudiantes: EstudianteCalificacionApi[]
+}
+
+/** Respuesta de «No rendida»: cuántas se registraron y la lista ya actualizada. */
+export interface ResultadoNoRendidaApi {
+  registradas: number
+  omitidas: number
+  calificaciones: CalificacionesDeEvaluacionApi
+}
+
+/** Bandeja «Por revisar» (D-216, D-220): entregas de actividades y evaluaciones. */
+export interface EvaluacionPorRevisarApi {
+  evaluacionId: string
+  matriculaId: string
+  evaluacion: { id: string; titulo: string; cierre: FechaHoraApi }
+  asignatura: { id: string; nombre: string }
+  curso: CursoActividadesApi
+  sujeto: string
+  intentos: number
+  /** Nulo si el estudiante no rindió. */
+  ultimoEnvio: FechaHoraApi | null
+  /** Abiertas respondidas del último intento sin revisar. */
+  pendientes: number
+  motivo: MotivoPorRevisar
+}
+
+export interface PorRevisarApi {
+  entregas: EntregaPorRevisarApi[]
+  evaluaciones: EvaluacionPorRevisarApi[]
 }
 
 // ------------------------------------------------------------------ API: estudiante
@@ -229,6 +423,8 @@ export interface ResumenEstudianteApi {
   intentoEnCursoId: string | null
   puedeIniciar: boolean
   motivoSinInicio: MotivoSinInicioApi | null
+  /** D-213: la nota solo existe tras la publicación de las calificaciones; antes, nulo. */
+  nota: number | null
 }
 
 export interface MisEvaluacionesApi {
@@ -245,10 +441,23 @@ export interface IntentoListadoApi {
   origenFin: OrigenFinApi | null
 }
 
+/** Calificación publicada del estudiante (D-197, D-213, D-215). */
+export interface CalificacionEstudianteEvaluacionApi {
+  calificacionId: string
+  nota: number
+  noRendida: boolean
+  intentoNumero: number | null
+  retroalimentacion: string | null
+  archivos: { archivoId: string; nombre: string; formato: string; tipoMime: string; tamano: number }[]
+  publicadaEn: FechaHoraApi
+}
+
 export interface EvaluacionEstudianteApi extends ResumenEstudianteApi {
   instrucciones: string | null
   curso: CursoActividadesApi
   intentos: IntentoListadoApi[]
+  /** Nula hasta que el tutor publique las calificaciones. */
+  calificacion: CalificacionEstudianteEvaluacionApi | null
 }
 
 export interface OpcionEstudianteApi {
@@ -256,6 +465,15 @@ export interface OpcionEstudianteApi {
   texto: string
   /** Solo si la configuración de la evaluación ya permite ver las correctas (D-196, D-205). */
   correcta?: boolean
+}
+
+export interface AdjuntoEstudianteApi {
+  archivoId: string
+  nombre: string
+  formato: string
+  tamano: number
+  /** ISO UTC. */
+  subidoEn: string
 }
 
 export interface PreguntaIntentoApi {
@@ -266,9 +484,35 @@ export interface PreguntaIntentoApi {
   puntos: number
   obligatoria: boolean
   opciones: OpcionEstudianteApi[]
-  respuesta?: { opcionIds: string[]; guardadoEn: FechaHoraApi } | null
+  /** Solo las abiertas: lo que admite adjuntar (D-209); nulo = no admite. */
+  adjuntosPermitidos?: ConfigAdjuntosApi | null
+  /** `texto` y `adjuntos` son de las abiertas (D-210); `opcionIds`, de las cerradas. */
+  respuesta?: { opcionIds: string[]; texto: string | null; adjuntos: AdjuntoEstudianteApi[]; guardadoEn: FechaHoraApi } | null
   respondida?: boolean
+  /** Solo si D-196 ya permite ver los aciertos (las abiertas, solo con las calificaciones publicadas). */
   acerto?: boolean
+  /** D-214: solo si D-196 ya permite ver las respuestas correctas. */
+  respuestaModelo?: string | null
+  /** D-215: solo con las calificaciones publicadas. */
+  puntosObtenidos?: number | null
+  comentario?: string | null
+}
+
+/** Respuesta de subir o quitar un adjunto de una respuesta: la pregunta con sus adjuntos vigentes. */
+export interface AdjuntosRespuestaApi {
+  ahora: string
+  preguntaId: string
+  respondida: boolean
+  guardadoEn: FechaHoraApi
+  adjuntos: AdjuntoEstudianteApi[]
+}
+
+/** Solo con las calificaciones publicadas (D-213): puntos y nota de este intento. */
+export interface ResultadoIntentoApi {
+  puntosObtenidos: number
+  puntosPosibles: number
+  pendientes: number
+  nota: number | null
 }
 
 export interface IntentoEstudianteApi {
@@ -286,6 +530,7 @@ export interface IntentoEstudianteApi {
   respondidas: number
   preguntaActual: number | null
   revision: { respuestas: boolean; aciertos: boolean; correctas: boolean }
+  resultado: ResultadoIntentoApi | null
   preguntas: PreguntaIntentoApi[]
 }
 
@@ -305,11 +550,19 @@ export interface ResultadoEnvioApi {
 // ------------------------------------------------------------------ adaptadores (tolerantes a listas ausentes)
 const lista = <T>(valor: T[] | null | undefined): T[] => (Array.isArray(valor) ? valor : [])
 
-export const aPregunta = (p: PreguntaApi): PreguntaApi => ({ ...p, opciones: lista(p.opciones), versiones: p.versiones ? p.versiones.map((v) => ({ ...v, opciones: lista(v.opciones) })) : undefined })
+const aConfigAdjuntos = (c: ConfigAdjuntosApi | null | undefined): ConfigAdjuntosApi | null => (c ? { ...c, formatos: lista(c.formatos) } : null)
+const aAbierta = <T extends { adjuntos?: ConfigAdjuntosApi | null; respuestaModelo?: string | null }>(x: T) => ({ ...x, adjuntos: aConfigAdjuntos(x.adjuntos), respuestaModelo: x.respuestaModelo ?? null })
+
+export const aPregunta = (p: PreguntaApi): PreguntaApi => ({
+  ...aAbierta(p),
+  opciones: lista(p.opciones),
+  versiones: p.versiones ? p.versiones.map((v) => ({ ...aAbierta(v), opciones: lista(v.opciones) })) : undefined,
+})
 export const aBanco = (b: BancoApi): BancoApi => ({ ...b, temas: lista(b.temas), preguntas: lista(b.preguntas).map(aPregunta) })
 export const aEvaluacionTutor = (e: EvaluacionTutorApi): EvaluacionTutorApi => ({
   ...e,
-  preguntas: lista(e.preguntas).map((p) => ({ ...p, opciones: lista(p.opciones) })),
+  calificacionesPublicadasEn: e.calificacionesPublicadasEn ?? null,
+  preguntas: lista(e.preguntas).map((p) => ({ ...aAbierta(p), opciones: lista(p.opciones) })),
   avisos: lista(e.avisos),
   historial: lista(e.historial).map((h) => ({ ...h, campos: lista(h.campos) })),
   registroDisponibilidad: lista(e.registroDisponibilidad),
@@ -318,20 +571,78 @@ export const aEvaluacionesDeAsignatura = (r: EvaluacionesDeAsignaturaApi): Evalu
 export const aEvaluacionesDeCurso = (r: EvaluacionesDeCursoApi): EvaluacionesDeCursoApi => ({ ...r, asignaturas: lista(r.asignaturas).map((a) => ({ ...a, evaluaciones: lista(a.evaluaciones) })) })
 export const aIndiceEvaluaciones = (r: IndiceEvaluacionesApi): IndiceEvaluacionesApi => ({ cursos: lista(r.cursos).map((c) => ({ ...c, asignaturas: lista(c.asignaturas) })) })
 export const aIntentosDeEvaluacion = (r: IntentosDeEvaluacionApi): IntentosDeEvaluacionApi => ({ ...r, intentos: lista(r.intentos) })
-export const aIntentoDetalleTutor = (r: { intento: IntentoDetalleTutorApi }): { intento: IntentoDetalleTutorApi } => ({
-  intento: { ...r.intento, preguntas: lista(r.intento.preguntas).map((p) => ({ ...p, elegidas: lista(p.elegidas), opciones: lista(p.opciones) })) },
+export const aPreguntaRevision = (p: PreguntaRevisionApi): PreguntaRevisionApi => ({
+  ...p,
+  elegidas: lista(p.elegidas),
+  opciones: lista(p.opciones),
+  texto: p.texto ?? null,
+  adjuntos: lista(p.adjuntos),
+  adjuntosPermitidos: aConfigAdjuntos(p.adjuntosPermitidos),
+  respuestaModelo: p.respuestaModelo ?? null,
+  puntosEfectivos: p.puntosEfectivos ?? null,
+  puntosObtenidos: p.puntosObtenidos ?? null,
+  correcta: p.correcta ?? null,
+  puntuacion: p.puntuacion ?? null,
+  historial: lista(p.historial),
 })
-export const aMisEvaluaciones = (r: MisEvaluacionesApi): MisEvaluacionesApi => ({ cursos: lista(r.cursos).map((c) => ({ ...c, evaluaciones: lista(c.evaluaciones) })) })
-export const aEvaluacionEstudiante = (e: EvaluacionEstudianteApi): EvaluacionEstudianteApi => ({ ...e, intentos: lista(e.intentos) })
+export const aIntentoDetalleTutor = (r: { intento: IntentoDetalleTutorApi }): { intento: IntentoDetalleTutorApi } => ({
+  intento: {
+    ...r.intento,
+    calificacionesPublicadas: Boolean(r.intento.calificacionesPublicadas),
+    permisos: { revisar: Boolean(r.intento.permisos?.revisar) },
+    calificacion: r.intento.calificacion ?? null,
+    preguntas: lista(r.intento.preguntas).map(aPreguntaRevision),
+  },
+})
+
+const aCalificacionEvaluacion = (c: CalificacionEvaluacionApi | null | undefined): CalificacionEvaluacionApi | null => (c ? { ...c, archivos: lista(c.archivos) } : null)
+export const aCalificacionEvaluacionDetalle = (r: { calificacion: CalificacionEvaluacionDetalleApi }): { calificacion: CalificacionEvaluacionDetalleApi } => ({
+  calificacion: { ...r.calificacion, archivos: lista(r.calificacion.archivos), historial: lista(r.calificacion.historial) },
+})
+
+const RESUMEN_VACIO: CalificacionesDeEvaluacionApi["resumen"] = { total: 0, sin_rendir: 0, en_curso: 0, por_revisar: 0, sin_calificar: 0, calificada: 0, no_rendida: 0 }
+const PERMISOS_VACIOS: CalificacionesDeEvaluacionApi["permisos"] = { calificar: false, registrarNoRendida: false, publicar: false, bloqueoPublicacion: null, avisoSoloLectura: null }
+const PUBLICACION_VACIA: CalificacionesDeEvaluacionApi["publicacion"] = { calificaciones: 0, sinCalificar: 0, intentosEnCurso: 0 }
+export const aCalificacionesDeEvaluacion = (r: CalificacionesDeEvaluacionApi): CalificacionesDeEvaluacionApi => ({
+  ...r,
+  publicadasEn: r.publicadasEn ?? null,
+  permisos: { ...PERMISOS_VACIOS, ...(r.permisos ?? {}) },
+  resumen: { ...RESUMEN_VACIO, ...(r.resumen ?? {}) },
+  publicacion: { ...PUBLICACION_VACIA, ...(r.publicacion ?? {}) },
+  estudiantes: lista(r.estudiantes).map((e) => ({ ...e, intentos: lista(e.intentos), intentoPreseleccionadoId: e.intentoPreseleccionadoId ?? null, hayIntentoPosterior: Boolean(e.hayIntentoPosterior), calificacion: aCalificacionEvaluacion(e.calificacion) })),
+})
+export const aResultadoNoRendida = (r: ResultadoNoRendidaApi): ResultadoNoRendidaApi => ({ ...r, calificaciones: aCalificacionesDeEvaluacion(r.calificaciones) })
+export const aPorRevisar = (r: PorRevisarApi): PorRevisarApi => ({ entregas: aEntregasPorRevisar(r).entregas, evaluaciones: lista(r.evaluaciones) })
+
+export const aMisEvaluaciones = (r: MisEvaluacionesApi): MisEvaluacionesApi => ({ cursos: lista(r.cursos).map((c) => ({ ...c, evaluaciones: lista(c.evaluaciones).map((e) => ({ ...e, nota: e.nota ?? null })) })) })
+export const aEvaluacionEstudiante = (e: EvaluacionEstudianteApi): EvaluacionEstudianteApi => ({
+  ...e,
+  nota: e.nota ?? null,
+  intentos: lista(e.intentos),
+  calificacion: e.calificacion ? { ...e.calificacion, archivos: lista(e.calificacion.archivos) } : null,
+})
 export const aIntentoEstudiante = (i: IntentoEstudianteApi): IntentoEstudianteApi => ({
   ...i,
   revision: i.revision ?? { respuestas: false, aciertos: false, correctas: false },
-  preguntas: lista(i.preguntas).map((p) => ({ ...p, opciones: lista(p.opciones) })),
+  resultado: i.resultado ?? null,
+  preguntas: lista(i.preguntas).map((p) => ({
+    ...p,
+    opciones: lista(p.opciones),
+    ...(p.adjuntosPermitidos !== undefined ? { adjuntosPermitidos: aConfigAdjuntos(p.adjuntosPermitidos) } : {}),
+    ...(p.respuesta ? { respuesta: { ...p.respuesta, opcionIds: lista(p.respuesta.opcionIds), texto: p.respuesta.texto ?? null, adjuntos: lista(p.respuesta.adjuntos) } } : {}),
+  })),
 })
+export const aAdjuntosRespuesta = (r: AdjuntosRespuestaApi): AdjuntosRespuestaApi => ({ ...r, adjuntos: lista(r.adjuntos) })
 export const aVistaIntento = <T extends { intento: IntentoEstudianteApi }>(r: T): T => ({ ...r, intento: aIntentoEstudiante(r.intento) })
 
 // ------------------------------------------------------------------ etiquetas
-export const etiquetaTipo: Record<TipoPreguntaApi, string> = { seleccion_unica: "Selección única", seleccion_multiple: "Selección múltiple", verdadero_falso: "Verdadero o falso" }
+export const etiquetaTipo: Record<TipoPreguntaApi, string> = {
+  seleccion_unica: "Selección única",
+  seleccion_multiple: "Selección múltiple",
+  verdadero_falso: "Verdadero o falso",
+  respuesta_corta: "Respuesta corta",
+  respuesta_larga: "Respuesta larga",
+}
 export const etiquetaNavegacion: Record<NavegacionApi, string> = { libre: "Libre", secuencial: "Secuencial" }
 export const etiquetaMomento: Record<MomentoRevisionApi, string> = {
   al_enviar: "Al enviar cada intento",
@@ -340,7 +651,40 @@ export const etiquetaMomento: Record<MomentoRevisionApi, string> = {
   nunca: "Nunca",
 }
 export const MOMENTOS: MomentoRevisionApi[] = ["al_enviar", "al_cierre", "al_publicar", "nunca"]
+/** Tipos cerrados (con opciones). Las abiertas se suman al editor del banco en su propio paso. */
 export const TIPOS_PREGUNTA: TipoPreguntaApi[] = ["seleccion_unica", "seleccion_multiple", "verdadero_falso"]
+export const TIPOS_ABIERTOS: TipoPreguntaApi[] = ["respuesta_corta", "respuesta_larga"]
+export const esAbierta = (tipo: TipoPreguntaApi) => tipo === "respuesta_corta" || tipo === "respuesta_larga"
+
+export const etiquetaEstadoCalificacion: Record<EstadoCalificacionEstudiante, string> = {
+  sin_rendir: "Sin rendir",
+  en_curso: "Intento en curso",
+  por_revisar: "Por revisar",
+  sin_calificar: "Sin calificar",
+  calificada: "Calificada",
+  no_rendida: "No rendida",
+}
+
+/** Por qué no se pueden publicar hoy las calificaciones (D-197, D-211, D-212). */
+export const etiquetaBloqueoPublicacion: Record<BloqueoPublicacion, string> = {
+  "no-publicada": "La evaluación no está publicada.",
+  "ya-publicadas": "Las calificaciones ya están publicadas.",
+  "evaluacion-no-cerrada": "Las calificaciones se publican cuando la evaluación ya cerró.",
+  "intentos-en-curso": "Hay intentos en curso: espera a que terminen o se cierren solos.",
+  "estudiantes-sin-calificar": "Faltan estudiantes por calificar: confirma su intento que cuenta antes de publicar.",
+  "sin-calificaciones": "Todavía no hay calificaciones que publicar.",
+}
+
+/** Motivos de la bandeja «Por revisar» para las evaluaciones (D-216). */
+export const etiquetaMotivoPorRevisar: Record<MotivoPorRevisar, string> = {
+  "abiertas-sin-revisar": "Preguntas abiertas por revisar",
+  "sin-calificar": "Sin calificar",
+  "sin-rendir": "No rindió",
+  "intento-posterior": "Intento posterior al que cuenta",
+}
+
+/** Tipo de cada cambio del historial de una puntuación (D-194, D-199). */
+export const etiquetaTipoPuntuacion: Record<PuntuacionApi["tipo"], string> = { revision: "Revisión", ajuste: "Ajuste" }
 
 /** Quién o qué cerró el intento. «Sistema» no es un envío del estudiante (D-207). */
 export const etiquetaOrigenFin: Record<OrigenFinApi, string> = {
@@ -376,6 +720,35 @@ export function textoDuracion(minutos: number): string {
 export const textoIntentos = (usados: number, maximos: number) => `${usados} de ${maximos} ${maximos === 1 ? "intento" : "intentos"}`
 export const textoPuntos = (n: number) => n.toLocaleString("es-EC", { maximumFractionDigits: 2 })
 export const textoNota = (n: number) => n.toLocaleString("es-EC", { maximumFractionDigits: 2 })
+
+// ------------------------------------------------------------------ enlaces de descarga (fase B)
+export const urlDescargaRespuesta = (intentoId: string, archivoId: string) => `/descargas/evaluaciones/intentos/${encodeURIComponent(intentoId)}/${encodeURIComponent(archivoId)}`
+export const urlDescargaRetroalimentacionEvaluacion = (calificacionId: string, archivoId: string) => `/descargas/evaluaciones/calificaciones/${encodeURIComponent(calificacionId)}/${encodeURIComponent(archivoId)}`
+
+// ------------------------------------------------------------------ respuestas abiertas y puntuación manual (fase B)
+/** Longitud como la cuenta el servidor: puntos de código (un emoji cuenta 1), después de recortar los espacios de los extremos. */
+export const longitudTexto = (texto: string): number => Array.from(texto.trim()).length
+
+/** D-210: respuesta corta hasta 500 caracteres y larga hasta 20.000. */
+export const maximoDeTexto = (tipo: TipoPreguntaApi): number => (tipo === "respuesta_corta" ? MAX_TEXTO_CORTA : MAX_TEXTO_LARGA)
+
+/**
+ * ¿La puntuación manual de una pregunta exige motivo? Cerrada (ajuste): siempre (D-199). Abierta sin responder: siempre (D-223).
+ * Abierta respondida: solo con las calificaciones ya publicadas (D-197). El backend lo vuelve a exigir.
+ */
+export function exigeMotivoPuntuacion(tipo: TipoPreguntaApi, respondida: boolean, calificacionesPublicadas: boolean): boolean {
+  if (!esAbierta(tipo)) return true
+  if (!respondida) return true
+  return calificacionesPublicadas === true
+}
+
+/** Lee puntos manuales escritos con coma o punto: de 0 al máximo de la pregunta, con hasta 2 decimales. `null` si no son válidos. */
+export function leerPuntosManuales(texto: string, maximo: number): number | null {
+  const limpio = texto.trim().replace(",", ".")
+  if (!/^\d{1,4}(\.\d{1,2})?$/.test(limpio)) return null
+  const n = Number(limpio)
+  return Math.round(n * 100) <= Math.round(maximo * 100) ? n : null
+}
 
 // ------------------------------------------------------------------ banco: validación del editor de preguntas
 export interface DatosPregunta {
@@ -688,11 +1061,46 @@ const MENSAJES_ERROR: Record<string, string> = {
   "navegacion-libre": "La navegación es libre: no hace falta avanzar.",
   "obligatoria-sin-responder": "Responde esta pregunta obligatoria para avanzar.",
   "obligatorias-sin-responder": "Responde las preguntas obligatorias antes de enviar.",
+  // Preguntas abiertas y adjuntos (fase B). Los códigos de mensaje dinámico (`texto-demasiado-largo`, `puntos-invalidos`,
+  // `demasiados-adjuntos`, `archivo-grande`, `abiertas-sin-revisar`, `intentos-en-curso`, `estudiantes-sin-calificar`) no se traducen
+  // aquí: el backend trae el número exacto en su mensaje y debe verse tal cual (ver `CODIGOS_CON_MENSAJE_DEL_SERVIDOR`).
+  "adjuntos-no-admitidos": "Solo las preguntas de respuesta corta o larga admiten adjuntos.",
+  "adjuntos-no-permitidos": "Esta pregunta no admite archivos adjuntos.",
+  "formato-invalido": "Alguno de los formatos de archivo elegidos no es válido.",
+  "formatos-requeridos": "Elige al menos un formato de archivo.",
+  "respuesta-modelo-no-admitida": "Solo las preguntas de respuesta corta o larga llevan respuesta modelo.",
+  "texto-no-admitido": "Esta pregunta se responde con opciones, no con texto.",
+  "texto-requerido": "Escribe la respuesta (puede ir vacía para borrarla).",
+  "opciones-requeridas": "Indica las opciones elegidas (puede ir vacío para borrar la respuesta).",
+  "archivos-requeridos": "Elige un archivo.",
+  "archivo-vacio": "El archivo está vacío.",
+  "formato-no-permitido": "El formato del archivo no está admitido para esta pregunta.",
+  "tipo-incoherente": "El contenido del archivo no corresponde a su extensión.",
+  "firma-incoherente": "El contenido del archivo no corresponde a su formato.",
+  "archivo-malicioso": "El análisis de seguridad rechazó el archivo.",
+  "demasiados-archivos": `La retroalimentación admite como mucho ${MAX_ARCHIVOS_RETROALIMENTACION} archivos.`,
+  // Calificación y publicación (fase B)
+  "intento-invalido": "El intento elegido no es de este estudiante en esta evaluación. Actualiza la página.",
+  "intento-en-curso": "El intento todavía está en curso: se revisa cuando termina.",
+  "sujeto-invalido": "Indica a quién registrar o elige «todos los que faltan».",
+  "no-rendida": "El estudiante está registrado como «No rendida».",
+  "ya-rindio": "Este estudiante ya rindió la evaluación.",
+  "ya-calificada": "Este estudiante ya tiene calificación.",
+  "evaluacion-no-publicada": "La evaluación no está publicada.",
+  "evaluacion-no-cerrada": "Esto se hace cuando la evaluación ya cerró.",
+  "calificaciones-solo-lectura": "Con el curso en este estado las calificaciones son de solo consulta. Actualiza la página.",
+  "calificaciones-ya-publicadas": "Las calificaciones de esta evaluación ya están publicadas. Actualiza la página.",
+  "sin-calificaciones": "Todavía no hay calificaciones que publicar.",
   // Del propio sitio
   "origen-no-permitido": "La petición no viene de esta aplicación. Recarga la página e inténtalo de nuevo.",
   "no-autorizado": "Tu sesión no tiene permiso para esta operación.",
+  "metodo-no-permitido": "La petición no es válida. Recarga la página e inténtalo de nuevo.",
+  "longitud-invalida": "La petición no es válida. Recarga la página e inténtalo de nuevo.",
   "no-disponible": "El servicio no responde en este momento. Inténtalo de nuevo.",
 }
+
+/** Códigos cuyo mensaje trae un dato del servidor (un tope o un conteo): se muestra el del backend, sin traducir. */
+export const CODIGOS_CON_MENSAJE_DEL_SERVIDOR = ["texto-demasiado-largo", "puntos-invalidos", "demasiados-adjuntos", "archivo-grande", "abiertas-sin-revisar", "intentos-en-curso", "estudiantes-sin-calificar"] as const
 
 /** Códigos de error que la interfaz traduce (los usan las pruebas). */
 export const CODIGOS_EVALUACION = Object.keys(MENSAJES_ERROR)
@@ -704,3 +1112,61 @@ export function mensajeErrorEvaluacion(codigo: string, mensajeBackend: string): 
 /** Estas respuestas significan que el intento ya se cerró: la pantalla debe recargar el intento en lugar de mostrar un error suelto. */
 export const CODIGOS_INTENTO_CERRADO = ["tiempo-agotado", "intento-finalizado"] as const
 export const intentoCerrado = (codigo: string) => (CODIGOS_INTENTO_CERRADO as readonly string[]).includes(codigo)
+
+// ------------------------------------------------------------------ validación de la puntuación y de la calificación (fase B)
+export interface DatosPuntuacion {
+  puntos: number
+  comentario: string | null
+  motivo?: string | null
+}
+
+/** Primer problema de una puntuación manual, o `null`. `maximo` son los puntos de la pregunta. */
+export function validarPuntuacion(d: unknown, maximo: number, exigirMotivo: boolean): string | null {
+  if (!d || typeof d !== "object") return "Los datos de la puntuación no son válidos."
+  const x = d as Record<string, unknown>
+  if (typeof x.puntos !== "number" || !Number.isFinite(x.puntos) || x.puntos < 0 || Math.round(x.puntos * 100) > Math.round(maximo * 100) || Math.abs(Math.round(x.puntos * 100) - x.puntos * 100) > 1e-6)
+    return `Los puntos van de 0 a ${textoPuntos(maximo)}, con hasta 2 decimales.`
+  if (x.comentario != null && (typeof x.comentario !== "string" || x.comentario.length > MAX_COMENTARIO_PREGUNTA)) return `El comentario admite hasta ${MAX_COMENTARIO_PREGUNTA.toLocaleString("es-EC")} caracteres.`
+  if (exigirMotivo && !motivoValido(x.motivo)) return "Escribe el motivo del cambio (de 3 a 500 caracteres)."
+  if (!exigirMotivo && x.motivo != null && x.motivo !== "" && !motivoValido(x.motivo)) return "El motivo debe tener de 3 a 500 caracteres."
+  return null
+}
+
+export interface DatosCalificacionEvaluacion {
+  intentoId: string
+  retroalimentacion: string | null
+  motivo?: string | null
+}
+
+/** Primer problema al confirmar el intento que cuenta de un estudiante, o `null`. */
+export function validarCalificacionEvaluacion(d: unknown, exigirMotivo: boolean): string | null {
+  if (!d || typeof d !== "object") return "Los datos de la calificación no son válidos."
+  const x = d as Record<string, unknown>
+  if (!idValido(x.intentoId)) return "Elige el intento que cuenta."
+  if (x.retroalimentacion != null && (typeof x.retroalimentacion !== "string" || x.retroalimentacion.length > MAX_RETROALIMENTACION_EVALUACION)) return `La retroalimentación admite hasta ${MAX_RETROALIMENTACION_EVALUACION.toLocaleString("es-EC")} caracteres.`
+  if (exigirMotivo && !motivoValido(x.motivo)) return "Escribe el motivo del cambio (de 3 a 500 caracteres)."
+  if (!exigirMotivo && x.motivo != null && x.motivo !== "" && !motivoValido(x.motivo)) return "El motivo debe tener de 3 a 500 caracteres."
+  return null
+}
+
+// ------------------------------------------------------------------ respuesta de las subidas de evaluaciones (route handlers)
+export type ResultadoSubidaEvaluacion<T> = { ok: true; datos: T } | { ok: false; estado: number; /** Código de error del backend, si lo hay. */ error: string; mensaje: string }
+
+/**
+ * Convierte la respuesta JSON de una subida en un resultado con el mensaje ya traducido. Como el tope de tamaño depende de la
+ * pregunta, el mensaje del backend (que lo trae) se respeta; solo se rellena el de multer cuando no hay mensaje.
+ */
+export function interpretarRespuestaSubidaEvaluacion<T>(estado: number, cuerpo: unknown): ResultadoSubidaEvaluacion<T> {
+  if (estado >= 200 && estado < 300 && cuerpo && typeof cuerpo === "object") return { ok: true, datos: cuerpo as T }
+  const c = (cuerpo && typeof cuerpo === "object" ? cuerpo : {}) as Record<string, unknown>
+  const mensajeValidacion = Array.isArray(c.message) ? String(c.message[0]) : typeof c.message === "string" ? c.message : null
+  const deMulter = estado === 400 && typeof c.mensaje !== "string" && /too many files|unexpected field/i.test(mensajeValidacion ?? "")
+  const grande = estado === 413 && typeof c.mensaje !== "string"
+  const codigo = deMulter ? "demasiados-archivos" : grande ? "archivo-grande" : typeof c.error === "string" ? c.error : ""
+  // Los textos de multer vienen en inglés: no se muestran.
+  const mensaje = typeof c.mensaje === "string" ? c.mensaje : deMulter || grande ? null : mensajeValidacion
+  const respaldo = grande ? "El archivo supera el tamaño máximo permitido." : "No se pudo completar la operación. Inténtalo de nuevo."
+  // 504 del propio sitio: la subida se cortó (no es el tiempo del intento).
+  if (estado === 504 && codigo === "tiempo-agotado") return { ok: false, estado, error: codigo, mensaje: "La subida tardó demasiado y se cortó. Revisa si el archivo quedó en la respuesta antes de volver a intentarlo." }
+  return { ok: false, estado, error: codigo, mensaje: mensajeErrorEvaluacion(codigo, mensaje ?? respaldo) }
+}
