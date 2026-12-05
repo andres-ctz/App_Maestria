@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { admiteEntregas, gestionActividades, notaValida, type GestionActividades } from '../actividades/reglas.js';
 import { estadoDeCurso } from '../cursos/estado.js';
 import type { EstadoConvocatoria } from '../generated/prisma/client.js';
@@ -298,4 +299,117 @@ export function motivoSinInicio(d: DisponibilidadEvaluacion, estadoConvocatoria:
   if (!admiteEntregas(estadoConvocatoria)) return estadoDeCurso(estadoConvocatoria) === 'en_preparacion' ? 'curso-no-iniciado' : 'curso-solo-lectura';
   if (intentosUsados >= permitidos) return 'intentos-agotados';
   return null;
+}
+
+// ================================================================================ preguntas al azar (fase C, D-233…D-238)
+
+/** D-190, D-236: tope de lo que ve el estudiante (fijas + suma de cantidades) y de preguntas entre todos los grupos. */
+export const MAX_PREGUNTAS_VISTAS = 100;
+export const MAX_PREGUNTAS_EN_GRUPOS = 300;
+
+export interface EstructuraDeEvaluacion {
+  /** Puntos de cada pregunta fija. */
+  fijas: { puntos: number }[];
+  /** Cada grupo al azar: salen `cantidad` preguntas de `disponibles`, con `puntos` cada una. */
+  grupos: { cantidad: number; puntos: number; disponibles: number }[];
+}
+
+/** Lo que ve el estudiante: fijas + Σ cantidades. ÚNICA fuente de `totalPreguntas` y `puntosTotales` (resumen, detalle y rendición). */
+export function totalesDeEvaluacion(e: Pick<EstructuraDeEvaluacion, 'fijas'> & { grupos: { cantidad: number; puntos: number }[] }): { totalPreguntas: number; puntosTotales: number } {
+  return {
+    totalPreguntas: e.fijas.length + e.grupos.reduce((a, g) => a + g.cantidad, 0),
+    puntosTotales: sumarPuntos([...e.fijas.map((f) => f.puntos), ...e.grupos.flatMap((g) => Array.from({ length: g.cantidad }, () => g.puntos))]),
+  };
+}
+
+export type ErrorDeEstructura = 'grupo-cantidad-invalida' | 'grupo-insuficiente' | 'demasiadas-preguntas' | 'demasiadas-en-grupos';
+
+/** Primer error de la estructura (el servicio lo convierte en un 400 con ese código), o null si es válida. */
+export function errorDeEstructura(e: EstructuraDeEvaluacion): ErrorDeEstructura | null {
+  if (e.grupos.some((g) => !Number.isInteger(g.cantidad) || g.cantidad < 1 || g.cantidad > MAX_PREGUNTAS_VISTAS)) return 'grupo-cantidad-invalida';
+  if (e.grupos.some((g) => g.disponibles < g.cantidad)) return 'grupo-insuficiente';
+  if (e.fijas.length + e.grupos.reduce((a, g) => a + g.cantidad, 0) > MAX_PREGUNTAS_VISTAS) return 'demasiadas-preguntas';
+  if (e.grupos.reduce((a, g) => a + g.disponibles, 0) > MAX_PREGUNTAS_EN_GRUPOS) return 'demasiadas-en-grupos';
+  return null;
+}
+
+/** Sortea `cantidad` elementos distintos de `candidatos` (Fisher–Yates parcial). `azar(n)` devuelve un entero en [0, n). */
+export function sortear<T>(candidatos: readonly T[], cantidad: number, azar: (maximoExclusivo: number) => number = randomInt): T[] {
+  const a = [...candidatos];
+  const n = Math.min(Math.max(cantidad, 0), a.length);
+  for (let i = 0; i < n; i += 1) {
+    const j = i + azar(a.length - i);
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a.slice(0, n);
+}
+
+// ================================================================================ estadísticas (fase C, §11.14, D-239…D-241)
+
+export type ClaseDeRespuesta = 'correcta' | 'parcial' | 'incorrecta' | 'sin_responder' | 'por_revisar';
+
+/**
+ * D-241: correcta = puntos completos; parcial = entre 0 y los completos; incorrecta = respondida con 0; sin responder aparte; una abierta
+ * respondida sin puntos definidos queda por revisar. `efectivo` es la puntuación manual si existe, si no la automática (nulo = sin revisar).
+ */
+export function clasificarRespuesta(x: { respondida: boolean; efectivo: number | null; posibles: number }): ClaseDeRespuesta {
+  if (!x.respondida) return 'sin_responder';
+  if (x.efectivo === null) return 'por_revisar';
+  const e = centesimas(x.efectivo);
+  if (e >= centesimas(x.posibles)) return 'correcta';
+  return e > 0 ? 'parcial' : 'incorrecta';
+}
+
+export interface ConteoDePregunta {
+  presentada: number;
+  correctas: number;
+  parciales: number;
+  incorrectas: number;
+  sinResponder: number;
+  porRevisar: number;
+  /** Media de los puntos efectivos definidos (2 decimales); nulo si ninguno está definido. */
+  puntosMedios: number | null;
+  /** Correctas / evaluadas (todas menos las por revisar); nulo sin evaluadas. */
+  tasaAcierto: number | null;
+  /** (Incorrectas + sin responder) / evaluadas; nulo sin evaluadas. */
+  tasaError: number | null;
+}
+
+/** Cuenta las filas agrupadas (misma pregunta, misma respuesta, mismos puntos) y calcula las tasas con 4 decimales (D-241). */
+export function resumirPregunta(filas: { respondida: boolean; efectivo: number | null; posibles: number; cuantas: number }[]): ConteoDePregunta {
+  const c = { presentada: 0, correctas: 0, parciales: 0, incorrectas: 0, sinResponder: 0, porRevisar: 0 };
+  let suma = 0;
+  let definidos = 0;
+  for (const f of filas) {
+    c.presentada += f.cuantas;
+    const clase = clasificarRespuesta(f);
+    if (clase === 'correcta') c.correctas += f.cuantas;
+    else if (clase === 'parcial') c.parciales += f.cuantas;
+    else if (clase === 'incorrecta') c.incorrectas += f.cuantas;
+    else if (clase === 'sin_responder') c.sinResponder += f.cuantas;
+    else c.porRevisar += f.cuantas;
+    if (f.efectivo !== null) {
+      suma += centesimas(f.efectivo) * f.cuantas;
+      definidos += f.cuantas;
+    }
+  }
+  const evaluadas = c.presentada - c.porRevisar;
+  const tasa = (n: number) => (evaluadas > 0 ? Math.round((n / evaluadas) * 10_000) / 10_000 : null);
+  return { ...c, puntosMedios: definidos > 0 ? Math.round(suma / definidos) / 100 : null, tasaAcierto: tasa(c.correctas), tasaError: tasa(c.incorrectas + c.sinResponder) };
+}
+
+export const TAMANO_RANKING = 5;
+
+/**
+ * D-241: «Más errores» y «Más aciertos» se ordenan por tasa, no por conteo; solo entran las que tienen al menos un error (o acierto).
+ * Empates: más evaluadas primero y luego el orden de aparición (estable).
+ */
+export function ranking<T extends { tasaAcierto: number | null; tasaError: number | null; presentada: number; porRevisar: number }>(preguntas: T[], por: 'errores' | 'aciertos', tamano = TAMANO_RANKING): T[] {
+  const tasa = (p: T) => (por === 'errores' ? p.tasaError : p.tasaAcierto);
+  return preguntas
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => (tasa(p) ?? 0) > 0)
+    .sort((a, b) => tasa(b.p)! - tasa(a.p)! || b.p.presentada - b.p.porRevisar - (a.p.presentada - a.p.porRevisar) || a.i - b.i)
+    .slice(0, tamano)
+    .map(({ p }) => p);
 }

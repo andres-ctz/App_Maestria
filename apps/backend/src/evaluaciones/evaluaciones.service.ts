@@ -13,15 +13,17 @@ import type { Actor } from '../usuarios/usuarios.service.js';
 import type { OpcionTutorVista } from './banco.service.js';
 import { exigirGestion, MARGEN_RETIRO_MS, OPCIONES_TX, type Tx } from './comun.js';
 import { preguntaRevisionVista, resumenDeIntento, respondidasDe, seleccionPreguntaLista, seleccionPreguntaRevision, type FilaPuntos, type PreguntaRevisionVista } from './revision.js';
-import { MAX_PREGUNTAS_EVALUACION, type EvaluacionDto, type PreguntasEvaluacionDto } from './dto.js';
+import { MAX_PREGUNTAS_EVALUACION, type ElementoEvaluacionDto, type EvaluacionDto, type PreguntasEvaluacionDto } from './dto.js';
 import {
   configAdjuntos,
   disponibilidadEvaluacion,
   edicionPermitida,
+  errorDeEstructura,
   gestionEvaluaciones,
   intentoVencido,
-  sumarPuntos,
+  totalesDeEvaluacion,
   type ConfigAdjuntos,
+  type ErrorDeEstructura,
   type DisponibilidadEvaluacion,
   type EstadoEvaluacion,
   type MomentoRevision,
@@ -74,6 +76,23 @@ export interface PreguntaDeEvaluacionVista {
   respuestaModelo: string | null;
 }
 
+/** Pregunta de un grupo al azar: sin posición, puntos ni obligatoriedad propios (son los del grupo, D-238). */
+export type PreguntaDeGrupoVista = Omit<PreguntaDeEvaluacionVista, 'orden' | 'puntos' | 'obligatoria'>;
+
+/** Grupo de preguntas al azar (§11.13): cada intento sortea `cantidad` de sus `preguntas`. Comparte la numeración de `orden` con las fijas. */
+export interface GrupoDeEvaluacionVista {
+  id: string;
+  orden: number;
+  nombre: string | null;
+  /** Tema de donde salió la lista (informativo, D-234). */
+  tema: { id: string; nombre: string } | null;
+  cantidad: number;
+  /** Puntos de CADA pregunta que salga. */
+  puntos: number;
+  obligatoria: boolean;
+  preguntas: PreguntaDeGrupoVista[];
+}
+
 export interface PermisosEvaluacionVista {
   gestion: boolean;
   libre: boolean;
@@ -97,7 +116,9 @@ export interface EvaluacionTutorVista extends EvaluacionResumenVista {
   verRespuestas: MomentoRevision;
   verAciertos: MomentoRevision;
   verCorrectas: MomentoRevision;
+  /** Preguntas fijas, por posición. Los grupos al azar van en `grupos`; las posiciones (`orden`) de ambos se intercalan. */
   preguntas: PreguntaDeEvaluacionVista[];
+  grupos: GrupoDeEvaluacionVista[];
   creadoPor: string;
   creadoEn: string;
   actualizadaEn: FechaHoraVista;
@@ -194,9 +215,30 @@ const seleccionResumen = {
   intentosMaximos: true,
   navegacion: true,
   version: true,
-  preguntas: { select: { puntos: true } },
+  preguntas: { where: { grupoId: null }, select: { puntos: true } },
+  grupos: { select: { cantidad: true, puntos: true } },
   intentos: { select: { matriculaId: true } },
 } as const satisfies Prisma.EvaluacionSelect;
+
+/** Una pregunta de la evaluación (fija o de grupo) con su versión fijada y la última del banco. */
+const seleccionPreguntaDeEvaluacion = {
+  id: true,
+  preguntaId: true,
+  versionPregunta: {
+    select: {
+      numero: true,
+      enunciado: true,
+      tipo: true,
+      pregunta: { select: { versionActual: true, archivadaEn: true } },
+      permiteAdjuntos: true,
+      formatosAdjuntos: true,
+      tamanoMaximoMb: true,
+      maxAdjuntos: true,
+      respuestaModelo: true,
+      opciones: { orderBy: { orden: 'asc' as const }, select: { id: true, orden: true, texto: true, correcta: true } },
+    },
+  },
+} as const satisfies Prisma.PreguntaEvaluacionSelect;
 
 const seleccionDetalle = {
   ...seleccionResumen,
@@ -214,27 +256,21 @@ const seleccionDetalle = {
     select: { id: true, nombre: true, curso: { select: { id: true, nombre: true, convocatoria: { select: { id: true, estado: true, programaId: true } } } } },
   },
   preguntas: {
+    where: { grupoId: null },
+    orderBy: { orden: 'asc' as const },
+    select: { ...seleccionPreguntaDeEvaluacion, orden: true, puntos: true, obligatoria: true },
+  },
+  grupos: {
     orderBy: { orden: 'asc' as const },
     select: {
       id: true,
       orden: true,
-      preguntaId: true,
+      nombre: true,
+      cantidad: true,
       puntos: true,
       obligatoria: true,
-      versionPregunta: {
-        select: {
-          numero: true,
-          enunciado: true,
-          tipo: true,
-          pregunta: { select: { versionActual: true, archivadaEn: true } },
-          permiteAdjuntos: true,
-          formatosAdjuntos: true,
-          tamanoMaximoMb: true,
-          maxAdjuntos: true,
-          respuestaModelo: true,
-          opciones: { orderBy: { orden: 'asc' as const }, select: { id: true, orden: true, texto: true, correcta: true } },
-        },
-      },
+      tema: { select: { id: true, nombre: true } },
+      preguntas: { orderBy: { id: 'asc' as const }, select: seleccionPreguntaDeEvaluacion },
     },
   },
   versiones: {
@@ -265,11 +301,16 @@ interface DatosEvaluacion {
   verCorrectas: MomentoRevision;
 }
 
+/** Estructura de la evaluación para el historial: fijas y grupos con la versión fijada de cada pregunta (D-187, D-234). */
+export interface FotoEstructura {
+  preguntas: { orden: number; preguntaId: string; version: number; puntos: number; obligatoria: boolean }[];
+  grupos: { orden: number; nombre: string | null; temaId: string | null; cantidad: number; puntos: number; obligatoria: boolean; preguntas: { preguntaId: string; version: number }[] }[];
+}
+
+const SIN_ESTRUCTURA: FotoEstructura = { preguntas: [], grupos: [] };
+
 /** Foto de una evaluación para el historial de versiones. */
-export function foto(
-  e: DatosEvaluacion & { estado: string },
-  preguntas: { preguntaId: string; version: number; puntos: number; obligatoria: boolean }[],
-): Prisma.InputJsonObject {
+export function foto(e: DatosEvaluacion & { estado: string }, estructura: FotoEstructura): Prisma.InputJsonObject {
   return {
     titulo: e.titulo,
     instrucciones: e.instrucciones,
@@ -285,7 +326,8 @@ export function foto(
     verAciertos: e.verAciertos,
     verCorrectas: e.verCorrectas,
     estado: e.estado,
-    preguntas: preguntas.map((p) => ({ preguntaId: p.preguntaId, version: p.version, puntos: p.puntos, obligatoria: p.obligatoria })),
+    preguntas: estructura.preguntas.map((p) => ({ orden: p.orden, preguntaId: p.preguntaId, version: p.version, puntos: p.puntos, obligatoria: p.obligatoria })),
+    grupos: estructura.grupos.map((g) => ({ orden: g.orden, nombre: g.nombre, temaId: g.temaId, cantidad: g.cantidad, puntos: g.puntos, obligatoria: g.obligatoria, preguntas: g.preguntas.map((p) => ({ preguntaId: p.preguntaId, version: p.version })) })),
   };
 }
 
@@ -330,6 +372,39 @@ export function datosDe(dto: EvaluacionDto): DatosEvaluacion {
 }
 
 const num = (d: Prisma.Decimal | number | null): number => (d === null ? 0 : Number(d));
+
+const MENSAJES_ESTRUCTURA: Record<ErrorDeEstructura, string> = {
+  'grupo-cantidad-invalida': 'Un grupo sortea de 1 a 100 preguntas.',
+  'grupo-insuficiente': 'Un grupo necesita al menos tantas preguntas como las que sortea.',
+  'demasiadas-preguntas': `Lo que ve el estudiante (fijas más las que sortean los grupos) admite como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.`,
+  'demasiadas-en-grupos': 'Entre todos los grupos puede haber como mucho 300 preguntas.',
+};
+
+/** Cuerpo del PUT: `elementos`, o `preguntas` (formato anterior, solo fijas). */
+function elementosDe(dto: PreguntasEvaluacionDto): ElementoEvaluacionDto[] {
+  if (dto.elementos && dto.preguntas) throw solicitudIncorrecta('elementos-ambiguos', 'Envía «elementos» o «preguntas», no ambos.');
+  if (dto.elementos) return dto.elementos;
+  if (dto.preguntas) return dto.preguntas.map((p) => ({ tipo: 'pregunta' as const, preguntaId: p.preguntaId, puntos: p.puntos, obligatoria: p.obligatoria }));
+  throw solicitudIncorrecta('elementos-requeridos', 'Envía la lista de elementos de la evaluación.');
+}
+
+/** Cada tipo de elemento lleva solo sus campos: lo que sobra o falta es un 400. */
+function validarElemento(el: ElementoEvaluacionDto): void {
+  if (el.tipo === 'pregunta') {
+    if (!el.preguntaId) throw solicitudIncorrecta('elemento-invalido', 'Una pregunta fija necesita su preguntaId.');
+    if (el.nombre != null || el.temaId != null || el.preguntaIds !== undefined || el.cantidad !== undefined) throw solicitudIncorrecta('elemento-invalido', 'Una pregunta fija no lleva nombre, tema, lista ni cantidad.');
+    return;
+  }
+  if (el.preguntaId !== undefined) throw solicitudIncorrecta('elemento-invalido', 'Un grupo no lleva preguntaId: usa preguntaIds o temaId.');
+  if (el.cantidad === undefined) throw solicitudIncorrecta('grupo-cantidad-invalida', 'Indica cuántas preguntas sortea el grupo.');
+  if (el.preguntaIds === undefined && !el.temaId) throw solicitudIncorrecta('grupo-sin-origen', 'El grupo necesita su lista de preguntas (preguntaIds) o un tema (temaId).');
+  if (el.preguntaIds && el.preguntaIds.length === 0) throw solicitudIncorrecta('grupo-insuficiente', 'Un grupo necesita al menos tantas preguntas como las que sortea.');
+}
+
+/** Estructura en forma comparable: las preguntas de un grupo no tienen orden propio, así que se ordenan por id. */
+function canonica(e: FotoEstructura) {
+  return { preguntas: e.preguntas, grupos: e.grupos.map((g) => ({ ...g, preguntas: [...g.preguntas].sort((a, b) => a.preguntaId.localeCompare(b.preguntaId)) })) };
+}
 
 /**
  * Evaluaciones de una asignatura (§11.1, D-181…D-191): creación y gestión por el tutor y consulta del tutor, el administrador y el
@@ -559,7 +634,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
     const id = await this.prisma.$transaction(async (tx) => {
       await exigirGestion(tx, actor.id, asignaturaId);
       const creada = await tx.evaluacion.create({ data: { asignaturaId, ...datos, cierreVigente: datos.fechaCierre, creadoPorId: actor.id }, select: { id: true } });
-      const despues = foto({ ...datos, estado: 'borrador' }, []);
+      const despues = foto({ ...datos, estado: 'borrador' }, SIN_ESTRUCTURA);
       await tx.versionEvaluacion.create({ data: { evaluacionId: creada.id, version: 1, cambiadoPorId: actor.id, motivo: textoOpcional(dto.motivo) ?? null, antes: Prisma.JsonNull, despues } });
       await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.creada', recurso: 'evaluacion', recursoId: creada.id, valorNuevo: { asignaturaId, ...despues }, direccionIp: actor.direccionIp }, tx);
       return creada.id;
@@ -604,45 +679,95 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * PUT de la lista ordenada de preguntas (la posición es el orden). Una pregunta que ya estaba conserva su versión fijada (D-187);
-   * una nueva queda fijada a la versión actual del banco. Con intentos no se cambia nada (D-187, §11.3).
+   * PUT de la lista ordenada de elementos: preguntas fijas y grupos al azar (la posición es el orden y se comparte, §11.13). Una
+   * pregunta que ya estaba (fija o en un grupo) conserva su versión fijada (D-187); una nueva queda fijada a la versión actual del
+   * banco. Un grupo con solo `temaId` se fija como lista con las preguntas no archivadas del tema (D-234). Con intentos no se cambia
+   * nada (D-187, §11.3). Acepta también el cuerpo anterior `preguntas` (solo fijas).
    */
   async definirPreguntas(actor: Actor, evaluacionId: string, dto: PreguntasEvaluacionDto): Promise<EvaluacionTutorVista> {
-    if (dto.preguntas.length > MAX_PREGUNTAS_EVALUACION) throw solicitudIncorrecta('demasiadas-preguntas', `Una evaluación admite como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.`);
-    const ids = dto.preguntas.map((p) => p.preguntaId);
-    if (new Set(ids).size !== ids.length) throw solicitudIncorrecta('pregunta-repetida', 'Una pregunta no puede aparecer dos veces en la evaluación.');
+    const elementos = elementosDe(dto);
+    for (const el of elementos) validarElemento(el);
     await this.prisma.$transaction(async (tx) => {
       const { evaluacion, preguntas: antesPreguntas } = await this.contexto(tx, actor.id, evaluacionId);
       if ((await tx.intentoEvaluacion.count({ where: { evaluacionId } })) > 0) throw conflicto('evaluacion-con-intentos', 'La evaluación ya tiene intentos: no se cambian sus preguntas ni sus puntos.');
       const motivo = motivoDe(dto.motivo, evaluacion.estado === 'publicada');
-      if (evaluacion.estado === 'publicada' && dto.preguntas.length === 0) throw conflicto('sin-preguntas', 'Una evaluación publicada necesita al menos una pregunta.');
-      const actuales = await tx.preguntaEvaluacion.findMany({ where: { evaluacionId }, orderBy: { orden: 'asc' }, select: { preguntaId: true, versionPreguntaId: true, orden: true, puntos: true, obligatoria: true } });
+      if (evaluacion.estado === 'publicada' && elementos.length === 0) throw conflicto('sin-preguntas', 'Una evaluación publicada necesita al menos una pregunta.');
+      const actuales = await tx.preguntaEvaluacion.findMany({ where: { evaluacionId }, select: { preguntaId: true, versionPreguntaId: true } });
       const fijada = new Map(actuales.map((a) => [a.preguntaId, a.versionPreguntaId]));
+
+      // Lista de cada grupo: la que llega o, si solo llega el tema, las preguntas no archivadas del tema (D-234).
+      const listas: string[][] = [];
+      for (const el of elementos) {
+        if (el.tipo === 'pregunta') {
+          listas.push([]);
+        } else if (el.preguntaIds) {
+          listas.push(el.preguntaIds);
+        } else {
+          const tema = await tx.temaPregunta.findFirst({ where: { id: el.temaId!, asignaturaId: evaluacion.asignaturaId }, select: { id: true } });
+          if (!tema) throw solicitudIncorrecta('tema-invalido', 'El tema no existe o no es de esta asignatura.');
+          const delTema = await tx.pregunta.findMany({ where: { temaId: tema.id, asignaturaId: evaluacion.asignaturaId, archivadaEn: null }, orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }], select: { id: true } });
+          listas.push(delTema.map((p) => p.id));
+        }
+      }
+      const ids = elementos.flatMap((el, i) => (el.tipo === 'pregunta' ? [el.preguntaId!] : listas[i]!));
+      if (new Set(ids).size !== ids.length) throw solicitudIncorrecta('pregunta-repetida', 'Una pregunta no puede aparecer dos veces en la evaluación.');
+      const fallo = errorDeEstructura({
+        fijas: elementos.filter((el) => el.tipo === 'pregunta').map((el) => ({ puntos: el.puntos })),
+        grupos: elementos.flatMap((el, i) => (el.tipo === 'grupo' ? [{ cantidad: el.cantidad!, puntos: el.puntos, disponibles: listas[i]!.length }] : [])),
+      });
+      if (fallo) throw solicitudIncorrecta(fallo, MENSAJES_ESTRUCTURA[fallo]);
+
       const banco = await tx.pregunta.findMany({
         where: { id: { in: ids }, asignaturaId: evaluacion.asignaturaId },
         select: { id: true, archivadaEn: true, versionActual: true, versiones: { select: { id: true, numero: true } } },
       });
       const porId = new Map(banco.map((b) => [b.id, b]));
-      const filas = dto.preguntas.map((p, i) => {
-        const b = porId.get(p.preguntaId);
+      const fijarVersion = (preguntaId: string) => {
+        const b = porId.get(preguntaId);
         if (!b) throw solicitudIncorrecta('pregunta-invalida', 'Una de las preguntas no existe o no es de esta asignatura.');
-        const yaEstaba = fijada.get(p.preguntaId);
+        const yaEstaba = fijada.get(preguntaId);
         if (!yaEstaba && b.archivadaEn) throw conflicto('pregunta-archivada', 'Una pregunta archivada no se añade a una evaluación.');
         const versionPreguntaId = yaEstaba ?? b.versiones.find((v) => v.numero === b.versionActual)!.id;
-        return { evaluacionId, preguntaId: p.preguntaId, versionPreguntaId, orden: i + 1, puntos: p.puntos, obligatoria: p.obligatoria ?? false };
-      });
-      // Sin cambios no se reescriben filas (ni el orden, ni los puntos, ni la versión fijada).
-      const sinCambios = actuales.length === filas.length && actuales.every((a, i) => a.preguntaId === filas[i]!.preguntaId && a.versionPreguntaId === filas[i]!.versionPreguntaId && a.orden === filas[i]!.orden && num(a.puntos) === filas[i]!.puntos && a.obligatoria === filas[i]!.obligatoria);
-      if (sinCambios) return;
+        return { preguntaId, versionPreguntaId, version: b.versiones.find((v) => v.id === versionPreguntaId)!.numero };
+      };
+      const plan = elementos.map((el, i) =>
+        el.tipo === 'pregunta'
+          ? { tipo: 'pregunta' as const, orden: i + 1, ...fijarVersion(el.preguntaId!), puntos: el.puntos, obligatoria: el.obligatoria ?? false }
+          : { tipo: 'grupo' as const, orden: i + 1, nombre: textoOpcional(el.nombre) ?? null, temaId: el.temaId ?? null, cantidad: el.cantidad!, puntos: el.puntos, obligatoria: el.obligatoria ?? false, preguntas: listas[i]!.map(fijarVersion) },
+      );
+
+      // Sin cambios no se reescriben filas (ni el orden, ni los puntos, ni la versión fijada, ni la lista de los grupos).
+      const nueva: FotoEstructura = {
+        preguntas: plan.flatMap((x) => (x.tipo === 'pregunta' ? [{ orden: x.orden, preguntaId: x.preguntaId, version: x.version, puntos: x.puntos, obligatoria: x.obligatoria }] : [])),
+        grupos: plan.flatMap((x) => (x.tipo === 'grupo' ? [{ orden: x.orden, nombre: x.nombre, temaId: x.temaId, cantidad: x.cantidad, puntos: x.puntos, obligatoria: x.obligatoria, preguntas: x.preguntas.map((p) => ({ preguntaId: p.preguntaId, version: p.version })) }] : [])),
+      };
+      if (JSON.stringify(canonica(nueva)) === JSON.stringify(canonica(antesPreguntas))) return;
+
       await tx.preguntaEvaluacion.deleteMany({ where: { evaluacionId } });
-      await tx.preguntaEvaluacion.createMany({ data: filas });
+      await tx.grupoAzarEvaluacion.deleteMany({ where: { evaluacionId } });
+      const filas: Prisma.PreguntaEvaluacionCreateManyInput[] = [];
+      for (const x of plan) {
+        if (x.tipo === 'pregunta') {
+          filas.push({ evaluacionId, preguntaId: x.preguntaId, versionPreguntaId: x.versionPreguntaId, orden: x.orden, puntos: x.puntos, obligatoria: x.obligatoria });
+          continue;
+        }
+        const g = await tx.grupoAzarEvaluacion.create({
+          data: { evaluacionId, orden: x.orden, nombre: x.nombre, temaId: x.temaId, cantidad: x.cantidad, puntos: x.puntos, obligatoria: x.obligatoria },
+          select: { id: true },
+        });
+        for (const p of x.preguntas) filas.push({ evaluacionId, preguntaId: p.preguntaId, versionPreguntaId: p.versionPreguntaId, grupoId: g.id });
+      }
+      if (filas.length) await tx.preguntaEvaluacion.createMany({ data: filas });
       const nuevas = await this.fotoDePreguntas(tx, evaluacionId);
       const antes = foto(evaluacion, antesPreguntas);
       const despues = foto(evaluacion, nuevas);
       if (camposCambiados(antes, despues).length === 0) return;
       await tx.evaluacion.update({ where: { id: evaluacionId }, data: { version: { increment: 1 } } });
       await tx.versionEvaluacion.create({ data: { evaluacionId, version: evaluacion.version + 1, cambiadoPorId: actor.id, motivo, antes, despues } });
-      await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.preguntas_actualizadas', recurso: 'evaluacion', recursoId: evaluacionId, valorAnterior: { preguntas: antes.preguntas }, valorNuevo: { preguntas: despues.preguntas }, motivo, direccionIp: actor.direccionIp }, tx);
+      await this.auditoria.registrar(
+        { actorId: actor.id, accion: 'evaluacion.preguntas_actualizadas', recurso: 'evaluacion', recursoId: evaluacionId, valorAnterior: { preguntas: antes.preguntas, grupos: antes.grupos }, valorNuevo: { preguntas: despues.preguntas, grupos: despues.grupos }, motivo, direccionIp: actor.direccionIp },
+        tx,
+      );
     }, OPCIONES_TX);
     return this.vistaDetalle(evaluacionId);
   }
@@ -676,7 +801,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       const { evaluacion, preguntas } = await this.contexto(tx, actor.id, evaluacionId);
       const ahora = new Date();
       if (evaluacion.estado !== 'borrador') throw conflicto('ya-publicada', 'La evaluación ya está publicada.');
-      if (preguntas.length === 0) throw conflicto('sin-preguntas', 'Añade al menos una pregunta antes de publicar.');
+      if (preguntas.preguntas.length + preguntas.grupos.length === 0) throw conflicto('sin-preguntas', 'Añade al menos una pregunta antes de publicar.');
       if (evaluacion.fechaCierre.getTime() <= ahora.getTime()) throw conflicto('cierre-pasado', 'El cierre ya pasó: corrige las fechas antes de publicar.');
       const { count } = await tx.evaluacion.updateMany({ where: { id: evaluacionId, estado: 'borrador' }, data: { estado: 'publicada', version: { increment: 1 } } });
       if (count !== 1) throw conflicto('ya-publicada', 'La evaluación ya está publicada.');
@@ -730,6 +855,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         throw conflicto('evaluacion-con-historial', 'La evaluación estuvo publicada: no se borra para conservar el historial.');
       }
       await tx.preguntaEvaluacion.deleteMany({ where: { evaluacionId } });
+      await tx.grupoAzarEvaluacion.deleteMany({ where: { evaluacionId } });
       await tx.versionEvaluacion.deleteMany({ where: { evaluacionId } });
       await tx.evaluacion.delete({ where: { id: evaluacionId } });
       await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.borrada', recurso: 'evaluacion', recursoId: evaluacionId, valorAnterior: foto(evaluacion, preguntas), direccionIp: actor.direccionIp }, tx);
@@ -773,9 +899,25 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
     return { evaluacion, preguntas: await this.fotoDePreguntas(tx, evaluacionId) };
   }
 
-  private async fotoDePreguntas(tx: Tx, evaluacionId: string) {
-    const filas = await tx.preguntaEvaluacion.findMany({ where: { evaluacionId }, orderBy: { orden: 'asc' }, select: { preguntaId: true, puntos: true, obligatoria: true, versionPregunta: { select: { numero: true } } } });
-    return filas.map((f) => ({ preguntaId: f.preguntaId, version: f.versionPregunta.numero, puntos: num(f.puntos), obligatoria: f.obligatoria }));
+  private async fotoDePreguntas(tx: Tx, evaluacionId: string): Promise<FotoEstructura> {
+    const filas = await tx.preguntaEvaluacion.findMany({
+      where: { evaluacionId },
+      orderBy: [{ orden: 'asc' }, { id: 'asc' }],
+      select: { preguntaId: true, orden: true, puntos: true, obligatoria: true, grupoId: true, versionPregunta: { select: { numero: true } } },
+    });
+    const grupos = await tx.grupoAzarEvaluacion.findMany({ where: { evaluacionId }, orderBy: { orden: 'asc' }, select: { id: true, orden: true, nombre: true, temaId: true, cantidad: true, puntos: true, obligatoria: true } });
+    return {
+      preguntas: filas.filter((f) => f.grupoId === null).map((f) => ({ orden: f.orden!, preguntaId: f.preguntaId, version: f.versionPregunta.numero, puntos: num(f.puntos), obligatoria: f.obligatoria })),
+      grupos: grupos.map((g) => ({
+        orden: g.orden,
+        nombre: g.nombre,
+        temaId: g.temaId,
+        cantidad: g.cantidad,
+        puntos: num(g.puntos),
+        obligatoria: g.obligatoria,
+        preguntas: filas.filter((f) => f.grupoId === g.id).map((f) => ({ preguntaId: f.preguntaId, version: f.versionPregunta.numero })),
+      })),
+    };
   }
 
   private async cicloDePublicacion(tx: Tx, evaluacionId: string): Promise<number> {
@@ -869,8 +1011,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       intentosMaximos: f.intentosMaximos,
       navegacion: f.navegacion,
       version: f.version,
-      totalPreguntas: f.preguntas.length,
-      puntosTotales: sumarPuntos(f.preguntas.map((p) => num(p.puntos))),
+      ...totalesDeEvaluacion({ fijas: f.preguntas.map((p) => ({ puntos: num(p.puntos) })), grupos: f.grupos.map((g) => ({ cantidad: g.cantidad, puntos: num(g.puntos) })) }),
       rindieron: new Set(f.intentos.map((i) => i.matriculaId)).size,
       esperados,
     };
@@ -890,14 +1031,11 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
     const edicion = edicionPermitida(f, ahora, totalIntentos > 0);
     const avisos: string[] = [];
     if (estadoDeCurso(conv.estado) === 'en_preparacion' && f.estado === 'publicada') avisos.push('El curso aún no ha comenzado: la evaluación es visible, pero todavía no se puede rendir.');
-    if (f.preguntas.some((p) => p.versionPregunta.pregunta.archivadaEn)) avisos.push('Alguna pregunta está archivada en el banco: la evaluación la conserva.');
-    const preguntas: PreguntaDeEvaluacionVista[] = f.preguntas.map((p) => ({
+    if ([...f.preguntas, ...f.grupos.flatMap((g) => g.preguntas)].some((p) => p.versionPregunta.pregunta.archivadaEn)) avisos.push('Alguna pregunta está archivada en el banco: la evaluación la conserva.');
+    const preguntaDe = (p: (typeof f.grupos)[number]['preguntas'][number]): PreguntaDeGrupoVista => ({
       id: p.id,
-      orden: p.orden,
       preguntaId: p.preguntaId,
       tipo: p.versionPregunta.tipo,
-      puntos: num(p.puntos),
-      obligatoria: p.obligatoria,
       version: p.versionPregunta.numero,
       versionActualDelBanco: p.versionPregunta.pregunta.versionActual,
       desactualizada: p.versionPregunta.numero !== p.versionPregunta.pregunta.versionActual,
@@ -906,6 +1044,17 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       opciones: p.versionPregunta.opciones,
       adjuntos: configAdjuntos(p.versionPregunta),
       respuestaModelo: p.versionPregunta.respuestaModelo,
+    });
+    const preguntas: PreguntaDeEvaluacionVista[] = f.preguntas.map((p) => ({ ...preguntaDe(p), orden: p.orden!, puntos: num(p.puntos), obligatoria: p.obligatoria }));
+    const grupos: GrupoDeEvaluacionVista[] = f.grupos.map((g) => ({
+      id: g.id,
+      orden: g.orden,
+      nombre: g.nombre,
+      tema: g.tema,
+      cantidad: g.cantidad,
+      puntos: num(g.puntos),
+      obligatoria: g.obligatoria,
+      preguntas: g.preguntas.map(preguntaDe),
     }));
     return {
       ...base,
@@ -919,6 +1068,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       verAciertos: f.verAciertos,
       verCorrectas: f.verCorrectas,
       preguntas,
+      grupos,
       creadoPor: persona(f.creadoPor),
       creadoEn: f.creadoEn.toISOString(),
       actualizadaEn: fechaHoraVista(f.actualizadoEn),

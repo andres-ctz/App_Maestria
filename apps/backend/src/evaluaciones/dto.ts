@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { REGEX_FECHA_HORA_LOCAL } from '../comun/zona-horaria.js';
+import { MAX_PREGUNTAS_EN_GRUPOS } from './reglas.js';
 
 /** Límites de D-190 y de las preguntas (las cotas de texto son provisionales, como D-146). */
 export const MAX_TITULO = 200;
@@ -202,13 +203,81 @@ export class PreguntaDeEvaluacionDto {
   obligatoria?: boolean;
 }
 
-/** Lista ordenada completa de las preguntas de la evaluación (la posición en la lista es el orden). */
+/**
+ * Un elemento de la evaluación (fase C, D-233): una pregunta fija (`tipo: 'pregunta'`, con `preguntaId`) o un grupo al azar
+ * (`tipo: 'grupo'`, con `cantidad` y su origen: `preguntaIds` o `temaId`). Los campos de uno que llegan en el otro los rechaza el servicio.
+ * La lista es ordenada: la posición es el orden y se comparte entre fijas y grupos.
+ */
+export class ElementoEvaluacionDto {
+  @IsIn(['pregunta', 'grupo'], { message: 'El tipo de elemento debe ser «pregunta» o «grupo».' })
+  tipo!: 'pregunta' | 'grupo';
+
+  /** Solo en una pregunta fija. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  preguntaId?: string;
+
+  /** Fija: puntos de la pregunta. Grupo: puntos de CADA pregunta que salga. */
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Los puntos admiten hasta 2 decimales.' })
+  @Min(0.01, { message: 'Los puntos deben ser mayores que 0.' })
+  @Max(9999.99)
+  puntos!: number;
+
+  /** Fija: obligatoria. Grupo: obligatoria para todas las preguntas que salgan (D-238). */
+  @IsOptional()
+  @IsBoolean()
+  obligatoria?: boolean;
+
+  /** Solo en un grupo: nombre opcional (hasta 100 caracteres). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  nombre?: string | null;
+
+  /** Solo en un grupo: con `preguntaIds`, el tema de donde salió la lista (informativo); sin ellos, el servidor fija la lista con las preguntas no archivadas del tema (D-234). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  temaId?: string | null;
+
+  /** Solo en un grupo: la lista de preguntas del grupo. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PREGUNTAS_EN_GRUPOS, { message: `Entre todos los grupos hay como mucho ${MAX_PREGUNTAS_EN_GRUPOS} preguntas.` })
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  preguntaIds?: string[];
+
+  /** Solo en un grupo: cuántas preguntas sortea cada intento (de 1 a 100). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'La cantidad debe ser un entero.' })
+  @Min(1, { message: 'El grupo debe sortear al menos una pregunta.' })
+  @Max(MAX_PREGUNTAS_EVALUACION, { message: `Un grupo sortea como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.` })
+  cantidad?: number;
+}
+
+/**
+ * Lista ordenada completa de los elementos de la evaluación. `elementos` es el cuerpo vigente; `preguntas` (solo preguntas fijas) se
+ * acepta mientras el frontend migra. Se envía uno de los dos.
+ */
 export class PreguntasEvaluacionDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PREGUNTAS_EVALUACION, { message: `Una evaluación admite como mucho ${MAX_PREGUNTAS_EVALUACION} elementos.` })
+  @ValidateNested({ each: true })
+  @Type(() => ElementoEvaluacionDto)
+  elementos?: ElementoEvaluacionDto[];
+
+  /** Formato anterior a la fase C (compatibilidad): equivale a `elementos` con solo preguntas fijas. */
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(MAX_PREGUNTAS_EVALUACION, { message: `Una evaluación admite como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.` })
   @ValidateNested({ each: true })
   @Type(() => PreguntaDeEvaluacionDto)
-  preguntas!: PreguntaDeEvaluacionDto[];
+  preguntas?: PreguntaDeEvaluacionDto[];
 
   @IsOptional()
   @IsString()

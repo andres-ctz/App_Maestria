@@ -58,6 +58,7 @@ export const seleccionPreguntaRevision = {
   puntos: true,
   obligatoria: true,
   ordenOpciones: true,
+  grupoAzar: { select: { id: true, nombre: true, orden: true } },
   respuesta: {
     select: {
       opcionesElegidas: true,
@@ -146,6 +147,8 @@ export interface PreguntaRevisionVista {
   enunciado: string;
   puntos: number;
   obligatoria: boolean;
+  /** Fase C: grupo al azar del que salió la pregunta en este intento (nulo = pregunta fija). */
+  grupo: { id: string; nombre: string | null; orden: number } | null;
   respondida: boolean;
   /** Acierto automático de las cerradas; nulo en las abiertas. */
   correcta: boolean | null;
@@ -180,6 +183,7 @@ export function preguntaRevisionVista(p: FilaRevision): PreguntaRevisionVista {
     enunciado: p.versionPregunta.enunciado,
     puntos: Number(p.puntos),
     obligatoria: p.obligatoria,
+    grupo: p.grupoAzar,
     respondida: respondidaDe(tipo, { opcionesElegidas: elegidas, texto: p.respuesta?.texto, adjuntosVigentes: adjuntos.filter((a) => a.vigente).length }),
     correcta: p.respuesta?.correcta ?? null,
     puntosObtenidos: num(p.respuesta?.puntosObtenidos),

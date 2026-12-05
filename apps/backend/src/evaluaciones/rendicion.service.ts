@@ -33,7 +33,9 @@ import {
   respondidaDe,
   resumirPuntos,
   revisionVisible,
+  sortear,
   sumarPuntos,
+  totalesDeEvaluacion,
   visibleParaEstudiante,
   type ConfigAdjuntos,
   type DisponibilidadEvaluacion,
@@ -213,7 +215,8 @@ const seleccionResumen = (matriculaIds: string[]) =>
     intentosMaximos: true,
     navegacion: true,
     asignatura: { select: { id: true, nombre: true } },
-    _count: { select: { preguntas: true } },
+    preguntas: { where: { grupoId: null }, select: { puntos: true } },
+    grupos: { select: { cantidad: true, puntos: true } },
     intentos: { where: { matriculaId: { in: matriculaIds } }, select: { id: true, matriculaId: true, estado: true, limiteEn: true } },
   }) as const satisfies Prisma.EvaluacionSelect;
 
@@ -423,11 +426,24 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
 
       const filas = await tx.preguntaEvaluacion.findMany({
         where: { evaluacionId },
-        orderBy: { orden: 'asc' },
-        select: { versionPreguntaId: true, puntos: true, obligatoria: true, versionPregunta: { select: { tipo: true, opciones: { orderBy: { orden: 'asc' }, select: { id: true } } } } },
+        orderBy: [{ orden: 'asc' }, { id: 'asc' }],
+        select: { preguntaId: true, grupoId: true, orden: true, versionPreguntaId: true, puntos: true, obligatoria: true, versionPregunta: { select: { tipo: true, opciones: { orderBy: { orden: 'asc' }, select: { id: true } } } } },
       });
+      const grupos = await tx.grupoAzarEvaluacion.findMany({ where: { evaluacionId }, select: { id: true, orden: true, cantidad: true, puntos: true, obligatoria: true } });
       if (!filas.length) throw conflicto('evaluacion-sin-preguntas', 'La evaluación no tiene preguntas.');
-      const ordenadas = e.ordenAleatorioPreguntas ? barajar(filas) : filas;
+      // Elementos por posición (fijas y grupos comparten la numeración, §11.13): un grupo sortea `cantidad` de sus preguntas para ESTE
+      // intento (D-235) y ocupa su posición; cada pregunta copia los puntos y la obligatoriedad del grupo (D-238).
+      const seleccion: Record<string, string[]> = {};
+      const elementos = [
+        ...filas.filter((f) => f.grupoId === null).map((f) => ({ orden: f.orden!, items: [{ ...f, puntos: f.puntos!, grupoAzarId: null as string | null }] })),
+        ...grupos.map((g) => {
+          const sorteadas = sortear(filas.filter((f) => f.grupoId === g.id), g.cantidad);
+          seleccion[g.id] = sorteadas.map((f) => f.preguntaId);
+          return { orden: g.orden, items: sorteadas.map((f) => ({ ...f, puntos: g.puntos, obligatoria: g.obligatoria, grupoAzarId: g.id as string | null })) };
+        }),
+      ].sort((a, b) => a.orden - b.orden);
+      const elegidas = elementos.flatMap((x) => x.items);
+      const ordenadas = e.ordenAleatorioPreguntas ? barajar(elegidas) : elegidas;
       const intento = await tx.intentoEvaluacion.create({
         data: {
           evaluacionId,
@@ -436,7 +452,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
           numero: usados + 1,
           iniciadoEn: ahora,
           limiteEn: limiteDelIntento(ahora, e.duracionMinutos, e.cierreVigente),
-          puntosPosibles: sumarPuntos(filas.map((f) => num(f.puntos))),
+          puntosPosibles: sumarPuntos(elegidas.map((f) => num(f.puntos))),
         },
         select: { id: true, limiteEn: true },
       });
@@ -448,11 +464,12 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
           ordenMostrado: i + 1,
           puntos: f.puntos,
           obligatoria: f.obligatoria,
+          grupoAzarId: f.grupoAzarId,
           ordenOpciones: (e.ordenAleatorioOpciones && f.versionPregunta.tipo !== 'verdadero_falso' ? barajar(f.versionPregunta.opciones) : f.versionPregunta.opciones).map((o) => o.id),
         })),
       });
       await this.auditoria.registrar(
-        { actorId: actor.id, accion: 'evaluacion.intento_iniciado', recurso: 'intento_evaluacion', recursoId: intento.id, valorNuevo: { evaluacionId, numero: usados + 1, limiteEn: intento.limiteEn.toISOString(), preguntas: filas.length }, direccionIp: actor.direccionIp },
+        { actorId: actor.id, accion: 'evaluacion.intento_iniciado', recurso: 'intento_evaluacion', recursoId: intento.id, valorNuevo: { evaluacionId, numero: usados + 1, limiteEn: intento.limiteEn.toISOString(), preguntas: elegidas.length, ...(grupos.length ? { seleccion } : {}) }, direccionIp: actor.direccionIp },
         tx,
       );
       return { intentoId: intento.id, retomado: false };
@@ -782,7 +799,7 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
       intentosMaximos: e.intentosMaximos,
       intentosUsados: intentosPropios.length,
       navegacion: e.navegacion,
-      totalPreguntas: e._count.preguntas,
+      totalPreguntas: totalesDeEvaluacion({ fijas: e.preguntas.map((p) => ({ puntos: num(p.puntos!) })), grupos: e.grupos.map((g) => ({ cantidad: g.cantidad, puntos: num(g.puntos) })) }).totalPreguntas,
       intentoEnCursoId: enCurso?.id ?? null,
       puedeIniciar: motivo === null,
       motivoSinInicio: motivo,

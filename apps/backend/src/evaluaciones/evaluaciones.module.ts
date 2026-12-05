@@ -11,6 +11,7 @@ import { InstitucionalModule } from '../institucional/institucional.module.js';
 import { BancoService } from './banco.service.js';
 import { CalificacionesEvaluacionService } from './calificaciones.service.js';
 import { GestionEvaluacionesController, MisEvaluacionesController, TutorEvaluacionesController } from './evaluaciones.controller.js';
+import { EstadisticasEvaluacionService } from './estadisticas.service.js';
 import { EvaluacionesService } from './evaluaciones.service.js';
 import { RendicionService } from './rendicion.service.js';
 import { GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion } from './subida.js';
@@ -30,6 +31,6 @@ import { GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion } from
     MulterModule.registerAsync({ inject: [ConfigService], useFactory: (config: ConfigService) => opcionesMulter(config) }),
   ],
   controllers: [TutorEvaluacionesController, MisEvaluacionesController, GestionEvaluacionesController],
-  providers: [BancoService, EvaluacionesService, RendicionService, CalificacionesEvaluacionService, RolesGuard, GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion, MensajeTamano, LimpiarTemporales],
+  providers: [BancoService, EvaluacionesService, RendicionService, CalificacionesEvaluacionService, EstadisticasEvaluacionService, RolesGuard, GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion, MensajeTamano, LimpiarTemporales],
 })
 export class EvaluacionesModule {}

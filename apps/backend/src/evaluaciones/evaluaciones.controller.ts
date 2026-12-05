@@ -12,6 +12,7 @@ import { ProgramasService } from '../institucional/programas.service.js';
 import { BancoService } from './banco.service.js';
 import { CalificacionesEvaluacionService } from './calificaciones.service.js';
 import { CalificarEvaluacionDto, CopiarPreguntasDto, EvaluacionDto, MotivoDto, MotivoOpcionalDto, NoRendidaDto, PreguntaDto, PreguntasEvaluacionDto, PuntuacionDto, RespuestaDto, TemaDto } from './dto.js';
+import { EstadisticasEvaluacionService } from './estadisticas.service.js';
 import { EvaluacionesService } from './evaluaciones.service.js';
 import { RendicionService } from './rendicion.service.js';
 import { GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion } from './subida.js';
@@ -32,6 +33,7 @@ export class TutorEvaluacionesController {
     private readonly evaluaciones: EvaluacionesService,
     private readonly calificaciones: CalificacionesEvaluacionService,
     private readonly calificacionesActividades: CalificacionesActividadesService,
+    private readonly estadisticas: EstadisticasEvaluacionService,
   ) {}
 
   // ------------------------------------------------------------------ banco (D-185, D-186, D-187)
@@ -152,6 +154,13 @@ export class TutorEvaluacionesController {
   @Header(...SIN_CACHE)
   async intento(@Req() s: SolicitudAutenticada, @Param('intentoId') intentoId: string) {
     return { intento: await this.evaluaciones.detalleDeIntento({ tipo: 'tutor', usuarioId: s.usuario.id }, intentoId) };
+  }
+
+  /** §11.14: estadísticas de la evaluación (solo lectura, también con la evaluación abierta: provisionales, D-242). */
+  @Get('evaluaciones/:id/estadisticas')
+  @Header(...SIN_CACHE)
+  estadisticasDe(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    return this.estadisticas.deEvaluacion({ tipo: 'tutor', usuarioId: s.usuario.id }, id);
   }
 
   // ------------------------------------------------------------------ revisión y calificación (fase B)
@@ -349,6 +358,7 @@ export class GestionEvaluacionesController {
     private readonly evaluaciones: EvaluacionesService,
     private readonly programas: ProgramasService,
     private readonly calificaciones: CalificacionesEvaluacionService,
+    private readonly estadisticas: EstadisticasEvaluacionService,
   ) {}
 
   @Get('evaluaciones/:id/calificaciones')
@@ -392,6 +402,13 @@ export class GestionEvaluacionesController {
   @Header(...SIN_CACHE)
   async intentos(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
     return this.evaluaciones.intentos({ tipo: 'gestion', programas: await alcance(s, this.programas) }, id);
+  }
+
+  /** §11.14, D-204: administración y coordinador consultan las estadísticas; no hay verbos de escritura. */
+  @Get('evaluaciones/:id/estadisticas')
+  @Header(...SIN_CACHE)
+  async estadisticasDe(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    return this.estadisticas.deEvaluacion({ tipo: 'gestion', programas: await alcance(s, this.programas) }, id);
   }
 
   @Get('intentos-evaluacion/:intentoId')

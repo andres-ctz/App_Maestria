@@ -1,5 +1,11 @@
 import {
   bloqueoDePublicacion,
+  clasificarRespuesta,
+  errorDeEstructura,
+  ranking,
+  resumirPregunta,
+  sortear,
+  totalesDeEvaluacion,
   configAdjuntos,
   disponibilidadEvaluacion,
   esAbierta,
@@ -254,5 +260,106 @@ describe('estado del estudiante y bloqueos de la publicación (D-211, D-212, D-2
     expect(bloqueoDePublicacion({ ...ok, enCurso: 1 })).toBe('intentos-en-curso');
     expect(bloqueoDePublicacion({ ...ok, sinCalificar: 2 })).toBe('estudiantes-sin-calificar');
     expect(bloqueoDePublicacion({ ...ok, calificaciones: 0 })).toBe('sin-calificaciones');
+  });
+});
+
+// ================================================================================ preguntas al azar y estadísticas (fase C)
+
+describe('totales de la evaluación (fijas + suma de cantidades, D-236)', () => {
+  it('cuenta lo que ve el estudiante y suma los puntos de cada pregunta que sale', () => {
+    expect(totalesDeEvaluacion({ fijas: [{ puntos: 2 }, { puntos: 1.5 }], grupos: [{ cantidad: 3, puntos: 0.1 }, { cantidad: 2, puntos: 4 }] })).toEqual({ totalPreguntas: 7, puntosTotales: 11.8 });
+    expect(totalesDeEvaluacion({ fijas: [], grupos: [] })).toEqual({ totalPreguntas: 0, puntosTotales: 0 });
+  });
+});
+
+describe('estructura: grupos y topes (D-190, D-236)', () => {
+  const grupo = (cantidad: number, disponibles: number) => ({ cantidad, puntos: 1, disponibles });
+  it('acepta una estructura válida y rechaza cantidades fuera de 1–100 o no enteras', () => {
+    expect(errorDeEstructura({ fijas: [{ puntos: 1 }], grupos: [grupo(2, 5)] })).toBeNull();
+    expect(errorDeEstructura({ fijas: [], grupos: [grupo(0, 5)] })).toBe('grupo-cantidad-invalida');
+    expect(errorDeEstructura({ fijas: [], grupos: [grupo(101, 200)] })).toBe('grupo-cantidad-invalida');
+    expect(errorDeEstructura({ fijas: [], grupos: [grupo(1.5, 5)] })).toBe('grupo-cantidad-invalida');
+  });
+  it('un grupo necesita al menos tantas preguntas como sortea (también justo las que sortea)', () => {
+    expect(errorDeEstructura({ fijas: [], grupos: [grupo(3, 2)] })).toBe('grupo-insuficiente');
+    expect(errorDeEstructura({ fijas: [], grupos: [grupo(3, 3)] })).toBeNull();
+  });
+  it('lo que ve el estudiante no pasa de 100 y entre los grupos no hay más de 300 preguntas', () => {
+    const fijas = (n: number) => Array.from({ length: n }, () => ({ puntos: 1 }));
+    expect(errorDeEstructura({ fijas: fijas(60), grupos: [grupo(40, 100)] })).toBeNull();
+    expect(errorDeEstructura({ fijas: fijas(61), grupos: [grupo(40, 100)] })).toBe('demasiadas-preguntas');
+    expect(errorDeEstructura({ fijas: [], grupos: [grupo(10, 150), grupo(10, 150)] })).toBeNull();
+    expect(errorDeEstructura({ fijas: [], grupos: [grupo(10, 150), grupo(10, 151)] })).toBe('demasiadas-en-grupos');
+  });
+});
+
+describe('sorteo de un grupo (Fisher–Yates parcial)', () => {
+  it('con el azar simulado elige siempre la misma selección, sin repetir y sin alterar el origen', () => {
+    const origen = ['a', 'b', 'c', 'd', 'e'];
+    // azar(n) = n - 1: en cada paso intercambia con el último disponible (a↔e y luego b↔a).
+    expect(sortear(origen, 2, (n) => n - 1)).toEqual(['e', 'a']);
+    // azar(n) = 0: no mueve nada, salen los primeros.
+    expect(sortear(origen, 3, () => 0)).toEqual(['a', 'b', 'c']);
+    expect(origen).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+  it('pide al azar un entero dentro del rango que queda y acota la cantidad', () => {
+    const pedidos: number[] = [];
+    sortear([1, 2, 3, 4], 3, (n) => (pedidos.push(n), 0));
+    expect(pedidos).toEqual([4, 3, 2]);
+    expect(sortear([1, 2], 5, () => 0)).toEqual([1, 2]);
+    expect(sortear([1, 2], 0)).toEqual([]);
+  });
+  it('con el azar real devuelve elementos distintos del origen', () => {
+    const origen = Array.from({ length: 30 }, (_, i) => i);
+    for (let k = 0; k < 20; k += 1) {
+      const s = sortear(origen, 10);
+      expect(new Set(s).size).toBe(10);
+      expect(s.every((x) => origen.includes(x))).toBe(true);
+    }
+  });
+});
+
+describe('clasificación de una respuesta (D-241)', () => {
+  it('correcta con puntos completos, parcial entre 0 y los completos, incorrecta con 0, sin responder y por revisar', () => {
+    expect(clasificarRespuesta({ respondida: true, efectivo: 2, posibles: 2 })).toBe('correcta');
+    expect(clasificarRespuesta({ respondida: true, efectivo: 1.99, posibles: 2 })).toBe('parcial');
+    expect(clasificarRespuesta({ respondida: true, efectivo: 0, posibles: 2 })).toBe('incorrecta');
+    expect(clasificarRespuesta({ respondida: false, efectivo: 0, posibles: 2 })).toBe('sin_responder');
+    expect(clasificarRespuesta({ respondida: true, efectivo: null, posibles: 2 })).toBe('por_revisar');
+  });
+});
+
+describe('resumen por pregunta y orden de «más errores / más aciertos»', () => {
+  it('cuenta por clase, promedia los puntos definidos y calcula las tasas sobre las evaluadas (sin las por revisar)', () => {
+    const r = resumirPregunta([
+      { respondida: true, efectivo: 2, posibles: 2, cuantas: 3 },
+      { respondida: true, efectivo: 1, posibles: 2, cuantas: 1 },
+      { respondida: true, efectivo: 0, posibles: 2, cuantas: 2 },
+      { respondida: false, efectivo: 0, posibles: 2, cuantas: 1 },
+      { respondida: true, efectivo: null, posibles: 2, cuantas: 5 },
+    ]);
+    expect(r).toMatchObject({ presentada: 12, correctas: 3, parciales: 1, incorrectas: 2, sinResponder: 1, porRevisar: 5 });
+    // Puntos definidos: 3×2 + 1×1 + 2×0 + 1×0 = 7 sobre 7 respuestas.
+    expect(r.puntosMedios).toBe(1);
+    // Evaluadas = 12 − 5 = 7.
+    expect(r.tasaAcierto).toBe(0.4286);
+    expect(r.tasaError).toBe(0.4286);
+  });
+  it('sin evaluadas no hay tasas ni promedio', () => {
+    expect(resumirPregunta([])).toMatchObject({ presentada: 0, tasaAcierto: null, tasaError: null, puntosMedios: null });
+    expect(resumirPregunta([{ respondida: true, efectivo: null, posibles: 1, cuantas: 2 }])).toMatchObject({ presentada: 2, porRevisar: 2, tasaAcierto: null, puntosMedios: null });
+  });
+  const p = (id: string, correctas: number, incorrectas: number, sinResponder = 0) => ({ id, ...resumirPregunta([{ respondida: true, efectivo: 1, posibles: 1, cuantas: correctas }, { respondida: true, efectivo: 0, posibles: 1, cuantas: incorrectas }, { respondida: false, efectivo: 0, posibles: 1, cuantas: sinResponder }]) });
+  it('ordena por tasa y no por conteo, con empate por más evaluadas y luego por orden; solo entran las que tienen errores (o aciertos)', () => {
+    const lista = [p('a', 1, 9), p('b', 50, 50), p('c', 0, 3), p('d', 10, 0), p('e', 0, 0), p('f', 2, 2)];
+    // Tasas de error: a 0.9, b 0.5, c 1, d 0, e (sin presentadas) nula, f 0.5.
+    expect(ranking(lista, 'errores').map((x) => x.id)).toEqual(['c', 'a', 'b', 'f']);
+    // Tasas de acierto: a 0.1, b 0.5, c 0, d 1, f 0.5.
+    expect(ranking(lista, 'aciertos').map((x) => x.id)).toEqual(['d', 'b', 'f', 'a']);
+  });
+  it('limita a cinco', () => {
+    const lista = Array.from({ length: 8 }, (_, i) => p(`p${i}`, i, 10 - i));
+    expect(ranking(lista, 'errores')).toHaveLength(5);
+    expect(ranking(lista, 'errores')[0]!.id).toBe('p0');
   });
 });

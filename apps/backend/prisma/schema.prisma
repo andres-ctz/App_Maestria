@@ -1532,8 +1532,9 @@ model TemaPregunta {
   nombre       String
   creadoEn     DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  asignatura Asignatura @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  asignatura Asignatura            @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
   preguntas  Pregunta[]
+  grupos     GrupoAzarEvaluacion[]
 
   @@unique([id, asignaturaId])
   @@index([asignaturaId])
@@ -1645,6 +1646,7 @@ model Evaluacion {
   versiones                   VersionEvaluacion[]
   cambios                     CambioDisponibilidadEvaluacion[]
   preguntas                   PreguntaEvaluacion[]
+  grupos                      GrupoAzarEvaluacion[]
   intentos                    IntentoEvaluacion[]
   calificaciones              CalificacionEvaluacion[]
 
@@ -1694,23 +1696,50 @@ model CambioDisponibilidadEvaluacion {
   @@map("cambios_disponibilidad_evaluacion")
 }
 
-/// Pregunta de una evaluación, fijada a una versión exacta (D-187). Máximo 100 (CHECK de `orden`, D-190).
+/// Pregunta de una evaluación, fijada a una versión exacta (D-187). Fija: con `orden` (posición entre los elementos, 1…100, D-190) y
+/// `puntos`. De un grupo al azar (fase C, D-233): sin `orden` ni `puntos` propios (son los del grupo) y nunca obligatoria por sí sola.
 model PreguntaEvaluacion {
-  id                String  @id @default(cuid())
-  evaluacionId      String  @map("evaluacion_id")
-  preguntaId        String  @map("pregunta_id")
-  versionPreguntaId String  @map("version_pregunta_id")
-  orden             Int
-  puntos            Decimal @db.Decimal(6, 2)
-  obligatoria       Boolean @default(false)
+  id                String   @id @default(cuid())
+  evaluacionId      String   @map("evaluacion_id")
+  preguntaId        String   @map("pregunta_id")
+  versionPreguntaId String   @map("version_pregunta_id")
+  orden             Int?
+  puntos            Decimal? @db.Decimal(6, 2)
+  obligatoria       Boolean  @default(false)
+  grupoId           String?  @map("grupo_id")
 
-  evaluacion      Evaluacion      @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
-  versionPregunta VersionPregunta @relation(fields: [versionPreguntaId, preguntaId], references: [id, preguntaId], onDelete: Restrict, onUpdate: Restrict)
+  evaluacion      Evaluacion           @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  versionPregunta VersionPregunta      @relation(fields: [versionPreguntaId, preguntaId], references: [id, preguntaId], onDelete: Restrict, onUpdate: Restrict)
+  grupo           GrupoAzarEvaluacion? @relation(fields: [grupoId, evaluacionId], references: [id, evaluacionId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([evaluacionId, orden])
   @@unique([evaluacionId, preguntaId])
   @@index([versionPreguntaId])
+  @@index([grupoId])
   @@map("preguntas_evaluacion")
+}
+
+/// Grupo de preguntas al azar (fase C, §11.13, D-233…D-238): cada intento sortea `cantidad` de las preguntas del grupo, con los mismos
+/// `puntos` cada una. Comparte la numeración de `orden` con las preguntas fijas. `temaId` solo dice de dónde salió la lista (D-234).
+model GrupoAzarEvaluacion {
+  id           String  @id @default(cuid())
+  evaluacionId String  @map("evaluacion_id")
+  orden        Int
+  nombre       String?
+  temaId       String? @map("tema_id")
+  cantidad     Int
+  puntos       Decimal @db.Decimal(6, 2)
+  obligatoria  Boolean @default(false)
+
+  evaluacion Evaluacion           @relation(fields: [evaluacionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tema       TemaPregunta?        @relation(fields: [temaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  preguntas  PreguntaEvaluacion[]
+  enIntentos PreguntaIntento[]
+
+  @@unique([id, evaluacionId])
+  @@unique([evaluacionId, orden])
+  @@index([temaId])
+  @@map("grupos_azar_evaluacion")
 }
 
 /// Un intento de rendición (§11.5). Un solo `en_curso` por (evaluación, matrícula): índice único parcial de la migración.
@@ -1762,15 +1791,19 @@ model PreguntaIntento {
   obligatoria       Boolean
   /// Ids de las opciones de la versión, en el orden mostrado.
   ordenOpciones     String[] @default([]) @map("orden_opciones")
+  /// Fase C: el grupo al azar del que salió la pregunta en este intento (nulo = fija).
+  grupoAzarId       String?  @map("grupo_azar_id")
 
-  intento         IntentoEvaluacion   @relation(fields: [intentoId], references: [id], onDelete: Restrict)
-  versionPregunta VersionPregunta     @relation(fields: [versionPreguntaId], references: [id], onDelete: Restrict)
+  intento         IntentoEvaluacion    @relation(fields: [intentoId], references: [id], onDelete: Restrict)
+  versionPregunta VersionPregunta      @relation(fields: [versionPreguntaId], references: [id], onDelete: Restrict)
+  grupoAzar       GrupoAzarEvaluacion? @relation(fields: [grupoAzarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   respuesta       RespuestaIntento?
   puntuacion      PuntuacionPregunta?
 
   @@unique([intentoId, ordenMostrado])
   @@unique([intentoId, versionPreguntaId])
   @@index([versionPreguntaId])
+  @@index([grupoAzarId])
   @@map("preguntas_intento")
 }
 
