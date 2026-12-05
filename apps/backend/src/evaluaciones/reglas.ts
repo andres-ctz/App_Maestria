@@ -92,7 +92,9 @@ export function intentoVencido(limiteEn: Date, ahora: Date): boolean {
 export const MARGEN_BARRIDO_MS = 35_000;
 
 /** Por qué se cierra un intento vencido: llegó su cierre (el efectivo del estudiante, fase D), o se agotó su duración. */
-export function origenDeCierreAutomatico(limiteEn: Date, cierreDelEstudiante: Date): OrigenFin {
+export function origenDeCierreAutomatico(limiteEn: Date, cierreDelEstudiante: Date, finDeDuracion?: Date): OrigenFin {
+  // Un límite anterior a inicio + duración lo puso un cierre (aunque luego se reabriera): no se agotó la duración.
+  if (finDeDuracion && limiteEn.getTime() < finDeDuracion.getTime()) return 'cierre_general';
   return limiteEn.getTime() >= cierreDelEstudiante.getTime() ? 'cierre_general' : 'tiempo';
 }
 

@@ -23,6 +23,12 @@ export function instanteEnZona(local: string, zona: string = ZONA_INSTITUCIONAL)
   return new Date(instante);
 }
 
+/** Fin del día de una fecha `@db.Date` (medianoche UTC) en la zona dada: las 00:00 del día siguiente en esa zona. */
+export function finDelDiaEnZona(fechaFin: Date, zona: string = ZONA_INSTITUCIONAL): Date {
+  const siguiente = new Date(fechaFin.getTime() + 86_400_000).toISOString().slice(0, 10);
+  return instanteEnZona(`${siguiente}T00:00`, zona)!;
+}
+
 function partes(instante: Date, zona: string) {
   const p = new Intl.DateTimeFormat('en-CA', { timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(instante);
   const v = (t: string) => p.find((x) => x.type === t)!.value;

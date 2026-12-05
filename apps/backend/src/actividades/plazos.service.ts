@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { instanteEnZona } from '../comun/zona-horaria.js';
+import { finDelDiaEnZona, instanteEnZona } from '../comun/zona-horaria.js';
 import { tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
@@ -580,7 +580,7 @@ export class PlazosService {
 
   /** Aviso (no rechazo): la nueva fecha cae después de la fecha de fin de la convocatoria (mismo criterio que las actividades). */
   private avisoFueraDelCurso(p: Peticion, fechaFinCurso: Date | null): string[] {
-    if (!fechaFinCurso || p.nuevaFecha.getTime() < fechaFinCurso.getTime() + 86_400_000) return [];
+    if (!fechaFinCurso || p.nuevaFecha.getTime() < finDelDiaEnZona(fechaFinCurso).getTime()) return [];
     return ['La nueva fecha queda después de la fecha de fin del curso.'];
   }
 

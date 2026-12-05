@@ -1,4 +1,4 @@
-import { instanteEnZona, localEnZona, textoEnZona } from './zona-horaria.js';
+import { finDelDiaEnZona, instanteEnZona, localEnZona, textoEnZona } from './zona-horaria.js';
 
 describe('zona horaria de Ecuador (America/Guayaquil, UTC-5 sin horario de verano)', () => {
   it('interpreta la hora local sin desfase', () => {
@@ -21,5 +21,13 @@ describe('zona horaria de Ecuador (America/Guayaquil, UTC-5 sin horario de veran
     expect(localEnZona(i)).toBe('2026-12-31T23:59');
     expect(textoEnZona(new Date('2027-01-01T04:59:00Z'))).toBe('31/12/2026 23:59');
     expect(textoEnZona(new Date('2027-01-01T05:00:00Z'))).toBe('01/01/2027 00:00');
+  });
+
+  it('el fin del día de una fecha @db.Date es la medianoche local siguiente: a las 20:00 del último día aún no se pasa', () => {
+    const fechaFin = new Date('2027-01-29T00:00:00Z');
+    const fin = finDelDiaEnZona(fechaFin);
+    expect(fin.toISOString()).toBe('2027-01-30T05:00:00.000Z');
+    expect(instanteEnZona('2027-01-29T20:00')!.getTime()).toBeLessThan(fin.getTime());
+    expect(instanteEnZona('2027-01-30T00:00')!.getTime()).toBe(fin.getTime());
   });
 });

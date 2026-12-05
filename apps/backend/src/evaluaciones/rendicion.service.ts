@@ -752,9 +752,12 @@ export class RendicionService implements OnModuleInit, OnModuleDestroy {
   // ================================================================================ contexto y auxiliares
 
   /** Por qué se cierra un intento vencido, con el cierre EFECTIVO de su estudiante (fase D): el cierre que le toca, o se agotó su duración. */
-  private async origenAutomatico(tx: Tx, i: { evaluacionId: string; matriculaId: string; limiteEn: Date; evaluacion: { cierreVigente: Date } }): Promise<OrigenFin> {
+  private async origenAutomatico(tx: Tx, i: { id: string; evaluacionId: string; matriculaId: string; limiteEn: Date; evaluacion: { cierreVigente: Date } }): Promise<OrigenFin> {
     const concesiones = (await concesionesDeEvaluaciones(tx, [i.evaluacionId], [i.matriculaId])).get(i.evaluacionId);
-    return origenDeCierreAutomatico(i.limiteEn, cierreEfectivo(i.evaluacion, concesionesDelSujeto(concesiones, { matriculaId: i.matriculaId })));
+    const sujeto = concesionesDelSujeto(concesiones, { matriculaId: i.matriculaId });
+    const base = await tx.intentoEvaluacion.findUniqueOrThrow({ where: { id: i.id }, select: { iniciadoEn: true, evaluacion: { select: { duracionMinutos: true } } } });
+    const finDeDuracion = new Date(base.iniciadoEn.getTime() + duracionEfectiva(base.evaluacion.duracionMinutos, minutosDelSujeto(concesiones, { matriculaId: i.matriculaId })) * 60_000);
+    return origenDeCierreAutomatico(i.limiteEn, cierreEfectivo(i.evaluacion, sujeto), finDeDuracion);
   }
 
   /** Convocatoria FOR SHARE → evaluación FOR SHARE → intento FOR UPDATE, SOLO del estudiante de la sesión (si no, 404). */

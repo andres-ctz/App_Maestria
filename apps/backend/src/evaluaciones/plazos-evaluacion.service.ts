@@ -6,7 +6,7 @@ import { cancelarPendientesPorSistema, concesionesDeEvaluaciones, concesionesDel
 import { gestionPlazos } from '../actividades/reglas.js';
 import { resumenDeCurso, type CursoResumenActividades } from '../actividades/vistas.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { fechaHoraVista, instanteEnZona, type FechaHoraVista } from '../comun/zona-horaria.js';
+import { fechaHoraVista, finDelDiaEnZona, instanteEnZona, type FechaHoraVista } from '../comun/zona-horaria.js';
 import { tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
@@ -23,6 +23,7 @@ import {
   disponibilidadEvaluacion,
   disponibilidadParaEstudiante,
   duracionEfectiva,
+  intentoVencido,
   limiteAmpliado,
   visibleParaEstudiante,
   type DisponibilidadEvaluacion,
@@ -30,6 +31,8 @@ import {
 } from './reglas.js';
 
 // ------------------------------------------------------------------------------- vistas
+
+const NOTA_TIEMPO_NO_ALARGA_CIERRE = 'Más tiempo no alarga el cierre: si el estudiante empieza cerca del cierre, el tiempo adicional queda recortado; en ese caso pide también una extensión.';
 
 export interface SujetoPlazoEvaluacionVista {
   tipo: 'estudiante';
@@ -64,6 +67,8 @@ export interface PlazosDeEvaluacionVista {
   permisos: { solicitar: boolean; resolver: boolean; conceder: boolean };
   /** Por qué no se puede pedir ni conceder ahora (nulo si se puede). */
   aviso: string | null;
+  /** D-261: aclaración fija sobre el tiempo adicional. */
+  notaTiempo: string;
   solicitudes: SolicitudPlazoVista[];
   /** Las matrículas vigentes del curso, con su cierre y su duración efectivos. */
   sujetos: SujetoPlazoEvaluacionVista[];
@@ -178,7 +183,7 @@ export class PlazosEvaluacionService {
           nombre: nombreDe(m.estudiante),
           plazo: fechaHoraVista(cierre),
           extendido: cierre.getTime() > e.fechaCierre.getTime(),
-          abierto: cierre.getTime() > ahora.getTime(),
+          abierto: disponibilidadParaEstudiante(e, concesionesDelSujeto(concesiones, { matriculaId: m.id }), ahora) === 'abierta',
           minutosAdicionales: minutos,
           duracionMinutos: e.duracionMinutos + minutos,
         };
@@ -200,6 +205,7 @@ export class PlazosEvaluacionService {
       curso: resumenDeCurso(e.asignatura.curso.id, e.asignatura.curso.nombre, conv.estado),
       permisos: { solicitar: puede && quien.tipo === 'tutor', resolver: puede && quien.tipo === 'gestion', conceder: puede && quien.tipo === 'gestion' },
       aviso,
+      notaTiempo: NOTA_TIEMPO_NO_ALARGA_CIERRE,
       solicitudes: solicitudes.map((f) => vistaSolicitud(f, quien.usuarioId, quien.tipo === 'gestion')),
       sujetos,
     };
@@ -615,7 +621,7 @@ export class PlazosEvaluacionService {
         id: true,
         estudiante: { select: { nombres: true, apellidos: true } },
         calificacionesEvaluacion: { where: { evaluacionId: e.id, noRendida: true }, select: { id: true } },
-        intentosEvaluacion: { where: { evaluacionId: e.id }, select: { estado: true } },
+        intentosEvaluacion: { where: { evaluacionId: e.id }, select: { estado: true, limiteEn: true } },
       },
     });
     const concesiones = (await concesionesDeEvaluaciones(tx, [e.id])).get(e.id);
@@ -628,7 +634,7 @@ export class PlazosEvaluacionService {
       const nombre = nombreDe(m.estudiante);
       if (m.calificacionesEvaluacion.length) noRendida.push(nombre);
       const finalizados = m.intentosEvaluacion.filter((i) => i.estado === 'finalizado').length;
-      const enCurso = m.intentosEvaluacion.some((i) => i.estado === 'en_curso');
+      const enCurso = m.intentosEvaluacion.some((i) => i.estado === 'en_curso' && !intentoVencido(i.limiteEn, ahora));
       if (finalizados >= e.intentosMaximos && !enCurso) sinIntentos.push(nombre);
       if (finalizados > 0) {
         const d = disponibilidadParaEstudiante(e, concesionesDelSujeto(concesiones, { matriculaId: m.id }), ahora);
@@ -656,7 +662,7 @@ export class PlazosEvaluacionService {
       (n) => `${n} ya pudo ver las respuestas correctas: al reabrir o extender, podría compartirlas.`,
       (n) => `${n} estudiantes ya pudieron ver las respuestas correctas: al reabrir o extender, podrían compartirlas.`,
     );
-    if (p.nuevaFecha && fechaFinCurso && p.nuevaFecha.getTime() >= fechaFinCurso.getTime() + 86_400_000) avisos.push('La nueva fecha queda después de la fecha de fin del curso.');
+    if (p.nuevaFecha && fechaFinCurso && p.nuevaFecha.getTime() >= finDelDiaEnZona(fechaFinCurso).getTime()) avisos.push('La nueva fecha queda después de la fecha de fin del curso.');
     return avisos;
   }
 

@@ -73,6 +73,12 @@ describe('límite del intento (§11.5, D-192)', () => {
     expect(origenDeCierreAutomatico(cierre, cierre)).toBe('cierre_general');
     expect(origenDeCierreAutomatico(new Date(cierre.getTime() - 60_000), cierre)).toBe('tiempo');
   });
+  it('un límite anterior a inicio + duración lo puso un cierre, aunque luego se reabriera (cierre tardío)', () => {
+    const reabierto = new Date(cierre.getTime() + 86_400_000);
+    const finDeDuracion = new Date(cierre.getTime() + 20 * 60_000);
+    expect(origenDeCierreAutomatico(cierre, reabierto, finDeDuracion)).toBe('cierre_general');
+    expect(origenDeCierreAutomatico(finDeDuracion, reabierto, finDeDuracion)).toBe('tiempo');
+  });
 });
 
 describe('puntuación de preguntas cerradas (D-193)', () => {
@@ -174,6 +180,17 @@ describe('edición y estado del curso (D-184)', () => {
     expect(motivoSinInicio('abierta', 'abierta', 0, 2)).toBe('curso-no-iniciado');
     expect(motivoSinInicio('abierta', 'suspendida', 0, 2)).toBe('curso-solo-lectura');
     expect(motivoSinInicio('abierta', 'cerrada', 0, 2)).toBe('curso-solo-lectura');
+  });
+  it('una evaluación invalidada no se inicia, aunque esté abierta (D-260)', () => {
+    expect(motivoSinInicio('abierta', 'en_curso', 0, 2, true)).toBe('invalidada');
+    expect(motivoSinInicio('cerrada', 'en_curso', 2, 2, true)).toBe('invalidada');
+  });
+  it('«al cierre» y «al publicar» usan la disponibilidad global; «al enviar», la del estudiante (D-260)', () => {
+    const agotado = { usados: 1, maximos: 1, enCurso: false };
+    // El estudiante ya cerró (cierre propio), pero otro tiene más plazo: al_cierre aún no se revela.
+    expect(correctasVisibles('al_cierre', true, 'cerrada', agotado, false, 'abierta')).toBe(false);
+    expect(correctasVisibles('al_cierre', true, 'cerrada', agotado, false, 'cerrada')).toBe(true);
+    expect(correctasVisibles('al_enviar', true, 'cerrada', agotado, false, 'abierta')).toBe(true);
   });
 });
 

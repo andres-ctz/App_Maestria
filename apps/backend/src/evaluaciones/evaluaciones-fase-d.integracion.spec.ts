@@ -489,6 +489,22 @@ describeBd('Evaluaciones en línea, fase D — plazos (base local)', () => {
     expect((await prisma.cambioDisponibilidadEvaluacion.findMany({ where: { evaluacionId: ev.id, tipo: 'extendida' } })).length).toBe(1);
   });
 
+  it('D-247: un intento ya vencido y sin cerrar NO se amplía; la base rechaza «tiempo» con alcance «todos»', async () => {
+    const e = await escenario(1);
+    const [a] = e.estudiantes;
+    const ev = await publicada(e);
+    const i = await iniciar(a!, ev.id);
+    const antes = await intentoDe(i.intentoId);
+    // La base no deja bajar el límite: el reloj se adelanta 31 minutos (la duración es de 30) y el intento queda vencido sin cerrar.
+    const r = await plazosEv.conceder(admin, undefined, ev.id, pedirTiempo([a!.matriculaId], 15), new Date(antes.iniciadoEn.getTime() + 31 * MIN));
+    expect(r.solicitud.estado).toBe('aprobada');
+    expect((await intentoDe(i.intentoId)).limiteEn).toEqual(antes.limiteEn);
+    expect(await auditorias('evaluacion.intento_limite_ampliado', i.intentoId)).toBe(0);
+
+    const datos = { evaluacionId: ev.id, tipo: 'tiempo' as const, minutosAdicionales: 10, motivo: MOTIVO, solicitadoPorId: admin.id };
+    await expect(rechazoDeBd(() => prisma.solicitudPlazo.create({ data: { ...datos, alcance: 'todos' } }))).resolves.toMatch(/solicitudes_plazo_tiempo_en_evaluacion|violates check/);
+  });
+
   it('avisos (no rechazos): «No rendida» en borrador (D-257), sin intentos restantes (D-258) y respuestas correctas ya vistas (D-248)', async () => {
     const e = await escenario(3);
     const [a, b] = e.estudiantes;
