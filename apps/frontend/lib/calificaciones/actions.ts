@@ -6,14 +6,25 @@ import { idValido } from "@/lib/actividades/tipos"
 import type { ResultadoApi } from "@/lib/api/servidor"
 import {
   activarPlantilla,
+  asignarPlantillaAdmin,
+  asignarPlantillaTutor,
   crearPlantilla,
   cuerpoPlantilla,
   desactivarPlantilla,
+  cuerpoEditarPonderacion,
+  cuerpoPonderar,
   editarPlantilla,
+  editarPonderacion,
+  mensajeErrorPlan,
   mensajeErrorPlantilla,
+  ponderarElemento,
   primerProblema,
+  retirarPonderacion,
+  validarMotivo,
   validarPlantilla,
+  validarPuntos,
   type FormularioPlantilla,
+  type TipoElemento,
 } from "@/lib/calificaciones/api"
 
 export type ResultadoAccion = { ok: true } | { ok: false; mensaje: string }
@@ -67,4 +78,55 @@ export async function activarPlantillaAction(plantillaId: string): Promise<Resul
 export async function desactivarPlantillaAction(plantillaId: string): Promise<ResultadoAccion> {
   if (!idValido(plantillaId)) return ID_INVALIDO
   return ejecutar(() => desactivarPlantilla(plantillaId))
+}
+
+// ------------------------------------------------------------------ plan de calificación (§12.2)
+async function ejecutarPlan(rol: "tutor" | "admin", operacion: () => Promise<ResultadoApi<unknown>>, rutas: string[]): Promise<ResultadoAccion> {
+  if ((await leerSesion())?.rolActivo !== rol) return { ok: false, mensaje: SIN_PERMISO }
+  const r = await operacion()
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorPlan(r.error, r.mensaje) }
+  for (const ruta of rutas) revalidatePath(ruta)
+  return { ok: true }
+}
+const rutasTutor = (asignaturaId: string) => [`/tutor/calificaciones/${asignaturaId}`, "/tutor/calificaciones"]
+const ASIGNATURA_INVALIDA: ResultadoAccion = { ok: false, mensaje: "La asignatura no es válida. Actualiza la página." }
+const PONDERACION_INVALIDA: ResultadoAccion = { ok: false, mensaje: "La ponderación no es válida. Actualiza la página." }
+
+export async function asignarPlantillaTutorAction(asignaturaId: string, plantillaId: string): Promise<ResultadoAccion> {
+  if (!idValido(asignaturaId) || !idValido(plantillaId)) return ASIGNATURA_INVALIDA
+  return ejecutarPlan("tutor", () => asignarPlantillaTutor(asignaturaId, plantillaId), rutasTutor(asignaturaId))
+}
+
+export async function asignarPlantillaAdminAction(asignaturaId: string, plantillaId: string): Promise<ResultadoAccion> {
+  if (!idValido(asignaturaId) || !idValido(plantillaId)) return ASIGNATURA_INVALIDA
+  return ejecutarPlan("admin", () => asignarPlantillaAdmin(asignaturaId, plantillaId), [`/calificaciones/asignaturas/${asignaturaId}`])
+}
+
+export async function ponderarElementoAction(asignaturaId: string, elemento: { tipo: TipoElemento; id: string }, categoriaPlanId: string, puntos: string): Promise<ResultadoAccion> {
+  if (!idValido(asignaturaId) || !idValido(categoriaPlanId) || !elemento || !idValido(elemento.id) || (elemento.tipo !== "actividad" && elemento.tipo !== "evaluacion")) return ASIGNATURA_INVALIDA
+  const v = validarPuntos(String(puntos))
+  if (!v.ok) return { ok: false, mensaje: v.error ?? "Revisa los puntos." }
+  return ejecutarPlan("tutor", () => ponderarElemento(asignaturaId, cuerpoPonderar(elemento, categoriaPlanId, puntos)), rutasTutor(asignaturaId))
+}
+
+/** `exigeMotivo` lo calcula la interfaz (calificaciones publicadas, D-272); el backend vuelve a comprobarlo. */
+export async function editarPonderacionAction(
+  asignaturaId: string,
+  ponderacionId: string,
+  datos: { puntos: string; categoriaPlanId?: string; motivo?: string },
+  exigeMotivo = false,
+): Promise<ResultadoAccion> {
+  if (!idValido(asignaturaId) || !idValido(ponderacionId) || (datos.categoriaPlanId && !idValido(datos.categoriaPlanId))) return PONDERACION_INVALIDA
+  const v = validarPuntos(String(datos.puntos))
+  if (!v.ok) return { ok: false, mensaje: v.error ?? "Revisa los puntos." }
+  const m = validarMotivo(datos.motivo ?? "", exigeMotivo)
+  if (m) return { ok: false, mensaje: m }
+  return ejecutarPlan("tutor", () => editarPonderacion(ponderacionId, cuerpoEditarPonderacion(datos)), rutasTutor(asignaturaId))
+}
+
+export async function retirarPonderacionAction(asignaturaId: string, ponderacionId: string, motivo: string, exigeMotivo = false): Promise<ResultadoAccion> {
+  if (!idValido(asignaturaId) || !idValido(ponderacionId)) return PONDERACION_INVALIDA
+  const m = validarMotivo(motivo ?? "", exigeMotivo)
+  if (m) return { ok: false, mensaje: m }
+  return ejecutarPlan("tutor", () => retirarPonderacion(ponderacionId, motivo?.trim() || undefined), rutasTutor(asignaturaId))
 }

@@ -1,9 +1,10 @@
 "use client"
 
 import { useRef, useState, useTransition } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Ban, FolderTree, Info, Loader2, MoveRight, Pencil, Plus, Trash2 } from "lucide-react"
+import { Ban, FolderTree, Info, Loader2, MoveRight, Pencil, Plus, Scale, Trash2 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -37,7 +38,8 @@ const ERROR_RED = "No se pudo conectar con el servidor. Inténtalo de nuevo."
 const ORDEN_MAXIMO = 100_000
 
 /** Detalle de un curso (§9): datos, estado y estructura de módulos y asignaturas, editable según D-080. */
-export function CursoDetalle({ curso }: { curso: CursoVistaApi }) {
+/** `verPlan`: enlace al plan de calificación de cada asignatura; solo el administrador (P4: el coordinador no entra). */
+export function CursoDetalle({ curso, verPlan = false }: { curso: CursoVistaApi; verPlan?: boolean }) {
   const [dialogo, setDialogo] = useState<Dialogo | null>(null)
   const permisos = permisosEstructura(curso.edicion)
   // Al cerrar un diálogo el foco vuelve al botón que lo abrió; si el elemento desapareció, va al encabezado de la estructura.
@@ -157,7 +159,7 @@ export function CursoDetalle({ curso }: { curso: CursoVistaApi }) {
                 {m.asignaturas.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Este módulo no tiene asignaturas.</p>
                 ) : (
-                  <ListaAsignaturas asignaturas={m.asignaturas} permisos={permisos} abrir={abrir} />
+                  <ListaAsignaturas asignaturas={m.asignaturas} permisos={permisos} abrir={abrir} mostrarPlan={verPlan} />
                 )}
               </li>
             ))}
@@ -168,7 +170,7 @@ export function CursoDetalle({ curso }: { curso: CursoVistaApi }) {
           <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
             <h3 className="font-medium">Asignaturas directas del curso</h3>
             <p className="text-xs text-muted-foreground">No pertenecen a ningún módulo.</p>
-            <ListaAsignaturas asignaturas={curso.asignaturasDirectas} permisos={permisos} abrir={abrir} />
+            <ListaAsignaturas asignaturas={curso.asignaturasDirectas} permisos={permisos} abrir={abrir} mostrarPlan={verPlan} />
           </div>
         )}
       </section>
@@ -211,10 +213,12 @@ function ListaAsignaturas({
   asignaturas,
   permisos,
   abrir,
+  mostrarPlan,
 }: {
   asignaturas: AsignaturaApi[]
   permisos: ReturnType<typeof permisosEstructura>
   abrir: (d: Dialogo) => (e: React.MouseEvent<HTMLElement>) => void
+  mostrarPlan: boolean
 }) {
   return (
     <ul className="flex flex-col divide-y rounded-lg border">
@@ -227,6 +231,12 @@ function ListaAsignaturas({
             {a.descripcion && <span className="text-xs break-words text-muted-foreground">{a.descripcion}</span>}
           </div>
           <div className="flex flex-wrap gap-2">
+            {mostrarPlan && (
+              <Button size="sm" variant="outline" aria-label={`Plan de calificación de la asignatura ${a.nombre}`} render={<Link href={`/calificaciones/asignaturas/${encodeURIComponent(a.id)}`} />}>
+                <Scale data-icon="inline-start" />
+                Plan de calificación
+              </Button>
+            )}
             <Button size="sm" variant="outline" disabled={!permisos.editar} aria-label={`Editar la asignatura ${a.nombre}`} onClick={abrir({ tipo: "asignatura", asignatura: a })}>
               <Pencil data-icon="inline-start" />
               Editar

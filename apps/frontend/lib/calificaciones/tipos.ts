@@ -187,3 +187,265 @@ export function mensajeErrorPlantilla(codigo: string, mensajeBackend: string): s
 }
 
 export const AVISO_EDICION = "Editar una plantilla no cambia los planes de calificación que ya la usan: cada plan conserva su propia copia de las categorías (D-263)."
+
+// =================================================================== Plan de calificación y ponderaciones (§12.2, D-264…D-273)
+export type TipoElemento = "actividad" | "evaluacion"
+export const ETIQUETA_TIPO: Record<TipoElemento, string> = { actividad: "Actividad", evaluacion: "Evaluación" }
+export const MIN_MOTIVO = 3
+export const MAX_MOTIVO = 2000
+
+export interface ElementoApi {
+  tipo: TipoElemento
+  id: string
+  titulo: string
+  estado: string
+  invalidada: boolean
+  calificacionesPublicadas: boolean
+}
+export interface PonderacionApi {
+  id: string
+  categoriaPlanId: string
+  puntos: string
+  version: number
+  liberada: boolean
+  creadoEn: string | null
+  actualizadoEn: string | null
+  elemento: ElementoApi
+}
+export interface CategoriaPlanApi {
+  id: string
+  nombre: string
+  puntos: string
+  orden: number
+  usados: string
+  disponibles: string
+  liberados: string
+  liberadosPendientes: string
+  ponderaciones: PonderacionApi[]
+}
+export interface PlanApi {
+  id: string
+  plantilla: { id: string; nombre: string; versionActual: number }
+  versionPlantilla: number
+  totalPuntos: string
+  usados: string
+  disponibles: string
+  liberados: string
+  completo: boolean
+  categorias: CategoriaPlanApi[]
+}
+export interface SinPonderarApi extends ElementoApi {
+  /** Propuesta de la sustituta (D-266): precarga el formulario. */
+  propuesta: { categoriaPlanId: string; categoria: string; puntos: string } | null
+}
+export interface PlantillaDisponibleApi {
+  id: string
+  nombre: string
+  version: number
+  totalPuntos: string
+  categorias: Array<{ nombre: string; puntos: string }>
+}
+export interface VistaPlanApi {
+  asignatura: { id: string; nombre: string; cursoId: string; curso: string; estadoCurso: string }
+  plan: PlanApi | null
+  elementosSinPonderar: SinPonderarApi[]
+  plantillasDisponibles: PlantillaDisponibleApi[]
+  permisos: { ponderar: boolean; cambiarPlantilla: boolean }
+}
+
+const objeto = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {})
+const num = (v: unknown, respaldo = 0) => (typeof v === "number" && Number.isFinite(v) ? v : respaldo)
+/** Puntos del backend normalizados a «0.00»; un dato ilegible vale cero. */
+export const puntosSeguros = (v: unknown): string => ((aCentesimas(v) ?? 0) / 100).toFixed(2)
+
+export function aElemento(x: unknown): ElementoApi {
+  const e = objeto(x)
+  return {
+    tipo: e.tipo === "evaluacion" ? "evaluacion" : "actividad",
+    id: texto(e.id),
+    titulo: texto(e.titulo, "Sin título"),
+    estado: texto(e.estado),
+    invalidada: e.invalidada === true,
+    calificacionesPublicadas: e.calificacionesPublicadas === true,
+  }
+}
+export function aPonderacion(x: unknown): PonderacionApi {
+  const p = objeto(x)
+  return {
+    id: texto(p.id),
+    categoriaPlanId: texto(p.categoriaPlanId),
+    puntos: puntosSeguros(p.puntos),
+    version: num(p.version, 1),
+    liberada: p.liberada === true,
+    creadoEn: typeof p.creadoEn === "string" ? p.creadoEn : null,
+    actualizadoEn: typeof p.actualizadoEn === "string" ? p.actualizadoEn : null,
+    elemento: aElemento(p.elemento),
+  }
+}
+export function aCategoriaPlan(x: unknown, i = 0): CategoriaPlanApi {
+  const c = objeto(x)
+  return {
+    id: texto(c.id, `categoria-${i}`),
+    nombre: texto(c.nombre),
+    puntos: puntosSeguros(c.puntos),
+    orden: num(c.orden, i),
+    usados: puntosSeguros(c.usados),
+    disponibles: puntosSeguros(c.disponibles),
+    liberados: puntosSeguros(c.liberados),
+    liberadosPendientes: puntosSeguros(c.liberadosPendientes),
+    ponderaciones: lista(c.ponderaciones).map(aPonderacion),
+  }
+}
+export function aPlan(x: unknown): PlanApi | null {
+  if (!x || typeof x !== "object") return null
+  const p = objeto(x)
+  const pl = objeto(p.plantilla)
+  return {
+    id: texto(p.id),
+    plantilla: { id: texto(pl.id), nombre: texto(pl.nombre), versionActual: num(pl.versionActual, 1) },
+    versionPlantilla: num(p.versionPlantilla, 1),
+    totalPuntos: puntosSeguros(p.totalPuntos),
+    usados: puntosSeguros(p.usados),
+    disponibles: puntosSeguros(p.disponibles),
+    liberados: puntosSeguros(p.liberados),
+    completo: p.completo === true,
+    categorias: lista(p.categorias).map(aCategoriaPlan).sort((a, b) => a.orden - b.orden),
+  }
+}
+export function aVistaPlan(x: unknown): VistaPlanApi {
+  const v = objeto(x)
+  const a = objeto(v.asignatura)
+  const pe = objeto(v.permisos)
+  return {
+    asignatura: { id: texto(a.id), nombre: texto(a.nombre), cursoId: texto(a.cursoId), curso: texto(a.curso), estadoCurso: texto(a.estadoCurso) },
+    plan: aPlan(v.plan),
+    elementosSinPonderar: lista(v.elementosSinPonderar).map((e) => {
+      const o = objeto(e)
+      const pr = o.propuesta && typeof o.propuesta === "object" ? objeto(o.propuesta) : null
+      return { ...aElemento(e), propuesta: pr && texto(pr.categoriaPlanId) ? { categoriaPlanId: texto(pr.categoriaPlanId), categoria: texto(pr.categoria), puntos: puntosSeguros(pr.puntos) } : null }
+    }),
+    plantillasDisponibles: lista(v.plantillasDisponibles).map((p) => {
+      const o = objeto(p)
+      return {
+        id: texto(o.id),
+        nombre: texto(o.nombre),
+        version: num(o.version, 1),
+        totalPuntos: puntosSeguros(o.totalPuntos),
+        categorias: lista(o.categorias).map((c) => ({ nombre: texto(objeto(c).nombre), puntos: puntosSeguros(objeto(c).puntos) })),
+      }
+    }),
+    permisos: { ponderar: pe.ponderar === true, cambiarPlantilla: pe.cambiarPlantilla === true },
+  }
+}
+
+// ------------------------------------------------------------------ cálculos y textos del plan
+/** Porcentaje (0–100) de una parte sobre un total, para la barra. */
+export function porcentaje(parte: string, total: string): number {
+  const p = aCentesimas(parte) ?? 0
+  const t = aCentesimas(total) ?? 0
+  return t <= 0 ? 0 : Math.min(100, Math.round((p / t) * 100))
+}
+/** «X de Y puntos» con coma decimal. */
+export const textoXdeY = (usados: string, total: string) => `${textoPuntosApi(usados)} de ${textoPuntosApi(total)} puntos`
+export const hayLiberadosPendientes = (c: CategoriaPlanApi) => (aCentesimas(c.liberadosPendientes) ?? 0) > 0
+export const planConLiberadosPendientes = (plan: PlanApi) => plan.categorias.some(hayLiberadosPendientes)
+export const AVISO_LIBERADOS = "Puntos liberados sin reasignar; la redistribución automática está pendiente de definición institucional (§23)."
+export const AVISO_SIN_PONDERAR = "Los elementos sin ponderar no cuentan para la calificación (D-267)."
+
+/** Disponibles de la categoría para una edición: se suma lo que ya ocupa la propia ponderación. */
+export function disponiblesParaEditar(c: CategoriaPlanApi, propia: PonderacionApi | null): string {
+  const base = aCentesimas(c.disponibles) ?? 0
+  const suma = propia && propia.categoriaPlanId === c.id && !propia.liberada ? (aCentesimas(propia.puntos) ?? 0) : 0
+  return ((base + suma) / 100).toFixed(2)
+}
+
+export interface ResultadoPuntos {
+  ok: boolean
+  centesimas: number | null
+  error: string | null
+}
+/** Valida los puntos que escribe la persona: coma o punto, 0,01 a 100, máximo 2 decimales. */
+export function validarPuntos(texto: string): ResultadoPuntos {
+  const c = leerPuntos(texto)
+  if (c === null) return { ok: false, centesimas: null, error: "Escribe puntos con hasta 2 decimales, por ejemplo 12,5." }
+  if (c < MIN_CENTESIMAS || c > MAX_CENTESIMAS) return { ok: false, centesimas: c, error: "Los puntos van de 0,01 a 100." }
+  return { ok: true, centesimas: c, error: null }
+}
+export function validarMotivo(motivo: string, obligatorio: boolean): string | null {
+  const m = motivo.trim()
+  if (!m) return obligatorio ? "El motivo es obligatorio porque el elemento tiene calificaciones publicadas." : null
+  if (m.length < MIN_MOTIVO) return `El motivo necesita al menos ${MIN_MOTIVO} caracteres.`
+  if (m.length > MAX_MOTIVO) return `El motivo admite hasta ${MAX_MOTIVO} caracteres.`
+  return null
+}
+/** D-272: con calificaciones publicadas, editar o retirar exige motivo. */
+export const motivoObligatorio = (p: PonderacionApi) => p.elemento.calificacionesPublicadas
+
+// ------------------------------------------------------------------ cuerpos enviados
+export interface CuerpoPonderar {
+  categoriaPlanId: string
+  actividadId?: string
+  evaluacionId?: string
+  puntos: number
+}
+export function cuerpoPonderar(elemento: { tipo: TipoElemento; id: string }, categoriaPlanId: string, puntosTexto: string): CuerpoPonderar {
+  return {
+    categoriaPlanId,
+    ...(elemento.tipo === "evaluacion" ? { evaluacionId: elemento.id } : { actividadId: elemento.id }),
+    puntos: (leerPuntos(puntosTexto) ?? 0) / 100,
+  }
+}
+export interface CuerpoEditarPonderacion {
+  puntos: number
+  categoriaPlanId?: string
+  motivo?: string
+}
+export function cuerpoEditarPonderacion(d: { puntos: string; categoriaPlanId?: string; motivo?: string }): CuerpoEditarPonderacion {
+  const motivo = d.motivo?.trim()
+  return { puntos: (leerPuntos(d.puntos) ?? 0) / 100, ...(d.categoriaPlanId ? { categoriaPlanId: d.categoriaPlanId } : {}), ...(motivo ? { motivo } : {}) }
+}
+
+// ------------------------------------------------------------------ mensajes de error del plan
+export interface CifrasCategoria {
+  puntosCategoria?: string
+  usados?: string
+  disponibles?: string
+  solicitados?: string
+}
+/** Los decimales con punto del backend («12.50») se muestran con coma es-EC. */
+export const conComaDecimal = (t: string) => t.replace(/(\d)\.(\d{1,2})(?!\d)/g, "$1,$2")
+
+const MENSAJES_PLAN: Record<string, string> = {
+  "sin-permiso": "Tu sesión no tiene permiso para esta operación.",
+  "no-encontrada": "El elemento ya no existe. Actualiza la página.",
+  "plantilla-inactiva": "La plantilla ya no está activa. Elige otra.",
+  "plan-con-ponderaciones": "El plan ya tiene ponderaciones: no se puede cambiar de plantilla.",
+  "plan-sin-cambios": "El plan ya usa esa plantilla.",
+  "plan-ya-asignado": "La asignatura ya tiene un plan de calificación. Actualiza la página.",
+  "plan-solo-lectura": "El curso está suspendido: el plan es de solo lectura.",
+  "un-solo-elemento": "Elige una actividad o una evaluación, no ambas.",
+  "elemento-ajeno": "El elemento no pertenece a esta asignatura.",
+  "categoria-invalida": "La categoría no es válida. Actualiza la página.",
+  "puntos-invalidos": "Escribe puntos de 0,01 a 100 con hasta 2 decimales.",
+  "sin-plan": "La asignatura todavía no tiene plan de calificación. Asigna una plantilla primero.",
+  "elemento-ya-ponderado": "El elemento ya está ponderado. Actualiza la página.",
+  "elemento-invalidado": "El elemento está invalidado: ya no se puede ponderar ni cambiar.",
+  "ponderacion-retirada": "La ponderación ya fue retirada. Actualiza la página.",
+  "sin-cambios": "No hay cambios que guardar.",
+  "motivo-obligatorio": "El motivo es obligatorio porque el elemento tiene calificaciones publicadas.",
+  "motivo-invalido": `El motivo debe tener entre ${MIN_MOTIVO} y ${MAX_MOTIVO} caracteres.`,
+  "no-disponible": "El servicio no responde en este momento. Inténtalo de nuevo.",
+}
+
+export function mensajeErrorPlan(codigo: string, mensajeBackend: string, cifras?: CifrasCategoria): string {
+  if (codigo === "categoria-agotada" || codigo === "excede-categoria") {
+    if (cifras?.puntosCategoria !== undefined || cifras?.disponibles !== undefined) {
+      const f = (v?: string) => textoPuntosApi(v ?? "")
+      return codigo === "categoria-agotada"
+        ? `La categoría ya usó sus ${f(cifras.puntosCategoria)} puntos: no queda nada por asignar.`
+        : `La categoría solo tiene ${f(cifras.disponibles)} puntos disponibles y se piden ${f(cifras.solicitados)}.`
+    }
+    return conComaDecimal(mensajeBackend)
+  }
+  return MENSAJES_PLAN[codigo] ?? conComaDecimal(mensajeBackend)
+}

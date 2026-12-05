@@ -1,5 +1,5 @@
 import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
-import { aPlantilla, aPlantillas, type CuerpoPlantilla, type PlantillaApi, type PlantillasApi } from "@/lib/calificaciones/tipos"
+import { aPlantilla, aPlantillas, aVistaPlan, type CuerpoEditarPonderacion, type CuerpoPonderar, type CuerpoPlantilla, type PlantillaApi, type PlantillasApi, type VistaPlanApi } from "@/lib/calificaciones/tipos"
 
 export * from "@/lib/calificaciones/tipos"
 
@@ -20,3 +20,14 @@ export const crearPlantilla = (datos: CuerpoPlantilla) => conAdaptador(enviarApi
 export const editarPlantilla = (plantillaId: string, datos: CuerpoPlantilla) => conAdaptador(enviarApi<unknown>(`${BASE}/${id(plantillaId)}`, "PUT", datos), adaptarUna)
 export const activarPlantilla = (plantillaId: string) => conAdaptador(enviarApi<unknown>(`${BASE}/${id(plantillaId)}/activar`, "POST", {}), adaptarUna)
 export const desactivarPlantilla = (plantillaId: string) => conAdaptador(enviarApi<unknown>(`${BASE}/${id(plantillaId)}/desactivar`, "POST", {}), adaptarUna)
+
+// ------------------------------------------------------------------ plan de calificación y ponderaciones (§12.2)
+/** La escritura devuelve la Vista y, salvo al asignar la plantilla, el id de la ponderación. */
+const adaptarVista = (d: unknown): VistaPlanApi => aVistaPlan(d)
+export const verPlanDeTutor = (asignaturaId: string) => conAdaptador(llamarApi<unknown>(`/tutor/asignaturas/${id(asignaturaId)}/plan`), adaptarVista)
+export const verPlanDeAdmin = (asignaturaId: string) => conAdaptador(llamarApi<unknown>(`/admin/asignaturas/${id(asignaturaId)}/plan`), adaptarVista)
+export const asignarPlantillaTutor = (asignaturaId: string, plantillaId: string) => enviarApi<unknown>(`/tutor/asignaturas/${id(asignaturaId)}/plan`, "PUT", { plantillaId })
+export const asignarPlantillaAdmin = (asignaturaId: string, plantillaId: string) => enviarApi<unknown>(`/admin/asignaturas/${id(asignaturaId)}/plan`, "PUT", { plantillaId })
+export const ponderarElemento = (asignaturaId: string, datos: CuerpoPonderar) => enviarApi<unknown>(`/tutor/asignaturas/${id(asignaturaId)}/ponderaciones`, "POST", datos)
+export const editarPonderacion = (ponderacionId: string, datos: CuerpoEditarPonderacion) => enviarApi<unknown>(`/tutor/ponderaciones/${id(ponderacionId)}`, "PUT", datos)
+export const retirarPonderacion = (ponderacionId: string, motivo?: string) => enviarApi<unknown>(`/tutor/ponderaciones/${id(ponderacionId)}/retirar`, "POST", motivo ? { motivo } : {})

@@ -37,7 +37,7 @@ export default async function CursoPage({ params }: { params: Promise<{ id: stri
         <ArrowLeft data-icon="inline-start" />
         Volver a los cursos
       </Button>
-      {curso ? <CursoDetalle curso={curso} /> : !r.ok && <ErrorCarga mensaje={r.mensaje} />}
+      {curso ? <CursoDetalle curso={curso} verPlan={esAdmin} /> : !r.ok && <ErrorCarga mensaje={r.mensaje} />}
       {curso &&
         (tutores.ok ? (
           <TutoresCurso

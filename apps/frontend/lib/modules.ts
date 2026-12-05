@@ -91,8 +91,9 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "tutor-evaluaciones", ruta: "/tutor/evaluaciones", titulo: "Evaluaciones", descripcion: "Banco de preguntas y evaluaciones en línea de tus asignaturas.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea",
     incluira: ["Banco de preguntas por asignatura y tema, con versiones", "Evaluaciones con tiempo e intentos, preguntas cerradas y nota automática provisional"],
     pendientes: ["Preguntas abiertas, revisión y publicación de calificaciones (fase B)"] },
-  { id: "tutor-calificaciones", ruta: "/tutor/calificaciones", titulo: "Calificaciones", descripcion: "Calificaciones de tus asignaturas.", roles: ["tutor"], estado: "provisional", modulo: "12. Calificaciones y ponderaciones",
-    incluira: [TEXTO_ESCALA, "Ajuste del plan de calificación dentro de la plantilla institucional", "Historial de calificaciones de tus asignaturas"] },
+  { id: "tutor-calificaciones", ruta: "/tutor/calificaciones", titulo: "Calificaciones", descripcion: "Plan de calificación y ponderaciones de tus asignaturas.", roles: ["tutor"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones",
+    incluira: [TEXTO_ESCALA, "Plan de calificación de cada asignatura dentro de la plantilla institucional", "Ponderación de actividades y evaluaciones por categoría"],
+    pendientes: ["Cálculo provisional, cierre y publicación de calificaciones (próximas fases)", "Redistribución automática de puntos liberados (v0.3 §23)"] },
   { id: "tutor-grupos", ruta: "/tutor/grupos", titulo: "Grupos", descripcion: "Grupos de estudiantes de tus asignaturas.", roles: ["tutor"], estado: "implementada", modulo: "9. Tutores, coordinadores y grupos",
     incluira: ["Grupos de estudiantes por asignatura", "Solo el tutor mueve estudiantes entre grupos"] },
 
@@ -205,6 +206,16 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
     prefijo: "/estudiante/evaluaciones/",
     segmento: /^[A-Za-z0-9_-]{1,40}\/intentos\/[A-Za-z0-9_-]{1,40}$/,
     definicion: { id: "estudiante-evaluaciones-intento", titulo: "Intento de evaluación", descripcion: "Rendición y revisión de tu intento.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "11. Evaluaciones en línea" },
+  },
+  {
+    prefijo: "/tutor/calificaciones/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "tutor-calificaciones-asignatura", titulo: "Plan de calificación", descripcion: "Plan de calificación y ponderaciones de una asignatura que tienes asignada.", roles: ["tutor"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones" },
+  },
+  {
+    prefijo: "/calificaciones/asignaturas/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "calificaciones-asignatura", titulo: "Plan de calificación", descripcion: "Consulta del plan de calificación de una asignatura y asignación de su plantilla.", roles: ["admin"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones" },
   },
   {
     prefijo: "/tutor/grupos/",
