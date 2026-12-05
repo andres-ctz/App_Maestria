@@ -14,7 +14,8 @@ import {
   AVISO_LIBERADOS,
   AVISO_SIN_PONDERAR,
   ETIQUETA_TIPO,
-  asignaturaCongelada,
+  congelacionAsignatura,
+  etiquetaEstadoElemento,
   hayLiberadosPendientes,
   motivoObligatorio,
   planConLiberadosPendientes,
@@ -54,8 +55,11 @@ export function PlanAsignatura({
 }) {
   const { plan, asignatura } = vista
   // Con el cierre vigente (cerrado o publicado) no se pondera ni se cambia la plantilla (D-166).
-  const congelada = asignaturaCongelada(calculo?.cierreVigente ?? null)
-  const permisos = congelada ? { ...vista.permisos, ponderar: false, cambiarPlantilla: false } : vista.permisos
+  // Si no se pudo cargar ni el cálculo ni el historial no se sabe si hay cierre: se bloquean las acciones (I5).
+  const congelacion = congelacionAsignatura(calculo?.cierreVigente ?? null, historial, calculo !== null)
+  const congelada = congelacion.estado === "congelada"
+  const sinEstadoDeCierre = congelacion.estado === "desconocida"
+  const permisos = congelada || sinEstadoDeCierre ? { ...vista.permisos, ponderar: false, cambiarPlantilla: false } : vista.permisos
   const [plantilla, setPlantilla] = useState(false)
   const [ponderando, setPonderando] = useState<EstadoDialogoPonderacion | null>(null)
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null)
@@ -82,10 +86,16 @@ export function PlanAsignatura({
       {congelada && modo === "tutor" && (
         <Alert role="status">
           <Lock />
-          <AlertDescription>{avisoSoloLecturaCierre(calculo?.cierreVigente ?? null)}</AlertDescription>
+          <AlertDescription>{avisoSoloLecturaCierre(congelacion.cierre ? { estado: congelacion.cierre } : null)}</AlertDescription>
         </Alert>
       )}
-      {!permisos.ponderar && !congelada && (
+      {sinEstadoDeCierre && (
+        <Alert role="status">
+          <AlertTriangle />
+          <AlertDescription>No se pudo comprobar si las calificaciones de la asignatura están cerradas, así que no se puede ponderar ni cambiar la plantilla. Recarga la página para intentarlo de nuevo.</AlertDescription>
+        </Alert>
+      )}
+      {!permisos.ponderar && !congelada && !sinEstadoDeCierre && (
         <Alert>
           <Info />
           <AlertDescription>
@@ -242,7 +252,7 @@ function Categoria({ categoria: c, puedePonderar, onEditar, onRetirar }: { categ
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span>{ETIQUETA_TIPO[p.elemento.tipo]}</span>
                     <span aria-hidden>·</span>
-                    <span>{p.elemento.estado}</span>
+                    <span>{etiquetaEstadoElemento(p.elemento.estado)}</span>
                     <span aria-hidden>·</span>
                     <span className="font-medium tabular-nums text-foreground">{textoPuntosApi(p.puntos)} puntos</span>
                     <InsigniasElemento elemento={p.elemento} liberada={p.liberada} />
@@ -301,7 +311,7 @@ function SinPonderar({ elementos, hayPlan, puedePonderar, onPonderar }: { elemen
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span>{ETIQUETA_TIPO[e.tipo]}</span>
                     <span aria-hidden>·</span>
-                    <span>{e.estado}</span>
+                    <span>{etiquetaEstadoElemento(e.estado)}</span>
                     <InsigniasElemento elemento={e} liberada={false} />
                     {e.propuesta && <span>Propuesta: {textoPuntosApi(e.propuesta.puntos)} puntos en «{e.propuesta.categoria}»</span>}
                   </span>

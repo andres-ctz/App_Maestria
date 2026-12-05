@@ -74,9 +74,9 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Bandeja de solicitudes de los programas que alcanzas, filtrable por estado", "Concesión directa desde la página de cada actividad o evaluación (reapertura, extensión o, en evaluaciones, más tiempo)"] },
   { id: "tutores", ruta: "/tutores", titulo: "Tutores y asignaciones", descripcion: "Asignación y seguimiento de tutores.", roles: GESTION, estado: "provisional", modulo: "9. Tutores, coordinadores y grupos",
     incluira: ["Vista general de las asignaciones de tutores de todos los cursos (después de la fase B, D-097)", "Por ahora las asignaciones se gestionan en el detalle de cada curso: el administrador las cambia y el coordinador las consulta (D-084)"] },
-  { id: "calificaciones", ruta: "/calificaciones", titulo: "Calificaciones", descripcion: "Plantillas institucionales de calificación; cierre y publicación por curso en una próxima fase.", roles: ["admin"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones",
-    incluira: [TEXTO_ESCALA, "Plantillas institucionales con categorías cuya suma es de cien puntos", "Activación y desactivación de plantillas"],
-    pendientes: ["Cierres por curso: cierre, reapertura y publicación de calificaciones (próxima fase)", "Si la nota mínima puede variar por programa o asignatura", "Detalle de la redistribución de ponderaciones (v0.3 §23)", "Papel del coordinador en el cierre y la publicación (la matriz de permisos dice «Por definir»)"] },
+  { id: "calificaciones", ruta: "/calificaciones", titulo: "Calificaciones", descripcion: "Plantillas institucionales de calificación y cierre y publicación de calificaciones por curso.", roles: ["admin"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones",
+    incluira: [TEXTO_ESCALA, "Plantillas institucionales con categorías cuya suma es de cien puntos", "Activación y desactivación de plantillas", "Cierre y publicación de las calificaciones de todas las asignaturas de un curso"],
+    pendientes: ["Si la nota mínima puede variar por programa o asignatura", "Detalle de la redistribución de ponderaciones (v0.3 §23)", "Papel del coordinador en el cierre y la publicación (la matriz de permisos dice «Por definir»)"] },
   { id: "auditoria", ruta: "/auditoria", titulo: "Auditoría y trazabilidad", descripcion: "Registro de las operaciones importantes del sistema.", roles: GESTION, estado: "provisional", modulo: "16. Auditoría",
     incluira: ["Usuario, acción, fecha y valores anterior y nuevo", "Alcance global para el administrador y por programa para el coordinador"] },
   { id: "reportes", ruta: "/reportes", titulo: "Reportes", descripcion: "Exportaciones en PDF y Excel según tu alcance.", roles: TODOS, requiere: "matricula", estado: "provisional", modulo: "17. Reportes y exportaciones",
@@ -92,8 +92,8 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Banco de preguntas por asignatura y tema, con versiones", "Evaluaciones con tiempo e intentos, preguntas cerradas y nota automática provisional"],
     pendientes: ["Preguntas abiertas, revisión y publicación de calificaciones (fase B)"] },
   { id: "tutor-calificaciones", ruta: "/tutor/calificaciones", titulo: "Calificaciones", descripcion: "Plan de calificación y ponderaciones de tus asignaturas.", roles: ["tutor"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones",
-    incluira: [TEXTO_ESCALA, "Plan de calificación de cada asignatura dentro de la plantilla institucional", "Ponderación de actividades y evaluaciones por categoría"],
-    pendientes: ["Cálculo provisional, cierre y publicación de calificaciones (próximas fases)", "Redistribución automática de puntos liberados (v0.3 §23)"] },
+    incluira: [TEXTO_ESCALA, "Plan de calificación de cada asignatura dentro de la plantilla institucional", "Ponderación de actividades y evaluaciones por categoría", "Calificaciones provisionales de los estudiantes y condiciones para el cierre", "Con el cierre o la publicación hechos por la administración, el plan queda en solo lectura"],
+    pendientes: ["Redistribución automática de puntos liberados (v0.3 §23)"] },
   { id: "tutor-grupos", ruta: "/tutor/grupos", titulo: "Grupos", descripcion: "Grupos de estudiantes de tus asignaturas.", roles: ["tutor"], estado: "implementada", modulo: "9. Tutores, coordinadores y grupos",
     incluira: ["Grupos de estudiantes por asignatura", "Solo el tutor mueve estudiantes entre grupos"] },
 
@@ -103,7 +103,8 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "estudiante-evaluaciones", ruta: "/estudiante/evaluaciones", titulo: "Evaluaciones", descripcion: "Evaluaciones disponibles en tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "11. Evaluaciones en línea",
     incluira: ["Evaluaciones disponibles y su ventana de fechas", "Rendición en línea con temporizador y revisión según la configuración de cada evaluación"] },
   { id: "estudiante-calificaciones", ruta: "/estudiante/calificaciones", titulo: "Calificaciones", descripcion: "Calificaciones publicadas de tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "12. Calificaciones y ponderaciones",
-    incluira: [TEXTO_ESCALA, "Calificaciones publicadas por asignatura", "Reporte final en PDF"] },
+    incluira: [TEXTO_ESCALA, "Calificaciones publicadas por asignatura"],
+    pendientes: ["Reporte final en PDF (aplazado, D-270)"] },
 
   // ---------------------------------------------------------------- transversales
   { id: "notificaciones", ruta: "/notificaciones", titulo: "Notificaciones", descripcion: "Centro de notificaciones y preferencias.", roles: TODOS, estado: "provisional", modulo: "14. Notificaciones",
@@ -215,7 +216,7 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
   {
     prefijo: "/calificaciones/asignaturas/",
     segmento: /^[A-Za-z0-9_-]{1,40}$/,
-    definicion: { id: "calificaciones-asignatura", titulo: "Plan de calificación", descripcion: "Consulta del plan de calificación de una asignatura y asignación de su plantilla.", roles: ["admin"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones" },
+    definicion: { id: "calificaciones-asignatura", titulo: "Plan de calificación", descripcion: "Plan de calificación de una asignatura: plantilla, cierre, reapertura, publicación e historial de versiones.", roles: ["admin"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones" },
   },
   {
     prefijo: "/tutor/grupos/",

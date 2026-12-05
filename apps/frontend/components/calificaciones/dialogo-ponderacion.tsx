@@ -115,7 +115,7 @@ export function DialogoPonderacion({ asignaturaId, categorias, estado, onClose }
               )}
             </Field>
           )}
-          <div aria-live="polite">
+          <div>
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}

@@ -407,12 +407,6 @@ export function cuerpoEditarPonderacion(d: { puntos: string; categoriaPlanId?: s
 }
 
 // ------------------------------------------------------------------ mensajes de error del plan
-export interface CifrasCategoria {
-  puntosCategoria?: string
-  usados?: string
-  disponibles?: string
-  solicitados?: string
-}
 /** Los decimales con punto del backend («12.50») se muestran con coma es-EC. */
 export const conComaDecimal = (t: string) => t.replace(/(\d)\.(\d{1,2})(?!\d)/g, "$1,$2")
 
@@ -439,16 +433,7 @@ const MENSAJES_PLAN: Record<string, string> = {
   "no-disponible": "El servicio no responde en este momento. Inténtalo de nuevo.",
 }
 
-export function mensajeErrorPlan(codigo: string, mensajeBackend: string, cifras?: CifrasCategoria): string {
-  if (codigo === "categoria-agotada" || codigo === "excede-categoria") {
-    if (cifras?.puntosCategoria !== undefined || cifras?.disponibles !== undefined) {
-      const f = (v?: string) => textoPuntosApi(v ?? "")
-      return codigo === "categoria-agotada"
-        ? `La categoría ya usó sus ${f(cifras.puntosCategoria)} puntos: no queda nada por asignar.`
-        : `La categoría solo tiene ${f(cifras.disponibles)} puntos disponibles y se piden ${f(cifras.solicitados)}.`
-    }
-    return conComaDecimal(mensajeBackend)
-  }
+export function mensajeErrorPlan(codigo: string, mensajeBackend: string): string {
   return MENSAJES_PLAN[codigo] ?? conComaDecimal(mensajeBackend)
 }
 
@@ -514,11 +499,11 @@ const decimalONulo = (v: unknown): string | null => (typeof v === "string" && /^
 export function textoNota(valor: string | null | undefined): string {
   const d = decimalONulo(valor)
   if (d === null) return "—"
-  const n = Number(d)
-  // Se redondea sobre el texto para no depender de la coma flotante en los empates de centésima.
+  // Mitad hacia arriba exacta sobre los dígitos del texto: sin coma flotante en los empates de centésima.
   const [ent, dec = ""] = d.replace("-", "").split(".")
-  const base = dec.length <= 2 ? `${ent}.${dec.padEnd(2, "0")}` : Math.abs(n).toFixed(2)
-  return `${n < 0 ? "-" : ""}${base.replace(".", ",")}`
+  const centesimas = BigInt(ent + dec.slice(0, 2).padEnd(2, "0")) + BigInt(Number(dec[2] ?? "0") >= 5 ? 1 : 0)
+  const digitos = centesimas.toString().padStart(3, "0")
+  return `${d.startsWith("-") ? "-" : ""}${digitos.slice(0, -2)},${digitos.slice(-2)}`
 }
 
 export function aMotivosCierre(x: unknown): MotivoCierreApi[] {
@@ -599,7 +584,19 @@ export const TEXTO_ESTADO_CELDA: Record<EstadoElementoEstudiante, string> = {
   "sin-publicar": "Sin publicar",
 }
 
+const ETIQUETA_ESTADO_ELEMENTO: Record<string, string> = { borrador: "Borrador", publicada: "Publicada" }
+/** Estado del elemento ponderado (actividad o evaluación) en español; un estado desconocido se muestra tal cual. */
+export const etiquetaEstadoElemento = (estado: string) => ETIQUETA_ESTADO_ELEMENTO[estado] ?? estado
+
 export const AVISO_PROVISIONAL = "Provisional: aún no hay cierre"
+
+/** Aviso sobre la tabla según el cierre vigente (I1): con cierre la tabla es el cálculo actual, no la nota cerrada. */
+export function textoAvisoCalculo(c: CierreVigenteApi | null): string {
+  if (!asignaturaCongelada(c)) return AVISO_PROVISIONAL
+  return `Versión ${c?.numero} ${c?.estado === "publicado" ? "publicada" : "cerrada"}; la tabla muestra el cálculo actual`
+}
+/** Las condiciones para cerrar solo importan mientras no hay un cierre que congele la asignatura. */
+export const mostrarCondicionesCierre = (c: CierreVigenteApi | null) => !asignaturaCongelada(c)
 
 /** Ruta del elemento según el rol: tutor por asignatura, administrador por curso. */
 export function enlaceElemento(modo: "tutor" | "admin", asignatura: { id: string; cursoId: string }, e: { tipo: "actividad" | "evaluacion"; id: string }): string {
@@ -682,6 +679,18 @@ export function aCierreVigente(x: unknown): CierreVigenteApi | null {
 /** Con un cierre cerrado o publicado las calificaciones, ponderaciones y plazos están congelados (D-166). */
 export const asignaturaCongelada = (c: CierreVigenteApi | null) => c !== null && c.estado !== "reabierto"
 
+/**
+ * Congelación de la asignatura (I5): el cierre vigente del cálculo o, si falta, el del historial.
+ * `desconocida` cuando no se pudo cargar ni uno ni otro: no se habilitan acciones a ciegas.
+ */
+export function congelacionAsignatura(cierre: CierreVigenteApi | null, historial: HistorialCierresApi | null, calculoCargado: boolean): { estado: "congelada" | "libre" | "desconocida"; cierre: EstadoCierre | null } {
+  if (asignaturaCongelada(cierre)) return { estado: "congelada", cierre: cierre?.estado ?? null }
+  const vigente = historial?.cierres.find((c) => c.vigente && c.estado !== "reabierto")
+  if (vigente) return { estado: "congelada", cierre: vigente.estado }
+  if (!calculoCargado && !historial) return { estado: "desconocida", cierre: null }
+  return { estado: "libre", cierre: null }
+}
+
 export function aCierre(x: unknown): CierreApi {
   const o = registro(x)
   const resultados = lista(o.resultados).map((r, i): ResultadoCierreApi => {
@@ -730,7 +739,7 @@ export function aHistorialCierres(x: unknown): HistorialCierresApi {
 
 export type ResultadoLoteAsignatura =
   | { asignaturaId: string; asignatura: string; estado: "cerrado"; numero: number | null }
-  | { asignaturaId: string; asignatura: string; estado: "no-cerrado"; mensaje: string; motivos: MotivoCierreApi[] }
+  | { asignaturaId: string; asignatura: string; estado: "no-cerrado"; codigo: string; mensaje: string; motivos: MotivoCierreApi[] }
 export interface LoteCierresApi {
   cursoId: string
   curso: string
@@ -749,6 +758,7 @@ export function aLoteCierres(x: unknown): LoteCierresApi {
       asignaturaId: texto(o.asignaturaId),
       asignatura: texto(o.asignatura),
       estado: "no-cerrado",
+      codigo: texto(o.error),
       mensaje: mensajeErrorCierre(texto(o.error), texto(o.mensaje)),
       motivos: aMotivosCierre(o.motivos),
     }
@@ -776,7 +786,7 @@ export const MENSAJE_ASIGNATURA_CERRADA = "Las calificaciones de esta asignatura
 export const AVISO_CIERRE_SOLO_LECTURA = "Calificaciones cerradas por la administración: no se pueden cambiar calificaciones, ponderaciones ni plazos de esta asignatura."
 export const AVISO_PUBLICADO_SOLO_LECTURA = "Calificaciones publicadas por la administración: no se pueden cambiar calificaciones, ponderaciones ni plazos de esta asignatura."
 /** Texto según el estado del cierre vigente (cerrado o publicado) para el aviso de solo lectura. */
-export const avisoSoloLecturaCierre = (c: CierreVigenteApi | null) => (c?.estado === "publicado" ? AVISO_PUBLICADO_SOLO_LECTURA : AVISO_CIERRE_SOLO_LECTURA)
+export const avisoSoloLecturaCierre = (c: { estado: EstadoCierre } | null) => (c?.estado === "publicado" ? AVISO_PUBLICADO_SOLO_LECTURA : AVISO_CIERRE_SOLO_LECTURA)
 
 const MENSAJES_CIERRE: Record<string, string> = {
   "sin-permiso": "Tu sesión no tiene permiso para cerrar ni reabrir calificaciones.",
@@ -803,6 +813,16 @@ export function fechaCierre(iso: string | null): string {
   return Number.isNaN(d.getTime()) ? "—" : formatoFechaEc.format(d)
 }
 
+/** Fecha y hora «DD/MM/AAAA HH:mm», zona America/Guayaquil. */
+const formatoFechaHoraEc = new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+export function fechaHoraCierre(iso: string | null): string {
+  if (!iso) return "—"
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return "—"
+  const p = Object.fromEntries(formatoFechaHoraEc.formatToParts(d).map((x) => [x.type, x.value]))
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`
+}
+
 
 // =================================================================== Publicación y vista del estudiante (§12.6, §12.7, §8.3)
 export const MENSAJE_PUBLICACION_IRREVERSIBLE = "No se puede deshacer; los estudiantes verán su nota final."
@@ -812,7 +832,7 @@ export const puedePublicar = (c: CierreVigenteApi | null) => c !== null && c.est
 
 export type ResultadoPublicacionAsignatura =
   | { asignaturaId: string; asignatura: string; estado: "publicado"; numero: number | null }
-  | { asignaturaId: string; asignatura: string; estado: "no-publicado"; mensaje: string }
+  | { asignaturaId: string; asignatura: string; estado: "no-publicado"; codigo: string; mensaje: string }
 export interface LotePublicacionesApi {
   cursoId: string
   curso: string
@@ -828,7 +848,7 @@ export function aLotePublicaciones(x: unknown): LotePublicacionesApi {
       const n = registro(o.cierre).numero
       return { asignaturaId: texto(o.asignaturaId), asignatura: texto(o.asignatura), estado: "publicado", numero: typeof n === "number" ? n : null }
     }
-    return { asignaturaId: texto(o.asignaturaId), asignatura: texto(o.asignatura), estado: "no-publicado", mensaje: mensajeErrorCierre(texto(o.error), texto(o.mensaje)) }
+    return { asignaturaId: texto(o.asignaturaId), asignatura: texto(o.asignatura), estado: "no-publicado", codigo: texto(o.error), mensaje: mensajeErrorCierre(texto(o.error), texto(o.mensaje)) }
   })
   return {
     cursoId: texto(d.cursoId),
@@ -923,3 +943,7 @@ export function aMisCalificaciones(x: unknown): MisCalificacionesApi {
 
 /** Etiqueta del tipo de elemento en el detalle («actividad» → «Actividad»). */
 export const etiquetaTipoDetalle = (t: string) => (t === "evaluacion" || t === "evaluación" ? "Evaluación" : t === "actividad" ? "Actividad" : t ? t.charAt(0).toUpperCase() + t.slice(1) : "—")
+
+/** Códigos que no son un fallo sino «ya estaba hecho» en un lote (I4): se muestran con tono neutro. */
+export const YA_HECHO_CIERRE = ["ya-cerrada", "asignatura-cerrada"]
+export const YA_HECHO_PUBLICACION = ["ya-publicado"]

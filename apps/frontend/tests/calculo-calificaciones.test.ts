@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { TEXTO_ESTADO_CELDA, TEXTO_MOTIVO_SIN_NOTA, aVistaCalculo, enlaceElemento, textoNota } from "@/lib/calificaciones/tipos"
+import { AVISO_PROVISIONAL, TEXTO_ESTADO_CELDA, TEXTO_MOTIVO_SIN_NOTA, aVistaCalculo, enlaceElemento, mostrarCondicionesCierre, textoAvisoCalculo, textoNota } from "@/lib/calificaciones/tipos"
 
 const crudo = {
   asignatura: { id: "a1", nombre: "Estadística", cursoId: "c1", curso: "Curso", estadoCurso: "en-curso" },
@@ -35,6 +35,30 @@ describe("cálculo provisional (módulo 12, fase C)", () => {
     expect(textoNota("70")).toBe("70,00")
     expect(textoNota(null)).toBe("—")
     expect(textoNota("abc")).toBe("—")
+  })
+
+  it("redondea las centésimas con la mitad hacia arriba exacta, sobre los dígitos del texto", () => {
+    expect(textoNota("1.0050")).toBe("1,01")
+    expect(textoNota("1.005")).toBe("1,01")
+    expect(textoNota("1.0049")).toBe("1,00")
+    expect(textoNota("84.3849")).toBe("84,38")
+    expect(textoNota("84.3850")).toBe("84,39")
+    expect(textoNota("69.9950")).toBe("70,00")
+    expect(textoNota("99.995")).toBe("100,00")
+    expect(textoNota("0.004")).toBe("0,00")
+    expect(textoNota("-1.005")).toBe("-1,01")
+  })
+
+  it("el aviso y las condiciones dependen del cierre vigente (I1)", () => {
+    const vigente = (estado: "cerrado" | "publicado" | "reabierto") => ({ id: "c1", numero: 2, estado, cerradoEn: null, cerradoPor: null, permisos: { reabrir: true } })
+    expect(textoAvisoCalculo(null)).toBe(AVISO_PROVISIONAL)
+    expect(textoAvisoCalculo(vigente("reabierto"))).toBe(AVISO_PROVISIONAL)
+    expect(textoAvisoCalculo(vigente("cerrado"))).toBe("Versión 2 cerrada; la tabla muestra el cálculo actual")
+    expect(textoAvisoCalculo(vigente("publicado"))).toBe("Versión 2 publicada; la tabla muestra el cálculo actual")
+    expect(mostrarCondicionesCierre(null)).toBe(true)
+    expect(mostrarCondicionesCierre(vigente("reabierto"))).toBe(true)
+    expect(mostrarCondicionesCierre(vigente("cerrado"))).toBe(false)
+    expect(mostrarCondicionesCierre(vigente("publicado"))).toBe(false)
   })
 
   it("adapta la vista y conserva el orden de las columnas de `elementos`", () => {

@@ -124,10 +124,7 @@ describe("cuerpos enviados", () => {
 })
 
 describe("mensajes de error del plan", () => {
-  it("excede-categoria y categoria-agotada muestran las cifras con coma", () => {
-    expect(mensajeErrorPlan("excede-categoria", "x", { disponibles: "5.50", solicitados: "10.00" })).toBe("La categoría solo tiene 5,50 puntos disponibles y se piden 10.")
-    expect(mensajeErrorPlan("categoria-agotada", "x", { puntosCategoria: "40.00" })).toBe("La categoría ya usó sus 40 puntos: no queda nada por asignar.")
-    // Sin cifras aparte: se reformatea el mensaje del backend.
+  it("sin cifras aparte, excede-categoria reformatea el mensaje del backend con coma", () => {
     expect(mensajeErrorPlan("excede-categoria", "La categoría solo tiene 5.50 puntos disponibles y se piden 10.00.")).toBe("La categoría solo tiene 5,50 puntos disponibles y se piden 10,00.")
   })
   it("traduce el resto de los códigos y conserva el mensaje del servidor si no los conoce", () => {

@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { ToneBadge } from "@/components/status/status-badge"
 import { claseEnlace } from "@/components/evaluaciones/comunes"
 import { cerrarCursoAction, publicarCursoAction } from "@/lib/calificaciones/actions"
-import { MENSAJE_PUBLICACION_IRREVERSIBLE, type LoteCierresApi, type LotePublicacionesApi } from "@/lib/calificaciones/tipos"
+import { MENSAJE_PUBLICACION_IRREVERSIBLE, YA_HECHO_CIERRE, YA_HECHO_PUBLICACION, type LoteCierresApi, type LotePublicacionesApi } from "@/lib/calificaciones/tipos"
 import type { CursoResumenApi } from "@/lib/cursos/tipos"
 
 /** Cierre en lote de todas las asignaturas de un curso (§12.5). Cada asignatura se cierra por separado: unas pueden quedar sin cerrar. */
@@ -121,7 +121,8 @@ export function CierresPorCurso({ cursos, error }: { cursos: CursoResumenApi[] |
           </>
         )}
 
-        <div aria-live="polite" className="flex flex-col gap-3">
+        {/* Un solo anuncio: el fallo es `alert`; en cada resultado solo el resumen es región viva (`status`). */}
+        <div className="flex flex-col gap-3">
           {fallo && (
             <p role="alert" className="text-sm text-destructive">
               {fallo}
@@ -156,7 +157,7 @@ export function CierresPorCurso({ cursos, error }: { cursos: CursoResumenApi[] |
           <AlertDialogHeader>
             <AlertDialogTitle>¿Publicar las asignaturas cerradas de «{curso?.nombre}»?</AlertDialogTitle>
             <AlertDialogDescription>
-              {MENSAJE_PUBLICACION_IRREVERSIBLE} Se publican las asignaturas del curso con el cierre en estado «cerrado»; las demás quedan sin publicar y se indican abajo. Una versión publicada ya no se puede reabrir.
+              {MENSAJE_PUBLICACION_IRREVERSIBLE} Se publican todas las asignaturas cerradas del curso, no solo una; las que no estén cerradas o ya estén publicadas quedan como están y se indican abajo. Una versión publicada ya no se puede reabrir.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -176,7 +177,7 @@ export function CierresPorCurso({ cursos, error }: { cursos: CursoResumenApi[] |
 function ResultadoPublicacion({ lote }: { lote: LotePublicacionesApi }) {
   return (
     <section aria-label={`Resultado de la publicación de ${lote.curso}`} className="flex flex-col gap-2">
-      <p className="text-sm font-medium">
+      <p role="status" className="text-sm font-medium">
         {lote.publicadas} {lote.publicadas === 1 ? "asignatura publicada" : "asignaturas publicadas"}, {lote.noPublicadas} sin publicar.
       </p>
       <ul className="flex flex-col divide-y rounded-lg border">
@@ -188,13 +189,15 @@ function ResultadoPublicacion({ lote }: { lote: LotePublicacionesApi }) {
                 <ToneBadge tone="success">
                   <CheckCircle2 aria-hidden /> Publicada{r.numero !== null ? ` (versión ${r.numero})` : ""}
                 </ToneBadge>
+              ) : YA_HECHO_PUBLICACION.includes(r.codigo) ? (
+                <ToneBadge tone="neutral">Ya publicada</ToneBadge>
               ) : (
                 <ToneBadge tone="warning">
                   <XCircle aria-hidden /> No publicada
                 </ToneBadge>
               )}
             </div>
-            {r.estado === "no-publicado" && (
+            {r.estado === "no-publicado" && !YA_HECHO_PUBLICACION.includes(r.codigo) && (
               <>
                 <p className="text-sm break-words">{r.mensaje}</p>
                 <Link href={`/calificaciones/asignaturas/${encodeURIComponent(r.asignaturaId)}`} className={`${claseEnlace} inline-flex min-h-11 items-center self-start text-sm`}>
@@ -212,7 +215,7 @@ function ResultadoPublicacion({ lote }: { lote: LotePublicacionesApi }) {
 function ResultadoLote({ lote }: { lote: LoteCierresApi }) {
   return (
     <section aria-label={`Resultado del cierre de ${lote.curso}`} className="flex flex-col gap-2">
-      <p className="text-sm font-medium">
+      <p role="status" className="text-sm font-medium">
         {lote.cerradas} {lote.cerradas === 1 ? "asignatura cerrada" : "asignaturas cerradas"}, {lote.noCerradas} sin cerrar.
       </p>
       <ul className="flex flex-col divide-y rounded-lg border">
@@ -224,13 +227,15 @@ function ResultadoLote({ lote }: { lote: LoteCierresApi }) {
                 <ToneBadge tone="success">
                   <CheckCircle2 aria-hidden /> Cerrada{r.numero !== null ? ` (versión ${r.numero})` : ""}
                 </ToneBadge>
+              ) : YA_HECHO_CIERRE.includes(r.codigo) ? (
+                <ToneBadge tone="neutral">Ya cerrada</ToneBadge>
               ) : (
                 <ToneBadge tone="warning">
                   <XCircle aria-hidden /> No cerrada
                 </ToneBadge>
               )}
             </div>
-            {r.estado === "no-cerrado" && (
+            {r.estado === "no-cerrado" && !YA_HECHO_CIERRE.includes(r.codigo) && (
               <>
                 {r.motivos.length > 0 ? (
                   <ul className="flex list-disc flex-col gap-0.5 pl-5 text-sm">

@@ -3,7 +3,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToneBadge } from "@/components/status/status-badge"
-import { ETIQUETA_ESTADO_CIERRE, fechaCierre, nombrePersona, textoNota, type CierreApi, type EstadoCierre, type HistorialCierresApi } from "@/lib/calificaciones/tipos"
+import { ETIQUETA_ESTADO_CIERRE, fechaHoraCierre, nombrePersona, textoNota, type CierreApi, type EstadoCierre, type HistorialCierresApi } from "@/lib/calificaciones/tipos"
 
 const TONO: Record<EstadoCierre, "success" | "warning" | "info"> = { cerrado: "success", reabierto: "warning", publicado: "info" }
 
@@ -49,9 +49,9 @@ function Version({ cierre: c }: { cierre: CierreApi }) {
         {c.vigente && <ToneBadge tone="neutral">Vigente</ToneBadge>}
       </div>
       <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
-        <Dato etiqueta="Cerrada" valor={`${fechaCierre(c.cerradoEn)} por ${nombrePersona(c.cerradoPor)}`} />
-        {c.reabiertoEn && <Dato etiqueta="Reabierta" valor={`${fechaCierre(c.reabiertoEn)} por ${nombrePersona(c.reabiertoPor)}`} />}
-        {c.publicadoEn && <Dato etiqueta="Publicada" valor={`${fechaCierre(c.publicadoEn)} por ${nombrePersona(c.publicadoPor)}`} />}
+        <Dato etiqueta="Cerrada" valor={`${fechaHoraCierre(c.cerradoEn)} por ${nombrePersona(c.cerradoPor)}`} />
+        {c.reabiertoEn && <Dato etiqueta="Reabierta" valor={`${fechaHoraCierre(c.reabiertoEn)} por ${nombrePersona(c.reabiertoPor)}`} />}
+        {c.publicadoEn && <Dato etiqueta="Publicada" valor={`${fechaHoraCierre(c.publicadoEn)} por ${nombrePersona(c.publicadoPor)}`} />}
         <Dato etiqueta="Nota mínima usada" valor={textoNota(c.notaMinima)} />
         {c.motivoReapertura && <Dato etiqueta="Motivo de la reapertura" valor={c.motivoReapertura} ancho />}
       </dl>

@@ -7,11 +7,12 @@ import { ToneBadge } from "@/components/status/status-badge"
 import { claseEnlace } from "@/components/evaluaciones/comunes"
 import { ESCALA_CALIFICACION } from "@/lib/config/calificaciones"
 import {
-  AVISO_PROVISIONAL,
   ETIQUETA_TIPO,
   TEXTO_ESTADO_CELDA,
   TEXTO_MOTIVO_SIN_NOTA,
   enlaceElemento,
+  mostrarCondicionesCierre,
+  textoAvisoCalculo,
   textoNota,
   textoPuntosApi,
   type CeldaCalculoApi,
@@ -40,7 +41,7 @@ export function CalificacionesProvisionales({ calculo, error, modo, historial = 
         <>
           <Alert role="status">
             <AlertTriangle />
-            <AlertTitle>{AVISO_PROVISIONAL}</AlertTitle>
+            <AlertTitle>{textoAvisoCalculo(calculo.cierreVigente)}</AlertTitle>
             <AlertDescription>
               Las notas se calculan con las calificaciones publicadas y pueden cambiar. Escala de {ESCALA_CALIFICACION.minimo} a {ESCALA_CALIFICACION.maximo}; la nota mínima de aprobación es {calculo.notaMinima} puntos.
             </AlertDescription>
@@ -169,6 +170,20 @@ function NotaFinal({ s, notaMinima }: { s: EstudianteCalculoApi; notaMinima: num
 
 function CondicionesCierre({ calculo, modo, historial }: { calculo: VistaCalculoApi; modo: ModoPlan; historial: HistorialCierresApi | null }) {
   const { puedeCerrar, motivos } = calculo.precondiciones
+  const bloque = modo === "admin" && <BloqueCierre asignaturaId={calculo.asignatura.id} puedeCerrar={puedeCerrar} cierre={calculo.cierreVigente} version={historial?.cierres.find((c) => c.id === calculo.cierreVigente?.id) ?? null} />
+  // Con el cierre vigente solo queda el bloque de cierre: ni la insignia ni las condiciones aplican (I1).
+  if (!mostrarCondicionesCierre(calculo.cierreVigente)) {
+    return bloque ? (
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h3>Cierre de las calificaciones</h3>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>{bloque}</CardContent>
+      </Card>
+    ) : null
+  }
   return (
     <Card>
       <CardHeader>
@@ -187,7 +202,7 @@ function CondicionesCierre({ calculo, modo, historial }: { calculo: VistaCalculo
         <CardDescription>{modo === "admin" ? "Al cerrar se congelan las calificaciones, las ponderaciones y los plazos de la asignatura." : "El cierre de la asignatura lo realiza la administración."}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {modo === "admin" && <BloqueCierre asignaturaId={calculo.asignatura.id} puedeCerrar={puedeCerrar} cierre={calculo.cierreVigente} version={historial?.cierres.find((c) => c.id === calculo.cierreVigente?.id) ?? null} />}
+        {bloque}
         {motivos.length === 0 ? (
           <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">No hay condiciones pendientes.</p>
         ) : (

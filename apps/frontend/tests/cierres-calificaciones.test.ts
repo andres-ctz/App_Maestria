@@ -19,8 +19,12 @@ import {
   aLoteCierres,
   aVistaCalculo,
   asignaturaCongelada,
+  congelacionAsignatura,
   cuerpoReapertura,
+  etiquetaEstadoElemento,
   fechaCierre,
+  fechaHoraCierre,
+  YA_HECHO_CIERRE,
   mensajeErrorCierre,
   mensajeErrorPlan,
   nombrePersona,
@@ -63,6 +67,17 @@ describe("adaptadores de cierres con datos nulos o incompletos", () => {
     expect(asignaturaCongelada(aCierreVigente({ id: ID, estado: "publicado" }))).toBe(true)
     expect(asignaturaCongelada(aCierreVigente({ id: ID, estado: "reabierto" }))).toBe(false)
   })
+  it("congelación: también sale del historial y, sin ningún dato, es desconocida (I5)", () => {
+    const hist = (estado: "cerrado" | "publicado" | "reabierto", vigente = true) => aHistorialCierres({ asignatura: { id: ID }, cierres: [{ id: ID2, numero: 1, estado, vigente }] })
+    expect(congelacionAsignatura(null, null, true).estado).toBe("libre")
+    expect(congelacionAsignatura(null, null, false).estado).toBe("desconocida")
+    expect(congelacionAsignatura(null, hist("cerrado"), false)).toEqual({ estado: "congelada", cierre: "cerrado" })
+    expect(congelacionAsignatura(null, hist("publicado"), false)).toEqual({ estado: "congelada", cierre: "publicado" })
+    expect(congelacionAsignatura(null, hist("reabierto"), false).estado).toBe("libre")
+    expect(congelacionAsignatura(null, hist("cerrado", false), false).estado).toBe("libre")
+    expect(congelacionAsignatura(aCierreVigente({ id: ID, estado: "cerrado" }), null, true).estado).toBe("congelada")
+    expect(congelacionAsignatura(aCierreVigente({ id: ID, estado: "reabierto" }), hist("reabierto"), true).estado).toBe("libre")
+  })
   it("resultados: nota nula, estudiante ausente y aprobado desconocido", () => {
     const c = aCierre({ id: ID, numero: 1, resultados: [{ matriculaId: ID2, estudiante: { nombres: "Ana", apellidos: "Mora", correo: "a@x.example" }, notaFinal: "84.40", aprobado: true }, { notaFinal: null }] })
     expect(c.resultados[0]).toMatchObject({ notaFinal: "84.40", aprobado: true, apellidos: "Mora" })
@@ -97,6 +112,18 @@ describe("cierre en lote", () => {
       expect(r.motivos[0].codigo).toBe("plan-incompleto")
       expect(r.mensaje).toBe(mensajeErrorCierre("no-se-puede-cerrar", ""))
     }
+  })
+  it("una asignatura «ya cerrada» conserva el código para mostrarla con tono neutro", () => {
+    const l = aLoteCierres({
+      cursoId: ID,
+      curso: "A",
+      resultados: [
+        { asignaturaId: ID, asignatura: "M", estado: "no-cerrado", error: "ya-cerrada", mensaje: "x" },
+        { asignaturaId: ID2, asignatura: "L", estado: "no-cerrado", error: "asignatura-cerrada", mensaje: "x" },
+        { asignaturaId: "3", asignatura: "R", estado: "no-cerrado", error: "no-se-puede-cerrar", mensaje: "x", motivos: [] },
+      ],
+    })
+    expect(l.resultados.map((r) => (r.estado === "no-cerrado" ? YA_HECHO_CIERRE.includes(r.codigo) : null))).toEqual([true, true, false])
   })
   it("sin datos devuelve ceros", () => {
     expect(aLoteCierres(null)).toMatchObject({ cerradas: 0, noCerradas: 0, resultados: [] })
@@ -134,6 +161,17 @@ describe("mensajes", () => {
     expect(fechaCierre("2026-12-06T03:00:00.000Z")).toBe("05/12/2026")
     expect(fechaCierre(null)).toBe("—")
     expect(fechaCierre("no es fecha")).toBe("—")
+  })
+  it("fecha con hora HH:mm en hora de Ecuador", () => {
+    expect(fechaHoraCierre("2026-12-06T03:05:00.000Z")).toBe("05/12/2026 22:05")
+    expect(fechaHoraCierre("2026-12-05T05:00:00.000Z")).toBe("05/12/2026 00:00")
+    expect(fechaHoraCierre(null)).toBe("—")
+    expect(fechaHoraCierre("no es fecha")).toBe("—")
+  })
+  it("el estado del elemento ponderado va en español", () => {
+    expect(etiquetaEstadoElemento("borrador")).toBe("Borrador")
+    expect(etiquetaEstadoElemento("publicada")).toBe("Publicada")
+    expect(etiquetaEstadoElemento("otro")).toBe("otro")
   })
 })
 

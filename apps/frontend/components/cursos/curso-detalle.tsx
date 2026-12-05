@@ -232,7 +232,7 @@ function ListaAsignaturas({
           </div>
           <div className="flex flex-wrap gap-2">
             {mostrarPlan && (
-              <Button size="sm" variant="outline" aria-label={`Plan de calificación de la asignatura ${a.nombre}`} render={<Link href={`/calificaciones/asignaturas/${encodeURIComponent(a.id)}`} />}>
+              <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" aria-label={`Plan de calificación de la asignatura ${a.nombre}`} render={<Link href={`/calificaciones/asignaturas/${encodeURIComponent(a.id)}`} />}>
                 <Scale data-icon="inline-start" />
                 Plan de calificación
               </Button>

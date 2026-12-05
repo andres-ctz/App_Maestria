@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import type { PlantillaApi } from "@/lib/calificaciones/tipos"
 import type { CursoResumenApi } from "@/lib/cursos/tipos"
 import { CierresPorCurso } from "./cierres-por-curso"
 import { PlantillasPanel } from "./plantillas-panel"
 
-export function CalificacionesAdmin({ plantillas, cursos, errorCursos }: { plantillas: PlantillaApi[]; cursos: CursoResumenApi[] | null; errorCursos?: string }) {
+export function CalificacionesAdmin({ plantillas, errorPlantillas, cursos, errorCursos }: { plantillas: PlantillaApi[] | null; errorPlantillas?: string; cursos: CursoResumenApi[] | null; errorCursos?: string }) {
   return (
     <Tabs defaultValue="plantillas">
       <TabsList className="h-auto w-full flex-wrap justify-start sm:w-fit">
@@ -20,7 +21,14 @@ export function CalificacionesAdmin({ plantillas, cursos, errorCursos }: { plant
         <TabsTrigger value="cierres" className="min-h-11 px-4">Cierres por curso</TabsTrigger>
       </TabsList>
       <TabsContent value="plantillas" className="mt-4">
-        <PlantillasPanel plantillas={plantillas} />
+        {plantillas ? (
+          <PlantillasPanel plantillas={plantillas} />
+        ) : (
+          <Alert variant="destructive">
+            <AlertTitle>No se pudieron cargar las plantillas</AlertTitle>
+            <AlertDescription>{errorPlantillas ?? "Inténtalo de nuevo más tarde."}</AlertDescription>
+          </Alert>
+        )}
       </TabsContent>
       <TabsContent value="planes" className="mt-4">
         <Card className="py-0">

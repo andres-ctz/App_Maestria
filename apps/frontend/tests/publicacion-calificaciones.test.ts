@@ -13,7 +13,7 @@ vi.mock("@/lib/calificaciones/api", async (original) => ({
 
 import * as api from "@/lib/calificaciones/api"
 import { publicarCierreAction, publicarCursoAction } from "@/lib/calificaciones/actions"
-import { aLotePublicaciones, aMisCalificaciones, avisoSoloLecturaCierre, aCierreVigente, mensajeErrorCierre, puedePublicar, textoNota, TEXTO_PROMEDIO_PENDIENTE } from "@/lib/calificaciones/tipos"
+import { aLotePublicaciones, aMisCalificaciones, avisoSoloLecturaCierre, aCierreVigente, mensajeErrorCierre, puedePublicar, YA_HECHO_PUBLICACION, textoNota, TEXTO_PROMEDIO_PENDIENTE } from "@/lib/calificaciones/tipos"
 import { buscarRuta } from "@/lib/modules"
 import { puedeAcceder } from "@/lib/access"
 
@@ -82,6 +82,18 @@ describe("lote de publicación", () => {
     expect(l.resultados[1]).toMatchObject({ estado: "no-publicado", mensaje: mensajeErrorCierre("cierre-no-vigente", "") })
     expect(aLotePublicaciones(null)).toMatchObject({ publicadas: 0, noPublicadas: 0, resultados: [] })
   })
+  it("una asignatura «ya publicada» conserva el código para mostrarla con tono neutro, sin tratarla como fallo", () => {
+    const l = aLotePublicaciones({
+      cursoId: ID,
+      curso: "Curso A",
+      resultados: [
+        { asignaturaId: ID, asignatura: "Matemática", estado: "no-publicado", error: "ya-publicado", mensaje: "x" },
+        { asignaturaId: ID2, asignatura: "Lectura", estado: "no-publicado", error: "cierre-no-vigente", mensaje: "x" },
+      ],
+    })
+    const codigos = l.resultados.map((r) => (r.estado === "no-publicado" ? YA_HECHO_PUBLICACION.includes(r.codigo) : null))
+    expect(codigos).toEqual([true, false])
+  })
   it("ya-publicado y cierre-no-vigente tienen mensaje en español", () => {
     for (const c of ["ya-publicado", "cierre-no-vigente"]) expect(mensajeErrorCierre(c, "RESPALDO")).not.toBe("RESPALDO")
   })
@@ -131,5 +143,7 @@ describe("registro de /estudiante/calificaciones", () => {
     expect(existsSync(join(process.cwd(), "app", "(app)", "estudiante", "calificaciones", "page.tsx"))).toBe(true)
     expect(puedeAcceder("/estudiante/calificaciones", "postulante", matriculado)).toBe(true)
     expect(puedeAcceder("/estudiante/calificaciones", "tutor")).toBe(false)
+    expect(puedeAcceder("/estudiante/calificaciones", "coordinador")).toBe(false)
+    expect(puedeAcceder("/estudiante/calificaciones", "admin")).toBe(false)
   })
 })

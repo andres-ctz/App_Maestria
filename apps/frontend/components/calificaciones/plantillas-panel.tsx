@@ -73,7 +73,7 @@ export function PlantillasPanel({ plantillas }: { plantillas: PlantillaApi[] }) 
                 const total = sumaDePlantilla(p)
                 return (
                   <TableRow key={p.id}>
-                    <TableCell scope="row" className="pl-4 font-medium whitespace-normal">{p.nombre}</TableCell>
+                    <TableHead scope="row" className="pl-4 font-medium whitespace-normal">{p.nombre}</TableHead>
                     <TableCell>
                       <ToneBadge tone={p.estado === "activa" ? "success" : "neutral"}>{p.estado === "activa" ? "Activa" : "Inactiva"}</ToneBadge>
                     </TableCell>

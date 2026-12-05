@@ -10,7 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import { cerrarAsignaturaAction, publicarCierreAction, reabrirCierreAction } from "@/lib/calificaciones/actions"
-import { ETIQUETA_ESTADO_CIERRE, MAX_MOTIVO, MENSAJE_PUBLICACION_IRREVERSIBLE, fechaCierre, nombrePersona, puedePublicar, validarMotivoReapertura, type CierreApi, type CierreVigenteApi, type MotivoCierreApi } from "@/lib/calificaciones/tipos"
+import { ETIQUETA_ESTADO_CIERRE, MAX_MOTIVO, MENSAJE_PUBLICACION_IRREVERSIBLE, fechaHoraCierre, nombrePersona, puedePublicar, validarMotivoReapertura, type CierreApi, type CierreVigenteApi, type MotivoCierreApi } from "@/lib/calificaciones/tipos"
 
 const ID_TITULO_CERRAR = "titulo-cerrar-calificaciones"
 const ID_TITULO_PUBLICAR = "titulo-publicar-calificaciones"
@@ -26,7 +26,7 @@ export function BloqueCierre({ asignaturaId, puedeCerrar, cierre, version = null
         <Alert role="status">
           <Send />
           <AlertTitle>
-            {version?.publicadoEn ? `Publicadas el ${fechaCierre(version.publicadoEn)} por ${nombrePersona(version.publicadoPor)}` : `Publicadas (versión ${cierre.numero})`}
+            {version?.publicadoEn ? `Publicadas el ${fechaHoraCierre(version.publicadoEn)} por ${nombrePersona(version.publicadoPor)}` : `Publicadas (versión ${cierre.numero})`}
           </AlertTitle>
           <AlertDescription>Los estudiantes ya ven su nota final. Una versión publicada no se reabre; las calificaciones, las ponderaciones y los plazos siguen congelados.</AlertDescription>
         </Alert>
@@ -34,7 +34,7 @@ export function BloqueCierre({ asignaturaId, puedeCerrar, cierre, version = null
         <Alert role="status">
           <Lock />
           <AlertTitle>
-            Cerrada (versión {cierre.numero}) el {fechaCierre(cierre.cerradoEn)} por {nombrePersona(cierre.cerradoPor)}
+            Cerrada (versión {cierre.numero}) el {fechaHoraCierre(cierre.cerradoEn)} por {nombrePersona(cierre.cerradoPor)}
           </AlertTitle>
           <AlertDescription>
             Estado: {ETIQUETA_ESTADO_CIERRE[cierre.estado]}. Las calificaciones, las ponderaciones y los plazos de la asignatura están congelados.
@@ -57,7 +57,7 @@ export function BloqueCierre({ asignaturaId, puedeCerrar, cierre, version = null
           )}
         </div>
       ) : (
-        <Button className="min-h-11 self-start" disabled={!puedeCerrar} aria-describedby={puedeCerrar ? undefined : "ayuda-cerrar"} onClick={() => setDialogo("cerrar")}>
+        <Button className="min-h-11 self-start aria-disabled:pointer-events-none aria-disabled:opacity-50" aria-disabled={!puedeCerrar || undefined} aria-describedby={puedeCerrar ? undefined : "ayuda-cerrar"} onClick={() => puedeCerrar && setDialogo("cerrar")}>
           <Lock data-icon="inline-start" />
           Cerrar calificaciones
         </Button>
@@ -107,7 +107,7 @@ function DialogoCerrar({ asignaturaId, onClose }: { asignaturaId: string; onClos
             El cierre congela las calificaciones, las ponderaciones y los plazos de la asignatura (D-166): nadie podrá cambiarlos mientras esté cerrada. La versión del cierre, con la nota final de cada estudiante, queda guardada en el historial. Solo la administración puede reabrirla, con un motivo.
           </DialogDescription>
         </DialogHeader>
-        <div aria-live="polite" className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -161,7 +161,7 @@ function DialogoPublicar({ asignaturaId, cierre, onClose }: { asignaturaId: stri
           </DialogTitle>
           <DialogDescription>{MENSAJE_PUBLICACION_IRREVERSIBLE} Una versión publicada ya no se puede reabrir.</DialogDescription>
         </DialogHeader>
-        <div aria-live="polite">
+        <div>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

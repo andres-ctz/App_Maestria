@@ -183,9 +183,10 @@ describe("acciones de servidor", () => {
 })
 
 describe("registro en lib/modules.ts", () => {
-  it("/calificaciones está implementada, es del administrador y deja pendientes los cierres", () => {
+  it("/calificaciones está implementada, es del administrador e incluye los cierres por curso", () => {
     const r = buscarRuta("/calificaciones")
     expect(r).toMatchObject({ estado: "implementada", roles: ["admin"] })
-    expect(r?.pendientes?.join(" ")).toMatch(/Cierres por curso/)
+    expect(r?.incluira?.join(" ")).toMatch(/Cierre y publicación/)
+    expect(r?.pendientes?.join(" ") ?? "").not.toMatch(/Cierres por curso/)
   })
 })
