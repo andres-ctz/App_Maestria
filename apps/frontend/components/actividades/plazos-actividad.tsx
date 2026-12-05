@@ -178,7 +178,7 @@ export function SeccionPlazos({
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
                         Cierre: {x.plazo.texto}
                         {x.extendido && <ToneBadge tone="info">Extendido</ToneBadge>}
-                        {x.abierto && <ToneBadge tone="success">Plazo abierto</ToneBadge>}
+                        {x.abierto && x.extendido && <ToneBadge tone="success">Plazo abierto</ToneBadge>}
                         {(x.minutosAdicionales ?? 0) > 0 && <ToneBadge tone="info">Tiempo adicional: {x.minutosAdicionales} min</ToneBadge>}
                         {x.duracionMinutos != null && <span>Duración: {textoDuracion(x.duracionMinutos)}</span>}
                       </span>

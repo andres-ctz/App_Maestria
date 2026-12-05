@@ -39,6 +39,7 @@ export default async function CursoEvaluacionPage({ params }: { params: Promise<
           modoPlazos="gestion"
           gestiona={false}
           baseIntento={`/cursos/${encodeURIComponent(id)}/evaluaciones/${encodeURIComponent(evaluacionId)}/intentos`}
+          baseEvaluaciones={`/cursos/${encodeURIComponent(id)}/evaluaciones`}
         />
       ) : (
         <ErrorCarga mensaje={r.mensaje} />

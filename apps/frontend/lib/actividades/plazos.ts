@@ -267,7 +267,7 @@ export function validarSolicitudPlazoEvaluacion(d: unknown, plazoVigenteLocal?: 
     if (x.nuevaFecha != null && x.nuevaFecha !== "") return "«Más tiempo» no lleva fecha: indica los minutos."
     const m = x.minutosAdicionales
     if (typeof m !== "number" || !Number.isInteger(m) || m < MINUTOS_ADICIONALES_MIN || m > MINUTOS_ADICIONALES_MAX) return `Los minutos adicionales van de ${MINUTOS_ADICIONALES_MIN} a ${MINUTOS_ADICIONALES_MAX}.`
-    if (m <= minutosVigentes) return `Debe superar el tiempo adicional que ya tienen (${minutosVigentes} min): nada se acorta.`
+    if (m <= minutosVigentes) return `Los minutos deben superar el tiempo adicional que ya tienen (${minutosVigentes} min): nada se acorta.`
   } else {
     if (x.minutosAdicionales != null) return "Los minutos adicionales son solo de «Más tiempo»."
     if (!esFechaHoraLocal(x.nuevaFecha)) return "Elige la nueva fecha y hora con el selector."

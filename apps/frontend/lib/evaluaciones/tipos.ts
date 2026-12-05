@@ -219,6 +219,8 @@ export interface PermisosEvaluacionApi {
   actualizarVersiones: boolean
   /** D-250: el tutor puede invalidar la evaluación. */
   invalidar: boolean
+  /** D-253: crear la evaluación sustituta (invalidada, sin sustituta, curso que admite crear). */
+  sustituir: boolean
 }
 
 export interface EvaluacionTutorApi extends ResumenEvaluacionApi {
@@ -651,7 +653,7 @@ export const aEvaluacionTutor = (e: EvaluacionTutorApi): EvaluacionTutorApi => (
   invalidada: e.invalidada ?? null,
   sustituyeA: e.sustituyeA ?? null,
   sustituidaPor: e.sustituidaPor ?? null,
-  permisos: { ...e.permisos, invalidar: Boolean(e.permisos?.invalidar) },
+  permisos: { ...e.permisos, invalidar: Boolean(e.permisos?.invalidar), sustituir: Boolean(e.permisos?.sustituir) },
   preguntas: lista(e.preguntas).map((p) => ({ ...aAbierta(p), opciones: lista(p.opciones) })),
   grupos: lista(e.grupos).map(aGrupo),
   avisos: lista(e.avisos),
@@ -816,7 +818,7 @@ export const etiquetaBloqueoPublicacion: Record<BloqueoPublicacion, string> = {
   "no-publicada": "La evaluación no está publicada.",
   "ya-publicadas": "Las calificaciones ya están publicadas.",
   "evaluacion-no-cerrada": "Las calificaciones se publican cuando la evaluación ya cerró.",
-  "solicitudes-plazo-pendientes": "Hay solicitudes de plazo pendientes: resuélvelas (apruébalas, recházalas o cancélalas) antes de publicar.",
+  "solicitudes-plazo-pendientes": "Hay solicitudes de plazo pendientes: cancela las tuyas o espera a que coordinación las resuelva antes de publicar.",
   "plazos-individuales-abiertos": "Algún estudiante todavía tiene su plazo abierto: espera a que llegue su cierre.",
   "intentos-en-curso": "Hay intentos en curso: espera a que terminen o se cierren solos.",
   "estudiantes-sin-calificar": "Faltan estudiantes por calificar: confirma su intento que cuenta antes de publicar.",

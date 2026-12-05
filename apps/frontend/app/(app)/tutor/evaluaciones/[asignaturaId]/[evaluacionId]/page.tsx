@@ -38,6 +38,7 @@ export default async function TutorEvaluacionPage({ params }: { params: Promise<
           modoPlazos="tutor"
           gestiona
           baseIntento={`/tutor/evaluaciones/${encodeURIComponent(asignaturaId)}/${encodeURIComponent(evaluacionId)}/intentos`}
+          baseEvaluaciones={`/tutor/evaluaciones/${encodeURIComponent(asignaturaId)}`}
         />
       ) : (
         <ErrorCarga mensaje={r.mensaje} />

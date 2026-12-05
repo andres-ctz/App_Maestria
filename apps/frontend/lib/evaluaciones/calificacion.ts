@@ -63,6 +63,11 @@ export function exigeMotivoCalificacion(a: { tieneCalificacion: boolean; cambiaI
   return a.publicadas || (a.tieneCalificacion && a.cambiaIntento)
 }
 
+/** I3: «Plazo abierto hasta…» solo con una extensión individual: su cierre efectivo es posterior al cierre general. */
+export function tienePlazoExtendido(e: Pick<EstudianteCalificacionApi, "plazoAbierto" | "cierreEfectivo">, cierreGeneral: { iso: string }): boolean {
+  return e.plazoAbierto && e.cierreEfectivo !== null && new Date(e.cierreEfectivo.iso).getTime() > new Date(cierreGeneral.iso).getTime()
+}
+
 /** D-216: «No rendida» solo para quien no tiene intentos ni calificación, con la evaluación cerrada. */
 type SinRendir = Pick<EstudianteCalificacionApi, "estado"> & Partial<Pick<EstudianteCalificacionApi, "plazoAbierto">>
 

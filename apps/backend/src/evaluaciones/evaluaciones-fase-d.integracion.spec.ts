@@ -913,6 +913,31 @@ describeBd('Evaluaciones en línea, fase D — plazos (base local)', () => {
 
   // ------------------------------------------------------------------------------- «Por revisar», No rendida y visibilidad con el cierre efectivo
 
+  it('invalidada (I1–I3): sin permiso de revisar, con permiso de sustituir hasta que exista sustituta, y sin plazo abierto', async () => {
+    const e = await escenario(2);
+    const [a, b] = e.estudiantes;
+    const ev = await publicada(e);
+    const ra = await rendirCon(a!, ev.id, {});
+    expect((await evaluaciones.detalleDeIntento(tutorVe(e), ra)).permisos.revisar).toBe(true);
+    expect((await evaluaciones.detalle(tutorVe(e), ev.id)).permisos.sustituir).toBe(false); // no invalidada
+    await cerrar(ev.id);
+    await plazosEv.conceder(admin, undefined, ev.id, pedir({ matriculaIds: [b!.matriculaId] }));
+    const abierto = async () => (await plazosEv.deEvaluacion(ev.id, { tipo: 'tutor', usuarioId: e.tutor.id })).sujetos.find((x) => x.matriculaId === b!.matriculaId)!.abierto;
+    expect(await abierto()).toBe(true);
+
+    await evaluaciones.invalidar(e.tutor, ev.id, MOTIVO_INV);
+    expect((await evaluaciones.detalleDeIntento(tutorVe(e), ra)).permisos.revisar).toBe(false);
+    expect(await abierto()).toBe(false);
+    expect((await calificaciones.deEvaluacion(tutorVe(e), ev.id)).estudiantes.find((x) => x.matriculaId === b!.matriculaId)).toMatchObject({ plazoAbierto: false });
+    expect((await evaluaciones.detalle(tutorVe(e), ev.id)).permisos.sustituir).toBe(true);
+
+    await poner(e, 'suspendida');
+    expect((await evaluaciones.detalle(tutorVe(e), ev.id)).permisos.sustituir).toBe(false);
+    await poner(e, 'en_curso');
+    await evaluaciones.crear(e.tutor, e.asignaturaId, dtoEv({ sustituyeAId: ev.id }));
+    expect((await evaluaciones.detalle(tutorVe(e), ev.id)).permisos.sustituir).toBe(false); // ya tiene sustituta
+  });
+
   it('«Por revisar» excluye invalidadas y usa el cierre efectivo de cada estudiante; «No rendida» no se registra a quien aún puede rendir (I1)', async () => {
     const e = await escenario(3);
     const [a, b, c] = e.estudiantes;

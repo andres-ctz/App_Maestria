@@ -447,7 +447,7 @@ export function DialogoResolverPlazo({ solicitud, accion, onCerrar }: { solicitu
         <DialogDescription>
           {rechazar
             ? `Se rechazará la solicitud de ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()} de ${tituloDeSolicitud(solicitud)}. El tutor verá tu motivo.`
-            : `Se aprobará tal como se pidió: ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()}, ${textoPlazoSolicitud(solicitud).toLowerCase()}${solicitud.tipo === "tiempo" ? "" : " (hora de Ecuador)"}, para ${solicitud.alcance === "todos" ? resumenDestinatarios(solicitud).toLowerCase() : resumenDestinatarios(solicitud)}. Solo cambia el plazo; no se suman intentos y no se puede acortar después.`}
+            : `Se aprobará tal como se pidió: ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()}, ${textoPlazoSolicitud(solicitud).toLowerCase()}${solicitud.tipo === "tiempo" ? "" : " (hora de Ecuador)"}, para ${solicitud.alcance === "todos" ? resumenDestinatarios(solicitud).toLowerCase() : resumenDestinatarios(solicitud)}. ${solicitud.tipo === "tiempo" ? "«Más tiempo» no alarga el cierre: el intento termina al cumplirse la duración o la hora de cierre de la persona, lo que ocurra antes. " : ""}Solo cambia el plazo; no se suman intentos y no se puede acortar después.`}
         </DialogDescription>
       </DialogHeader>
       <CampoMotivoPlazo

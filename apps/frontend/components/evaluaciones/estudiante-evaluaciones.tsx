@@ -38,7 +38,7 @@ function InsigniasPlazo({ e }: { e: Pick<ResumenEstudianteApi, "plazoExtendido" 
   return (
     <>
       {e.invalidada && <ToneBadge tone="danger">Invalidada</ToneBadge>}
-      {e.plazoExtendido && <ToneBadge tone="info">Plazo extendido{e.cierreOriginal ? ` (cierre original ${e.cierreOriginal.texto})` : ""}</ToneBadge>}
+      {e.plazoExtendido && <ToneBadge tone="info">Plazo extendido</ToneBadge>}
       {e.tiempoAdicional > 0 && <ToneBadge tone="info">Tiempo adicional: {e.tiempoAdicional} min</ToneBadge>}
     </>
   )
@@ -104,7 +104,7 @@ function FilaEvaluacion({ e }: { e: ResumenEstudianteApi }) {
               {e.titulo}
             </Link>
           </h3>
-          <DisponibilidadBadge disponibilidad={e.disponibilidad} />
+          {!e.invalidada && <DisponibilidadBadge disponibilidad={e.disponibilidad} />}
           {e.intentoEnCursoId && <ToneBadge tone="info">Intento en curso</ToneBadge>}
           <InsigniasPlazo e={e} />
           {e.nota !== null && (
@@ -180,7 +180,7 @@ export function MiEvaluacionDetalle({ evaluacion: e, ahoraIso }: { evaluacion: E
           <EstadoCursoBadge estado={e.curso.estado} etiqueta={e.curso.estadoEtiqueta} />
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
-          <DisponibilidadBadge disponibilidad={e.disponibilidad} />
+          {!e.invalidada && <DisponibilidadBadge disponibilidad={e.disponibilidad} />}
           {e.intentoEnCursoId && <ToneBadge tone="info">Intento en curso</ToneBadge>}
           <InsigniasPlazo e={e} />
         </div>

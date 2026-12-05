@@ -80,7 +80,7 @@ describe("plazos de evaluación: validación", () => {
   })
 
   it("«Más tiempo» debe superar lo que ya tienen los elegidos (nada se acorta)", () => {
-    expect(valida({ ...base, minutosAdicionales: 30 }, null, 30)).toMatch(/Debe superar/)
+    expect(valida({ ...base, minutosAdicionales: 30 }, null, 30)).toMatch(/Los minutos deben superar/)
     expect(valida({ ...base, minutosAdicionales: 31 }, null, 30)).toBeNull()
   })
 

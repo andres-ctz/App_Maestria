@@ -610,7 +610,7 @@ export class CalificacionesEvaluacionService {
     const estudiantes = this.estudiantes(matriculas, e.intentos, e.calificaciones, ahora)
       .map((x) => {
         const cierre = cierreEfectivo(e, concesionesDelSujeto(concesiones, { matriculaId: x.matriculaId }));
-        return { ...x, cierreEfectivo: fechaHoraVista(cierre), plazoAbierto: e.estado === 'publicada' && cierre.getTime() > ahora.getTime() };
+        return { ...x, cierreEfectivo: fechaHoraVista(cierre), plazoAbierto: e.estado === 'publicada' && !e.invalidadaEn && cierre.getTime() > ahora.getTime() };
       })
       .sort((a, b) => porApellidos(a.estudiante, b.estudiante));
     const resumen = { total: estudiantes.length, sin_rendir: 0, en_curso: 0, por_revisar: 0, sin_calificar: 0, calificada: 0, no_rendida: 0 };

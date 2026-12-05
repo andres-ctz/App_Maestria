@@ -183,7 +183,7 @@ export class PlazosEvaluacionService {
           nombre: nombreDe(m.estudiante),
           plazo: fechaHoraVista(cierre),
           extendido: cierre.getTime() > e.fechaCierre.getTime(),
-          abierto: disponibilidadParaEstudiante(e, concesionesDelSujeto(concesiones, { matriculaId: m.id }), ahora) === 'abierta',
+          abierto: e.invalidadaEn === null && disponibilidadParaEstudiante(e, concesionesDelSujeto(concesiones, { matriculaId: m.id }), ahora) === 'abierta',
           minutosAdicionales: minutos,
           duracionMinutos: e.duracionMinutos + minutos,
         };

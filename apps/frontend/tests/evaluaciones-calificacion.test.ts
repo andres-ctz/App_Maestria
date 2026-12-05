@@ -13,6 +13,7 @@ import {
   razonIntentoNoElegible,
   textoBloqueoPublicacion,
   textoNotaFinal,
+  tienePlazoExtendido,
   textoPuntosPregunta,
 } from "@/lib/evaluaciones/calificacion"
 import { etiquetaBloqueoPublicacion, leerPuntosManuales, type BloqueoPublicacion, type IntentoDeCalificacionApi } from "@/lib/evaluaciones/tipos"
@@ -127,5 +128,19 @@ describe("estudiantes y publicación", () => {
     for (const b of bloqueos) expect(textoBloqueoPublicacion(b)).toBe(etiquetaBloqueoPublicacion[b])
     expect(textoBloqueoPublicacion("intentos-en-curso")).toMatch(/intentos en curso/)
     expect(textoBloqueoPublicacion(null)).toBeNull()
+  })
+})
+
+describe("«Plazo abierto hasta…» solo con extensión individual (I3)", () => {
+  const general = { iso: "2026-12-10T15:00:00.000Z" }
+  it("con el cierre general vigente para todos no se muestra", () => {
+    expect(tienePlazoExtendido({ plazoAbierto: true, cierreEfectivo: { ...fecha, iso: general.iso } }, general)).toBe(false)
+  })
+  it("con un cierre efectivo posterior al general sí", () => {
+    expect(tienePlazoExtendido({ plazoAbierto: true, cierreEfectivo: { ...fecha, iso: "2026-12-12T15:00:00.000Z" } }, general)).toBe(true)
+  })
+  it("sin plazo abierto o sin cierre no se muestra", () => {
+    expect(tienePlazoExtendido({ plazoAbierto: false, cierreEfectivo: { ...fecha, iso: "2026-12-12T15:00:00.000Z" } }, general)).toBe(false)
+    expect(tienePlazoExtendido({ plazoAbierto: true, cierreEfectivo: null }, general)).toBe(false)
   })
 })

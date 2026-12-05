@@ -89,6 +89,7 @@ export function EvaluacionDetalle({
   errorEstadisticas,
   gestiona,
   baseIntento,
+  baseEvaluaciones,
   plazos = null,
   errorPlazos = null,
   modoPlazos,
@@ -102,6 +103,8 @@ export function EvaluacionDetalle({
   errorEstadisticas: string | null
   gestiona: boolean
   baseIntento: string
+  /** Ruta a la que se añade el id de una evaluación (enlaces a la invalidada o a su sustituta). */
+  baseEvaluaciones: string
   /** Plazos (fase D). Sin `modoPlazos` la sección no se muestra. */
   plazos?: PlazosDeEvaluacionApi | null
   errorPlazos?: string | null
@@ -113,9 +116,7 @@ export function EvaluacionDetalle({
   const d = dlg.d
   const puedePreguntas = puede && p.estructura
   const mostrarInvalidar = gestiona && p.invalidar && !e.invalidada
-  const puedeSustituir = gestiona && !!e.invalidada && !e.sustituidaPor
-  // Enlaces a la evaluación invalidada o a su sustituta: misma base de ruta que los intentos.
-  const baseEvaluacion = baseIntento.replace(/\/[^/]+\/intentos$/, "")
+  const puedeSustituir = gestiona && p.sustituir
   const sinElementos = e.preguntas.length === 0 && e.grupos.length === 0
   const abrirActualizar = (q: PreguntaDeGrupoApi, etiqueta: string) => dlg.abrir({ t: "actualizar", pregunta: { ...q, orden: 0, puntos: 0, obligatoria: false }, etiqueta })
 
@@ -133,7 +134,7 @@ export function EvaluacionDetalle({
             <EstadoCursoBadge estado={e.curso.estado} etiqueta={e.curso.estadoEtiqueta} />
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
-            <DisponibilidadBadge disponibilidad={e.disponibilidad} />
+            {!e.invalidada && <DisponibilidadBadge disponibilidad={e.disponibilidad} />}
             <ToneBadge tone="neutral">{etiquetaNavegacion[e.navegacion]}</ToneBadge>
             {e.invalidada && <ToneBadge tone="danger">Invalidada</ToneBadge>}
           </div>
@@ -206,7 +207,7 @@ export function EvaluacionDetalle({
             {e.sustituyeA && (
               <span className="break-words">
                 Sustituye a la evaluación invalidada{" "}
-                <Link href={`${baseEvaluacion}/${encodeURIComponent(e.sustituyeA.id)}`} className={claseEnlace}>
+                <Link href={`${baseEvaluaciones}/${encodeURIComponent(e.sustituyeA.id)}`} className={claseEnlace}>
                   {e.sustituyeA.titulo}
                 </Link>
                 .
@@ -215,7 +216,7 @@ export function EvaluacionDetalle({
             {e.sustituidaPor && (
               <span className="break-words">
                 Sustituida por{" "}
-                <Link href={`${baseEvaluacion}/${encodeURIComponent(e.sustituidaPor.id)}`} className={claseEnlace}>
+                <Link href={`${baseEvaluaciones}/${encodeURIComponent(e.sustituidaPor.id)}`} className={claseEnlace}>
                   {e.sustituidaPor.titulo}
                 </Link>
                 .
@@ -368,7 +369,7 @@ export function EvaluacionDetalle({
       </Card>
 
       <Dialog open={dlg.abierto} onOpenChange={(o) => !o && dlg.cerrar()}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl" finalFocus={dlg.enfocarFinal}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl" finalFocus={dlg.enfocarFinal} initialFocus={d?.t === "invalidar" ? () => document.getElementById(ID_TITULO_INVALIDAR) ?? true : undefined}>
           {d?.t === "editar" && <DialogoEvaluacion key={dlg.ultimo?.n} asignaturaId={e.asignatura.id} evaluacion={e} onCerrar={dlg.cerrar} />}
           {d?.t === "estado" && <DialogoEstadoEvaluacion key={dlg.ultimo?.n} accion={d.accion} evaluacion={e} onCerrar={dlg.cerrar} />}
           {d?.t === "preguntas" && <DialogoPreguntasEvaluacion key={dlg.ultimo?.n} evaluacion={e} onCerrar={dlg.cerrar} />}
@@ -516,14 +517,13 @@ function DialogoEstadoEvaluacion({ accion, evaluacion, onCerrar }: { accion: Acc
 }
 
 // ------------------------------------------------------------------ invalidar (D-250…D-252)
+/** El foco entra por el título (`initialFocus` del diálogo): quien invalida lee primero las consecuencias. */
+const ID_TITULO_INVALIDAR = "titulo-invalidar-evaluacion"
 function DialogoInvalidar({ evaluacion, onCerrar }: { evaluacion: EvaluacionTutorApi; onCerrar: (huboCambio?: boolean) => void }) {
   const id = useId().replace(/:/g, "")
   const [motivo, setMotivo] = useState("")
   const [intentado, setIntentado] = useState(false)
-  const titulo = useRef<HTMLHeadingElement>(null)
   const { error, pendiente, ejecutar } = useAccionEvaluacion(onCerrar)
-  // El foco entra por el título: quien invalida lee primero las consecuencias.
-  useEffect(() => titulo.current?.focus(), [])
   const problema = validarMotivoInvalidacion(motivo)
   const mostrar = intentado ? problema : null
   return (
@@ -537,7 +537,7 @@ function DialogoInvalidar({ evaluacion, onCerrar }: { evaluacion: EvaluacionTuto
       }}
     >
       <DialogHeader>
-        <DialogTitle ref={titulo} tabIndex={-1} className="outline-none">
+        <DialogTitle id={ID_TITULO_INVALIDAR} tabIndex={-1} className="outline-none">
           Invalidar la evaluación
         </DialogTitle>
         <DialogDescription id={`${id}-consecuencias`}>

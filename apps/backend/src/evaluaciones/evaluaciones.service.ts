@@ -110,6 +110,8 @@ export interface PermisosEvaluacionVista {
   actualizarVersiones: boolean;
   /** D-250: el tutor puede invalidar (curso En curso o Finalizado, visible, sin calificaciones publicadas, no invalidada). */
   invalidar: boolean;
+  /** D-253: crear la evaluación sustituta (invalidada, sin sustituta, curso que admite crear evaluaciones). */
+  sustituir: boolean;
 }
 
 export interface EvaluacionTutorVista extends EvaluacionResumenVista {
@@ -620,7 +622,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         notaAutomatica: true,
         pendienteRevision: true,
         estudiante: { select: { nombres: true, apellidos: true, correo: true } },
-        evaluacion: { select: { titulo: true, calificacionesPublicadasEn: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } } },
+        evaluacion: { select: { titulo: true, calificacionesPublicadasEn: true, invalidadaEn: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } } },
         preguntas: { orderBy: { ordenMostrado: 'asc' }, select: seleccionPreguntaRevision },
       },
     });
@@ -635,7 +637,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       evaluacionId: i.evaluacionId,
       evaluacionTitulo: i.evaluacion.titulo,
       calificacionesPublicadas: i.evaluacion.calificacionesPublicadasEn !== null,
-      permisos: { revisar: quien.tipo === 'tutor' && gestion && i.estado === 'finalizado' },
+      permisos: { revisar: quien.tipo === 'tutor' && gestion && i.estado === 'finalizado' && !i.evaluacion.invalidadaEn },
       calificacion: calificacion ? { id: calificacion.id, intentoNumero: calificacion.intento?.numero ?? null, nota: num(calificacion.nota), noRendida: calificacion.noRendida } : null,
       preguntas,
     };
@@ -1164,6 +1166,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         borrar: gestion && f.estado === 'borrador' && f.cambios.length === 0 && totalIntentos === 0,
         actualizarVersiones: gestion && totalIntentos === 0,
         invalidar: !consulta && !invalidada && gestionCalificaciones(conv.estado) === 'gestion' && visibleParaEstudiante(f, ahora) && f.calificacionesPublicadasEn === null,
+        sustituir: !consulta && invalidada && f.sustituidaPor === null && gestionEvaluaciones(conv.estado) === 'gestion',
       },
       avisos,
       totalIntentos,
