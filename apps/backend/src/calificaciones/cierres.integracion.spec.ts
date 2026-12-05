@@ -19,8 +19,9 @@ import { CalificacionesService } from '../actividades/calificaciones.service.js'
 import { CalificacionesEvaluacionService } from '../evaluaciones/calificaciones.service.js';
 import { EvaluacionesService } from '../evaluaciones/evaluaciones.service.js';
 import { PlazosEvaluacionService } from '../evaluaciones/plazos-evaluacion.service.js';
-import { AdminCierresCalificacionController, TutorCierresCalificacionController } from './cierres.controller.js';
+import { AdminCierresCalificacionController, MisCalificacionesController, TutorCierresCalificacionController } from './cierres.controller.js';
 import { CierresCalificacionService } from './cierres.service.js';
+import { MisCalificacionesService } from './mis-calificaciones.service.js';
 import { PlanesCalificacionService, type Quien } from './planes.service.js';
 import { PlantillasCalificacionService } from './plantillas.service.js';
 
@@ -39,6 +40,7 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
   let planes: PlanesCalificacionService;
   let servicio: CalculoCalificacionesService;
   let cierres: CierresCalificacionService;
+  let mis: MisCalificacionesService;
   let califActividades: CalificacionesService;
   let evaluacionesSrv: EvaluacionesService;
   let califEvaluaciones: CalificacionesEvaluacionService;
@@ -209,6 +211,7 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
     planes = new PlanesCalificacionService(prisma, auditoria);
     servicio = new CalculoCalificacionesService(prisma);
     cierres = new CierresCalificacionService(prisma, auditoria, servicio);
+    mis = new MisCalificacionesService(prisma);
     califActividades = new CalificacionesService(prisma, auditoria, archivos);
     evaluacionesSrv = new EvaluacionesService(prisma, auditoria);
     califEvaluaciones = new CalificacionesEvaluacionService(prisma, auditoria, archivos, evaluacionesSrv);
@@ -459,7 +462,6 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
       await expect(
         prisma.$executeRaw`INSERT INTO cierres_calificacion (id, asignatura_id, numero, estado, cerrado_por_id, nota_minima, foto) VALUES (${`x${sufijo}`}, ${e.asignaturaId}, 2, 'cerrado', ${admin.id}, 70, '{}'::jsonb)`,
       ).rejects.toThrow();
-      // la publicación aún no tiene servicio (fase E): se fuerza por SQL
       await prisma.$executeRaw`UPDATE cierres_calificacion SET estado = 'publicado', publicado_en = now(), publicado_por_id = ${admin.id} WHERE id = ${v.id}`;
       await expect(prisma.$executeRaw`UPDATE cierres_calificacion SET estado = 'cerrado', publicado_en = NULL, publicado_por_id = NULL WHERE id = ${v.id}`).rejects.toThrow();
       await expect(prisma.$executeRaw`UPDATE cierres_calificacion SET numero = 9 WHERE id = ${v.id}`).rejects.toThrow();
@@ -468,6 +470,100 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
       // un cierre publicado también congela
       expect(await codigo(planes.retirarPonderacion(e.tutor, (await planes.ver(tutor(e), e.asignaturaId)).plan!.categorias[0]!.ponderaciones[0]!.id, 'Motivo de prueba'))).toBe('asignatura-cerrada');
       expect((await cierres.historial({ tipo: 'admin' }, e.asignaturaId)).cierres[0]).toMatchObject({ estado: 'publicado', permisos: { reabrir: false } });
+    });
+  });
+
+  describe('publicación y vista del estudiante (§12.6, §12.7, §8.3)', () => {
+    // Los estudiantes de prueba se reutilizan entre escenarios: se aísla el curso de la matrícula.
+    const delCurso = async (usuarioId: string, matriculaId: string) => {
+      const todos = (await mis.listar(usuarioId)).cursos.filter((c) => c.matriculaId === matriculaId);
+      return todos;
+    };
+    const cursoDe = async (asignaturaId: string) => (await prisma.asignatura.findUniqueOrThrow({ where: { id: asignaturaId }, select: { cursoId: true } })).cursoId;
+
+    it('publica un cierre cerrado con auditoría; luego no se reabre, no se publica dos veces y el cierre sigue congelando (D-166)', async () => {
+      const { e } = await listaParaCerrar();
+      const v = await cierres.cerrar(admin, e.asignaturaId);
+      const p = await cierres.publicar(admin, v.id);
+      expect(p).toMatchObject({ estado: 'publicado', vigente: true, permisos: { reabrir: false } });
+      expect(p.publicadoEn).toBeInstanceOf(Date);
+      expect(p.publicadoPor?.id).toBe(admin.id);
+      const auditada = await prisma.auditoria.findFirst({ where: { accion: 'calificaciones.publicadas', recursoId: v.id } });
+      expect(auditada?.valorNuevo).toMatchObject({ asignaturaId: e.asignaturaId, asignatura: 'Redacción', numero: 1, estudiantes: 2 });
+      expect(await codigo(cierres.reabrir(admin, v.id, 'Intento de reapertura'))).toBe('cierre-publicado');
+      expect(await codigo(cierres.publicar(admin, v.id))).toBe('ya-publicado');
+      await expect(cierres.publicar(admin, 'no-existe')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(prisma.$executeRaw`UPDATE cierres_calificacion SET estado = 'reabierto', reabierto_en = now(), reabierto_por_id = ${admin.id}, motivo_reapertura = 'Motivo SQL' WHERE id = ${v.id}`).rejects.toThrow();
+      expect(await codigo(cierres.cerrar(admin, e.asignaturaId))).toBe('ya-cerrada');
+      const ponderacionId = (await planes.ver(tutor(e), e.asignaturaId)).plan!.categorias[0]!.ponderaciones[0]!.id;
+      expect(await codigo(planes.retirarPonderacion(e.tutor, ponderacionId, 'Motivo de prueba'))).toBe('asignatura-cerrada');
+      expect((await cierres.historial(tutor(e), e.asignaturaId)).cierres[0]).toMatchObject({ estado: 'publicado' });
+    });
+
+    it('un cierre reabierto no se publica (cierre-no-vigente)', async () => {
+      const { e } = await listaParaCerrar();
+      const v = await cierres.cerrar(admin, e.asignaturaId);
+      await cierres.reabrir(admin, v.id, 'Revisión por reclamo');
+      expect(await codigo(cierres.publicar(admin, v.id))).toBe('cierre-no-vigente');
+      expect(await prisma.cierreCalificacion.findUniqueOrThrow({ where: { id: v.id } })).toMatchObject({ estado: 'reabierto', publicadoEn: null });
+    });
+
+    it('publicar en lote por curso informa el resultado por asignatura', async () => {
+      const { e } = await listaParaCerrar();
+      const cursoId = await cursoDe(e.asignaturaId);
+      const sinCierre = await prisma.asignatura.create({ data: { cursoId, nombre: 'Sin cierre', orden: 5 }, select: { id: true } });
+      await cierres.cerrar(admin, e.asignaturaId);
+      const lote = await cierres.publicarCurso(admin, cursoId);
+      expect(lote).toMatchObject({ cursoId, publicadas: 1, noPublicadas: 1 });
+      const porId = new Map(lote.resultados.map((r) => [r.asignaturaId, r]));
+      expect(porId.get(e.asignaturaId)).toMatchObject({ estado: 'publicado', cierre: { numero: 1 } });
+      expect(porId.get(sinCierre.id)).toMatchObject({ estado: 'no-publicado', error: 'cierre-no-vigente' });
+      expect((await cierres.publicarCurso(admin, cursoId)).resultados.find((r) => r.asignaturaId === e.asignaturaId)).toMatchObject({ estado: 'no-publicado', error: 'ya-publicado' });
+      await expect(cierres.publicarCurso(admin, 'no-existe')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('el estudiante ve solo lo publicado y solo lo suyo; lo solo cerrado queda «Pendiente de publicación»', async () => {
+      const { e } = await listaParaCerrar();
+      const cursoId = await cursoDe(e.asignaturaId);
+      const [a, b] = e.estudiantes;
+      const v = await cierres.cerrar(admin, e.asignaturaId);
+      // solo cerrado: no aparece como resultado
+      let vista = { cursos: await delCurso(a!.estudianteId, a!.matriculaId) };
+      expect(vista.cursos).toHaveLength(1);
+      expect(vista.cursos[0]).toMatchObject({ matriculaId: a!.matriculaId, promedioCurso: null, motivo: 'pendiente-definicion-institucional', asignaturas: [], pendientes: [{ asignaturaId: e.asignaturaId, estado: 'Pendiente de publicación' }] });
+      await cierres.publicar(admin, v.id);
+      vista = { cursos: await delCurso(a!.estudianteId, a!.matriculaId) };
+      const mia = vista.cursos[0]!.asignaturas[0]!;
+      expect(mia).toMatchObject({ asignatura: 'Redacción', cierre: { numero: 1 }, notaFinal: '84.40', aprobado: true, notaMinima: '70.00' });
+      expect(mia.detalle.map((d) => [d.tipo, d.categoria, d.puntos, d.nota, d.aporte])).toEqual([['actividad', 'Tareas', '60.00', '80.50', '48.3000'], ['evaluacion', 'Examen', '40.00', '90.25', '36.1000']]);
+      expect(vista.cursos[0]!.pendientes).toEqual([]);
+      const otra = (await delCurso(b!.estudianteId, b!.matriculaId))[0]!.asignaturas[0]!;
+      expect(otra).toMatchObject({ notaFinal: '64.00', aprobado: false });
+      expect(JSON.stringify(vista)).not.toContain('64.00');
+      expect(JSON.stringify(vista)).not.toContain(b!.matriculaId);
+      expect(cursoId).toBeTruthy();
+    });
+
+    it('no muestra versiones reabiertas: tras reabrir, el estudiante vuelve a «Pendiente de publicación»', async () => {
+      const { e } = await listaParaCerrar();
+      const v = await cierres.cerrar(admin, e.asignaturaId);
+      await cierres.reabrir(admin, v.id, 'Revisión por reclamo');
+      const [curso] = await delCurso(e.estudiantes[0]!.estudianteId, e.estudiantes[0]!.matriculaId);
+      expect(curso!.asignaturas).toEqual([]);
+      expect(curso!.pendientes).toHaveLength(1);
+    });
+
+    it('con la matrícula finalizada lo ve en solo lectura (§8.3); con la retirada no ve nada (D-268)', async () => {
+      const { e } = await listaParaCerrar();
+      const [a, b] = e.estudiantes;
+      await cierres.publicar(admin, (await cierres.cerrar(admin, e.asignaturaId)).id);
+      await prisma.convocatoria.update({ where: { id: e.convocatoriaId }, data: { estado: 'cerrada', cerradaEn: new Date() } });
+      await prisma.matricula.update({ where: { id: a!.matriculaId }, data: { estado: 'finalizada', finalizadaEn: new Date() } });
+      const fin = await delCurso(a!.estudianteId, a!.matriculaId);
+      expect(fin[0]).toMatchObject({ soloLectura: true, estado: 'finalizado' });
+      expect(fin[0]!.asignaturas[0]).toMatchObject({ notaFinal: '84.40' });
+      await prisma.matricula.update({ where: { id: b!.matriculaId }, data: { estado: 'retirada', motivoRetiro: 'Retiro de prueba', retiradaEn: new Date(), retiradaPorId: admin.id } });
+      expect(await delCurso(b!.estudianteId, b!.matriculaId)).toEqual([]);
     });
   });
 
@@ -491,9 +587,14 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
         switchToHttp: () => ({ getRequest: () => ({ usuario: { roles: [rol] } }) }),
       }) as unknown as ExecutionContext;
 
-    it.each(['cerrar', 'cerrarCurso', 'reabrir', 'historial'] as const)('el coordinador, el tutor y el postulante reciben 403 en %s del administrador', (metodo) => {
+    it.each(['cerrar', 'cerrarCurso', 'reabrir', 'publicar', 'publicarCurso', 'historial'] as const)('el coordinador, el tutor y el postulante reciben 403 en %s del administrador', (metodo) => {
       for (const rol of ['coordinador', 'tutor', 'postulante']) expect(() => guard.canActivate(contexto(AdminCierresCalificacionController, rol, metodo))).toThrow(ForbiddenException);
       expect(guard.canActivate(contexto(AdminCierresCalificacionController, 'administrador', metodo))).toBe(true);
+    });
+
+    it('las calificaciones del estudiante solo las abre el postulante', () => {
+      for (const rol of ['coordinador', 'administrador', 'tutor']) expect(() => guard.canActivate(contexto(MisCalificacionesController, rol, 'listar'))).toThrow(ForbiddenException);
+      expect(guard.canActivate(contexto(MisCalificacionesController, 'postulante', 'listar'))).toBe(true);
     });
 
     it('el historial del tutor: el coordinador, el administrador y el postulante reciben 403', () => {

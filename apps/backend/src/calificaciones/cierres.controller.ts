@@ -4,6 +4,7 @@ import { RequiereRoles, RolesGuard } from '../auth/roles.guard.js';
 import { SesionGuard } from '../auth/sesion.guard.js';
 import { CierresCalificacionService } from './cierres.service.js';
 import { ReabrirCierreDto } from './dto.js';
+import { MisCalificacionesService } from './mis-calificaciones.service.js';
 import type { Actor } from './plantillas.service.js';
 
 function actor(s: SolicitudAutenticada): Actor {
@@ -34,6 +35,18 @@ export class AdminCierresCalificacionController {
     return this.cierres.reabrir(actor(s), id, dto.motivo);
   }
 
+  @Post('cierres/:id/publicar')
+  @HttpCode(200)
+  async publicar(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
+    return this.cierres.publicar(actor(s), id);
+  }
+
+  @Post('cursos/:cursoId/publicaciones')
+  @HttpCode(200)
+  async publicarCurso(@Req() s: SolicitudAutenticada, @Param('cursoId') cursoId: string) {
+    return this.cierres.publicarCurso(actor(s), cursoId);
+  }
+
   @Get('asignaturas/:asignaturaId/cierres')
   async historial(@Param('asignaturaId') asignaturaId: string) {
     return this.cierres.historial({ tipo: 'admin' }, asignaturaId);
@@ -50,5 +63,18 @@ export class TutorCierresCalificacionController {
   @Get(':asignaturaId/cierres')
   async historial(@Req() s: SolicitudAutenticada, @Param('asignaturaId') asignaturaId: string) {
     return this.cierres.historial({ tipo: 'tutor', usuarioId: s.usuario.id }, asignaturaId);
+  }
+}
+
+/** «Mi curso»: el estudiante ve solo los cierres publicados y solo su propio resultado (§12.6, §12.7, §8.3). La matrícula sale de la sesión. */
+@Controller('mi-curso/calificaciones')
+@UseGuards(SesionGuard, RolesGuard)
+@RequiereRoles('postulante')
+export class MisCalificacionesController {
+  constructor(private readonly mis: MisCalificacionesService) {}
+
+  @Get()
+  async listar(@Req() s: SolicitudAutenticada) {
+    return this.mis.listar(s.usuario.id);
   }
 }

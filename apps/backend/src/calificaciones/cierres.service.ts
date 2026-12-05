@@ -163,6 +163,69 @@ export class CierresCalificacionService {
     }, OPCIONES_TX);
   }
 
+  // ------------------------------------------------------------------ publicar (§12.6)
+
+  /** §12.6, D-006: publica el cierre vigente «cerrado» de la asignatura. Definitivo: un cierre publicado no se reabre ni se retira. */
+  async publicar(actor: Actor, cierreId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const previo = await tx.cierreCalificacion.findUnique({ where: { id: cierreId }, select: { asignaturaId: true } });
+      if (!previo) throw noEncontrado('El cierre no existe.');
+      return this.publicarEn(tx, actor, cierreId, previo.asignaturaId);
+    }, OPCIONES_TX);
+  }
+
+  /** Publica el cierre vigente de la asignatura (lote por curso): 409 `cierre-no-vigente` si no hay cierre cerrado. */
+  private async publicarVigente(actor: Actor, asignaturaId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const vigente = await tx.cierreCalificacion.findFirst({ where: { asignaturaId, estado: { in: [...ESTADOS_VIGENTES] } }, select: { id: true } });
+      if (!vigente) throw conflicto('cierre-no-vigente', 'La asignatura no tiene un cierre vigente que publicar.');
+      return this.publicarEn(tx, actor, vigente.id, asignaturaId);
+    }, OPCIONES_TX);
+  }
+
+  private async publicarEn(tx: Tx, actor: Actor, cierreId: string, asignaturaId: string) {
+    await bloquear(tx, asignaturaId);
+    await tx.$queryRaw`SELECT id FROM cierres_calificacion WHERE id = ${cierreId} FOR UPDATE`;
+    const c = await tx.cierreCalificacion.findUniqueOrThrow({ where: { id: cierreId }, select: { estado: true, numero: true, asignatura: { select: { nombre: true } }, _count: { select: { resultados: true } } } });
+    if (c.estado === 'publicado') throw conflicto('ya-publicado', 'Ese cierre ya está publicado.');
+    if (c.estado !== 'cerrado') throw conflicto('cierre-no-vigente', 'Ese cierre fue reabierto: ya no es el vigente y no se publica.');
+    await tx.cierreCalificacion.update({ where: { id: cierreId }, data: { estado: 'publicado', publicadoPorId: actor.id, publicadoEn: new Date() } });
+    await this.auditoria.registrar(
+      {
+        actorId: actor.id,
+        accion: 'calificaciones.publicadas',
+        recurso: 'cierre_calificacion',
+        recursoId: cierreId,
+        valorAnterior: { estado: 'cerrado' },
+        valorNuevo: { estado: 'publicado', asignaturaId, asignatura: c.asignatura.nombre, numero: c.numero, estudiantes: c._count.resultados },
+        direccionIp: actor.direccionIp,
+      },
+      tx,
+    );
+    return vistaCierre(await tx.cierreCalificacion.findUniqueOrThrow({ where: { id: cierreId }, include: INCLUIR_CIERRE }));
+  }
+
+  /** Publica en lote las asignaturas cerradas del curso, cada una en su transacción; informa el resultado por asignatura. */
+  async publicarCurso(actor: Actor, cursoId: string) {
+    const curso = await this.prisma.curso.findUnique({ where: { id: cursoId }, select: { id: true, nombre: true, asignaturas: { orderBy: [{ orden: 'asc' }, { nombre: 'asc' }], select: { id: true, nombre: true } } } });
+    if (!curso) throw noEncontrado('El curso no existe.');
+    const resultados: Array<{ asignaturaId: string; asignatura: string } & (
+      | { estado: 'publicado'; cierre: { id: string; numero: number } }
+      | { estado: 'no-publicado'; error: string; mensaje: string }
+    )> = [];
+    for (const a of curso.asignaturas) {
+      try {
+        const cierre = await this.publicarVigente(actor, a.id);
+        resultados.push({ asignaturaId: a.id, asignatura: a.nombre, estado: 'publicado', cierre: { id: cierre.id, numero: cierre.numero } });
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error;
+        const cuerpo = error.getResponse() as { error?: string; mensaje?: string };
+        resultados.push({ asignaturaId: a.id, asignatura: a.nombre, estado: 'no-publicado', error: cuerpo.error ?? 'error', mensaje: cuerpo.mensaje ?? error.message });
+      }
+    }
+    return { cursoId: curso.id, curso: curso.nombre, publicadas: resultados.filter((r) => r.estado === 'publicado').length, noPublicadas: resultados.filter((r) => r.estado === 'no-publicado').length, resultados };
+  }
+
   // ------------------------------------------------------------------ historial (§12.7)
 
   /** Todas las versiones con sus resultados, de la más reciente a la primera. El tutor solo ve asignaturas de su alcance (404 si no). */
