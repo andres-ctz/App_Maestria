@@ -74,3 +74,114 @@ export function puntosValidos(puntos: Prisma.Decimal | string | number): boolean
   const p = new Prisma.Decimal(puntos);
   return p.gt(0) && p.lte(100) && p.decimalPlaces() <= 2;
 }
+
+// ================================================================================ cálculo provisional (§12.3, §12.4, §12.9; D-268…D-271, P1)
+
+/** D-271: la nota de la asignatura se redondea a 2 decimales, mitad hacia arriba. */
+export function redondearNota(nota: Prisma.Decimal): Prisma.Decimal {
+  return nota.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+/** La nota de un integrante en una actividad: su ajuste individual si lo tiene (D-167), si no la resultante (misma regla que `notaDeIntegrante`). */
+export function notaDeActividad(nota: Prisma.Decimal | string | number, notaAjustada: Prisma.Decimal | string | number | null): Prisma.Decimal {
+  return new Prisma.Decimal(notaAjustada ?? nota);
+}
+
+/** La nota de un estudiante en una evaluación: la del intento que cuenta; «No rendida» vale 0. */
+export function notaDeEvaluacion(c: { noRendida: boolean; nota: Prisma.Decimal | string | number }): Prisma.Decimal {
+  return c.noRendida ? new Prisma.Decimal(0) : new Prisma.Decimal(c.nota);
+}
+
+/** Aporte de un elemento a la nota de la asignatura: nota × puntos / 100 (exacto, sin redondear). */
+export function aporteDe(nota: Prisma.Decimal, puntos: Prisma.Decimal | string | number): Prisma.Decimal {
+  return nota.times(new Prisma.Decimal(puntos)).dividedBy(100);
+}
+
+export type MotivoSinNota = 'plan-incompleto' | 'pendientes';
+
+/**
+ * Nota de la asignatura: Σ aportes redondeada. Solo con el plan completo (si no, nula: `plan-incompleto`) y con todos los aportes conocidos
+ * (un aporte nulo es un elemento pendiente, no un 0: `pendientes`).
+ */
+export function notaDeAsignatura(x: { planCompleto: boolean; aportes: Array<Prisma.Decimal | null> }): { nota: Prisma.Decimal | null; motivo: MotivoSinNota | null } {
+  if (!x.planCompleto) return { nota: null, motivo: 'plan-incompleto' };
+  const conocidos = x.aportes.filter((a): a is Prisma.Decimal => a !== null);
+  if (conocidos.length !== x.aportes.length) return { nota: null, motivo: 'pendientes' };
+  return { nota: redondearNota(sumarPuntos(conocidos)), motivo: null };
+}
+
+/** Aprobado: la nota (ya redondeada) es al menos la mínima (P3: `notaMinimaPara`). */
+export function esAprobada(nota: Prisma.Decimal, notaMinima: number): boolean {
+  return nota.gte(notaMinima);
+}
+
+/** P1: la redistribución de los puntos liberados no está decidida; la interfaz queda lista y solo existe `ninguna`. */
+export interface EstrategiaRedistribucion {
+  readonly codigo: 'ninguna';
+  /** Puntos liberados que siguen sin reasignar tras aplicar la estrategia. */
+  puntosSinReasignar(liberadosPendientes: Prisma.Decimal): Prisma.Decimal;
+}
+
+export const SIN_REDISTRIBUCION: EstrategiaRedistribucion = { codigo: 'ninguna', puntosSinReasignar: (liberados) => liberados };
+
+export type CodigoPrecondicion = 'curso-no-admite' | 'plan-incompleto' | 'puntos-liberados' | 'elementos-sin-publicar' | 'por-revisar' | 'plazos-pendientes';
+
+export interface ElementoRef {
+  tipo: 'actividad' | 'evaluacion';
+  id: string;
+  titulo: string;
+}
+
+export interface MotivoPrecondicion {
+  codigo: CodigoPrecondicion;
+  texto: string;
+  /** Cuántos elementos, revisiones o solicitudes afecta (nulo si no aplica). */
+  cantidad: number | null;
+  elementos: ElementoRef[];
+}
+
+export interface DatosPrecondiciones {
+  /** D-269: solo En curso o Finalizado admiten el cierre. */
+  cursoAdmite: boolean;
+  etiquetaCurso: string;
+  planCompleto: boolean;
+  liberadosPendientes: Prisma.Decimal;
+  estrategia?: EstrategiaRedistribucion;
+  sinPublicar: ElementoRef[];
+  /** Elementos de la asignatura con algo en la bandeja «Por revisar» y cuántas revisiones. */
+  porRevisar: Array<{ elemento: ElementoRef; cantidad: number }>;
+  /** Elementos ponderados con solicitudes de plazo pendientes o cierres efectivos futuros. */
+  plazosPendientes: Array<{ elemento: ElementoRef; cantidad: number }>;
+}
+
+/** §12.4: lista de motivos que impiden cerrar, en orden estable. `puedeCerrar` es que no haya ninguno. */
+export function precondicionesDeCierre(x: DatosPrecondiciones): { puedeCerrar: boolean; motivos: MotivoPrecondicion[] } {
+  const motivos: MotivoPrecondicion[] = [];
+  if (!x.cursoAdmite) {
+    motivos.push({ codigo: 'curso-no-admite', texto: `Con el curso en estado «${x.etiquetaCurso}» no se pueden cerrar las calificaciones: solo En curso o Finalizado.`, cantidad: null, elementos: [] });
+  }
+  if (!x.planCompleto) {
+    motivos.push({ codigo: 'plan-incompleto', texto: 'El plan de calificación no está completo: cada categoría debe usar todos sus puntos.', cantidad: null, elementos: [] });
+  }
+  const sinReasignar = (x.estrategia ?? SIN_REDISTRIBUCION).puntosSinReasignar(x.liberadosPendientes);
+  if (sinReasignar.gt(0)) {
+    motivos.push({
+      codigo: 'puntos-liberados',
+      texto: `Hay ${sinReasignar.toFixed(2)} puntos liberados sin reasignar; la redistribución automática está pendiente de definición institucional (§23).`,
+      cantidad: null,
+      elementos: [],
+    });
+  }
+  if (x.sinPublicar.length) {
+    motivos.push({ codigo: 'elementos-sin-publicar', texto: `${x.sinPublicar.length} elemento(s) ponderado(s) con calificaciones sin publicar.`, cantidad: x.sinPublicar.length, elementos: x.sinPublicar });
+  }
+  if (x.porRevisar.length) {
+    const total = x.porRevisar.reduce((s, r) => s + r.cantidad, 0);
+    motivos.push({ codigo: 'por-revisar', texto: `${total} elemento(s) por revisar en la bandeja «Por revisar».`, cantidad: total, elementos: x.porRevisar.map((r) => r.elemento) });
+  }
+  if (x.plazosPendientes.length) {
+    const total = x.plazosPendientes.reduce((s, r) => s + r.cantidad, 0);
+    motivos.push({ codigo: 'plazos-pendientes', texto: `${total} solicitud(es) de plazo pendiente(s) o plazo(s) todavía abierto(s) en elementos ponderados.`, cantidad: total, elementos: x.plazosPendientes.map((r) => r.elemento) });
+  }
+  return { puedeCerrar: motivos.length === 0, motivos };
+}

@@ -3,7 +3,24 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { NOTA_MINIMA_APROBACION, notaMinimaPara } from '../comun/calificacion.js';
 import { PlantillaCalificacionDto } from './dto.js';
-import { comprobarAsignacion, nombresRepetidos, planCompleto, puntosValidos, resumirCategoria, sumaEs100, sumarPuntos } from './reglas.js';
+import { Prisma } from '../generated/prisma/client.js';
+import {
+  aporteDe,
+  comprobarAsignacion,
+  esAprobada,
+  nombresRepetidos,
+  notaDeActividad,
+  notaDeAsignatura,
+  notaDeEvaluacion,
+  planCompleto,
+  precondicionesDeCierre,
+  puntosValidos,
+  redondearNota,
+  resumirCategoria,
+  SIN_REDISTRIBUCION,
+  sumaEs100,
+  sumarPuntos,
+} from './reglas.js';
 
 describe('suma de puntos de una plantilla (§12.1)', () => {
   it('suma con decimales exactos', () => {
@@ -112,5 +129,74 @@ describe('puntos por categoría del plan (§12.2, D-265, P1)', () => {
     expect(puntosValidos('-1')).toBe(false);
     expect(puntosValidos('100.01')).toBe(false);
     expect(puntosValidos('1.234')).toBe(false);
+  });
+});
+
+describe('cálculo provisional de la nota de la asignatura (§12.9, D-271)', () => {
+  const D = (v: string | number) => new Prisma.Decimal(v);
+
+  it('el aporte es nota × puntos / 100 y la suma es exacta con decimales', () => {
+    expect(aporteDe(D('83.33'), D('6.67')).toFixed(6)).toBe('5.558111');
+    const aportes = [aporteDe(D(100), D('6.67')), aporteDe(D(100), D('6.67')), aporteDe(D(100), D('6.66'))];
+    expect(sumarPuntos(aportes).toFixed(2)).toBe('20.00');
+  });
+
+  it('suma los aportes y redondea a 2 decimales con la mitad hacia arriba', () => {
+    // 70.05 × 50 / 100 + 70.00 × 50 / 100 = 70.025 → 70.03
+    const r = notaDeAsignatura({ planCompleto: true, aportes: [aporteDe(D('70.05'), 50), aporteDe(D('70.00'), 50)] });
+    expect(r.nota!.toFixed(2)).toBe('70.03');
+    expect(redondearNota(D('84.395')).toFixed(2)).toBe('84.40');
+    expect(redondearNota(D('84.394999')).toFixed(2)).toBe('84.39');
+  });
+
+  it('69,99 no aprueba y 70,00 sí (la nota mínima sale de notaMinimaPara)', () => {
+    expect(esAprobada(D('69.99'), notaMinimaPara('a'))).toBe(false);
+    expect(esAprobada(D('70.00'), notaMinimaPara('a'))).toBe(true);
+  });
+
+  it('con el plan incompleto la nota es nula con su motivo', () => {
+    expect(notaDeAsignatura({ planCompleto: false, aportes: [D(50), D(50)] })).toEqual({ nota: null, motivo: 'plan-incompleto' });
+  });
+
+  it('un elemento pendiente no cuenta como 0: la nota es nula', () => {
+    expect(notaDeAsignatura({ planCompleto: true, aportes: [D(60), null] })).toEqual({ nota: null, motivo: 'pendientes' });
+  });
+
+  it('«No rendida» vale 0; si no, la nota del intento que cuenta', () => {
+    expect(notaDeEvaluacion({ noRendida: true, nota: D('55') }).toFixed(2)).toBe('0.00');
+    expect(notaDeEvaluacion({ noRendida: false, nota: '88.50' }).toFixed(2)).toBe('88.50');
+  });
+
+  it('en una actividad cuenta el ajuste individual si lo hay (D-167)', () => {
+    expect(notaDeActividad('80.00', '90.50').toFixed(2)).toBe('90.50');
+    expect(notaDeActividad('80.00', null).toFixed(2)).toBe('80.00');
+  });
+
+  it('sin redistribución (P1) los puntos liberados siguen sin reasignar', () => {
+    expect(SIN_REDISTRIBUCION.puntosSinReasignar(D('10')).toFixed(2)).toBe('10.00');
+  });
+});
+
+describe('precondiciones de cierre (§12.4)', () => {
+  const limpio = { cursoAdmite: true, etiquetaCurso: 'En curso', planCompleto: true, liberadosPendientes: new Prisma.Decimal(0), sinPublicar: [], porRevisar: [], plazosPendientes: [] };
+  const el = { tipo: 'actividad' as const, id: 'a', titulo: 'Tarea' };
+
+  it('sin motivos se puede cerrar', () => {
+    expect(precondicionesDeCierre(limpio)).toEqual({ puedeCerrar: true, motivos: [] });
+  });
+
+  it('informa cada motivo con su código, en orden', () => {
+    const r = precondicionesDeCierre({
+      cursoAdmite: false,
+      etiquetaCurso: 'Suspendido',
+      planCompleto: false,
+      liberadosPendientes: new Prisma.Decimal(10),
+      sinPublicar: [el],
+      porRevisar: [{ elemento: el, cantidad: 2 }],
+      plazosPendientes: [{ elemento: el, cantidad: 1 }],
+    });
+    expect(r.puedeCerrar).toBe(false);
+    expect(r.motivos.map((m) => m.codigo)).toEqual(['curso-no-admite', 'plan-incompleto', 'puntos-liberados', 'elementos-sin-publicar', 'por-revisar', 'plazos-pendientes']);
+    expect(r.motivos.find((m) => m.codigo === 'por-revisar')!.cantidad).toBe(2);
   });
 });
