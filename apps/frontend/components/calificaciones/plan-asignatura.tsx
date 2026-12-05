@@ -95,7 +95,7 @@ export function PlanAsignatura({
           <AlertDescription>No se pudo comprobar si las calificaciones de la asignatura están cerradas, así que no se puede ponderar ni cambiar la plantilla. Recarga la página para intentarlo de nuevo.</AlertDescription>
         </Alert>
       )}
-      {!permisos.ponderar && !congelada && !sinEstadoDeCierre && (
+      {!permisos.ponderar && !(modo === "tutor" && permisos.cambiarPlantilla) && !congelada && !sinEstadoDeCierre && (
         <Alert>
           <Info />
           <AlertDescription>

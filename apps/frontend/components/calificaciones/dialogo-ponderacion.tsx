@@ -31,7 +31,7 @@ export function DialogoPonderacion({ asignaturaId, categorias, estado, onClose }
   const elemento = editar ? estado.ponderacion.elemento : estado.elemento
   const propia = editar ? estado.ponderacion : null
   const propuesta = !editar ? estado.elemento.propuesta : null // D-266: precarga de la sustituta
-  const [categoriaId, setCategoriaId] = useState(propia?.categoriaPlanId ?? propuesta?.categoriaPlanId ?? categorias[0]?.id ?? "")
+  const [categoriaId, setCategoriaId] = useState(propia?.categoriaPlanId ?? propuesta?.categoriaPlanId ?? (categorias.find((c) => Number(c.disponibles) > 0) ?? categorias[0])?.id ?? "")
   const [puntos, setPuntos] = useState(propia ? textoPuntosApi(propia.puntos) : propuesta ? textoPuntosApi(propuesta.puntos) : "")
   const [motivo, setMotivo] = useState("")
   const [intentado, setIntentado] = useState(false)
