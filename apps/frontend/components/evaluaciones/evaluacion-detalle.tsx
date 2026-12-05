@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowDown, ArrowUp, Ban, History, Info, Loader2, Pencil, Plus, RefreshCw, Send, Trash2, Undo2 } from "lucide-react"
+import { ArrowDown, ArrowUp, Ban, History, Info, Loader2, Pencil, Plus, RefreshCw, Send, Shuffle, Trash2, Undo2 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -18,7 +18,10 @@ import { DisponibilidadBadge, TextoLargo, useDialogos } from "@/components/activ
 import { Casilla, ErrorFormulario, EstadoIntentoBadge, TipoBadge, claseEnlace, useAccionEvaluacion } from "@/components/evaluaciones/comunes"
 import { SeccionCalificaciones } from "@/components/evaluaciones/calificacion-evaluacion"
 import { DialogoEvaluacion } from "@/components/evaluaciones/formulario-evaluacion"
+import { SeccionEstadisticas } from "@/components/evaluaciones/estadisticas-evaluacion"
+import { FormularioGrupo, GrupoDetalle } from "@/components/evaluaciones/grupo-al-azar"
 import { actualizarVersionAction, cambiarEstadoEvaluacionAction, cargarBancoAction, definirPreguntasAction } from "@/lib/evaluaciones/actions"
+import { aTextoPuntos, elementosDeFilas, elementosPorOrden, idsDeFila, nuevoUid, textoSalen, filasIniciales, type FilaEditable } from "@/lib/evaluaciones/grupos"
 import {
   MAX_PREGUNTAS_EVALUACION,
   etiquetaMomento,
@@ -30,17 +33,20 @@ import {
   textoDuracion,
   textoNota,
   textoPuntos,
-  validarPreguntasEvaluacion,
+  validarElementosEvaluacion,
   type AccionEvaluacion,
   type CalificacionesDeEvaluacionApi,
+  type EstadisticasEvaluacionApi,
   type EvaluacionTutorApi,
+  type PreguntaDeGrupoApi,
   type IntentosDeEvaluacionApi,
   type PreguntaApi,
+  type TemaApi,
   type PreguntaDeEvaluacionApi,
 } from "@/lib/evaluaciones/tipos"
 import { etiquetaCampo } from "@/lib/actividades/tipos"
 
-type Dialogo = { t: "editar" } | { t: "estado"; accion: AccionEvaluacion } | { t: "preguntas" } | { t: "actualizar"; pregunta: PreguntaDeEvaluacionApi }
+type Dialogo = { t: "editar" } | { t: "estado"; accion: AccionEvaluacion } | { t: "preguntas" } | { t: "actualizar"; pregunta: PreguntaDeEvaluacionApi; etiqueta: string }
 
 function Dato({ t, v }: { t: string; v: string }) {
   return (
@@ -62,6 +68,8 @@ export function EvaluacionDetalle({
   errorIntentos,
   calificaciones,
   errorCalificaciones,
+  estadisticas,
+  errorEstadisticas,
   gestiona,
   baseIntento,
 }: {
@@ -70,6 +78,8 @@ export function EvaluacionDetalle({
   errorIntentos: string | null
   calificaciones: CalificacionesDeEvaluacionApi | null
   errorCalificaciones: string | null
+  estadisticas: EstadisticasEvaluacionApi | null
+  errorEstadisticas: string | null
   gestiona: boolean
   baseIntento: string
 }) {
@@ -78,6 +88,8 @@ export function EvaluacionDetalle({
   const puede = gestiona && p.gestion && !e.soloLectura
   const d = dlg.d
   const puedePreguntas = puede && p.estructura
+  const sinElementos = e.preguntas.length === 0 && e.grupos.length === 0
+  const abrirActualizar = (q: PreguntaDeGrupoApi, etiqueta: string) => dlg.abrir({ t: "actualizar", pregunta: { ...q, orden: 0, puntos: 0, obligatoria: false }, etiqueta })
 
   return (
     <article aria-labelledby="titulo-evaluacion" className="flex flex-col gap-4">
@@ -189,14 +201,17 @@ export function EvaluacionDetalle({
           {puedePreguntas && (
             <Button className="self-start" variant="outline" onClick={dlg.abrir({ t: "preguntas" })}>
               <Pencil data-icon="inline-start" />
-              {e.preguntas.length === 0 ? "Añadir preguntas" : "Editar las preguntas"}
+              {sinElementos ? "Añadir preguntas" : "Editar las preguntas"}
             </Button>
           )}
-          {e.preguntas.length === 0 ? (
+          {sinElementos ? (
             <p className="text-sm text-muted-foreground">La evaluación todavía no tiene preguntas.</p>
           ) : (
             <ol className="flex flex-col gap-2">
-              {e.preguntas.map((q) => (
+              {elementosPorOrden(e.preguntas, e.grupos).map((x) => {
+                if (x.tipo === "grupo") return <GrupoDetalle key={`g-${x.grupo.id}`} grupo={x.grupo} puedeActualizar={puede && p.actualizarVersiones} onActualizar={abrirActualizar} />
+                const q = x.pregunta
+                return (
                 <li key={q.id} className="flex min-w-0 flex-col gap-1.5 rounded-md border p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium tabular-nums">{q.orden}.</span>
@@ -218,17 +233,20 @@ export function EvaluacionDetalle({
                     ))}
                   </ul>
                   {puede && p.actualizarVersiones && q.desactualizada && (
-                    <Button variant="outline" size="sm" className="self-start" onClick={dlg.abrir({ t: "actualizar", pregunta: q })}>
+                    <Button variant="outline" size="sm" className="self-start" onClick={dlg.abrir({ t: "actualizar", pregunta: q, etiqueta: `La pregunta ${q.orden}` })}>
                       <RefreshCw data-icon="inline-start" />
                       Actualizar a la última versión
                     </Button>
                   )}
                 </li>
-              ))}
+                )
+              })}
             </ol>
           )}
         </CardContent>
       </Card>
+
+      <SeccionEstadisticas datos={estadisticas} error={errorEstadisticas} />
 
       <SeccionIntentos intentos={intentos} error={errorIntentos} baseIntento={baseIntento} />
 
@@ -261,7 +279,7 @@ export function EvaluacionDetalle({
           {d?.t === "editar" && <DialogoEvaluacion key={dlg.ultimo?.n} asignaturaId={e.asignatura.id} evaluacion={e} onCerrar={dlg.cerrar} />}
           {d?.t === "estado" && <DialogoEstadoEvaluacion key={dlg.ultimo?.n} accion={d.accion} evaluacion={e} onCerrar={dlg.cerrar} />}
           {d?.t === "preguntas" && <DialogoPreguntasEvaluacion key={dlg.ultimo?.n} evaluacion={e} onCerrar={dlg.cerrar} />}
-          {d?.t === "actualizar" && <DialogoActualizarVersion key={dlg.ultimo?.n} evaluacion={e} pregunta={d.pregunta} onCerrar={dlg.cerrar} />}
+          {d?.t === "actualizar" && <DialogoActualizarVersion key={dlg.ultimo?.n} evaluacion={e} pregunta={d.pregunta} etiqueta={d.etiqueta} onCerrar={dlg.cerrar} />}
         </DialogContent>
       </Dialog>
     </article>
@@ -286,7 +304,7 @@ const etiquetaCampoEvaluacion = (c: string) => ETIQUETA_CAMPO_EVALUACION[c] ?? e
 // ------------------------------------------------------------------ intentos
 function SeccionIntentos({ intentos, error, baseIntento }: { intentos: IntentosDeEvaluacionApi | null; error: string | null; baseIntento: string }) {
   return (
-    <Card>
+    <Card id="intentos" className="scroll-mt-20">
       <CardHeader>
         <CardTitle>
           <h2>Intentos ({intentos?.intentos.length ?? 0})</h2>
@@ -387,7 +405,7 @@ function DialogoEstadoEvaluacion({ accion, evaluacion, onCerrar }: { accion: Acc
 }
 
 // ------------------------------------------------------------------ actualizar a la última versión (D-187)
-function DialogoActualizarVersion({ evaluacion, pregunta, onCerrar }: { evaluacion: EvaluacionTutorApi; pregunta: PreguntaDeEvaluacionApi; onCerrar: (huboCambio?: boolean) => void }) {
+function DialogoActualizarVersion({ evaluacion, pregunta, etiqueta, onCerrar }: { evaluacion: EvaluacionTutorApi; pregunta: PreguntaDeEvaluacionApi; etiqueta: string; onCerrar: (huboCambio?: boolean) => void }) {
   const [motivo, setMotivo] = useState("")
   const { error, pendiente, ejecutar } = useAccionEvaluacion(onCerrar)
   const exigir = evaluacion.permisos.motivoObligatorio
@@ -403,7 +421,7 @@ function DialogoActualizarVersion({ evaluacion, pregunta, onCerrar }: { evaluaci
       <DialogHeader>
         <DialogTitle>Actualizar a la última versión</DialogTitle>
         <DialogDescription>
-          La pregunta {pregunta.orden} pasa de la versión {pregunta.version} a la {pregunta.versionActualDelBanco} del banco. Solo se puede mientras la evaluación no tenga intentos; después queda fijada.
+          {etiqueta} pasa de la versión {pregunta.version} a la {pregunta.versionActualDelBanco} del banco. Solo se puede mientras la evaluación no tenga intentos; después queda fijada.
         </DialogDescription>
       </DialogHeader>
       <TextoLargo className="line-clamp-3 rounded-md border p-2">{pregunta.enunciado}</TextoLargo>
@@ -415,43 +433,42 @@ function DialogoActualizarVersion({ evaluacion, pregunta, onCerrar }: { evaluaci
 }
 
 // ------------------------------------------------------------------ preguntas de la evaluación
-interface FilaEditable {
-  uid: number
-  preguntaId: string
-  enunciado: string
-  tipo: PreguntaApi["tipo"]
-  puntos: string
-  obligatoria: boolean
-}
-
-let contador = 0
-
-/** Lista ordenada de preguntas: orden, puntos y obligatoria (D-191). Lo que ya estaba conserva su versión fijada. */
+/** Lista ordenada de preguntas fijas y grupos al azar: orden, puntos y obligatoria (D-191, D-233…D-244). Lo que ya estaba conserva su versión fijada. */
 function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: EvaluacionTutorApi; onCerrar: (huboCambio?: boolean) => void }) {
   const idBase = useId()
-  const [filas, setFilas] = useState<FilaEditable[]>(() =>
-    evaluacion.preguntas.map((q) => ({ uid: ++contador, preguntaId: q.preguntaId, enunciado: q.enunciado, tipo: q.tipo, puntos: String(q.puntos).replace(".", ","), obligatoria: q.obligatoria })),
-  )
-  const [banco, setBanco] = useState<{ fase: "cargando" } | { fase: "error"; mensaje: string } | { fase: "listo"; preguntas: PreguntaApi[] }>({ fase: "cargando" })
+  const [filas, setFilas] = useState<FilaEditable[]>(() => filasIniciales(evaluacion))
+  const [banco, setBanco] = useState<{ fase: "cargando" } | { fase: "error"; mensaje: string } | { fase: "listo"; preguntas: PreguntaApi[]; temas: TemaApi[] }>({ fase: "cargando" })
   const [motivo, setMotivo] = useState("")
   const [problema, setProblema] = useState<string | null>(null)
   const { error, setError, pendiente, ejecutar } = useAccionEvaluacion(onCerrar)
   const exigirMotivo = evaluacion.permisos.motivoObligatorio
+  const avisoRef = useRef<HTMLDivElement>(null)
+  const mensajeError = problema ?? error
 
   useEffect(() => {
     let vigente = true
     cargarBancoAction(evaluacion.asignatura.id)
-      .then((r) => vigente && setBanco(r.ok ? { fase: "listo", preguntas: r.banco.preguntas.filter((p) => !p.archivada) } : { fase: "error", mensaje: r.mensaje }))
+      .then((r) => vigente && setBanco(r.ok ? { fase: "listo", preguntas: r.banco.preguntas.filter((p) => !p.archivada), temas: r.banco.temas } : { fase: "error", mensaje: r.mensaje }))
       .catch(() => vigente && setBanco({ fase: "error", mensaje: "No se pudo conectar con el servidor. Inténtalo de nuevo." }))
     return () => {
       vigente = false
     }
   }, [evaluacion.asignatura.id])
 
-  const enLista = new Set(filas.map((f) => f.preguntaId))
-  const disponibles = banco.fase === "listo" ? banco.preguntas.filter((p) => !enLista.has(p.id)) : []
+  // El foco va al aviso cuando aparece un error (de la validación o del servidor).
+  useEffect(() => {
+    if (mensajeError) avisoRef.current?.focus()
+  }, [mensajeError])
+
+  const bancoPreguntas = banco.fase === "listo" ? banco.preguntas : []
+  const ocupadas = new Set(filas.flatMap((f) => idsDeFila(f, bancoPreguntas)))
+  const disponibles = bancoPreguntas.filter((p) => !ocupadas.has(p.id))
   const puntosLeidos = filas.map((f) => leerPuntos(f.puntos))
-  const total = sumarPuntos(puntosLeidos.filter((n): n is number => n !== null))
+  const total = sumarPuntos(
+    filas.map((f, i) => (puntosLeidos[i] ?? 0) * (f.k === "grupo" ? Number(f.cantidad) || 0 : 1)),
+  )
+  const vistas = filas.reduce((a, f) => a + (f.k === "grupo" ? Number(f.cantidad) || 0 : 1), 0)
+  const cambiar = (uid: number, parche: Partial<FilaEditable>) => setFilas((fs) => fs.map((x) => (x.uid === uid ? ({ ...x, ...parche } as FilaEditable) : x)))
 
   const mover = (i: number, delta: -1 | 1) =>
     setFilas((fs) => {
@@ -465,12 +482,14 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
   function guardar(ev: React.FormEvent) {
     ev.preventDefault()
     setError(null)
-    if (puntosLeidos.some((n) => n === null)) return setProblema("Los puntos de cada pregunta van de 0,01 a 9.999,99, con hasta 2 decimales.")
-    const lista = filas.map((f, i) => ({ preguntaId: f.preguntaId, puntos: puntosLeidos[i]!, obligatoria: f.obligatoria }))
-    const msg = validarPreguntasEvaluacion(lista, exigirMotivo, motivo)
+    const r = elementosDeFilas(filas)
+    if (!r.ok) return setProblema(r.mensaje)
+    const todos = filas.flatMap((f) => idsDeFila(f, bancoPreguntas))
+    if (new Set(todos).size !== todos.length) return setProblema("Una pregunta no puede aparecer dos veces en la evaluación (revisa los grupos por tema).")
+    const msg = validarElementosEvaluacion(r.elementos, exigirMotivo, motivo)
     setProblema(msg)
     if (msg) return
-    ejecutar(() => definirPreguntasAction(evaluacion.id, lista, motivo.trim() || null, exigirMotivo), "Preguntas guardadas")
+    ejecutar(() => definirPreguntasAction(evaluacion.id, r.elementos, motivo.trim() || null, exigirMotivo), "Preguntas guardadas")
   }
 
   return (
@@ -484,7 +503,7 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
 
       <section aria-label="Preguntas de la evaluación" className="flex flex-col gap-2">
         <h3 className="text-sm font-medium tabular-nums">
-          En la evaluación ({filas.length} de {MAX_PREGUNTAS_EVALUACION}) · {textoPuntos(total)} pts
+          En la evaluación ({vistas} de {MAX_PREGUNTAS_EVALUACION} que ve cada estudiante) · {textoPuntos(total)} pts
         </h3>
         {filas.length === 0 ? (
           <p className="text-sm text-muted-foreground">Todavía no hay preguntas: añádelas desde el banco.</p>
@@ -494,29 +513,60 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
               <li key={f.uid} className="flex min-w-0 flex-col gap-2 rounded-md border p-2">
                 <div className="flex flex-wrap items-start gap-2">
                   <span className="text-sm font-medium tabular-nums">{i + 1}.</span>
-                  <p className="line-clamp-2 min-w-0 flex-1 basis-40 text-sm break-words">{f.enunciado}</p>
+                  {f.k === "pregunta" ? (
+                    <p className="line-clamp-2 min-w-0 flex-1 basis-40 text-sm break-words">{f.enunciado}</p>
+                  ) : (
+                    <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
+                      <p className="flex flex-wrap items-center gap-2 text-sm break-words">
+                        <ToneBadge tone="info">
+                          <Shuffle className="size-3" aria-hidden />
+                          Al azar
+                        </ToneBadge>
+                        {f.nombre || "Sin nombre (se llamará «Grupo N»)"}
+                      </p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {textoSalen(Number(f.cantidad) || 0, f.total, leerPuntos(f.puntos) ?? 0)}
+                        {f.temaNombre ? ` · Tema: ${f.temaNombre}` : ""}
+                      </p>
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-end gap-3">
+                  {f.k === "grupo" && (
+                    <Field className="w-24">
+                      <FieldLabel htmlFor={`${idBase}-cant-${f.uid}`}>Cantidad</FieldLabel>
+                      <Input
+                        id={`${idBase}-cant-${f.uid}`}
+                        inputMode="numeric"
+                        value={f.cantidad}
+                        aria-label={`Cantidad que sale del grupo ${i + 1}`}
+                        aria-invalid={!/^\d{1,3}$/.test(f.cantidad.trim()) || Number(f.cantidad) < 1 || Number(f.cantidad) > f.total ? true : undefined}
+                        aria-describedby={mensajeError ? `${idBase}-error` : undefined}
+                        onChange={(ev) => cambiar(f.uid, { cantidad: ev.target.value })}
+                      />
+                    </Field>
+                  )}
                   <Field className="w-24">
-                    <FieldLabel htmlFor={`${idBase}-puntos-${f.uid}`}>Puntos</FieldLabel>
+                    <FieldLabel htmlFor={`${idBase}-puntos-${f.uid}`}>{f.k === "grupo" ? "Puntos c/u" : "Puntos"}</FieldLabel>
                     <Input
                       id={`${idBase}-puntos-${f.uid}`}
                       inputMode="decimal"
                       value={f.puntos}
-                      aria-label={`Puntos de la pregunta ${i + 1}`}
+                      aria-label={f.k === "grupo" ? `Puntos por pregunta del grupo ${i + 1}` : `Puntos de la pregunta ${i + 1}`}
                       aria-invalid={puntosLeidos[i] === null ? true : undefined}
-                      onChange={(ev) => setFilas((fs) => fs.map((x) => (x.uid === f.uid ? { ...x, puntos: ev.target.value } : x)))}
+                      aria-describedby={mensajeError ? `${idBase}-error` : undefined}
+                      onChange={(ev) => cambiar(f.uid, { puntos: ev.target.value })}
                     />
                   </Field>
-                  <Casilla id={`${idBase}-obl-${f.uid}`} etiqueta="Obligatoria" nombre={`Obligatoria: pregunta ${i + 1}`} marcada={f.obligatoria} onChange={(v) => setFilas((fs) => fs.map((x) => (x.uid === f.uid ? { ...x, obligatoria: v } : x)))} />
+                  <Casilla id={`${idBase}-obl-${f.uid}`} etiqueta="Obligatoria" nombre={`Obligatoria: ${f.k === "grupo" ? "grupo" : "pregunta"} ${i + 1}`} marcada={f.obligatoria} onChange={(v) => cambiar(f.uid, { obligatoria: v })} />
                   <div className="ml-auto flex gap-1">
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Subir la pregunta ${i + 1}`} disabled={i === 0} onClick={() => mover(i, -1)}>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Subir el elemento ${i + 1}`} disabled={i === 0} onClick={() => mover(i, -1)}>
                       <ArrowUp />
                     </Button>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Bajar la pregunta ${i + 1}`} disabled={i === filas.length - 1} onClick={() => mover(i, 1)}>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Bajar el elemento ${i + 1}`} disabled={i === filas.length - 1} onClick={() => mover(i, 1)}>
                       <ArrowDown />
                     </Button>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Quitar la pregunta ${i + 1} de la evaluación`} onClick={() => setFilas((fs) => fs.filter((x) => x.uid !== f.uid))}>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Quitar el elemento ${i + 1} de la evaluación`} onClick={() => setFilas((fs) => fs.filter((x) => x.uid !== f.uid))}>
                       <Trash2 />
                     </Button>
                   </div>
@@ -556,9 +606,9 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={filas.length >= MAX_PREGUNTAS_EVALUACION}
+                    disabled={vistas >= MAX_PREGUNTAS_EVALUACION}
                     aria-label={`Añadir a la evaluación: ${q.enunciado.slice(0, 80)}`}
-                    onClick={() => setFilas((fs) => [...fs, { uid: ++contador, preguntaId: q.id, enunciado: q.enunciado, tipo: q.tipo, puntos: "1", obligatoria: false }])}
+                    onClick={() => setFilas((fs) => [...fs, { k: "pregunta", uid: nuevoUid(), preguntaId: q.id, enunciado: q.enunciado, tipo: q.tipo, puntos: aTextoPuntos(1), obligatoria: false }])}
                   >
                     <Plus data-icon="inline-start" />
                     Añadir
@@ -569,8 +619,21 @@ function DialogoPreguntasEvaluacion({ evaluacion, onCerrar }: { evaluacion: Eval
           ))}
       </section>
 
+      {banco.fase === "listo" && (
+        <FormularioGrupo
+          idBase={idBase}
+          preguntas={banco.preguntas}
+          temas={banco.temas}
+          ocupadas={ocupadas}
+          deshabilitado={vistas >= MAX_PREGUNTAS_EVALUACION}
+          onAnadir={(fila) => setFilas((fs) => [...fs, fila])}
+        />
+      )}
+
       {exigirMotivo && <CampoMotivo id={`${idBase}-preguntas`} valor={motivo} setValor={setMotivo} obligatorio />}
-      <ErrorFormulario id={`${idBase}-error`} mensaje={problema ?? error} />
+      <div ref={avisoRef} tabIndex={-1} className="outline-none">
+        <ErrorFormulario id={`${idBase}-error`} mensaje={mensajeError} />
+      </div>
       <Pie pendiente={pendiente} etiqueta="Guardar preguntas" onVolver={() => onCerrar(false)} />
     </form>
   )

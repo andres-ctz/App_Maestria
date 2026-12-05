@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { etiquetaGrupoIntento } from "@/lib/evaluaciones/grupos"
 import { ToneBadge } from "@/components/status/status-badge"
 import { ErrorForm } from "@/components/cursos/curso-detalle"
 import { CampoMotivo } from "@/components/cursos/tutores-curso"
@@ -59,6 +60,7 @@ export function PreguntaRevision({ intento, q, puede, onActualizado }: { intento
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium tabular-nums">{q.ordenMostrado}.</span>
           <TipoBadge tipo={q.tipo} />
+          {q.grupo && <ToneBadge tone="info">{etiquetaGrupoIntento(q.grupo)}</ToneBadge>}
           {q.obligatoria && <ToneBadge tone="info">Obligatoria</ToneBadge>}
           {!q.respondida ? (
             <ToneBadge tone="neutral">Sin responder</ToneBadge>

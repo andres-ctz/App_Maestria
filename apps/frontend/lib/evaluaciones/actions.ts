@@ -37,7 +37,7 @@ import {
   validarCalificacionEvaluacion,
   validarDatosEvaluacion,
   validarPregunta,
-  validarPreguntasEvaluacion,
+  validarElementosEvaluacion,
   validarPuntuacion,
   verCalificacionDeEstudiante,
   verMiIntento,
@@ -50,7 +50,7 @@ import {
   type DatosEvaluacion,
   type DatosPregunta,
   type DatosPuntuacion,
-  type FilaPreguntaEvaluacion,
+  type ElementoEvaluacion,
   type IntentoDetalleTutorApi,
   type PreguntaApi,
   type ResultadoEnvioApi,
@@ -137,11 +137,24 @@ export async function editarEvaluacionAction(evaluacionId: string, datos: DatosE
   return ejecutar(() => editarEvaluacion(evaluacionId, limpiarEvaluacion(datos)))
 }
 
-export async function definirPreguntasAction(evaluacionId: string, filas: FilaPreguntaEvaluacion[], motivo: string | null, exigirMotivo: boolean): Promise<ResultadoAccion> {
+export async function definirPreguntasAction(evaluacionId: string, elementos: ElementoEvaluacion[], motivo: string | null, exigirMotivo: boolean): Promise<ResultadoAccion> {
   if (!idValido(evaluacionId)) return ID_INVALIDO
-  const problema = validarPreguntasEvaluacion(filas, exigirMotivo === true, motivo)
+  const problema = validarElementosEvaluacion(elementos, exigirMotivo === true, motivo)
   if (problema) return { ok: false, mensaje: problema }
-  const limpias = filas.map((f) => ({ preguntaId: f.preguntaId, puntos: f.puntos, obligatoria: f.obligatoria === true }))
+  // Solo se reenvían los campos conocidos de cada elemento.
+  const limpias = elementos.map((e): ElementoEvaluacion => {
+    if (e.tipo === "pregunta") return { tipo: "pregunta", preguntaId: e.preguntaId, puntos: e.puntos, obligatoria: e.obligatoria === true }
+    const nombre = texto(e.nombre)
+    return {
+      tipo: "grupo",
+      ...(nombre ? { nombre } : {}),
+      ...(e.temaId ? { temaId: e.temaId } : {}),
+      ...(e.preguntaIds ? { preguntaIds: [...e.preguntaIds] } : {}),
+      cantidad: e.cantidad,
+      puntos: e.puntos,
+      obligatoria: e.obligatoria === true,
+    }
+  })
   const m = texto(motivo)
   return ejecutar(() => definirPreguntasDeEvaluacion(evaluacionId, limpias, m ?? undefined))
 }

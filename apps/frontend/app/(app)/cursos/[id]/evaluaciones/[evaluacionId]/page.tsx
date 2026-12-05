@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EvaluacionDetalle } from "@/components/evaluaciones/evaluacion-detalle"
-import { calificacionesDeEvaluacion, intentosDeEvaluacion, verEvaluacionDeGestion } from "@/lib/evaluaciones/api"
+import { calificacionesDeEvaluacion, estadisticasDeEvaluacion, intentosDeEvaluacion, verEvaluacionDeGestion } from "@/lib/evaluaciones/api"
 import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
 
 export const metadata: Metadata = { title: "Evaluación" }
@@ -14,7 +14,7 @@ export default async function CursoEvaluacionPage({ params }: { params: Promise<
   const { id, evaluacionId } = await params
   const contexto = await prepararPagina(`/cursos/${encodeURIComponent(id)}/evaluaciones/${encodeURIComponent(evaluacionId)}`)
   if (!contexto) return <Provisional ruta="/cursos" />
-  const [r, intentos, calificaciones] = await Promise.all([verEvaluacionDeGestion(evaluacionId), intentosDeEvaluacion(evaluacionId, false), calificacionesDeEvaluacion(evaluacionId, false)])
+  const [r, intentos, calificaciones, estadisticas] = await Promise.all([verEvaluacionDeGestion(evaluacionId), intentosDeEvaluacion(evaluacionId, false), calificacionesDeEvaluacion(evaluacionId, false), estadisticasDeEvaluacion(evaluacionId, false)])
   if (!r.ok && r.estado === 404) notFound()
   // La evaluación debe ser del curso de la ruta.
   if (r.ok && r.datos.evaluacion.curso.id !== id) notFound()
@@ -31,6 +31,8 @@ export default async function CursoEvaluacionPage({ params }: { params: Promise<
           errorIntentos={intentos.ok ? null : intentos.mensaje}
           calificaciones={calificaciones.ok ? calificaciones.datos : null}
           errorCalificaciones={calificaciones.ok ? null : calificaciones.mensaje}
+          estadisticas={estadisticas.ok ? estadisticas.datos : null}
+          errorEstadisticas={estadisticas.ok ? null : estadisticas.mensaje}
           gestiona={false}
           baseIntento={`/cursos/${encodeURIComponent(id)}/evaluaciones/${encodeURIComponent(evaluacionId)}/intentos`}
         />

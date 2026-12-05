@@ -4,6 +4,7 @@ import {
   aBanco,
   aCalificacionEvaluacionDetalle,
   aCalificacionesDeEvaluacion,
+  aEstadisticasEvaluacion,
   aEvaluacionEstudiante,
   aEvaluacionTutor,
   aEvaluacionesDeAsignatura,
@@ -28,7 +29,8 @@ import {
   type EvaluacionTutorApi,
   type EvaluacionesDeAsignaturaApi,
   type EvaluacionesDeCursoApi,
-  type FilaPreguntaEvaluacion,
+  type ElementoEvaluacion,
+  type EstadisticasEvaluacionApi,
   type IndiceEvaluacionesApi,
   type IntentoDetalleTutorApi,
   type IntentosDeEvaluacionApi,
@@ -63,8 +65,8 @@ export const verEvaluacionDeTutor = (evaluacionId: string) => conAdaptador(llama
 export const crearEvaluacion = (asignaturaId: string, datos: DatosEvaluacion) => conAdaptador(enviarApi<Evaluacion>(`/tutor/asignaturas/${id(asignaturaId)}/evaluaciones`, "POST", datos), adaptarEvaluacion)
 /** Edita REEMPLAZANDO: se envían siempre todos los campos. */
 export const editarEvaluacion = (evaluacionId: string, datos: DatosEvaluacion) => conAdaptador(enviarApi<Evaluacion>(`/tutor/evaluaciones/${id(evaluacionId)}`, "PUT", datos), adaptarEvaluacion)
-export const definirPreguntasDeEvaluacion = (evaluacionId: string, preguntas: FilaPreguntaEvaluacion[], motivo?: string) =>
-  enviarApi<Evaluacion>(`/tutor/evaluaciones/${id(evaluacionId)}/preguntas`, "PUT", { preguntas, ...(motivo ? { motivo } : {}) })
+export const definirPreguntasDeEvaluacion = (evaluacionId: string, elementos: ElementoEvaluacion[], motivo?: string) =>
+  enviarApi<Evaluacion>(`/tutor/evaluaciones/${id(evaluacionId)}/preguntas`, "PUT", { elementos, ...(motivo ? { motivo } : {}) })
 export const actualizarVersionDePregunta = (evaluacionId: string, preguntaEvaluacionId: string, motivo?: string) =>
   enviarApi<Evaluacion>(`/tutor/evaluaciones/${id(evaluacionId)}/preguntas/${id(preguntaEvaluacionId)}/actualizar-version`, "POST", motivo ? { motivo } : {})
 
@@ -79,6 +81,10 @@ export const intentosDeEvaluacion = (evaluacionId: string, tutor: boolean) =>
   conAdaptador(llamarApi<IntentosDeEvaluacionApi>(`${tutor ? "/tutor" : ""}/evaluaciones/${id(evaluacionId)}/intentos`), aIntentosDeEvaluacion)
 export const verIntentoDeEvaluacion = (intentoId: string, tutor: boolean) =>
   conAdaptador(llamarApi<{ intento: IntentoDetalleTutorApi }>(`${tutor ? "/tutor" : ""}/intentos-evaluacion/${id(intentoId)}`), aIntentoDetalleTutor)
+
+/** D-233…D-244: estadísticas de solo lectura. El tutor usa su prefijo; el administrador y el coordinador, el de consulta. */
+export const estadisticasDeEvaluacion = (evaluacionId: string, tutor: boolean) =>
+  conAdaptador(llamarApi<EstadisticasEvaluacionApi>(`${tutor ? "/tutor" : ""}/evaluaciones/${id(evaluacionId)}/estadisticas`), aEstadisticasEvaluacion)
 
 // ------------------------------------------------------------------ revisión y calificación (fase B)
 /** D-199: puntos manuales y comentario de una pregunta de un intento finalizado; devuelve el intento ya recalculado. */

@@ -1,4 +1,5 @@
 /** Tipos, adaptadores, validaciones, mensajes y reloj de las evaluaciones en línea (§11, fases A y B, D-181…D-232). Sin dependencias de servidor. */
+import { NOTA_MINIMA_APROBACION } from "@/lib/config/calificaciones"
 import {
   MAX_ARCHIVOS_RETROALIMENTACION,
   MOTIVO_MAX,
@@ -112,6 +113,47 @@ export interface BancoApi {
   preguntas: PreguntaApi[]
 }
 
+// ------------------------------------------------------------------ API: estadísticas de una evaluación (tutor y gestión, solo lectura)
+export interface PreguntaEstadisticaApi {
+  preguntaId: string
+  version: number
+  enunciado: string
+  tipo: TipoPreguntaApi
+  origen: "fija" | "grupo"
+  grupo: { nombre: string | null; orden: number } | null
+  puntosPosibles: number
+  presentada: number
+  correctas: number
+  parciales: number
+  incorrectas: number
+  sinResponder: number
+  porRevisar: number
+  puntosMedios: number | null
+  /** De 0 a 1; nula si la pregunta no se presentó a nadie. */
+  tasaAcierto: number | null
+  tasaError: number | null
+}
+
+export interface EstadisticasEvaluacionApi {
+  evaluacion: { id: string; titulo: string; disponibilidad: DisponibilidadApi; calificacionesPublicadas: boolean; asignatura: { id: string; nombre: string }; curso: { id: string; nombre: string } }
+  resumen: {
+    promedio: number | null
+    notaMaxima: number | null
+    notaMinima: number | null
+    aprobados: number
+    noAprobados: number
+    noRendidas: number
+    calificadas: number
+    sinCalificacion: number
+    provisional: boolean
+    esperados: number
+    notaMinimaAprobacion: number
+  }
+  preguntas: PreguntaEstadisticaApi[]
+  masErrores: PreguntaEstadisticaApi[]
+  masAciertos: PreguntaEstadisticaApi[]
+}
+
 // ------------------------------------------------------------------ API: evaluaciones (tutor y gestión)
 export interface ResumenEvaluacionApi {
   id: string
@@ -149,6 +191,21 @@ export interface PreguntaDeEvaluacionApi {
   respuestaModelo: string | null
 }
 
+/** Pregunta dentro de un grupo al azar: la misma foto que una fija, sin orden, puntos ni obligatoria (esos son del grupo). */
+export type PreguntaDeGrupoApi = Omit<PreguntaDeEvaluacionApi, "orden" | "puntos" | "obligatoria">
+
+/** D-233…D-244: grupo al azar. Cada estudiante recibe `cantidad` preguntas sorteadas de `preguntas`; `puntos` es por pregunta. */
+export interface GrupoDeEvaluacionApi {
+  id: string
+  orden: number
+  nombre: string | null
+  tema: { id: string; nombre: string } | null
+  cantidad: number
+  puntos: number
+  obligatoria: boolean
+  preguntas: PreguntaDeGrupoApi[]
+}
+
 export interface PermisosEvaluacionApi {
   gestion: boolean
   libre: boolean
@@ -173,6 +230,7 @@ export interface EvaluacionTutorApi extends ResumenEvaluacionApi {
   verAciertos: MomentoRevisionApi
   verCorrectas: MomentoRevisionApi
   preguntas: PreguntaDeEvaluacionApi[]
+  grupos: GrupoDeEvaluacionApi[]
   creadoPor: string
   creadoEn: string
   actualizadaEn: FechaHoraApi
@@ -288,6 +346,8 @@ export interface PreguntaRevisionApi {
   respuestaModelo: string | null
   puntuacion: PuntuacionApi | null
   historial: CambioPuntuacionApi[]
+  /** Grupo al azar del que salió la pregunta; nulo si es fija. */
+  grupo: { id: string; nombre: string | null; orden: number } | null
 }
 
 export interface IntentoDetalleTutorApi extends IntentoResumenTutorApi {
@@ -562,13 +622,58 @@ export const aPregunta = (p: PreguntaApi): PreguntaApi => ({
   versiones: p.versiones ? p.versiones.map((v) => ({ ...aAbierta(v), opciones: lista(v.opciones) })) : undefined,
 })
 export const aBanco = (b: BancoApi): BancoApi => ({ ...b, temas: lista(b.temas), preguntas: lista(b.preguntas).map(aPregunta) })
+const aGrupo = (g: GrupoDeEvaluacionApi): GrupoDeEvaluacionApi => ({
+  ...g,
+  nombre: g.nombre ?? null,
+  tema: g.tema ?? null,
+  obligatoria: g.obligatoria === true,
+  preguntas: lista(g.preguntas).map((p) => ({ ...aAbierta(p), opciones: lista(p.opciones) })),
+})
 export const aEvaluacionTutor = (e: EvaluacionTutorApi): EvaluacionTutorApi => ({
   ...e,
   calificacionesPublicadasEn: e.calificacionesPublicadasEn ?? null,
   preguntas: lista(e.preguntas).map((p) => ({ ...aAbierta(p), opciones: lista(p.opciones) })),
+  grupos: lista(e.grupos).map(aGrupo),
   avisos: lista(e.avisos),
   historial: lista(e.historial).map((h) => ({ ...h, campos: lista(h.campos) })),
   registroDisponibilidad: lista(e.registroDisponibilidad),
+})
+const num = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) ? n : 0)
+const numONulo = (n: unknown): number | null => (typeof n === "number" && Number.isFinite(n) ? n : null)
+const aPreguntaEstadistica = (p: PreguntaEstadisticaApi): PreguntaEstadisticaApi => ({
+  ...p,
+  enunciado: p.enunciado ?? "",
+  origen: p.origen === "grupo" ? "grupo" : "fija",
+  grupo: p.grupo ? { nombre: p.grupo.nombre ?? null, orden: num(p.grupo.orden) } : null,
+  puntosPosibles: num(p.puntosPosibles),
+  presentada: num(p.presentada),
+  correctas: num(p.correctas),
+  parciales: num(p.parciales),
+  incorrectas: num(p.incorrectas),
+  sinResponder: num(p.sinResponder),
+  porRevisar: num(p.porRevisar),
+  puntosMedios: numONulo(p.puntosMedios),
+  tasaAcierto: numONulo(p.tasaAcierto),
+  tasaError: numONulo(p.tasaError),
+})
+export const aEstadisticasEvaluacion = (r: EstadisticasEvaluacionApi): EstadisticasEvaluacionApi => ({
+  ...r,
+  resumen: {
+    promedio: numONulo(r.resumen?.promedio),
+    notaMaxima: numONulo(r.resumen?.notaMaxima),
+    notaMinima: numONulo(r.resumen?.notaMinima),
+    aprobados: num(r.resumen?.aprobados),
+    noAprobados: num(r.resumen?.noAprobados),
+    noRendidas: num(r.resumen?.noRendidas),
+    calificadas: num(r.resumen?.calificadas),
+    sinCalificacion: num(r.resumen?.sinCalificacion),
+    provisional: r.resumen?.provisional !== false,
+    esperados: num(r.resumen?.esperados),
+    notaMinimaAprobacion: numONulo(r.resumen?.notaMinimaAprobacion) ?? NOTA_MINIMA_APROBACION,
+  },
+  preguntas: lista(r.preguntas).map(aPreguntaEstadistica),
+  masErrores: lista(r.masErrores).map(aPreguntaEstadistica),
+  masAciertos: lista(r.masAciertos).map(aPreguntaEstadistica),
 })
 export const aEvaluacionesDeAsignatura = (r: EvaluacionesDeAsignaturaApi): EvaluacionesDeAsignaturaApi => ({ ...r, evaluaciones: lista(r.evaluaciones) })
 export const aEvaluacionesDeCurso = (r: EvaluacionesDeCursoApi): EvaluacionesDeCursoApi => ({ ...r, asignaturas: lista(r.asignaturas).map((a) => ({ ...a, evaluaciones: lista(a.evaluaciones) })) })
@@ -587,6 +692,7 @@ export const aPreguntaRevision = (p: PreguntaRevisionApi): PreguntaRevisionApi =
   correcta: p.correcta ?? null,
   puntuacion: p.puntuacion ?? null,
   historial: lista(p.historial),
+  grupo: p.grupo ?? null,
 })
 export const aIntentoDetalleTutor = (r: { intento: IntentoDetalleTutorApi }): { intento: IntentoDetalleTutorApi } => ({
   intento: {
@@ -900,6 +1006,56 @@ export interface FilaPreguntaEvaluacion {
   obligatoria: boolean
 }
 
+/** Cuerpo nuevo de «definir preguntas» (D-233…D-244): fijas y grupos al azar en un solo orden. */
+export type ElementoEvaluacion =
+  | { tipo: "pregunta"; preguntaId: string; puntos: number; obligatoria: boolean }
+  | { tipo: "grupo"; nombre?: string; temaId?: string; preguntaIds?: string[]; cantidad: number; puntos: number; obligatoria: boolean }
+
+export const MAX_NOMBRE_GRUPO = 100
+export const MAX_PREGUNTAS_EN_GRUPOS = 300
+
+/** Lo que ve el estudiante: las fijas más lo que sortea cada grupo. */
+export const totalVisto = (elementos: ElementoEvaluacion[]) => elementos.reduce((a, e) => a + (e.tipo === "grupo" ? e.cantidad : 1), 0)
+
+/** Validación de la lista completa en el cliente (el backend la repite). Las listas por tema no pueden contarse aquí: las valida el servidor. */
+export function validarElementosEvaluacion(elementos: unknown, exigirMotivo: boolean, motivo?: unknown): string | null {
+  if (!Array.isArray(elementos)) return "La lista de preguntas no es válida."
+  const ids = new Set<string>()
+  let vistas = 0
+  let enGrupos = 0
+  for (const e of elementos as Partial<ElementoEvaluacion & { preguntaId: string }>[]) {
+    if (e?.tipo !== "pregunta" && e?.tipo !== "grupo") return "Uno de los elementos no es válido."
+    if (!puntosValidos(e.puntos)) return "Los puntos van de 0,01 a 9.999,99, con hasta 2 decimales."
+    if (e.obligatoria != null && typeof e.obligatoria !== "boolean") return "La obligatoriedad no es válida."
+    if (e.tipo === "pregunta") {
+      if (!idValido(e.preguntaId)) return "Una de las preguntas no es válida."
+      if (ids.has(e.preguntaId)) return "Una pregunta no puede aparecer dos veces en la evaluación."
+      ids.add(e.preguntaId)
+      vistas += 1
+      continue
+    }
+    const g = e as Extract<ElementoEvaluacion, { tipo: "grupo" }>
+    if (g.nombre !== undefined && (typeof g.nombre !== "string" || Array.from(g.nombre).length > MAX_NOMBRE_GRUPO)) return `El nombre del grupo admite hasta ${MAX_NOMBRE_GRUPO} caracteres.`
+    if (g.temaId === undefined && g.preguntaIds === undefined) return "Cada grupo necesita un tema del banco o preguntas elegidas."
+    if (g.temaId !== undefined && !idValido(g.temaId)) return "El tema de un grupo no es válido."
+    if (!Number.isInteger(g.cantidad) || g.cantidad < 1 || g.cantidad > MAX_PREGUNTAS_EVALUACION) return `Un grupo sortea de 1 a ${MAX_PREGUNTAS_EVALUACION} preguntas.`
+    if (g.preguntaIds !== undefined) {
+      if (!Array.isArray(g.preguntaIds) || g.preguntaIds.length === 0 || !g.preguntaIds.every(idValido)) return "Las preguntas de un grupo no son válidas."
+      if (g.cantidad > g.preguntaIds.length) return "Un grupo no puede sortear más preguntas de las que tiene."
+      for (const id of g.preguntaIds) {
+        if (ids.has(id)) return "Una pregunta no puede aparecer dos veces en la evaluación."
+        ids.add(id)
+      }
+      enGrupos += g.preguntaIds.length
+    }
+    vistas += g.cantidad
+  }
+  if (vistas > MAX_PREGUNTAS_EVALUACION) return `Lo que ve el estudiante (fijas más las que sortean los grupos) admite como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.`
+  if (enGrupos > MAX_PREGUNTAS_EN_GRUPOS) return `Entre todos los grupos puede haber como mucho ${MAX_PREGUNTAS_EN_GRUPOS} preguntas.`
+  if (exigirMotivo && !motivoValido(motivo)) return "Escribe el motivo del cambio (de 3 a 500 caracteres)."
+  return null
+}
+
 /** Lista de preguntas de la evaluación: sin repetidas, hasta 100 y con puntos de 0,01 a 9.999,99 (hasta 2 decimales). */
 export function validarPreguntasEvaluacion(filas: unknown, exigirMotivo: boolean, motivo?: unknown): string | null {
   if (!Array.isArray(filas)) return "La lista de preguntas no es válida."
@@ -1101,10 +1257,17 @@ const MENSAJES_ERROR: Record<string, string> = {
   "correcta-unica": "Marca exactamente una opción como correcta.",
   "correctas-requeridas": "Marca al menos una opción como correcta.",
   "misma-asignatura": "Copia preguntas de OTRA asignatura: las de esta ya están en el banco.",
-  "demasiadas-preguntas": `Una evaluación admite como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.`,
+  "demasiadas-preguntas": `Lo que ve el estudiante (fijas más las que sortean los grupos) admite como mucho ${MAX_PREGUNTAS_EVALUACION} preguntas.`,
   "pregunta-repetida": "Una pregunta no puede aparecer dos veces en la evaluación.",
   "pregunta-invalida": "Una de las preguntas ya no existe o no es de esta asignatura. Actualiza la página.",
   "tema-invalido": "El tema no existe o no es de esta asignatura. Actualiza la página.",
+  "elementos-requeridos": "La lista de la evaluación no es válida. Actualiza la página.",
+  "elementos-ambiguos": "La lista de la evaluación no es válida. Actualiza la página.",
+  "elemento-invalido": "Alguno de los elementos de la lista no es válido. Revisa los puntos y las cantidades.",
+  "grupo-sin-origen": "Cada grupo al azar necesita un tema del banco o preguntas elegidas.",
+  "grupo-cantidad-invalida": "Un grupo sortea de 1 a 100 preguntas.",
+  "grupo-insuficiente": "Un grupo no puede sortear más preguntas de las que tiene. Revisa la cantidad de cada grupo.",
+  "demasiadas-en-grupos": "Entre todos los grupos puede haber como mucho 300 preguntas.",
   "opciones-invalidas": "Alguna de las opciones no es válida para esta pregunta. Actualiza la página.",
   "cierre-pasado": "El cierre ya pasó: corrige las fechas antes de publicar.",
   // 404

@@ -174,7 +174,7 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
   {
     prefijo: "/tutor/evaluaciones/",
     segmento: /^[A-Za-z0-9_-]{1,40}\/[A-Za-z0-9_-]{1,40}$/,
-    definicion: { id: "tutor-evaluaciones-detalle", titulo: "Evaluación", descripcion: "Configuración, preguntas e intentos de una evaluación.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea" },
+    definicion: { id: "tutor-evaluaciones-detalle", titulo: "Evaluación", descripcion: "Configuración, preguntas e intentos de una evaluación y estadísticas.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea" },
   },
   {
     prefijo: "/tutor/evaluaciones/",
@@ -189,7 +189,7 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
   {
     prefijo: "/cursos/",
     segmento: /^[A-Za-z0-9_-]{1,40}\/evaluaciones\/[A-Za-z0-9_-]{1,40}$/,
-    definicion: { id: "cursos-evaluacion-detalle", titulo: "Evaluación", descripcion: "Consulta de una evaluación del curso y sus intentos.", roles: GESTION, estado: "implementada", modulo: "11. Evaluaciones en línea" },
+    definicion: { id: "cursos-evaluacion-detalle", titulo: "Evaluación", descripcion: "Consulta de una evaluación del curso, sus intentos y estadísticas.", roles: GESTION, estado: "implementada", modulo: "11. Evaluaciones en línea" },
   },
   {
     prefijo: "/cursos/",
