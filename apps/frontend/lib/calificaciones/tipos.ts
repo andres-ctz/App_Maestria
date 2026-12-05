@@ -434,6 +434,7 @@ const MENSAJES_PLAN: Record<string, string> = {
   "sin-cambios": "No hay cambios que guardar.",
   "motivo-obligatorio": "El motivo es obligatorio porque el elemento tiene calificaciones publicadas.",
   "motivo-invalido": `El motivo debe tener entre ${MIN_MOTIVO} y ${MAX_MOTIVO} caracteres.`,
+  "asignatura-cerrada": "Las calificaciones de esta asignatura están cerradas: no se pueden cambiar calificaciones, ponderaciones ni plazos. La administración puede reabrirlas.",
   "no-disponible": "El servicio no responde en este momento. Inténtalo de nuevo.",
 }
 
@@ -500,6 +501,8 @@ export interface VistaCalculoApi {
   elementos: ElementoCalculoApi[]
   estudiantes: EstudianteCalculoApi[]
   precondiciones: { puedeCerrar: boolean; motivos: MotivoCierreApi[] }
+  /** Cierre que congela la asignatura (§12.5); `null` si no hay. */
+  cierreVigente: CierreVigenteApi | null
 }
 
 const registro = (x: unknown) => (x && typeof x === "object" ? x : {}) as Record<string, unknown>
@@ -515,6 +518,21 @@ export function textoNota(valor: string | null | undefined): string {
   const [ent, dec = ""] = d.replace("-", "").split(".")
   const base = dec.length <= 2 ? `${ent}.${dec.padEnd(2, "0")}` : Math.abs(n).toFixed(2)
   return `${n < 0 ? "-" : ""}${base.replace(".", ",")}`
+}
+
+export function aMotivosCierre(x: unknown): MotivoCierreApi[] {
+  return lista(x).map((m): MotivoCierreApi => {
+    const o = registro(m)
+    return {
+      codigo: texto(o.codigo),
+      texto: texto(o.texto),
+      cantidad: typeof o.cantidad === "number" ? o.cantidad : null,
+      elementos: lista(o.elementos).map((e) => {
+        const k = registro(e)
+        return { tipo: tipoElemento(k.tipo), id: texto(k.id), titulo: texto(k.titulo) }
+      }),
+    }
+  })
 }
 
 export function aVistaCalculo(x: unknown): VistaCalculoApi {
@@ -556,6 +574,7 @@ export function aVistaCalculo(x: unknown): VistaCalculoApi {
   })
   return {
     asignatura: { id: texto(a.id), nombre: texto(a.nombre), cursoId: texto(a.cursoId), curso: texto(a.curso), estadoCurso: texto(a.estadoCurso) },
+    cierreVigente: aCierreVigente(d.cierreVigente),
     provisional: d.provisional !== false,
     notaMinima: typeof d.notaMinima === "number" && Number.isFinite(d.notaMinima) ? d.notaMinima : 70,
     planCompleto: d.planCompleto === true,
@@ -563,18 +582,7 @@ export function aVistaCalculo(x: unknown): VistaCalculoApi {
     estudiantes,
     precondiciones: {
       puedeCerrar: pre.puedeCerrar === true,
-      motivos: lista(pre.motivos).map((m): MotivoCierreApi => {
-        const o = registro(m)
-        return {
-          codigo: texto(o.codigo),
-          texto: texto(o.texto),
-          cantidad: typeof o.cantidad === "number" ? o.cantidad : null,
-          elementos: lista(o.elementos).map((e) => {
-            const k = registro(e)
-            return { tipo: tipoElemento(k.tipo), id: texto(k.id), titulo: texto(k.titulo) }
-          }),
-        }
-      }),
+      motivos: aMotivosCierre(pre.motivos),
     },
   }
 }
@@ -598,4 +606,194 @@ export function enlaceElemento(modo: "tutor" | "admin", asignatura: { id: string
   return modo === "tutor"
     ? `/tutor/${seg}/${encodeURIComponent(asignatura.id)}/${encodeURIComponent(e.id)}`
     : `/cursos/${encodeURIComponent(asignatura.cursoId)}/${seg}/${encodeURIComponent(e.id)}`
+}
+
+// =================================================================== Cierre de calificaciones (§12.5, §12.7, D-166)
+export type EstadoCierre = "cerrado" | "reabierto" | "publicado"
+export const ETIQUETA_ESTADO_CIERRE: Record<EstadoCierre, string> = { cerrado: "Cerrada", reabierto: "Reabierta", publicado: "Publicada" }
+
+export interface PersonaCierreApi {
+  id: string
+  nombres: string
+  apellidos: string
+}
+export interface CierreVigenteApi {
+  id: string
+  numero: number
+  estado: EstadoCierre
+  cerradoEn: string | null
+  cerradoPor: PersonaCierreApi | null
+  permisos: { reabrir: boolean }
+}
+export interface ResultadoCierreApi {
+  matriculaId: string
+  nombres: string
+  apellidos: string
+  correo: string
+  notaFinal: string | null
+  aprobado: boolean | null
+}
+export interface CierreApi {
+  id: string
+  asignaturaId: string
+  numero: number
+  estado: EstadoCierre
+  vigente: boolean
+  cerradoEn: string | null
+  cerradoPor: PersonaCierreApi | null
+  reabiertoEn: string | null
+  reabiertoPor: PersonaCierreApi | null
+  motivoReapertura: string | null
+  publicadoEn: string | null
+  publicadoPor: PersonaCierreApi | null
+  notaMinima: string
+  resultados: ResultadoCierreApi[]
+  permisos: { reabrir: boolean }
+}
+export interface HistorialCierresApi {
+  asignatura: { id: string; nombre: string; cursoId: string; curso: string }
+  /** De la versión más reciente a la primera. */
+  cierres: CierreApi[]
+}
+
+const estadoCierre = (v: unknown): EstadoCierre => (v === "reabierto" || v === "publicado" ? v : "cerrado")
+const fechaOnula = (v: unknown): string | null => (typeof v === "string" && v ? v : null)
+function aPersona(x: unknown): PersonaCierreApi | null {
+  if (!x || typeof x !== "object") return null
+  const o = registro(x)
+  return { id: texto(o.id), nombres: texto(o.nombres), apellidos: texto(o.apellidos) }
+}
+export const nombrePersona = (p: PersonaCierreApi | null) => (p ? `${p.nombres} ${p.apellidos}`.trim() || "—" : "—")
+
+export function aCierreVigente(x: unknown): CierreVigenteApi | null {
+  if (!x || typeof x !== "object") return null
+  const o = registro(x)
+  if (!texto(o.id)) return null
+  return {
+    id: texto(o.id),
+    numero: num(o.numero, 1),
+    estado: estadoCierre(o.estado),
+    cerradoEn: fechaOnula(o.cerradoEn),
+    cerradoPor: aPersona(o.cerradoPor),
+    permisos: { reabrir: registro(o.permisos).reabrir === true },
+  }
+}
+/** Con un cierre cerrado o publicado las calificaciones, ponderaciones y plazos están congelados (D-166). */
+export const asignaturaCongelada = (c: CierreVigenteApi | null) => c !== null && c.estado !== "reabierto"
+
+export function aCierre(x: unknown): CierreApi {
+  const o = registro(x)
+  const resultados = lista(o.resultados).map((r, i): ResultadoCierreApi => {
+    const k = registro(r)
+    const e = registro(k.estudiante)
+    return {
+      matriculaId: texto(k.matriculaId, `matricula-${i}`),
+      nombres: texto(e.nombres),
+      apellidos: texto(e.apellidos),
+      correo: texto(e.correo),
+      notaFinal: decimalONulo(k.notaFinal),
+      aprobado: typeof k.aprobado === "boolean" ? k.aprobado : null,
+    }
+  })
+  return {
+    id: texto(o.id),
+    asignaturaId: texto(o.asignaturaId),
+    numero: num(o.numero, 1),
+    estado: estadoCierre(o.estado),
+    vigente: o.vigente === true,
+    cerradoEn: fechaOnula(o.cerradoEn),
+    cerradoPor: aPersona(o.cerradoPor),
+    reabiertoEn: fechaOnula(o.reabiertoEn),
+    reabiertoPor: aPersona(o.reabiertoPor),
+    motivoReapertura: fechaOnula(o.motivoReapertura),
+    publicadoEn: fechaOnula(o.publicadoEn),
+    publicadoPor: aPersona(o.publicadoPor),
+    notaMinima: decimalONulo(o.notaMinima) ?? "70.00",
+    resultados,
+    permisos: { reabrir: registro(o.permisos).reabrir === true },
+  }
+}
+
+/** Ordena de la versión más reciente a la primera, sin fiarse del orden del servidor. */
+export function ordenarCierres(cierres: CierreApi[]): CierreApi[] {
+  return [...cierres].sort((a, b) => b.numero - a.numero)
+}
+export function aHistorialCierres(x: unknown): HistorialCierresApi {
+  const d = registro(x)
+  const a = registro(d.asignatura)
+  return {
+    asignatura: { id: texto(a.id), nombre: texto(a.nombre), cursoId: texto(a.cursoId), curso: texto(a.curso) },
+    cierres: ordenarCierres(lista(d.cierres).map(aCierre)),
+  }
+}
+
+export type ResultadoLoteAsignatura =
+  | { asignaturaId: string; asignatura: string; estado: "cerrado"; numero: number | null }
+  | { asignaturaId: string; asignatura: string; estado: "no-cerrado"; mensaje: string; motivos: MotivoCierreApi[] }
+export interface LoteCierresApi {
+  cursoId: string
+  curso: string
+  cerradas: number
+  noCerradas: number
+  resultados: ResultadoLoteAsignatura[]
+}
+export function aLoteCierres(x: unknown): LoteCierresApi {
+  const d = registro(x)
+  const resultados = lista(d.resultados).map((r): ResultadoLoteAsignatura => {
+    const o = registro(r)
+    if (o.estado === "cerrado") {
+      return { asignaturaId: texto(o.asignaturaId), asignatura: texto(o.asignatura), estado: "cerrado", numero: typeof registro(o.cierre).numero === "number" ? (registro(o.cierre).numero as number) : null }
+    }
+    return {
+      asignaturaId: texto(o.asignaturaId),
+      asignatura: texto(o.asignatura),
+      estado: "no-cerrado",
+      mensaje: mensajeErrorCierre(texto(o.error), texto(o.mensaje)),
+      motivos: aMotivosCierre(o.motivos),
+    }
+  })
+  return {
+    cursoId: texto(d.cursoId),
+    curso: texto(d.curso),
+    cerradas: typeof d.cerradas === "number" ? d.cerradas : resultados.filter((r) => r.estado === "cerrado").length,
+    noCerradas: typeof d.noCerradas === "number" ? d.noCerradas : resultados.filter((r) => r.estado === "no-cerrado").length,
+    resultados,
+  }
+}
+
+/** Motivo de la reapertura: obligatorio, 3 a 2000 caracteres. */
+export function validarMotivoReapertura(motivo: string): string | null {
+  const m = typeof motivo === "string" ? motivo.trim() : ""
+  if (!m) return "Escribe el motivo de la reapertura."
+  if (m.length < MIN_MOTIVO) return `El motivo necesita al menos ${MIN_MOTIVO} caracteres.`
+  if (m.length > MAX_MOTIVO) return `El motivo admite hasta ${MAX_MOTIVO} caracteres.`
+  return null
+}
+export const cuerpoReapertura = (motivo: string): { motivo: string } => ({ motivo: motivo.trim() })
+
+export const MENSAJE_ASIGNATURA_CERRADA = "Las calificaciones de esta asignatura están cerradas: no se pueden cambiar calificaciones, ponderaciones ni plazos. La administración puede reabrirlas."
+export const AVISO_CIERRE_SOLO_LECTURA = "Calificaciones cerradas por la administración: no se pueden cambiar calificaciones, ponderaciones ni plazos de esta asignatura."
+
+const MENSAJES_CIERRE: Record<string, string> = {
+  "sin-permiso": "Tu sesión no tiene permiso para cerrar ni reabrir calificaciones.",
+  "no-encontrada": "La asignatura, el curso o el cierre ya no existe. Actualiza la página.",
+  "no-se-puede-cerrar": "La asignatura todavía no se puede cerrar: hay condiciones pendientes.",
+  "ya-cerrada": "La asignatura ya está cerrada. Actualiza la página.",
+  "asignatura-cerrada": MENSAJE_ASIGNATURA_CERRADA,
+  "cierre-publicado": "El cierre ya está publicado: no se puede reabrir.",
+  "cierre-no-vigente": "Este cierre ya no está vigente (se reabrió antes). Actualiza la página.",
+  "motivo-obligatorio": "El motivo de la reapertura es obligatorio.",
+  "motivo-invalido": `El motivo debe tener entre ${MIN_MOTIVO} y ${MAX_MOTIVO} caracteres.`,
+  "no-disponible": "El servicio no responde en este momento. Inténtalo de nuevo.",
+}
+export function mensajeErrorCierre(codigo: string, mensajeBackend: string): string {
+  return MENSAJES_CIERRE[codigo] ?? conComaDecimal(mensajeBackend)
+}
+
+/** Fecha DD/MM/AAAA de un instante ISO, zona America/Guayaquil. */
+const formatoFechaEc = new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "2-digit", month: "2-digit", year: "numeric" })
+export function fechaCierre(iso: string | null): string {
+  if (!iso) return "—"
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? "—" : formatoFechaEc.format(d)
 }

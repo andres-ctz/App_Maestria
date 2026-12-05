@@ -1,15 +1,17 @@
 "use client"
 
 import Link from "next/link"
-import { Clock, Scale } from "lucide-react"
+import { Scale } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { PlantillaApi } from "@/lib/calificaciones/tipos"
+import type { CursoResumenApi } from "@/lib/cursos/tipos"
+import { CierresPorCurso } from "./cierres-por-curso"
 import { PlantillasPanel } from "./plantillas-panel"
 
-export function CalificacionesAdmin({ plantillas }: { plantillas: PlantillaApi[] }) {
+export function CalificacionesAdmin({ plantillas, cursos, errorCursos }: { plantillas: PlantillaApi[]; cursos: CursoResumenApi[] | null; errorCursos?: string }) {
   return (
     <Tabs defaultValue="plantillas">
       <TabsList className="h-auto w-full flex-wrap justify-start sm:w-fit">
@@ -37,17 +39,7 @@ export function CalificacionesAdmin({ plantillas }: { plantillas: PlantillaApi[]
         </Card>
       </TabsContent>
       <TabsContent value="cierres" className="mt-4">
-        <Card className="py-0">
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Clock />
-              </EmptyMedia>
-              <EmptyTitle>Disponible en una próxima fase</EmptyTitle>
-              <EmptyDescription>El cierre, la reapertura y la publicación de calificaciones por curso se habilitarán cuando existan los planes de calificación de cada asignatura.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        </Card>
+        <CierresPorCurso cursos={cursos} error={errorCursos} />
       </TabsContent>
     </Tabs>
   )

@@ -9,13 +9,22 @@ import {
   asignarPlantillaAdmin,
   asignarPlantillaTutor,
   crearPlantilla,
+  cerrarAsignatura,
+  cerrarCurso,
   cuerpoPlantilla,
+  cuerpoReapertura,
   desactivarPlantilla,
   cuerpoEditarPonderacion,
   cuerpoPonderar,
   editarPlantilla,
   editarPonderacion,
+  aMotivosCierre,
+  mensajeErrorCierre,
   mensajeErrorPlan,
+  reabrirCierre,
+  validarMotivoReapertura,
+  type LoteCierresApi,
+  type MotivoCierreApi,
   mensajeErrorPlantilla,
   ponderarElemento,
   primerProblema,
@@ -129,4 +138,41 @@ export async function retirarPonderacionAction(asignaturaId: string, ponderacion
   const m = validarMotivo(motivo ?? "", exigeMotivo)
   if (m) return { ok: false, mensaje: m }
   return ejecutarPlan("tutor", () => retirarPonderacion(ponderacionId, motivo?.trim() || undefined), rutasTutor(asignaturaId))
+}
+
+// ------------------------------------------------------------------ cierres (§12.5, §12.7): solo el administrador; el backend vuelve a exigir el rol
+export type ResultadoCierre = { ok: true } | { ok: false; mensaje: string; motivos?: MotivoCierreApi[] }
+export type ResultadoLote = { ok: true; lote: LoteCierresApi } | { ok: false; mensaje: string }
+
+export async function cerrarAsignaturaAction(asignaturaId: string): Promise<ResultadoCierre> {
+  if (!idValido(asignaturaId)) return ASIGNATURA_INVALIDA
+  if (!(await esAdmin())) return { ok: false, mensaje: SIN_PERMISO }
+  const r = await cerrarAsignatura(asignaturaId)
+  if (!r.ok) {
+    const motivos = r.error === "no-se-puede-cerrar" ? aMotivosCierre(r.motivos) : []
+    return { ok: false, mensaje: mensajeErrorCierre(r.error, r.mensaje), ...(motivos.length > 0 ? { motivos } : {}) }
+  }
+  revalidatePath(`/calificaciones/asignaturas/${asignaturaId}`)
+  return { ok: true }
+}
+
+export async function cerrarCursoAction(cursoId: string): Promise<ResultadoLote> {
+  if (!idValido(cursoId)) return { ok: false, mensaje: "El curso no es válido. Actualiza la página." }
+  if (!(await esAdmin())) return { ok: false, mensaje: SIN_PERMISO }
+  const r = await cerrarCurso(cursoId)
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorCierre(r.error, r.mensaje) }
+  revalidatePath("/calificaciones")
+  revalidatePath(`/cursos/${cursoId}`)
+  return { ok: true, lote: r.datos }
+}
+
+export async function reabrirCierreAction(asignaturaId: string, cierreId: string, motivo: string): Promise<ResultadoAccion> {
+  if (!idValido(asignaturaId) || !idValido(cierreId)) return { ok: false, mensaje: "El cierre no es válido. Actualiza la página." }
+  if (!(await esAdmin())) return { ok: false, mensaje: SIN_PERMISO }
+  const problema = validarMotivoReapertura(motivo)
+  if (problema) return { ok: false, mensaje: problema }
+  const r = await reabrirCierre(cierreId, cuerpoReapertura(motivo))
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorCierre(r.error, r.mensaje) }
+  revalidatePath(`/calificaciones/asignaturas/${asignaturaId}`)
+  return { ok: true }
 }

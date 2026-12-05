@@ -635,6 +635,8 @@ export const aprueba = (n: number) => n >= NOTA_MINIMA
 
 // ------------------------------------------------------------------ mensajes de error
 const MENSAJES_ERROR: Record<string, string> = {
+  // 409 del cierre de calificaciones (§12.5)
+  "asignatura-cerrada": "Las calificaciones de esta asignatura están cerradas: no se pueden cambiar calificaciones, ponderaciones ni plazos. La administración puede reabrirlas.",
   // 400
   "fecha-invalida": "La fecha y la hora no son válidas. Elígelas con el selector.",
   "fechas-incoherentes": "El vencimiento debe ser posterior a la publicación.",

@@ -18,9 +18,10 @@ import {
   type EstudianteCalculoApi,
   type VistaCalculoApi,
 } from "@/lib/calificaciones/tipos"
+import { BloqueCierre } from "./bloque-cierre"
 import type { ModoPlan } from "./plan-asignatura"
 
-/** Calificaciones provisionales y condiciones de cierre (§12.3, §12.4, §12.9). Solo lectura: el cierre llega en la fase D. */
+/** Calificaciones provisionales y condiciones de cierre (§12.3, §12.4, §12.9). El cierre lo hace el administrador (§12.5). */
 export function CalificacionesProvisionales({ calculo, error, modo }: { calculo: VistaCalculoApi | null; error?: string; modo: ModoPlan }) {
   return (
     <section aria-labelledby="titulo-provisionales" className="flex flex-col gap-4">
@@ -182,9 +183,10 @@ function CondicionesCierre({ calculo, modo }: { calculo: VistaCalculoApi; modo: 
             </ToneBadge>
           )}
         </CardTitle>
-        <CardDescription>El cierre de la asignatura todavía no está disponible en esta versión.</CardDescription>
+        <CardDescription>{modo === "admin" ? "Al cerrar se congelan las calificaciones, las ponderaciones y los plazos de la asignatura." : "El cierre de la asignatura lo realiza la administración."}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-4">
+        {modo === "admin" && <BloqueCierre asignaturaId={calculo.asignatura.id} puedeCerrar={puedeCerrar} cierre={calculo.cierreVigente} />}
         {motivos.length === 0 ? (
           <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">No hay condiciones pendientes.</p>
         ) : (

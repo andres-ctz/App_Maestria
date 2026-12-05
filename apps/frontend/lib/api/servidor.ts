@@ -5,7 +5,7 @@ import { COOKIE_SESION_BACKEND, urlBackend } from "@/lib/auth/constants"
  * Llamada a la API desde el servidor de Next con el token de la sesión del usuario. El backend
  * decide los permisos; la interfaz solo muestra su respuesta.
  */
-export type ResultadoApi<T> = { ok: true; datos: T } | { ok: false; estado: number; error: string; mensaje: string }
+export type ResultadoApi<T> = { ok: true; datos: T } | { ok: false; estado: number; error: string; mensaje: string; motivos?: unknown[] }
 
 const MENSAJE_GENERICO = "No se pudo completar la operación. Inténtalo de nuevo."
 
@@ -33,6 +33,8 @@ export async function llamarApi<T>(ruta: string, init: RequestInit = {}): Promis
       estado: respuesta.status,
       error: typeof cuerpo?.error === "string" ? cuerpo.error : "error",
       mensaje: typeof cuerpo?.mensaje === "string" ? cuerpo.mensaje : (mensajeValidacion ?? MENSAJE_GENERICO),
+      // El 409 «no-se-puede-cerrar» (§12.5) trae la lista de condiciones pendientes.
+      ...(Array.isArray(cuerpo?.motivos) ? { motivos: cuerpo.motivos } : {}),
     }
   } catch {
     return { ok: false, estado: 503, error: "no-disponible", mensaje: "El servicio no responde en este momento." }

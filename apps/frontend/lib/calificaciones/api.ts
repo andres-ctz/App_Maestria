@@ -1,5 +1,5 @@
 import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
-import { aPlantilla, aPlantillas, aVistaCalculo, aVistaPlan, type CuerpoEditarPonderacion, type CuerpoPonderar, type CuerpoPlantilla, type PlantillaApi, type PlantillasApi, type VistaPlanApi } from "@/lib/calificaciones/tipos"
+import { aHistorialCierres, aLoteCierres, aPlantilla, aPlantillas, aVistaCalculo, aVistaPlan, type CuerpoEditarPonderacion, type CuerpoPonderar, type CuerpoPlantilla, type PlantillaApi, type PlantillasApi, type VistaPlanApi } from "@/lib/calificaciones/tipos"
 
 export * from "@/lib/calificaciones/tipos"
 
@@ -35,3 +35,10 @@ export const retirarPonderacion = (ponderacionId: string, motivo?: string) => en
 // ------------------------------------------------------------------ cálculo provisional (§12.3, §12.4, §12.9): solo lectura
 export const verCalculoDeTutor = (asignaturaId: string) => conAdaptador(llamarApi<unknown>(`/tutor/asignaturas/${id(asignaturaId)}/calificaciones`), aVistaCalculo)
 export const verCalculoDeAdmin = (asignaturaId: string) => conAdaptador(llamarApi<unknown>(`/admin/asignaturas/${id(asignaturaId)}/calificaciones`), aVistaCalculo)
+
+// ------------------------------------------------------------------ cierres (§12.5, §12.7): cerrar y reabrir solo el administrador
+export const verCierresDeAdmin = (asignaturaId: string) => conAdaptador(llamarApi<unknown>(`/admin/asignaturas/${id(asignaturaId)}/cierres`), aHistorialCierres)
+export const verCierresDeTutor = (asignaturaId: string) => conAdaptador(llamarApi<unknown>(`/tutor/asignaturas/${id(asignaturaId)}/cierres`), aHistorialCierres)
+export const cerrarAsignatura = (asignaturaId: string) => enviarApi<unknown>(`/admin/asignaturas/${id(asignaturaId)}/cierres`, "POST", {})
+export const cerrarCurso = (cursoId: string) => conAdaptador(enviarApi<unknown>(`/admin/cursos/${id(cursoId)}/cierres`, "POST", {}), aLoteCierres)
+export const reabrirCierre = (cierreId: string, datos: { motivo: string }) => enviarApi<unknown>(`/admin/cierres/${id(cierreId)}/reabrir`, "POST", datos)

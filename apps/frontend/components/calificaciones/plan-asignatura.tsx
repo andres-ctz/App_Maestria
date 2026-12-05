@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { AlertTriangle, CheckCircle2, Info, ListChecks, Pencil, Scale, Trash2 } from "lucide-react"
+import { Lock } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -9,9 +10,11 @@ import { ToneBadge } from "@/components/status/status-badge"
 import { ConfirmarCambio, type Confirmacion } from "@/components/institucional/comun"
 import { retirarPonderacionAction } from "@/lib/calificaciones/actions"
 import {
+  AVISO_CIERRE_SOLO_LECTURA,
   AVISO_LIBERADOS,
   AVISO_SIN_PONDERAR,
   ETIQUETA_TIPO,
+  asignaturaCongelada,
   hayLiberadosPendientes,
   motivoObligatorio,
   planConLiberadosPendientes,
@@ -19,6 +22,7 @@ import {
   textoPuntosApi,
   textoXdeY,
   type CategoriaPlanApi,
+  type HistorialCierresApi,
   type ElementoApi,
   type PonderacionApi,
   type SinPonderarApi,
@@ -26,14 +30,32 @@ import {
   type VistaPlanApi,
 } from "@/lib/calificaciones/tipos"
 import { CalificacionesProvisionales } from "./calificaciones-provisionales"
+import { HistorialCierres } from "./historial-cierres"
 import { DialogoPlantillaPlan } from "./dialogo-plantilla-plan"
 import { DialogoPonderacion, type EstadoDialogoPonderacion } from "./dialogo-ponderacion"
 
 export type ModoPlan = "tutor" | "admin"
 
 /** Plan de calificación de una asignatura (§12.2): el tutor pondera; el administrador consulta y asigna la plantilla (D-264). */
-export function PlanAsignatura({ vista, modo, calculo = null, errorCalculo }: { vista: VistaPlanApi; modo: ModoPlan; calculo?: VistaCalculoApi | null; errorCalculo?: string }) {
-  const { plan, permisos, asignatura } = vista
+export function PlanAsignatura({
+  vista,
+  modo,
+  calculo = null,
+  errorCalculo,
+  historial = null,
+  errorHistorial,
+}: {
+  vista: VistaPlanApi
+  modo: ModoPlan
+  calculo?: VistaCalculoApi | null
+  errorCalculo?: string
+  historial?: HistorialCierresApi | null
+  errorHistorial?: string
+}) {
+  const { plan, asignatura } = vista
+  // Con el cierre vigente (cerrado o publicado) no se pondera ni se cambia la plantilla (D-166).
+  const congelada = asignaturaCongelada(calculo?.cierreVigente ?? null)
+  const permisos = congelada ? { ...vista.permisos, ponderar: false, cambiarPlantilla: false } : vista.permisos
   const [plantilla, setPlantilla] = useState(false)
   const [ponderando, setPonderando] = useState<EstadoDialogoPonderacion | null>(null)
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null)
@@ -57,7 +79,13 @@ export function PlanAsignatura({ vista, modo, calculo = null, errorCalculo }: { 
 
   return (
     <div className="flex flex-col gap-4">
-      {!permisos.ponderar && (
+      {congelada && modo === "tutor" && (
+        <Alert role="status">
+          <Lock />
+          <AlertDescription>{AVISO_CIERRE_SOLO_LECTURA}</AlertDescription>
+        </Alert>
+      )}
+      {!permisos.ponderar && !congelada && (
         <Alert>
           <Info />
           <AlertDescription>
@@ -133,6 +161,7 @@ export function PlanAsignatura({ vista, modo, calculo = null, errorCalculo }: { 
       {plantilla && <DialogoPlantillaPlan key="plantilla" modo={modo} asignaturaId={asignatura.id} plantillas={vista.plantillasDisponibles} actualId={plan?.plantilla.id ?? null} onClose={() => setPlantilla(false)} />}
       {ponderando && plan && <DialogoPonderacion key={ponderando.tipo === "editar" ? ponderando.ponderacion.id : ponderando.elemento.id} asignaturaId={asignatura.id} categorias={plan.categorias} estado={ponderando} onClose={() => setPonderando(null)} />}
       <CalificacionesProvisionales calculo={calculo} error={errorCalculo} modo={modo} />
+      <HistorialCierres historial={historial} error={errorHistorial} />
       <ConfirmarCambio confirmacion={confirmacion} onClose={() => setConfirmacion(null)} />
     </div>
   )
