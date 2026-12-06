@@ -19,7 +19,7 @@ import { GlobalSearch } from "@/components/app-shell/global-search"
 import { Notifications } from "@/components/app-shell/notifications"
 import { ThemeToggle } from "@/components/app-shell/theme-toggle"
 
-export function AppHeader() {
+export function AppHeader({ notificaciones = false }: { notificaciones?: boolean }) {
   const pathname = usePathname()
   const { inicio } = useSesion()
   const segments = pathname.split("/").filter(Boolean)
@@ -56,7 +56,7 @@ export function AppHeader() {
       </Breadcrumb>
       <div className="ml-auto flex flex-1 items-center justify-end gap-1 md:flex-none">
         <GlobalSearch />
-        <Notifications />
+        <Notifications conBackend={notificaciones} />
         <ThemeToggle />
       </div>
     </header>

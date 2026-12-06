@@ -107,8 +107,8 @@ export const RUTAS: DefinicionRuta[] = [
     pendientes: ["Reporte final en PDF (aplazado, D-270)"] },
 
   // ---------------------------------------------------------------- transversales
-  { id: "notificaciones", ruta: "/notificaciones", titulo: "Notificaciones", descripcion: "Centro de notificaciones y preferencias.", roles: TODOS, estado: "provisional", modulo: "14. Notificaciones",
-    incluira: ["Centro de notificaciones de la plataforma", "Preferencias dentro de los tipos que habilita el administrador", "Notificaciones internas y correos simulados en el entorno local; no se envían correos reales en esta etapa"],
+  { id: "notificaciones", ruta: "/notificaciones", titulo: "Notificaciones", descripcion: "Tus notificaciones internas: ábrelas para marcarlas como leídas e ir al asunto.", roles: TODOS, estado: "implementada", modulo: "14. Notificaciones",
+    incluira: ["Notificaciones internas de la plataforma", "Preferencias dentro de los tipos que habilita el administrador (fase posterior)", "Notificaciones internas y correos simulados en el entorno local; no se envían correos reales en esta etapa"],
     pendientes: ["Anticipación y frecuencia de los recordatorios"] },
   { id: "perfil", ruta: "/perfil", titulo: "Mi perfil", descripcion: "Tus datos personales y de contacto.", roles: TODOS, estado: "provisional", modulo: "1. Usuarios, autenticación y permisos",
     incluira: ["Datos personales", "Contactos de emergencia"] },
