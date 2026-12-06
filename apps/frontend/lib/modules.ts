@@ -37,7 +37,7 @@ const GESTION: Role[] = ["admin", "coordinador"]
 
 export const RUTAS: DefinicionRuta[] = [
   // ---------------------------------------------------------------- implementadas
-  { id: "dashboard", ruta: "/dashboard", titulo: "Panel ejecutivo", descripcion: "Visión consolidada de retención, riesgo académico y vencimientos próximos.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
+  { id: "dashboard", ruta: "/dashboard", titulo: "Panel ejecutivo", descripcion: "Conteos reales de matrículas, postulaciones, entregas por revisar y compromisos vencidos; los indicadores ejecutivos y el riesgo académico están pendientes de definición institucional.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   { id: "estudiantes", ruta: "/estudiantes", titulo: "Estudiantes y seguimiento", descripcion: "Seguimiento de los estudiantes matriculados: bitácora y compromisos.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   { id: "tutor", ruta: "/tutor", titulo: "Mis estudiantes", descripcion: "Seguimiento de los estudiantes de los cursos y asignaturas que tienes asignados: bitácora y compromisos.", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   { id: "tutor-por-revisar", ruta: "/tutor/por-revisar", titulo: "Por revisar", descripcion: "Entregas de actividades y evaluaciones que esperan tu revisión, de las asignaturas que alcanzas.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea" },

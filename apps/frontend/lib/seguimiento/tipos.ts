@@ -184,7 +184,6 @@ export interface ResumenGestionApi {
   postulacionesEnProceso: number
   entregasPorRevisar: number
   compromisosVencidos: number
-  estudiantesConCalificacionBajoMinimo: number
 }
 
 // ------------------------------------------------------------------ adaptadores defensivos
@@ -382,7 +381,6 @@ export function aResumenGestion(datos: unknown): ResumenGestionApi | null {
     postulacionesEnProceso: entero(o.postulacionesEnProceso),
     entregasPorRevisar: entero(o.entregasPorRevisar),
     compromisosVencidos: entero(o.compromisosVencidos),
-    estudiantesConCalificacionBajoMinimo: entero(o.estudiantesConCalificacionBajoMinimo),
   }
 }
 
@@ -405,6 +403,35 @@ export function aListaSeguimiento(datos: unknown): FilaSeguimientoApi[] {
       },
     ]
   })
+}
+
+/** Una página de la lista de gestión (D-306). Si el backend aún no pagina, todo cabe en una página. */
+export interface PaginaSeguimientoApi {
+  filas: FilaSeguimientoApi[]
+  total: number
+  pagina: number
+  tamano: number
+}
+export const TAMANO_PAGINA_GESTION = 50
+export function aPaginaSeguimiento(datos: unknown): PaginaSeguimientoApi {
+  const filas = aListaSeguimiento(datos)
+  const o = obj(datos)
+  const total = typeof o?.total === "number" && Number.isFinite(o.total) && o.total >= 0 ? Math.max(Math.floor(o.total), filas.length) : filas.length
+  return { filas, total, pagina: entero(o?.pagina) || 1, tamano: entero(o?.tamano) || Math.max(TAMANO_PAGINA_GESTION, filas.length) }
+}
+export const totalPaginas = (total: number, tamano: number) => Math.max(1, Math.ceil(total / Math.max(1, tamano)))
+/** «Página 2 de 5». */
+export const textoPagina = (pagina: number, total: number, tamano: number) => `Página ${pagina} de ${totalPaginas(total, tamano)}`
+/** «Estudiantes 51–100 de 230», o «Sin estudiantes» cuando no hay. */
+export function textoRango(pagina: number, total: number, tamano: number, enPagina: number): string {
+  if (total === 0 || enPagina === 0) return total === 0 ? "Sin estudiantes" : `${total} estudiantes`
+  const desde = (pagina - 1) * tamano + 1
+  return `Estudiantes ${desde}–${desde + enPagina - 1} de ${total}`
+}
+/** Número de página pedido en la URL: entero positivo; lo demás es la primera. */
+export const paginaDeConsulta = (v: unknown): number => {
+  const n = typeof v === "string" && /^\d{1,6}$/.test(v) ? Number(v) : 1
+  return n >= 1 ? n : 1
 }
 
 export function aDetalleSeguimiento(datos: unknown): DetalleSeguimientoApi | null {
@@ -450,17 +477,57 @@ export interface FiltrosGestion {
   convocatoriaId?: string
   cursoId?: string
   incluirRetiradas?: boolean
+  /** Paginación de la lista de gestión (D-306): por defecto 50, máximo 200. */
+  pagina?: number
+  tamano?: number
 }
 
-/** Cadena de consulta con solo ids válidos; lo demás se descarta. */
+/** Cadena de consulta con solo ids válidos y enteros positivos de paginación; lo demás se descarta. */
 export function consultaFiltros(f: FiltrosTutor | FiltrosGestion): string {
   const p = new URLSearchParams()
   for (const [clave, valor] of Object.entries(f)) {
     if (clave === "incluirRetiradas") {
       if (valor === true) p.set(clave, "true")
+    } else if (clave === "pagina" || clave === "tamano") {
+      if (typeof valor === "number" && Number.isInteger(valor) && valor >= 1) p.set(clave, String(clave === "tamano" ? Math.min(valor, 200) : valor))
     } else if (idValido(valor)) p.set(clave, valor)
   }
   return p.size ? `?${p}` : ""
+}
+
+/** Dirección de una página de la lista de gestión, con los filtros intactos; la primera página no lleva `pagina`. */
+export const hrefPaginaGestion = (ruta: string, filtros: Omit<FiltrosGestion, "pagina" | "tamano">, pagina: number) => `${ruta}${consultaFiltros({ ...filtros, pagina: pagina > 1 ? pagina : undefined })}`
+
+/** Detalle del tutor: 404 es «no existe» (notFound); cualquier otro error se muestra, sin ocultarlo como 404. */
+export function destinoDetalle(r: { ok: true } | { ok: false; estado: number }): "ok" | "no-encontrado" | "error" {
+  return r.ok ? "ok" : r.estado === 404 ? "no-encontrado" : "error"
+}
+
+/** Asignaturas que ya trae el detalle (indicadores, notas provisionales y registros), sin repetir; sirven al filtro del formulario. */
+export function asignaturasDelDetalle(d: DetalleSeguimientoApi): { id: string; nombre: string }[] {
+  const vistas = new Map<string, string>()
+  const ver = (a: { id: string; nombre: string } | null | undefined) => {
+    if (a && a.id && !vistas.has(a.id)) vistas.set(a.id, a.nombre)
+  }
+  const i = d.indicadores
+  if (i) {
+    for (const x of i.actividadesVencidas.items) ver(x.asignatura)
+    for (const x of i.evaluacionesSinRendir.items) ver(x.asignatura)
+    for (const x of i.calificacionesBajoMinimo.items) ver(x.asignatura)
+    for (const x of i.asignaturasNoAprobadas.items) ver(x.asignatura)
+    for (const x of i.fechasLimitePendientes.items) ver(x.asignatura)
+  }
+  for (const n of d.notasProvisionales ?? []) ver(n.asignatura)
+  for (const r of d.registros) ver(r.asignatura)
+  return [...vistas].map(([id, nombre]) => ({ id, nombre }))
+}
+
+/** Registros que pueden ser origen de un compromiso: los anulados no. */
+export const registrosDeOrigen = (registros: RegistroApi[]) => registros.filter((r) => !r.anulacion)
+
+/** El contacto corregido parte de los datos del original (M8); la fecha, solo si el original la trae en formato válido. */
+export function formularioDesdeRegistro(r: RegistroApi): FormularioRegistro {
+  return { ...formularioRegistroVacio(), tipo: r.tipo, medio: r.medio ?? "", resultado: r.resultado ?? "", fechaContacto: esFechaHoraLocal(r.fechaContacto.local) ? r.fechaContacto.local : ahoraLocalEcuador(), descripcion: r.descripcion, asignaturaId: r.asignatura?.id ?? "" }
 }
 
 export const nombreEstudiante = (e: { nombres: string; apellidos: string }) => nombrePersona({ nombres: e.nombres, apellidos: e.apellidos }) || "Estudiante"

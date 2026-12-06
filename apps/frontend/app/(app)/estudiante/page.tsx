@@ -16,7 +16,8 @@ import { requerirSesion } from "@/lib/auth/session"
 import { listarMisCursos } from "@/lib/cursos/api"
 import { listarMisGrupos } from "@/lib/grupos/api"
 import { listarMisMatriculas } from "@/lib/matriculas/api"
-import { cursos, getConvocatoria, getEstudiante, getPrograma } from "@/lib/mock-data"
+import { estudianteDeEjemplo, primerNombre } from "@/lib/mi-curso"
+import { cursos, getConvocatoria, getPrograma } from "@/lib/mock-data"
 import { listarMiSeguimiento } from "@/lib/seguimiento/api"
 import { ErrorCarga } from "@/lib/institucional/pagina"
 import { formatDate } from "@/lib/format"
@@ -25,7 +26,8 @@ export const metadata: Metadata = { title: "Mi curso" }
 
 export default async function MiCursoPage() {
   const { cuenta } = await requerirSesion()
-  const me = getEstudiante(cuenta.id)
+  // Con el backend no se leen datos de ejemplo: solo en modo demostración (§8).
+  const me = estudianteDeEjemplo(modoAuth(), cuenta.id)
   // Con el backend, la matrícula es real (§8). Lo demás de esta página sigue con datos de ejemplo.
   const reales = modoAuth() === "backend" ? await listarMisMatriculas() : null
   const matriculas = reales?.ok ? reales.datos.matriculas : []
@@ -47,22 +49,25 @@ export default async function MiCursoPage() {
 
   if (!me && matriculas.length === 0) {
     return (
-      <Empty className="border">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <GraduationCap />
-          </EmptyMedia>
-          <EmptyTitle>Aún no tienes una matrícula</EmptyTitle>
-          <EmptyDescription>Cuando tu admisión se complete, aquí verás tu curso, tu avance y tus entregas.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <>
+        <PageHeader title={`Hola, ${primerNombre(cuenta.nombre)}`} description="Este es el estado de tu matrícula." />
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <GraduationCap />
+            </EmptyMedia>
+            <EmptyTitle>Aún no tienes una matrícula</EmptyTitle>
+            <EmptyDescription>Cuando tu admisión se complete, aquí verás tu curso, tu avance y tus entregas.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </>
     )
   }
 
   if (!me) {
     return (
       <>
-        <PageHeader title="Mi curso" description="Este es el estado de tu matrícula." />
+        <PageHeader title={`Hola, ${primerNombre(cuenta.nombre)}`} description="Este es el estado de tu matrícula." />
         <div className="grid gap-4 lg:grid-cols-3">
           <MiMatricula matriculas={matriculas} className="lg:col-span-2" />
         </div>
@@ -90,7 +95,7 @@ export default async function MiCursoPage() {
   return (
     <>
       <PageHeader
-        title={`Hola, ${me.nombre.split(" ")[0]}`}
+        title={`Hola, ${primerNombre(me.nombre)}`}
         description="Este es el estado de tu matrícula y de tu curso preparatorio."
         actions={
           <Button render={<Link href="/estudiante/actividades" />}>
@@ -100,7 +105,7 @@ export default async function MiCursoPage() {
         }
       />
 
-      {modoAuth() !== "backend" && <AvisoEjemplo />}
+      {modoAuth() === "demo" && <AvisoEjemplo />}
 
       {errorEstructura && <ErrorCarga mensaje={errorEstructura} />}
       {errorGrupos && <ErrorCarga mensaje={errorGrupos} />}

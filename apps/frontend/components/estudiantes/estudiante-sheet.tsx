@@ -57,10 +57,10 @@ function EstudianteDetail({ fila: f }: { fila: FilaSeguimientoApi }) {
 
       <Tabs defaultValue="bitacora" className="min-h-0 flex-1 gap-0">
         <div className="border-b px-4 py-2">
-          <TabsList className="w-full">
-            <TabsTrigger value="perfil">Resumen</TabsTrigger>
-            <TabsTrigger value="bitacora">Bitácora</TabsTrigger>
-            <TabsTrigger value="compromisos">Compromisos</TabsTrigger>
+          <TabsList className="h-auto w-full">
+            <TabsTrigger value="perfil" className="min-h-11">Resumen</TabsTrigger>
+            <TabsTrigger value="bitacora" className="min-h-11">Bitácora</TabsTrigger>
+            <TabsTrigger value="compromisos" className="min-h-11">Compromisos</TabsTrigger>
           </TabsList>
         </div>
         <ScrollArea className="min-h-0 flex-1">
@@ -79,7 +79,7 @@ function EstudianteDetail({ fila: f }: { fila: FilaSeguimientoApi }) {
             </a>
             <p className="text-xs text-muted-foreground">El nivel de riesgo no se calcula todavía: los criterios están pendientes de definición institucional.</p>
             <Separator />
-            <section className="flex flex-col gap-3" aria-label="Indicadores" aria-live="polite">
+            <section className="flex flex-col gap-3" aria-label="Indicadores">
               <h3 className="text-sm font-medium">Indicadores</h3>
               <Contenido estado={estado}>
                 {(d) =>
@@ -96,10 +96,10 @@ function EstudianteDetail({ fila: f }: { fila: FilaSeguimientoApi }) {
             </section>
           </TabsContent>
 
-          <TabsContent value="bitacora" className="flex flex-col gap-3 p-4" aria-live="polite">
+          <TabsContent value="bitacora" className="flex flex-col gap-3 p-4">
             <Contenido estado={estado}>{(d) => <ListaRegistros registros={d.registros} vacio="Sin registros de seguimiento." />}</Contenido>
           </TabsContent>
-          <TabsContent value="compromisos" className="flex flex-col gap-3 p-4" aria-live="polite">
+          <TabsContent value="compromisos" className="flex flex-col gap-3 p-4">
             <Contenido estado={estado}>{(d) => <ListaCompromisos compromisos={d.compromisos} vacio="Sin compromisos." />}</Contenido>
           </TabsContent>
         </ScrollArea>
@@ -109,7 +109,12 @@ function EstudianteDetail({ fila: f }: { fila: FilaSeguimientoApi }) {
 }
 
 function Contenido({ estado, children }: { estado: Estado; children: (d: DetalleSeguimientoApi) => React.ReactNode }) {
-  if (estado.tipo === "cargando") return <p className="text-sm text-muted-foreground">Cargando…</p>
+  if (estado.tipo === "cargando")
+    return (
+      <p className="text-sm text-muted-foreground" role="status">
+        Cargando…
+      </p>
+    )
   if (estado.tipo === "error")
     return (
       <Alert variant="destructive">

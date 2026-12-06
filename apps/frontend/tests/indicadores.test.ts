@@ -76,7 +76,9 @@ describe("adaptadores de indicadores (§13.2)", () => {
   })
   it("el resumen de gestión se adapta con enteros seguros", () => {
     const r = aResumenGestion({ calculadoEn: fecha, matriculasVigentes: 12, postulacionesEnProceso: "7", entregasPorRevisar: 3, compromisosVencidos: null, estudiantesConCalificacionBajoMinimo: 2 })!
-    expect(r).toMatchObject({ matriculasVigentes: 12, postulacionesEnProceso: 0, entregasPorRevisar: 3, compromisosVencidos: 0, estudiantesConCalificacionBajoMinimo: 2 })
+    expect(r).toMatchObject({ matriculasVigentes: 12, postulacionesEnProceso: 0, entregasPorRevisar: 3, compromisosVencidos: 0 })
+    // D-306: el backend retiró «estudiantesConCalificacionBajoMinimo»; aunque llegue, el adaptador no lo conserva.
+    expect(r).not.toHaveProperty("estudiantesConCalificacionBajoMinimo")
     expect(r.calculadoEn?.texto).toBe("05/12/2026 10:30")
   })
 })

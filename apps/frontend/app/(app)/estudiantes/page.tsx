@@ -8,20 +8,25 @@ import { listarConvocatorias } from "@/lib/convocatorias/api"
 import { listarCursos } from "@/lib/cursos/api"
 import { listarProgramas } from "@/lib/institucional/api"
 import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
-import { idValido, listarSeguimientoGestion } from "@/lib/seguimiento/api"
+import { idValido, listarSeguimientoGestion, paginaDeConsulta } from "@/lib/seguimiento/api"
 
 export const metadata: Metadata = { title: "Estudiantes y seguimiento" }
 
-type Consulta = { programaId?: string; convocatoriaId?: string; cursoId?: string; incluirRetiradas?: string; q?: string }
+type Consulta = { programaId?: string; convocatoriaId?: string; cursoId?: string; incluirRetiradas?: string; q?: string; pagina?: string }
 const idONada = (v: unknown) => (idValido(v) ? v : "")
 
-/** Seguimiento en gestión: solo lectura (D-278). El nivel de riesgo queda pendiente de definición institucional (§23). */
+/**
+ * Seguimiento en gestión: solo lectura (D-278). El nivel de riesgo queda pendiente de definición institucional (§23).
+ * Lista paginada (D-306). En modo demostración (sin backend), /dashboard, /estudiantes y /tutor muestran la pantalla
+ * provisional (se documentará en Frontend.md).
+ */
 export default async function EstudiantesPage({ searchParams }: { searchParams: Promise<Consulta> }) {
   const contexto = await prepararPagina("/estudiantes")
   if (!contexto) return <Provisional ruta="/estudiantes" />
   const q = await searchParams
   const filtros = { programaId: idONada(q.programaId), convocatoriaId: idONada(q.convocatoriaId), cursoId: idONada(q.cursoId), incluirRetiradas: q.incluirRetiradas === "true" }
-  const [lista, programas, convocatorias, cursos] = await Promise.all([listarSeguimientoGestion(filtros), listarProgramas(), listarConvocatorias(), listarCursos()])
+  const pagina = paginaDeConsulta(q.pagina)
+  const [lista, programas, convocatorias, cursos] = await Promise.all([listarSeguimientoGestion({ ...filtros, pagina }), listarProgramas(), listarConvocatorias(), listarCursos()])
   const opciones = {
     programas: programas.ok ? (programas.datos ?? []).map((p) => ({ id: p.id, nombre: p.nombre })) : [],
     convocatorias: convocatorias.ok ? (convocatorias.datos ?? []).map((c) => ({ id: c.id, nombre: c.nombre, programaId: c.programa?.id ?? "" })) : [],
@@ -37,7 +42,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
           </Button>
         }
       />
-      {lista.ok ? <EstudiantesTable filas={lista.datos} opciones={opciones} filtros={filtros} initialQuery={q.q ?? ""} /> : <ErrorCarga mensaje={lista.mensaje} />}
+      {lista.ok ? <EstudiantesTable filas={lista.datos.filas} opciones={opciones} filtros={filtros} initialQuery={q.q ?? ""} pagina={{ numero: lista.datos.pagina, total: lista.datos.total, tamano: lista.datos.tamano }} /> : <ErrorCarga mensaje={lista.mensaje} />}
     </>
   )
 }

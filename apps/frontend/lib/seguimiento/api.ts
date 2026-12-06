@@ -1,5 +1,6 @@
+import { cache } from "react"
 import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
-import { aDetalleSeguimiento, aListaSeguimiento, aMiSeguimiento, aResumenGestion, consultaFiltros, type CursoMiSeguimientoApi, type DetalleSeguimientoApi, type FiltrosGestion, type FiltrosTutor, type FilaSeguimientoApi, type ResumenGestionApi } from "@/lib/seguimiento/tipos"
+import { aDetalleSeguimiento, aListaSeguimiento, aMiSeguimiento, aPaginaSeguimiento, aResumenGestion, consultaFiltros, type CursoMiSeguimientoApi, type DetalleSeguimientoApi, type FiltrosGestion, type FiltrosTutor, type FilaSeguimientoApi, type PaginaSeguimientoApi, type ResumenGestionApi } from "@/lib/seguimiento/tipos"
 
 export * from "@/lib/seguimiento/tipos"
 
@@ -29,14 +30,14 @@ export const cambiarEstadoCompromiso = (compromisoId: string, cuerpo: unknown) =
 export const anularRegistro = (registroId: string, cuerpo: unknown) => enviarApi<unknown>(`${TUTOR}/registros/${id(registroId)}/anular`, "POST", cuerpo)
 
 /** Id de la cuenta en el backend: el de la sesión del frontend puede ser el de una cuenta de demostración. */
-export async function idUsuarioBackend(): Promise<string | null> {
+export const idUsuarioBackend = cache(async (): Promise<string | null> => {
   const r = await llamarApi<{ usuario?: { id?: unknown } }>("/auth/sesion")
   return r.ok && typeof r.datos?.usuario?.id === "string" ? r.datos.usuario.id : null
-}
+})
 
 // ------------------------------------------------------------------ gestión (solo lectura, D-278)
 const GESTION = "/gestion/seguimiento"
-export const listarSeguimientoGestion = (f: FiltrosGestion = {}): Promise<ResultadoApi<FilaSeguimientoApi[]>> => conAdaptador(llamarApi<unknown>(`${GESTION}/estudiantes${consultaFiltros(f)}`), aListaSeguimiento)
+export const listarSeguimientoGestion = (f: FiltrosGestion = {}): Promise<ResultadoApi<PaginaSeguimientoApi>> => conAdaptador(llamarApi<unknown>(`${GESTION}/estudiantes${consultaFiltros(f)}`), aPaginaSeguimiento)
 export const verSeguimientoGestion = (matriculaId: string) => detalle(llamarApi<unknown>(`${GESTION}/matriculas/${id(matriculaId)}`))
 
 /** Conteos del panel de gestión (admin todo; coordinador sus programas). */

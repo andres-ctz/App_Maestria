@@ -13,7 +13,10 @@ export const metadata: Metadata = { title: "Mis estudiantes" }
 type Consulta = { cursoId?: string; asignaturaId?: string; incluirRetiradas?: string }
 const idONada = (v: unknown) => (idValido(v) ? v : "")
 
-/** Estudiantes de los cursos y asignaturas que alcanza el tutor (D-085); no hay un tutor personal por estudiante (D-087). */
+/**
+ * Estudiantes de los cursos y asignaturas que alcanza el tutor (D-085); no hay un tutor personal por estudiante (D-087).
+ * En modo demostración (sin backend), /dashboard, /estudiantes y /tutor muestran la pantalla provisional (se documentará en Frontend.md).
+ */
 export default async function TutorPage({ searchParams }: { searchParams: Promise<Consulta> }) {
   const contexto = await prepararPagina("/tutor")
   if (!contexto) return <Provisional ruta="/tutor" />

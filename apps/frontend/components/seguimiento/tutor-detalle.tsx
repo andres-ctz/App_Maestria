@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Ban, ClipboardPlus, Handshake, Info, Mail, Pencil } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -19,14 +19,29 @@ export function TutorSeguimientoDetalle({ detalle, usuarioId, asignaturas }: { d
   const [dialogo, setDialogo] = useState<Dialogo>(null)
   const { matricula: m, registros, compromisos, indicadores, notasProvisionales } = detalle
   const escribe = m.puedeEscribir
-  const cerrar = () => setDialogo(null)
+  // Tras anular, guardar o cambiar un estado el foco va al encabezado de la sección afectada (si no, se pierde al desmontar el diálogo).
+  const hBitacora = useRef<HTMLHeadingElement>(null)
+  const hCompromisos = useRef<HTMLHeadingElement>(null)
+  const destinoFoco = useRef<HTMLElement | null>(null)
+  const enfocarFinal = () => {
+    const d = destinoFoco.current
+    destinoFoco.current = null
+    return d
+  }
+  const cerrar = (huboCambio = false) => {
+    const abierto = dialogo?.tipo
+    destinoFoco.current = huboCambio ? ((abierto === "registro" || abierto === "anular" ? hBitacora : hCompromisos).current) : null
+    const destino = destinoFoco.current
+    setDialogo(null)
+    if (destino) requestAnimationFrame(() => destino.focus())
+  }
   const vencidos = compromisos.filter((c) => c.vencido).length
   return (
     <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center gap-2">
-            <h2 className="break-words">{nombreEstudiante(m.estudiante)}</h2>
+            <h1 className="break-words">{nombreEstudiante(m.estudiante)}</h1>
             {m.estado === "retirada" && <ToneBadge tone="warning">Matrícula retirada</ToneBadge>}
           </CardTitle>
           <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -80,7 +95,7 @@ export function TutorSeguimientoDetalle({ detalle, usuarioId, asignaturas }: { d
           <CardDescription>Hechos académicos de las asignaturas que tienes asignadas; no son un nivel de riesgo.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
-          {indicadores ? <SeccionIndicadores indicadores={indicadores} enlaces={enlacesTutor} /> : <p className="text-sm text-muted-foreground">Los indicadores no están disponibles por ahora.</p>}
+          {indicadores ? <SeccionIndicadores indicadores={indicadores} enlaces={enlacesTutor} nivel={3} /> : <p className="text-sm text-muted-foreground">Los indicadores no están disponibles por ahora.</p>}
           <NotasProvisionales notas={notasProvisionales} />
         </CardContent>
       </Card>
@@ -89,7 +104,9 @@ export function TutorSeguimientoDetalle({ detalle, usuarioId, asignaturas }: { d
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2>Bitácora</h2>
+              <h2 ref={hBitacora} tabIndex={-1} className="outline-none">
+                Bitácora
+              </h2>
             </CardTitle>
             <CardDescription>Contactos, seguimientos y observaciones; el más reciente primero.</CardDescription>
           </CardHeader>
@@ -118,7 +135,9 @@ export function TutorSeguimientoDetalle({ detalle, usuarioId, asignaturas }: { d
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2>Compromisos</h2>
+              <h2 ref={hCompromisos} tabIndex={-1} className="outline-none">
+                Compromisos
+              </h2>
             </CardTitle>
             <CardDescription aria-live="polite">{vencidos > 0 ? `${vencidos} vencido${vencidos === 1 ? "" : "s"}. ` : ""}Acuerdos con fecha límite.</CardDescription>
           </CardHeader>
@@ -145,10 +164,10 @@ export function TutorSeguimientoDetalle({ detalle, usuarioId, asignaturas }: { d
         </Card>
       </div>
 
-      {dialogo?.tipo === "registro" && <DialogoRegistro matriculaId={m.id} asignaturas={asignaturas} onClose={cerrar} />}
-      {dialogo?.tipo === "compromiso" && <DialogoCompromiso matriculaId={m.id} registros={registros} onClose={cerrar} />}
-      {dialogo?.tipo === "estado" && <DialogoEstado matriculaId={m.id} compromiso={dialogo.compromiso} onClose={cerrar} />}
-      {dialogo?.tipo === "anular" && <DialogoAnular matriculaId={m.id} registro={dialogo.registro} asignaturas={asignaturas} onClose={cerrar} />}
+      {dialogo?.tipo === "registro" && <DialogoRegistro matriculaId={m.id} asignaturas={asignaturas} onClose={cerrar} finalFocus={enfocarFinal} />}
+      {dialogo?.tipo === "compromiso" && <DialogoCompromiso matriculaId={m.id} registros={registros} onClose={cerrar} finalFocus={enfocarFinal} />}
+      {dialogo?.tipo === "estado" && <DialogoEstado matriculaId={m.id} compromiso={dialogo.compromiso} onClose={cerrar} finalFocus={enfocarFinal} />}
+      {dialogo?.tipo === "anular" && <DialogoAnular matriculaId={m.id} registro={dialogo.registro} asignaturas={asignaturas} onClose={cerrar} finalFocus={enfocarFinal} />}
     </div>
   )
 }

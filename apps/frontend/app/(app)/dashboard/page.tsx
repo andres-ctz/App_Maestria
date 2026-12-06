@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Download, FileClock, GraduationCap, Handshake, Inbox, Info, Users } from "lucide-react"
+import { Download, FileClock, Handshake, Inbox, Info, Users } from "lucide-react"
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
@@ -14,16 +14,19 @@ export const metadata: Metadata = { title: "Panel ejecutivo" }
 /**
  * Panel de gestión (§13.2): solo conteos reales de GET /gestion/seguimiento/resumen (administración todo; coordinación, sus
  * programas). Sin retención, riesgo ni vencimientos de ejemplo: los indicadores institucionales y el riesgo siguen pendientes (§23).
+ * En modo demostración (sin backend), /dashboard, /estudiantes y /tutor muestran la pantalla provisional (se documentará en Frontend.md).
  */
 export default async function DashboardPage() {
   const contexto = await prepararPagina("/dashboard")
   if (!contexto) return <Provisional ruta="/dashboard" />
   const r = await resumenSeguimientoGestion()
+  // Administración ve todos los programas; coordinación, solo los suyos.
+  const alcance = contexto.sesion.rolActivo === "admin" ? "en todos los programas" : "en tus programas"
   return (
     <>
       <PageHeader
         title="Panel ejecutivo"
-        description="Conteos reales de lo que hay hoy en tus programas. Los indicadores institucionales y el riesgo académico están pendientes de definición."
+        description={`Conteos reales de lo que hay hoy ${alcance}. Los indicadores institucionales y el riesgo académico están pendientes de definición.`}
         actions={
           <>
             <Button variant="outline" className="min-h-11" render={<Link href="/reportes" />}>
@@ -38,12 +41,11 @@ export default async function DashboardPage() {
       />
       {r.ok ? (
         <>
-          <section aria-label="Indicadores clave" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <StatCard label="Matrículas vigentes" value={String(r.datos.matriculasVigentes)} hint="en cursos de tus programas" icon={Users} />
+          <section aria-label="Indicadores clave" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Matrículas vigentes" value={String(r.datos.matriculasVigentes)} hint={`en cursos ${alcance}`} icon={Users} />
             <StatCard label="Postulaciones en proceso" value={String(r.datos.postulacionesEnProceso)} hint="requieren una acción de admisión" icon={FileClock} />
             <StatCard label="Entregas por revisar" value={String(r.datos.entregasPorRevisar)} hint="sin calificar o con un intento nuevo" icon={Inbox} />
             <StatCard label="Compromisos vencidos" value={String(r.datos.compromisosVencidos)} hint="de la bitácora de tutoría" icon={Handshake} />
-            <StatCard label="Con calificación bajo el mínimo" value={String(r.datos.estudiantesConCalificacionBajoMinimo)} hint="estudiantes con alguna nota por debajo de 70" icon={GraduationCap} />
           </section>
           {r.datos.calculadoEn && <p className="text-xs text-muted-foreground">Calculado el {r.datos.calculadoEn.texto}.</p>}
         </>

@@ -61,14 +61,15 @@ export function ProgresoIndicadores({ progreso: p, propio = false }: { progreso:
 
 type Fila = { clave: string; titulo: string; href: string | null; detalle: string; marca?: string }
 
-function Bloque({ titulo, cantidad, vacio, filas, icono: Icono }: { titulo: string; cantidad: number; vacio: string; filas: Fila[]; icono: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }> }) {
+function Bloque({ titulo, cantidad, vacio, filas, icono: Icono, nivel = 4 }: { nivel?: 3 | 4; titulo: string; cantidad: number; vacio: string; filas: Fila[]; icono: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }> }) {
+  const Encabezado = nivel === 3 ? "h3" : "h4"
   return (
     <section className="flex flex-col gap-2" aria-label={`${titulo}: ${cantidad}`}>
-      <h4 className="flex items-center gap-2 text-sm font-medium">
+      <Encabezado className="flex items-center gap-2 text-sm font-medium">
         <Icono className="size-4 text-muted-foreground" aria-hidden />
         {titulo}
         <span className="text-muted-foreground tabular-nums">({cantidad})</span>
-      </h4>
+      </Encabezado>
       {filas.length === 0 ? (
         <p className="text-sm text-muted-foreground">{vacio}</p>
       ) : (
@@ -98,7 +99,8 @@ function Bloque({ titulo, cantidad, vacio, filas, icono: Icono }: { titulo: stri
  * Indicadores de una matrícula con sus listas. `propio` es la vista del estudiante (lenguaje en segunda persona, sin lo
  * que no es suyo); `enlaces` lleva a la actividad o evaluación cuando el rol tiene ruta.
  */
-export function SeccionIndicadores({ indicadores: i, enlaces, propio = false }: { indicadores: IndicadoresApi; enlaces: EnlacesIndicador; propio?: boolean }) {
+/** `nivel` es el del encabezado de cada bloque: 3 cuando la sección ya cuelga de un h2 (sin saltar niveles). */
+export function SeccionIndicadores({ indicadores: i, enlaces, propio = false, nivel = 4 }: { indicadores: IndicadoresApi; enlaces: EnlacesIndicador; propio?: boolean; nivel?: 3 | 4 }) {
   const t = (tercero: string, suyo: string) => (propio ? suyo : tercero)
   const prov = i.calificacionesBajoMinimo.provisionales
   return (
@@ -106,6 +108,7 @@ export function SeccionIndicadores({ indicadores: i, enlaces, propio = false }: 
       <ProgresoIndicadores progreso={i.progreso} propio={propio} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Bloque
+          nivel={nivel}
           titulo={t("Actividades vencidas", "Actividades con plazo vencido")}
           cantidad={i.actividadesVencidas.cantidad}
           icono={ClipboardX}
@@ -113,6 +116,7 @@ export function SeccionIndicadores({ indicadores: i, enlaces, propio = false }: 
           filas={i.actividadesVencidas.items.map((a) => ({ clave: a.id, titulo: a.titulo, href: enlaces.actividad(a.id, a.asignatura.id), detalle: `${a.asignatura.nombre} · plazo: ${fecha(a.plazo)}` }))}
         />
         <Bloque
+          nivel={nivel}
           titulo="Evaluaciones sin rendir"
           cantidad={i.evaluacionesSinRendir.cantidad}
           icono={FileX}
@@ -120,6 +124,7 @@ export function SeccionIndicadores({ indicadores: i, enlaces, propio = false }: 
           filas={i.evaluacionesSinRendir.items.map((e) => ({ clave: e.id, titulo: e.titulo, href: enlaces.evaluacion(e.id, e.asignatura.id), detalle: `${e.asignatura.nombre} · cerró: ${fecha(e.cierre)} · ${e.motivo === "no-rendida" ? "marcada como no rendida" : "sin intentos"}` }))}
         />
         <Bloque
+          nivel={nivel}
           titulo={t(`Calificaciones bajo el mínimo${prov > 0 ? ` (${prov} provisional${prov === 1 ? "" : "es"})` : ""}`, "Calificaciones por debajo de la nota mínima")}
           cantidad={i.calificacionesBajoMinimo.cantidad}
           icono={Gauge}
@@ -133,6 +138,7 @@ export function SeccionIndicadores({ indicadores: i, enlaces, propio = false }: 
           }))}
         />
         <Bloque
+          nivel={nivel}
           titulo={t("Asignaturas no aprobadas", "Asignaturas con cierre por debajo del mínimo")}
           cantidad={i.asignaturasNoAprobadas.cantidad}
           icono={AlertTriangle}
@@ -140,6 +146,7 @@ export function SeccionIndicadores({ indicadores: i, enlaces, propio = false }: 
           filas={i.asignaturasNoAprobadas.items.map((a) => ({ clave: `${a.asignatura.id}-${a.cierreNumero}`, titulo: a.asignatura.nombre, href: null, detalle: `Nota final ${a.notaFinal} (mínima ${a.notaMinima}) · cierre n.º ${a.cierreNumero}${a.publicadoEn ? ` · publicado el ${a.publicadoEn.texto}` : ""}` }))}
         />
         <Bloque
+          nivel={nivel}
           titulo={t("Fechas límite pendientes", "Próximas fechas límite")}
           cantidad={i.fechasLimitePendientes.cantidad}
           icono={CalendarClock}
@@ -152,6 +159,7 @@ export function SeccionIndicadores({ indicadores: i, enlaces, propio = false }: 
           }))}
         />
         <Bloque
+          nivel={nivel}
           titulo={t("Compromisos vencidos", "Compromisos con fecha vencida")}
           cantidad={i.compromisosVencidos.cantidad}
           icono={AlertTriangle}

@@ -51,7 +51,7 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
     router.push(p.size ? `${ruta}?${p}` : ruta)
   }
   const elegir = (v: unknown) => (typeof v === "string" && v !== TODOS ? v : "")
-  const hayFiltros = Boolean(cursoId || asignaturaId || incluirRetiradas)
+  const hayFiltros = Boolean(cursoId || asignaturaId || incluirRetiradas || soloAlertas)
 
   return (
     <div className="flex flex-col gap-4">
@@ -93,7 +93,7 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
           Solo con alertas
         </label>
         {hayFiltros && (
-          <Button variant="ghost" className="min-h-11" onClick={() => router.push(ruta)}>
+          <Button variant="ghost" className="min-h-11" onClick={() => { setSoloAlertas(false); router.push(ruta) }}>
             Limpiar filtros
           </Button>
         )}
@@ -106,7 +106,7 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
               <Inbox />
             </EmptyMedia>
             <EmptyTitle>No hay estudiantes para mostrar</EmptyTitle>
-            <EmptyDescription>{hayFiltros || soloAlertas ? "Ningún estudiante coincide con estos filtros." : "Cuando haya estudiantes matriculados en los cursos y asignaturas que tienes asignados, aparecerán aquí."}</EmptyDescription>
+            <EmptyDescription>{hayFiltros ? "Ningún estudiante coincide con estos filtros." : "Cuando haya estudiantes matriculados en los cursos y asignaturas que tienes asignados, aparecerán aquí."}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -123,7 +123,7 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
                   <EstadoCursoBadge estado={f.curso.estado} etiqueta={f.curso.estadoEtiqueta} />
                   {f.estado === "retirada" && <ToneBadge tone="warning">{etiquetaEstadoMatricula.retirada}</ToneBadge>}
                 </div>
-                <dl className="grid grid-cols-3 gap-2 text-sm">
+                <dl className="grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2 text-sm">
                   <div>
                     <dt className="text-xs text-muted-foreground">Registros</dt>
                     <dd className="tabular-nums">{f.conteos.registros}</dd>

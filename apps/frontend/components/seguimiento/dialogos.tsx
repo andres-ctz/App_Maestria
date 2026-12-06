@@ -21,9 +21,11 @@ import {
   etiquetaResultado,
   etiquetaTipo,
   exigeMotivoEstado,
+  formularioDesdeRegistro,
   formularioRegistroVacio,
   hoyEcuador,
   llevaMedioYResultado,
+  registrosDeOrigen,
   validarAnulacion,
   validarCompromiso,
   validarEstado,
@@ -43,8 +45,8 @@ export interface OpcionAsignatura {
   nombre: string
 }
 
-/** Cierra el diálogo y refresca los datos al terminar bien; si falla, deja el error a la vista (aria-live). */
-function useEnvio(onClose: () => void, exito: string) {
+/** Cierra el diálogo (avisando con `true` que hubo cambio) y refresca los datos al terminar bien; si falla, deja el error a la vista (role="alert"). */
+function useEnvio(onClose: (huboCambio?: boolean) => void, exito: string) {
   const router = useRouter()
   const [pendiente, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -54,7 +56,7 @@ function useEnvio(onClose: () => void, exito: string) {
       const r = await operacion()
       if (r.ok) {
         toast.success(exito)
-        onClose()
+        onClose(true)
         router.refresh()
       } else setError(r.mensaje)
     })
@@ -62,10 +64,10 @@ function useEnvio(onClose: () => void, exito: string) {
   return { pendiente, error, enviar }
 }
 
-function Marco({ titulo, descripcion, pendiente, onClose, children }: { titulo: string; descripcion: string; pendiente: boolean; onClose: () => void; children: React.ReactNode }) {
+function Marco({ titulo, descripcion, pendiente, onClose, finalFocus, children }: { titulo: string; descripcion: string; pendiente: boolean; onClose: () => void; finalFocus?: () => HTMLElement | null | undefined; children: React.ReactNode }) {
   return (
     <Dialog open onOpenChange={(o) => !o && !pendiente && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>{descripcion}</DialogDescription>
@@ -87,15 +89,13 @@ function Pie({ pendiente, etiqueta, enCurso }: { pendiente: boolean; etiqueta: s
   )
 }
 
-const Alerta = ({ error }: { error: string | null }) => (
-  <div aria-live="assertive">
-    {error && (
-      <p role="alert" className="text-sm text-destructive">
-        {error}
-      </p>
-    )}
-  </div>
-)
+/** Un solo anuncio: `role="alert"` ya es una región viva asertiva, así que no va dentro de otro aria-live. */
+const Alerta = ({ error }: { error: string | null }) =>
+  error ? (
+    <p role="alert" className="text-sm text-destructive">
+      {error}
+    </p>
+  ) : null
 
 function Opciones({ id, etiquetaId, items, valor, onChange }: { id: string; etiquetaId: string; items: { value: string; label: string }[]; valor: string; onChange: (v: string) => void }) {
   return (
@@ -166,7 +166,7 @@ export function CamposRegistro({ valor, onChange, asignaturas, intentado, prefij
   )
 }
 
-export function DialogoRegistro({ matriculaId, asignaturas, onClose }: { matriculaId: string; asignaturas: OpcionAsignatura[]; onClose: () => void }) {
+export function DialogoRegistro({ matriculaId, asignaturas, onClose, finalFocus }: { matriculaId: string; asignaturas: OpcionAsignatura[]; onClose: (huboCambio?: boolean) => void; finalFocus?: () => HTMLElement | null | undefined }) {
   const prefijo = useId()
   const [f, setF] = useState<FormularioRegistro>(() => formularioRegistroVacio())
   const [intentado, setIntentado] = useState(false)
@@ -178,7 +178,7 @@ export function DialogoRegistro({ matriculaId, asignaturas, onClose }: { matricu
     enviar(() => crearRegistroAction(matriculaId, f))
   }
   return (
-    <Marco titulo="Nuevo registro" descripcion="Queda en la bitácora del estudiante. No se edita: si hay un error, se anula y se registra de nuevo." pendiente={pendiente} onClose={onClose}>
+    <Marco titulo="Nuevo registro" descripcion="Queda en la bitácora del estudiante. No se edita: si hay un error, se anula y se registra de nuevo." pendiente={pendiente} onClose={onClose} finalFocus={finalFocus}>
       <form className="flex flex-col gap-4" onSubmit={guardar} noValidate>
         <CamposRegistro valor={f} onChange={setF} asignaturas={asignaturas} intentado={intentado} prefijo={prefijo} />
         <Alerta error={error} />
@@ -188,14 +188,14 @@ export function DialogoRegistro({ matriculaId, asignaturas, onClose }: { matricu
   )
 }
 
-export function DialogoCompromiso({ matriculaId, registros, onClose }: { matriculaId: string; registros: RegistroApi[]; onClose: () => void }) {
+export function DialogoCompromiso({ matriculaId, registros, onClose, finalFocus }: { matriculaId: string; registros: RegistroApi[]; onClose: (huboCambio?: boolean) => void; finalFocus?: () => HTMLElement | null | undefined }) {
   const prefijo = useId()
   const [f, setF] = useState<FormularioCompromiso>({ descripcion: "", fechaLimite: "", registroId: "" })
   const [intentado, setIntentado] = useState(false)
   const { pendiente, error, enviar } = useEnvio(onClose, "Compromiso guardado")
   const e = intentado ? validarCompromiso(f) : null
   const errDe = (campo: string) => (e?.campo === campo ? e.mensaje : null)
-  const origen = [{ value: NINGUNA, label: "Sin registro de origen" }, ...registros.filter((r) => !r.anulacion).map((r) => ({ value: r.id, label: `${etiquetaTipo[r.tipo]} · ${r.fechaContacto.texto}` }))]
+  const origen = [{ value: NINGUNA, label: "Sin registro de origen" }, ...registrosDeOrigen(registros).map((r) => ({ value: r.id, label: `${etiquetaTipo[r.tipo]} · ${r.fechaContacto.texto}` }))]
   function guardar(ev: React.FormEvent) {
     ev.preventDefault()
     setIntentado(true)
@@ -203,7 +203,7 @@ export function DialogoCompromiso({ matriculaId, registros, onClose }: { matricu
     enviar(() => crearCompromisoAction(matriculaId, f))
   }
   return (
-    <Marco titulo="Nuevo compromiso" descripcion="Un acuerdo con fecha límite. Vence al terminar ese día, hora de Ecuador." pendiente={pendiente} onClose={onClose}>
+    <Marco titulo="Nuevo compromiso" descripcion="Un acuerdo con fecha límite. Vence al terminar ese día, hora de Ecuador." pendiente={pendiente} onClose={onClose} finalFocus={finalFocus}>
       <form className="flex flex-col gap-4" onSubmit={guardar} noValidate>
         <Field data-invalid={errDe("descripcion") ? true : undefined}>
           <FieldLabel htmlFor={`${prefijo}-desc`}>Descripción</FieldLabel>
@@ -228,7 +228,7 @@ export function DialogoCompromiso({ matriculaId, registros, onClose }: { matricu
   )
 }
 
-export function DialogoEstado({ matriculaId, compromiso, onClose }: { matriculaId: string; compromiso: CompromisoApi; onClose: () => void }) {
+export function DialogoEstado({ matriculaId, compromiso, onClose, finalFocus }: { matriculaId: string; compromiso: CompromisoApi; onClose: (huboCambio?: boolean) => void; finalFocus?: () => HTMLElement | null | undefined }) {
   const prefijo = useId()
   const [estado, setEstado] = useState<EstadoNuevoApi>("cumplido")
   const [motivo, setMotivo] = useState("")
@@ -244,7 +244,7 @@ export function DialogoEstado({ matriculaId, compromiso, onClose }: { matriculaI
     enviar(() => cambiarEstadoCompromisoAction(matriculaId, compromiso.id, estado, motivo))
   }
   return (
-    <Marco titulo="Cambiar el estado" descripcion={`«${compromiso.descripcion.slice(0, 120)}${compromiso.descripcion.length > 120 ? "…" : ""}». El cambio no se deshace.`} pendiente={pendiente} onClose={onClose}>
+    <Marco titulo="Cambiar el estado" descripcion={`«${compromiso.descripcion.slice(0, 120)}${compromiso.descripcion.length > 120 ? "…" : ""}». El cambio no se deshace.`} pendiente={pendiente} onClose={onClose} finalFocus={finalFocus}>
       <form className="flex flex-col gap-4" onSubmit={guardar} noValidate>
         <Field>
           <FieldLabel id={`${prefijo}-estado-et`}>Nuevo estado</FieldLabel>
@@ -262,11 +262,11 @@ export function DialogoEstado({ matriculaId, compromiso, onClose }: { matriculaI
   )
 }
 
-export function DialogoAnular({ matriculaId, registro, asignaturas, onClose }: { matriculaId: string; registro: RegistroApi; asignaturas: OpcionAsignatura[]; onClose: () => void }) {
+export function DialogoAnular({ matriculaId, registro, asignaturas, onClose, finalFocus }: { matriculaId: string; registro: RegistroApi; asignaturas: OpcionAsignatura[]; onClose: (huboCambio?: boolean) => void; finalFocus?: () => HTMLElement | null | undefined }) {
   const prefijo = useId()
   const [motivo, setMotivo] = useState("")
   const [conReemplazo, setConReemplazo] = useState(false)
-  const [reemplazo, setReemplazo] = useState<FormularioRegistro>(() => ({ ...formularioRegistroVacio(), tipo: registro.tipo, medio: registro.medio ?? "", resultado: registro.resultado ?? "", asignaturaId: registro.asignatura?.id ?? "" }))
+  const [reemplazo, setReemplazo] = useState<FormularioRegistro>(() => formularioDesdeRegistro(registro))
   const [intentado, setIntentado] = useState(false)
   const { pendiente, error, enviar } = useEnvio(onClose, conReemplazo ? "Registro anulado y reemplazado" : "Registro anulado")
   const e = intentado ? validarAnulacion(motivo, conReemplazo ? reemplazo : null) : null
@@ -277,7 +277,7 @@ export function DialogoAnular({ matriculaId, registro, asignaturas, onClose }: {
     enviar(() => anularRegistroAction(matriculaId, registro.id, motivo, conReemplazo ? reemplazo : null))
   }
   return (
-    <Marco titulo="Anular el registro" descripcion={`${etiquetaTipo[registro.tipo]} del ${registro.fechaContacto.texto}. No se borra: queda tachado con su motivo.`} pendiente={pendiente} onClose={onClose}>
+    <Marco titulo="Anular el registro" descripcion={`${etiquetaTipo[registro.tipo]} del ${registro.fechaContacto.texto}. No se borra: queda tachado con su motivo.`} pendiente={pendiente} onClose={onClose} finalFocus={finalFocus}>
       <form className="flex flex-col gap-4" onSubmit={guardar} noValidate>
         <Field data-invalid={e?.campo === "motivo" ? true : undefined}>
           <FieldLabel htmlFor={`${prefijo}-motivo`}>Motivo de la anulación</FieldLabel>

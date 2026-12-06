@@ -12,10 +12,11 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { EstudianteSheet } from "@/components/estudiantes/estudiante-sheet"
 import { ChipsIndicadores } from "@/components/seguimiento/indicadores"
+import { Paginacion } from "@/components/seguimiento/paginacion"
 import { VencidosInsignia } from "@/components/seguimiento/tutor-estudiantes"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { ToneBadge } from "@/components/status/status-badge"
-import { TEXTO_RIESGO_PENDIENTE, etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, textoRiesgo, tieneAlertas, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
+import { TEXTO_RIESGO_PENDIENTE, etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, textoRango, textoRiesgo, tieneAlertas, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
 
 export interface OpcionesGestion {
   programas: { id: string; nombre: string }[]
@@ -32,7 +33,7 @@ const TODOS = "todos"
 const iniciales = (f: FilaSeguimientoApi) => `${f.estudiante.nombres.charAt(0)}${f.estudiante.apellidos.charAt(0)}`.toUpperCase() || "?"
 
 /** Estudiantes y seguimiento (gestión, solo lectura, D-278). El nivel de riesgo no se calcula: criterios pendientes (§23). */
-export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "" }: { filas: FilaSeguimientoApi[]; opciones: OpcionesGestion; filtros: FiltrosGestionVista; initialQuery?: string }) {
+export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", pagina }: { filas: FilaSeguimientoApi[]; opciones: OpcionesGestion; filtros: FiltrosGestionVista; initialQuery?: string; pagina: { numero: number; total: number; tamano: number } }) {
   const router = useRouter()
   const ruta = usePathname()
   const [query, setQuery] = useState(initialQuery)
@@ -253,8 +254,10 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "" }
         </>
       )}
       <p className="text-xs text-muted-foreground" aria-live="polite">
-        Mostrando {filtradas.length} de {filas.length} estudiantes
+        {textoRango(pagina.numero, pagina.total, pagina.tamano, filas.length)}
+        {filtradas.length !== filas.length ? ` · ${filtradas.length} de esta página coinciden con la búsqueda` : ""}
       </p>
+      <Paginacion ruta={ruta} filtros={filtros} pagina={pagina.numero} total={pagina.total} tamano={pagina.tamano} />
 
       <EstudianteSheet fila={selected} open={sheetOpen} onOpenChange={setSheetOpen} />
     </div>
