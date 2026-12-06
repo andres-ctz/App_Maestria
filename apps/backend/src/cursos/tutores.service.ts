@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type EstadoAsignacion, type EstadoConvocatoria, type EstadoUsuario } from '../generated/prisma/client.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { cursosDeTutor } from './alcance-tutor.js';
 import type { AsignarTutorDto, ReasignarTutorDto } from './dto.js';
-import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from './estado.js';
+import { ETIQUETA_ESTADO_CURSO, estadoDeCurso, matriculasVisibles } from './estado.js';
 import { leerEstadoBloqueando } from './estructura.js';
 import { aBase, seleccionBase, seleccionDetalle, type AsignaturaVista, type CursoBase, type ModuloVista } from './cursos.service.js';
 
@@ -91,6 +92,7 @@ export class TutoresService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {}
 
   // ------------------------------------------------------------------------------- consulta (administrador y coordinador)
@@ -134,6 +136,8 @@ export class TutoresService {
         },
         tx,
       );
+      // Módulo 14 (D-096, D-300): aviso al tutor asignado.
+      await this.avisarAsignacion(tx, a.id);
       return a.id;
     });
     return { asignacionId, tutores: await this.listarDeCurso(cursoId) };
@@ -225,9 +229,15 @@ export class TutoresService {
         },
         tx,
       );
+      await this.avisarAsignacion(tx, creada.id);
       return { cursoId: a.cursoId, nuevaId: creada.id };
     });
     return { asignacionId: nuevaId, tutores: await this.listarDeCurso(cursoId) };
+  }
+
+  /** Una sola vez por asignación; sin motivo ni datos del curso en el evento (D-297). */
+  private avisarAsignacion(tx: Prisma.TransactionClient, asignacionId: string): Promise<void> {
+    return this.notificaciones.emitir({ tipo: 'tutor_asignado', claveEvento: `tutor.asignado:${asignacionId}`, recurso: 'asignacion_tutor', recursoId: asignacionId, datos: { asignacionId } }, tx);
   }
 
   // ------------------------------------------------------------------------------- tutor (alcance solo de la sesión)
@@ -353,7 +363,4 @@ export function esSoloLectura(estado: string): boolean {
   return estado === 'finalizado' || estado === 'suspendido';
 }
 
-/** D-094 y D-100: en un curso Finalizado el tutor ve las matrículas Finalizadas; si no, las Vigentes. */
-export function matriculasVisibles(estado: string): 'vigente' | 'finalizada' {
-  return estado === 'finalizado' ? 'finalizada' : 'vigente';
-}
+export { matriculasVisibles } from './estado.js';

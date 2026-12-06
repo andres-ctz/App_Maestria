@@ -7,6 +7,10 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { cursosDeTutor, tutorAlcanzaAsignatura } from './alcance-tutor.js';
 import { CursoTutoresController, AsignacionesTutorController, TutorCursosController } from './tutores.controller.js';
 import { TutoresService, esSoloLectura, matriculasVisibles } from './tutores.service.js';
+import type { NotificacionesService } from '../notificaciones/notificaciones.service.js';
+
+/** Los avisos se prueban en las suites de integración: aquí la emisión no hace nada. */
+const SIN_AVISOS = { emitir: async () => undefined } as unknown as NotificacionesService;
 
 const jest = import.meta.jest;
 const admin = { id: 'u-admin', direccionIp: '::1' };
@@ -50,7 +54,7 @@ function servicio(estadoConvocatoria: EstadoConvocatoria = 'en_curso') {
     $transaction: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(db)),
   };
   const auditoria = { registrar: jest.fn() };
-  const s = new TutoresService(db as unknown as PrismaService, auditoria as unknown as AuditoriaService);
+  const s = new TutoresService(db as unknown as PrismaService, auditoria as unknown as AuditoriaService, SIN_AVISOS);
   const listar = jest.spyOn(s, 'listarDeCurso').mockResolvedValue([]);
   return { s, db, auditoria, listar };
 }
@@ -257,7 +261,7 @@ describe('reasignar (D-093)', () => {
 describe('listarDeCurso: alcance del coordinador', () => {
   it('un curso de otro programa o inexistente es un 404', async () => {
     const db = { curso: { findUnique: jest.fn(async () => ({ convocatoria: { programaId: 'p1' } })) }, asignacionTutor: { findMany: jest.fn(async () => []) } };
-    const s = new TutoresService(db as unknown as PrismaService, {} as AuditoriaService);
+    const s = new TutoresService(db as unknown as PrismaService, {} as AuditoriaService, SIN_AVISOS);
     await expect(codigo(s.listarDeCurso('k1', ['p9']))).resolves.toBe('no-encontrado');
     expect(db.asignacionTutor.findMany).not.toHaveBeenCalled();
     await expect(s.listarDeCurso('k1', ['p1'])).resolves.toEqual([]);
@@ -281,7 +285,7 @@ describe('listarDeCurso: alcance del coordinador', () => {
       curso: { findUnique: jest.fn(async () => ({ convocatoria: { programaId: 'p1' } })) },
       asignacionTutor: { findMany: jest.fn(async () => [f('a', 'finalizada', '2026-11-01T00:00:00Z'), f('b', 'activa', null), f('c', 'finalizada', '2026-11-20T00:00:00Z'), f('d', 'suspendida', null)]) },
     };
-    const s = new TutoresService(db as unknown as PrismaService, {} as AuditoriaService);
+    const s = new TutoresService(db as unknown as PrismaService, {} as AuditoriaService, SIN_AVISOS);
     const r = await s.listarDeCurso('k1');
     expect(r.map((x) => x.id)).toEqual(['b', 'd', 'c', 'a']);
     expect(r[2]).toMatchObject({ motivo: 'Cambio', fechaFin: '2026-11-20T00:00:00.000Z' });
@@ -332,7 +336,7 @@ describe('alcance del tutor (D-085, D-089)', () => {
       },
       matricula: { findMany: jest.fn(async () => [{ id: 'm1', estudiante: { nombres: 'Valeria', apellidos: 'Gutiérrez', correo: 'valeria@correo.example' } }]) },
     };
-    const s = new TutoresService(db as unknown as PrismaService, {} as AuditoriaService);
+    const s = new TutoresService(db as unknown as PrismaService, {} as AuditoriaService, SIN_AVISOS);
     await expect(codigo(s.cursoDeTutor('u', 'otro'))).resolves.toBe('no-encontrado');
     const c = await s.cursoDeTutor('u', 'k1');
     expect(c.soloLectura).toBe(true);

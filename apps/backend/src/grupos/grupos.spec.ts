@@ -7,6 +7,10 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { CursoGruposController, MisGruposController, TutorGruposController } from './grupos.controller.js';
 import { GruposService, hoyEnEcuador, inscripcionVencida } from './grupos.service.js';
 import { cerrarPertenenciasDeMatricula, estadoGestionGrupos } from './pertenencias.js';
+import type { NotificacionesService } from '../notificaciones/notificaciones.service.js';
+
+/** Los avisos se prueban en las suites de integración: aquí la emisión no hace nada. */
+const SIN_AVISOS = { emitir: async () => undefined } as unknown as NotificacionesService;
 
 const jest = import.meta.jest;
 
@@ -70,7 +74,7 @@ function servicio(o: Opciones = {}) {
     $transaction: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(db)),
   };
   const auditoria = { registrar: jest.fn() };
-  const s = new GruposService(db as unknown as PrismaService, auditoria as unknown as AuditoriaService);
+  const s = new GruposService(db as unknown as PrismaService, auditoria as unknown as AuditoriaService, SIN_AVISOS);
   jest.spyOn(s as never as { conjunto: () => Promise<unknown> }, 'conjunto').mockResolvedValue({ id: 'cj1' });
   jest.spyOn(s, 'misGrupos').mockResolvedValue({ cursos: [] });
   return { s, db, auditoria };
@@ -312,7 +316,7 @@ describe('«Mi curso»: datos mínimos (D-110, D-118)', () => {
         }),
       },
     };
-    const s = new GruposService(db as unknown as PrismaService, {} as AuditoriaService);
+    const s = new GruposService(db as unknown as PrismaService, {} as AuditoriaService, SIN_AVISOS);
     const r = await s.misGrupos('e1');
     const c = r.cursos[0]!.asignaturas[0]!.conjuntos[0]!;
     expect(c.gruposDisponibles).toEqual([]); // ya está en g1: no ofrece otros

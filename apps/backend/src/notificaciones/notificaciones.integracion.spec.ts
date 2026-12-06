@@ -233,8 +233,9 @@ describeBd('Notificaciones, fase A (base local)', () => {
     expect(evento).toMatchObject({ tipo: 'evaluacion_invalidada', recurso: 'evaluacion', recursoId: ev, procesadoEn: null, datos: { evaluacionId: ev } });
     expect(JSON.stringify(evento.datos)).not.toContain('Pregunta mal formulada'); // D-297: sin motivo
 
+    // En pruebas se vacía la bandeja (otras suites dejan eventos propios): se cuenta lo de este evento, no el total procesado.
     const primera = await servicio.procesarPendientes();
-    expect(primera.notificaciones).toBe(2);
+    expect(primera.eventos).toBeGreaterThanOrEqual(1);
     const segunda = await servicio.procesarPendientes();
     expect(segunda).toEqual({ eventos: 0, notificaciones: 0 });
     expect(await prisma.notificacion.count({ where: { eventoId: evento.id } })).toBe(2);

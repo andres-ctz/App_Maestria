@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { fechaHoraVista, instanteEnZona } from '../comun/zona-horaria.js';
 import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
@@ -6,6 +6,7 @@ import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { Quien } from '../calificaciones/planes.service.js';
@@ -107,12 +108,57 @@ function vistaCompromiso(c: CompromisoLeido, ahora: Date) {
  * observaciones internas, sin los registros anulados y sin autoría (D-283). Las tablas son el historial: crear no se audita aparte (D-287).
  */
 @Injectable()
-export class SeguimientoService {
+export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(SeguimientoService.name);
+  private temporizador?: NodeJS.Timeout;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly indicadores: IndicadoresService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {}
+
+  onModuleInit(): void {
+    if (process.env.NODE_ENV === 'test') return;
+    const ejecutar = () => this.avisarCompromisosVencidos().catch((e: unknown) => this.logger.error('No se pudieron avisar los compromisos vencidos', e));
+    void ejecutar();
+    this.temporizador = setInterval(ejecutar, 60_000);
+    this.temporizador.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.temporizador) clearInterval(this.temporizador);
+  }
+
+  /**
+   * Módulo 14 (D-288, D-296): al terminar el día de la fecha límite en America/Guayaquil, un compromiso que sigue pendiente se avisa una sola vez, en
+   * el momento en que vence y sin antelación: al estudiante y a su autor (el tutor). Cada aviso lleva su propia clave; el primero, `compromiso.vencido:<id>`,
+   * es el que impide repetir. Ninguno sale del riesgo (§23). Devuelve cuántos compromisos avisó; `compromisoIds` limita la revisión (pruebas).
+   */
+  async avisarCompromisosVencidos(ahora: Date = new Date(), compromisoIds: string[] | null = null): Promise<number> {
+    const candidatos = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT c.id FROM compromisos c
+      WHERE c.estado = 'pendiente'
+        AND (c.fecha_limite + 1)::timestamp AT TIME ZONE 'America/Guayaquil' <= ${ahora}::timestamptz
+        AND (${compromisoIds}::text[] IS NULL OR c.id = ANY(${compromisoIds}::text[]))
+        AND NOT EXISTS (SELECT 1 FROM eventos_notificacion e WHERE e.clave_evento = 'compromiso.vencido:' || c.id)
+      ORDER BY c.fecha_limite, c.id LIMIT 500`;
+    let avisados = 0;
+    for (const { id } of candidatos) {
+      const hecho = await this.prisma.$transaction(async (tx) => {
+        // Con la fila bloqueada, un cambio de estado simultáneo (cumplido, cancelado…) espera o ya no vence.
+        const [c] = await tx.$queryRaw<{ matricula_id: string; fecha_limite: Date; estado: EstadoCompromiso }[]>`SELECT matricula_id, fecha_limite, estado FROM compromisos WHERE id = ${id} FOR UPDATE`;
+        if (!c || !estaVencido(c.estado, c.fecha_limite, ahora)) return false;
+        const datos = { compromisoId: id, matriculaId: c.matricula_id };
+        await this.notificaciones.emitir({ tipo: 'compromiso_vencido', claveEvento: `compromiso.vencido:${id}`, recurso: 'compromiso', recursoId: id, datos: { ...datos, audiencia: 'estudiante' } }, tx);
+        await this.notificaciones.emitir({ tipo: 'compromiso_vencido', claveEvento: `compromiso.vencido:${id}:tutor`, recurso: 'compromiso', recursoId: id, datos: { ...datos, audiencia: 'tutor' } }, tx);
+        return true;
+      });
+      if (hecho) avisados += 1;
+    }
+    return avisados;
+  }
 
   // ------------------------------------------------------------------ lecturas del tutor
 
@@ -302,6 +348,8 @@ export class SeguimientoService {
       }
       const c = await tx.compromiso.create({ data: { matriculaId: m.id, registroId: dto.registroId ?? null, autorId: actor.id, descripcion, fechaLimite }, select: { id: true } });
       await tx.historialCompromiso.create({ data: { compromisoId: c.id, estadoAnterior: null, estadoNuevo: 'pendiente', actorId: actor.id } });
+      // Módulo 14 (§14.2): aviso al estudiante; sin la descripción ni la fecha en el evento (D-297).
+      await this.notificaciones.emitir({ tipo: 'compromiso_asignado', claveEvento: `compromiso.asignado:${c.id}`, recurso: 'compromiso', recursoId: c.id, datos: { compromisoId: c.id, matriculaId: m.id } }, tx);
       return { compromiso: vistaCompromiso(await tx.compromiso.findUniqueOrThrow({ where: { id: c.id }, include: INCLUIR_COMPROMISO }), ahora) };
     });
   }
@@ -335,6 +383,8 @@ export class SeguimientoService {
         },
         tx,
       );
+      // Módulo 14 (§14.2): un compromiso sale de «pendiente» una sola vez, así que la clave es única; el motivo no viaja en el aviso (D-297).
+      await this.notificaciones.emitir({ tipo: 'compromiso_estado_cambiado', claveEvento: `compromiso.estado:${compromisoId}`, recurso: 'compromiso', recursoId: compromisoId, datos: { compromisoId, matriculaId: m.id } }, tx);
       return { compromiso: vistaCompromiso(await tx.compromiso.findUniqueOrThrow({ where: { id: compromisoId }, include: INCLUIR_COMPROMISO }), ahora) };
     });
   }
@@ -403,6 +453,10 @@ export class SeguimientoService {
       },
       select: { id: true },
     });
+    // Módulo 14 (§14.2, D-283): el contacto de tutoría y el seguimiento se avisan al estudiante; las observaciones internas, nunca.
+    if (dto.tipo !== 'observacion') {
+      await this.notificaciones.emitir({ tipo: 'seguimiento_registrado', claveEvento: `seguimiento.registrado:${r.id}`, recurso: 'registro_seguimiento', recursoId: r.id, datos: { registroId: r.id, matriculaId: m.id } }, tx);
+    }
     return r.id;
   }
 

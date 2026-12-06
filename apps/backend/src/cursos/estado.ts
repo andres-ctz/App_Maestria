@@ -61,3 +61,8 @@ export function edicionDeEstructura(estado: EstadoConvocatoria): EdicionEstructu
       return 'lectura';
   }
 }
+
+/** D-094 y D-100: en un curso Finalizado el tutor ve las matrículas Finalizadas; si no, las Vigentes. */
+export function matriculasVisibles(estado: string): 'vigente' | 'finalizada' {
+  return estado === 'finalizado' ? 'finalizada' : 'vigente';
+}

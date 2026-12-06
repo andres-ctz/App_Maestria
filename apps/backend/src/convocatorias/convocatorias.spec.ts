@@ -5,6 +5,10 @@ import type { MatriculasService } from '../matriculas/matriculas.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { CatalogoService } from './catalogo.service.js';
 import { ConvocatoriasService, hoyEnZona, validarFechas } from './convocatorias.service.js';
+import type { NotificacionesService } from '../notificaciones/notificaciones.service.js';
+
+/** Los avisos se prueban en las suites de integración: aquí la emisión no hace nada. */
+const SIN_AVISOS = { emitir: async () => undefined } as unknown as NotificacionesService;
 
 const jest = import.meta.jest;
 const admin = { id: 'u-admin', direccionIp: '::1' };
@@ -71,7 +75,7 @@ function servicio(ahora = '2026-11-30') {
   const auditoria = { registrar: jest.fn() };
   const config = { get: () => 'America/Guayaquil' } as unknown as ConfigService;
   const matriculas = { finalizarVigentes: jest.fn(async () => 0), retirarVigentesPorCancelacion: jest.fn(async () => 0) };
-  const s = new ConvocatoriasService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, config, matriculas as unknown as MatriculasService);
+  const s = new ConvocatoriasService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, config, matriculas as unknown as MatriculasService, SIN_AVISOS);
   s.hoy = () => f(ahora);
   return { s, prisma, tx, auditoria, matriculas };
 }

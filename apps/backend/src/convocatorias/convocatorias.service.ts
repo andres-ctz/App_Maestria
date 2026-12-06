@@ -9,6 +9,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { copiarEstructura, crearCursoDeConvocatoria, leerEstadoBloqueando } from '../cursos/estructura.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { ConvocatoriaDto, FiltroConvocatoriasDto, RequisitoDto } from './dto.js';
@@ -198,6 +199,7 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
     private readonly auditoria: AuditoriaService,
     config: ConfigService,
     private readonly matriculas: MatriculasService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {
     this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
   }
@@ -480,6 +482,17 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
         await this.matriculas.retirarVigentesPorCancelacion(tx, id, actor.id, actor.direccionIp);
         // D-090: sus asignaciones de tutor vigentes se finalizan en la misma operación.
         await finalizarAsignacionesVigentes(tx, this.auditoria, { curso: { convocatoriaId: id } }, 'Convocatoria cancelada', actor);
+      }
+      // Módulo 14 (§14.2, D-300): suspensión, reanudación y cancelación se avisan a los estudiantes y a los tutores del curso. Sin motivo (D-297).
+      if (transicion === 'suspender' || transicion === 'reanudar' || transicion === 'cancelar') {
+        const hecho = { suspender: 'suspendido', reanudar: 'reanudado', cancelar: 'cancelado' }[transicion] as 'suspendido' | 'reanudado' | 'cancelado';
+        const instante = Date.now();
+        for (const audiencia of ['estudiantes', 'tutores'] as const) {
+          await this.notificaciones.emitir(
+            { tipo: `curso_${hecho}`, claveEvento: `curso.${hecho}:${id}:${audiencia}:${instante}`, recurso: 'convocatoria', recursoId: id, datos: { convocatoriaId: id, audiencia } },
+            tx,
+          );
+        }
       }
     });
     // Programar o reanudar con fechas ya alcanzadas la lleva al estado que le toca.

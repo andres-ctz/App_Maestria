@@ -2413,6 +2413,11 @@ enum TipoNotificacion {
   oferta_vacante_vencida
   evaluacion_publicada
   calificacion_actualizada
+  compromiso_estado_cambiado
+  tutor_asignado
+  grupo_cambiado
+  curso_reanudado
+  curso_cancelado
 
   @@map("tipo_notificacion")
 }

@@ -5,6 +5,7 @@ import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.j
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso, type EstadoCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { Prisma, type CausaFinPertenencia, type EstadoConvocatoria, type ModoConjunto, type OrigenPertenencia } from '../generated/prisma/client.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -266,6 +267,7 @@ export class GruposService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {}
 
   // ================================================================================ consulta: tutor
@@ -605,6 +607,7 @@ export class GruposService {
         },
         tx,
       );
+      await this.avisarCambioDeGrupo(tx, 'asignado', p.id, m.id);
       return grupo.conjuntoId;
     }, OPCIONES_TX);
     return this.conjunto(conjuntoId);
@@ -654,6 +657,7 @@ export class GruposService {
         },
         tx,
       );
+      await this.avisarCambioDeGrupo(tx, 'movido', nueva.id, pertenencia.matriculaId);
       return pertenencia.conjuntoId;
     }, OPCIONES_TX);
     return this.conjunto(conjuntoId);
@@ -683,6 +687,7 @@ export class GruposService {
         },
         tx,
       );
+      await this.avisarCambioDeGrupo(tx, 'quitado', pertenenciaId, pertenencia.matriculaId);
       return pertenencia.conjuntoId;
     }, OPCIONES_TX);
     return this.conjunto(conjuntoId);
@@ -842,6 +847,7 @@ export class GruposService {
         distribucion[grupoId] = (distribucion[grupoId] ?? 0) + 1;
         const creada = await this.crearPertenencia(tx, { grupoId, conjuntoId, matriculaId: m.id, estudianteId: m.estudianteId, origen: 'reparto', motivoInicio: null, registradoPorId: actor.id, fechaInicio: ahora });
         pertenenciaIds.push({ pertenenciaId: creada.id, matriculaId: m.id, grupoId });
+        await this.avisarCambioDeGrupo(tx, 'asignado', creada.id, m.id);
         asignados.push({ matriculaId: m.id, ...m.estudiante, grupoId, grupo: g.nombre });
       }
       // Sin faltantes no hay nada que auditar.
@@ -1202,6 +1208,14 @@ export class GruposService {
       vistos.add(clave);
     }
     return base;
+  }
+
+  /**
+   * Módulo 14 (D-122, D-300): aviso al estudiante cuando el tutor lo asigna, mueve o quita de un grupo. Una clave por hecho (la pertenencia
+   * creada o terminada); sin motivo ni nombre del grupo en el evento (D-297). Unirse por cuenta propia no avisa.
+   */
+  private avisarCambioDeGrupo(tx: Tx, hecho: 'asignado' | 'movido' | 'quitado', pertenenciaId: string, matriculaId: string): Promise<void> {
+    return this.notificaciones.emitir({ tipo: 'grupo_cambiado', claveEvento: `grupo.${hecho}:${pertenenciaId}`, recurso: 'pertenencia_grupo', recursoId: pertenenciaId, datos: { matriculaId } }, tx);
   }
 
   private crearPertenencia(

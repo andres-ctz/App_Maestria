@@ -1,6 +1,5 @@
 import type { CanalNotificacion, CategoriaNotificacion, TipoNotificacion } from '../generated/prisma/client.js';
-import { estadoDeCurso } from '../cursos/estado.js';
-import { matriculasVisibles } from '../cursos/tutores.service.js';
+import { estadoDeCurso, matriculasVisibles } from '../cursos/estado.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 /** Las 14 categorías de §14.2. */
@@ -48,11 +47,13 @@ export type ClienteLectura = Pick<
   | 'calificacion'
   | 'calificacionEvaluacion'
   | 'cierreCalificacion'
+  | 'compromiso'
   | 'evaluacion'
   | 'integranteCalificacion'
   | 'matricula'
   | 'pertenenciaGrupo'
   | 'postulacion'
+  | 'registroSeguimiento'
   | 'resultadoCierre'
 >;
 
@@ -86,6 +87,8 @@ export const ENLACES = {
   actividadEstudiante: (actividadId: string) => `/estudiante/actividades/${encodeURIComponent(actividadId)}`,
   calificacionesEstudiante: () => '/estudiante/calificaciones',
   porRevisar: () => '/tutor/por-revisar',
+  misCursosTutor: () => '/tutor/cursos',
+  seguimientoDelEstudiante: (matriculaId: string) => `/tutor/estudiantes/${encodeURIComponent(matriculaId)}`,
 } as const;
 
 /** Devuelve el enlace si es una ruta interna válida; si no, lanza (nunca se guarda un enlace externo). */
@@ -267,6 +270,82 @@ async function estudiantesDelCierre(cliente: ClienteLectura, datos: DatosEvento)
   return [...new Set(filas.map((f) => f.matricula.estudianteId))];
 }
 
+/** La persona matriculada (vigente o finalizada) de la matrícula del evento: la que ve su seguimiento (D-283). */
+async function estudianteDeLaMatriculaVisible(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const matriculaId = texto(datos.matriculaId);
+  if (!matriculaId) return [];
+  const m = await cliente.matricula.findFirst({ where: { id: matriculaId, estado: { in: ['vigente', 'finalizada'] } }, select: { estudianteId: true } });
+  return m ? [m.estudianteId] : [];
+}
+
+/** Compromiso nuevo o con estado cambiado: el estudiante de su matrícula. */
+async function estudianteDelCompromiso(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const compromisoId = texto(datos.compromisoId);
+  if (!compromisoId) return [];
+  const c = await cliente.compromiso.findUnique({ where: { id: compromisoId }, select: { matriculaId: true } });
+  return c ? estudianteDeLaMatriculaVisible(cliente, { matriculaId: c.matriculaId }) : [];
+}
+
+/**
+ * Compromiso vencido (D-288, D-296): según la audiencia del evento, el estudiante o su autor (el tutor, mientras conserve una asignación activa
+ * en el curso). Si ya no está pendiente, no se avisa.
+ */
+async function destinatariosDelCompromisoVencido(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const compromisoId = texto(datos.compromisoId);
+  if (!compromisoId) return [];
+  const c = await cliente.compromiso.findUnique({ where: { id: compromisoId }, select: { estado: true, autorId: true, matriculaId: true, matricula: { select: { convocatoria: { select: { curso: { select: { id: true } } } } } } } });
+  if (c?.estado !== 'pendiente') return [];
+  if (datos.audiencia === 'tutor') {
+    const cursoId = c.matricula.convocatoria.curso?.id;
+    if (!cursoId) return [];
+    return (await cliente.asignacionTutor.count({ where: { tutorId: c.autorId, cursoId, estado: 'activa' } })) ? [c.autorId] : [];
+  }
+  return estudianteDeLaMatriculaVisible(cliente, { matriculaId: c.matriculaId });
+}
+
+/** Contacto de tutoría o seguimiento (no observaciones internas, D-283) que sigue vigente (no anulado). */
+async function estudianteDelRegistro(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const registroId = texto(datos.registroId);
+  if (!registroId) return [];
+  const r = await cliente.registroSeguimiento.findUnique({ where: { id: registroId }, select: { tipo: true, anuladoEn: true, matriculaId: true } });
+  if (!r || r.tipo === 'observacion' || r.anuladoEn) return [];
+  return estudianteDeLaMatriculaVisible(cliente, { matriculaId: r.matriculaId });
+}
+
+/** El tutor de una asignación nueva, mientras siga activa (D-096). */
+async function tutorDeLaAsignacion(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const asignacionId = texto(datos.asignacionId);
+  if (!asignacionId) return [];
+  const a = await cliente.asignacionTutor.findFirst({ where: { id: asignacionId, estado: 'activa' }, select: { tutorId: true } });
+  return a ? [a.tutorId] : [];
+}
+
+/**
+ * Suspensión, reanudación o cancelación del curso, según la audiencia del evento. Estudiantes: matrícula vigente (en la cancelación, las retiradas por
+ * ella, D-075). Tutores: asignación activa (en la cancelación, las finalizadas por ella, D-090).
+ */
+const participantesDelCurso = (cancelado: boolean) => async (cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> => {
+  const convocatoriaId = texto(datos.convocatoriaId);
+  if (!convocatoriaId) return [];
+  if (datos.audiencia === 'tutores') {
+    const filas = await cliente.asignacionTutor.findMany({
+      where: { curso: { convocatoriaId }, ...(cancelado ? { estado: 'finalizada', motivo: 'Convocatoria cancelada' } : { estado: 'activa' }) },
+      select: { tutorId: true },
+    });
+    return [...new Set(filas.map((f) => f.tutorId))];
+  }
+  if (datos.audiencia !== 'estudiantes') return [];
+  const filas = await cliente.matricula.findMany({
+    where: { convocatoriaId, ...(cancelado ? { estado: 'retirada', motivoRetiro: 'Convocatoria cancelada' } : { estado: 'vigente' }) },
+    select: { estudianteId: true },
+  });
+  return [...new Set(filas.map((f) => f.estudianteId))];
+};
+const enlaceDelCurso = (datos: DatosEvento): string | null => (datos.audiencia === 'tutores' ? ENLACES.misCursosTutor() : datos.audiencia === 'estudiantes' ? ENLACES.miCurso() : null);
+
+/** Estudiante con matrícula vigente al que cambiaron de grupo (D-122, D-300). */
+const estudianteDelCambioDeGrupo = estudianteDeLaMatricula;
+
 const aPostulaciones = () => ENLACES.postulaciones();
 
 /**
@@ -282,7 +361,11 @@ export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
   oferta_vacante_enviada: { ...declarado('admisiones', 'Oferta de vacante', 'Tienes una oferta de vacante pendiente de respuesta.'), enlace: () => ENLACES.postulaciones(), destinatarios: postulanteDeLaPostulacion },
   matricula_registrada: { ...declarado('matriculas', 'Matrícula registrada', 'Se registró tu matrícula.'), enlace: () => ENLACES.miCurso(), destinatarios: estudianteDeLaMatricula },
   oferta_vacante_vencida: { ...declarado('vencimientos', 'Oferta de vacante vencida', 'Venció el plazo para responder tu oferta de vacante.'), enlace: aPostulaciones, destinatarios: postulanteDeLaPostulacion },
-  compromiso_vencido: declarado('vencimientos', 'Compromiso vencido', 'Un compromiso venció sin cumplirse.'),
+  compromiso_vencido: {
+    ...declarado('vencimientos', 'Compromiso vencido', 'Un compromiso venció sin cumplirse.'),
+    enlace: (datos) => (datos.audiencia === 'tutor' ? (texto(datos.matriculaId) ? ENLACES.seguimientoDelEstudiante(texto(datos.matriculaId)!) : null) : ENLACES.miCurso()),
+    destinatarios: destinatariosDelCompromisoVencido,
+  },
   recordatorio_plazo: { ...declarado('vencimientos', 'Recordatorio de plazo', 'Se acerca un plazo.'), activo: false },
   actividad_publicada: {
     ...declarado('actividades_nuevas', 'Nueva actividad', 'Se publicó una actividad en tu curso.'),
@@ -298,8 +381,11 @@ export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
   calificacion_publicada: { ...declarado('calificaciones', 'Calificación publicada', 'Se publicó una calificación.'), enlace: () => ENLACES.calificacionesEstudiante(), destinatarios: estudiantesConNotaPublicada },
   calificacion_actualizada: { ...declarado('calificaciones', 'Calificación actualizada', 'Se actualizó una calificación.'), enlace: () => ENLACES.calificacionesEstudiante(), destinatarios: estudiantesDeLaNotaCambiada },
   resultados_publicados: { ...declarado('publicacion_resultados', 'Resultados publicados', 'Se publicaron resultados de tu curso.'), enlace: () => ENLACES.calificacionesEstudiante(), destinatarios: estudiantesDelCierre },
-  seguimiento_registrado: declarado('seguimiento_academico', 'Seguimiento académico', 'Hay novedades en tu seguimiento académico.'),
-  compromiso_asignado: declarado('compromisos', 'Nuevo compromiso', 'Tienes un compromiso nuevo.'),
+  seguimiento_registrado: { ...declarado('seguimiento_academico', 'Seguimiento académico', 'Hay novedades en tu seguimiento académico.'), enlace: () => ENLACES.miCurso(), destinatarios: estudianteDelRegistro },
+  compromiso_asignado: { ...declarado('compromisos', 'Nuevo compromiso', 'Tienes un compromiso nuevo.'), enlace: () => ENLACES.miCurso(), destinatarios: estudianteDelCompromiso },
+  compromiso_estado_cambiado: { ...declarado('compromisos', 'Compromiso actualizado', 'El estado de uno de tus compromisos cambió.'), enlace: () => ENLACES.miCurso(), destinatarios: estudianteDelCompromiso },
+  tutor_asignado: { ...declarado('eventos_relevantes_curso', 'Nueva asignación como tutor', 'Se te asignó un curso o una asignatura como tutor.'), enlace: () => ENLACES.misCursosTutor(), destinatarios: tutorDeLaAsignacion },
+  grupo_cambiado: { ...declarado('eventos_relevantes_curso', 'Cambio en tu grupo', 'Hubo un cambio en tu grupo.'), enlace: () => ENLACES.miCurso(), destinatarios: estudianteDelCambioDeGrupo },
   evaluacion_invalidada: {
     categoria: 'eventos_relevantes_curso',
     canales: INTERNA_Y_CORREO,
@@ -309,5 +395,7 @@ export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
     enlace: (datos) => (typeof datos.evaluacionId === 'string' ? ENLACES.evaluacionEstudiante(datos.evaluacionId) : null),
     destinatarios: estudiantesDeLaEvaluacion,
   },
-  curso_suspendido: declarado('eventos_relevantes_curso', 'Curso suspendido', 'Tu curso fue suspendido.'),
+  curso_suspendido: { ...declarado('eventos_relevantes_curso', 'Curso suspendido', 'Tu curso fue suspendido.'), enlace: enlaceDelCurso, destinatarios: participantesDelCurso(false) },
+  curso_reanudado: { ...declarado('eventos_relevantes_curso', 'Curso reanudado', 'Tu curso fue reanudado.'), enlace: enlaceDelCurso, destinatarios: participantesDelCurso(false) },
+  curso_cancelado: { ...declarado('eventos_relevantes_curso', 'Curso cancelado', 'Tu curso fue cancelado.'), enlace: enlaceDelCurso, destinatarios: participantesDelCurso(true) },
 };
