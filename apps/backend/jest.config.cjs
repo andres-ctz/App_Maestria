@@ -11,6 +11,8 @@ module.exports = {
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   testEnvironment: 'node',
+  // Las suites de integración con base de datos (PRUEBAS_BD=true) superan los 5 s por defecto cuando corren en paralelo.
+  testTimeout: 30_000,
   collectCoverageFrom: [
     'src/**/*.ts',
     '!src/main.ts',
