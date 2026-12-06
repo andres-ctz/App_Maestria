@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Download, FileClock, Handshake, Inbox, Info, Users } from "lucide-react"
+import { FileText, FileClock, Handshake, Inbox, Info, Users } from "lucide-react"
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
@@ -30,8 +30,8 @@ export default async function DashboardPage() {
         actions={
           <>
             <Button variant="outline" className="min-h-11" render={<Link href="/reportes" />}>
-              <Download data-icon="inline-start" />
-              Exportar
+              <FileText data-icon="inline-start" />
+              Reportes
             </Button>
             <Button className="min-h-11" render={<Link href="/estudiantes" />}>
               Estudiantes y seguimiento
