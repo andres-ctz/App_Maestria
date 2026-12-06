@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Max, Min } from 'class-validator';
 
 export class FiltroNotificacionesDto {
   @IsOptional()
@@ -18,5 +18,56 @@ export class FiltroNotificacionesDto {
   @IsInt()
   @Min(1)
   @Max(50)
+  tamano?: number;
+}
+
+const CATEGORIAS_VALIDAS = ['postulaciones_nuevas', 'documentos_pendientes', 'solicitudes_correccion', 'cambios_estado_postulacion', 'admisiones', 'matriculas', 'vencimientos', 'actividades_nuevas', 'entregas_pendientes', 'calificaciones', 'publicacion_resultados', 'seguimiento_academico', 'compromisos', 'eventos_relevantes_curso'] as const;
+const CANALES_VALIDOS = ['interna', 'correo'] as const;
+const ESTADOS_VALIDOS = ['pendiente', 'enviado', 'fallido', 'omitido'] as const;
+
+/** Filtros del historial (§14.5). Las fechas son AAAA-MM-DD en la zona institucional. */
+export class FiltroHistorialDto {
+  /** Texto parcial del correo, los nombres o los apellidos del destinatario. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  usuario?: string;
+
+  @IsOptional()
+  @IsIn(CATEGORIAS_VALIDAS, { message: 'Categoría no válida.' })
+  categoria?: (typeof CATEGORIAS_VALIDAS)[number];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  tipo?: string;
+
+  @IsOptional()
+  @IsIn(CANALES_VALIDOS, { message: 'Canal no válido.' })
+  canal?: (typeof CANALES_VALIDOS)[number];
+
+  @IsOptional()
+  @IsIn(ESTADOS_VALIDOS, { message: 'Estado no válido.' })
+  estado?: (typeof ESTADOS_VALIDOS)[number];
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'desde debe ser AAAA-MM-DD.' })
+  desde?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'hasta debe ser AAAA-MM-DD.' })
+  hasta?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  pagina?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
   tamano?: number;
 }

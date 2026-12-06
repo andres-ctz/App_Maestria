@@ -3,15 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import type { EstadoConvocatoria, EstadoOferta, EstadoPostulacion, Prisma, ResultadoAdmision } from '../generated/prisma/client.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { ETIQUETA_ESTADO, hoyEnZona } from '../convocatorias/convocatorias.service.js';
-import { CorreoService } from '../correo/correo.service.js';
-import { correoDecision, correoOferta } from '../correo/plantillas.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { transicionPostulacion } from '../postulaciones/transicion.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { bloquearConvocatoria, contarOcupados } from './cupos.js';
 import type { DecisionDto, OfertaDto } from './dto.js';
-import { ddMmAaaa, diaDelLimite, finDelDiaEnZona } from './fechas.js';
+import { diaDelLimite, finDelDiaEnZona } from './fechas.js';
 
 type Cliente = Prisma.TransactionClient;
 
@@ -99,7 +98,7 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
-    private readonly correo: CorreoService,
+    private readonly notificaciones: NotificacionesService,
     config: ConfigService,
   ) {
     this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
@@ -255,11 +254,12 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
       if (destino === 'admitida') {
         await tx.asignacionCupo.create({ data: { convocatoriaId: p.convocatoriaId, postulacionId: p.id, asignadoPorId: actor.id } });
       }
-      await tx.decisionAdmision.create({ data: { postulacionId: p.id, resultado: destino, responsableId: actor.id, observaciones } });
+      const decision = await tx.decisionAdmision.create({ data: { postulacionId: p.id, resultado: destino, responsableId: actor.id, observaciones }, select: { id: true } });
+      // D-293: el aviso al postulante (interna y correo) sale de la bandeja de notificaciones, en esta misma transacción.
+      // D-297: no lleva el resultado, el motivo ni las observaciones; el detalle se ve en la aplicación.
+      await this.notificaciones.emitir({ tipo: 'admision_resuelta', claveEvento: `admision.decision:${decision.id}`, recurso: 'postulacion', recursoId: p.id, datos: { postulacionId: p.id } }, tx);
     }, OPCIONES_TX);
 
-    // El motivo de un cambio de decisión (D-056) es interno: al postulante solo se le informa el nuevo resultado.
-    await this.notificar(correoDecision(p.postulante.nombres, p.postulante.correo, p.convocatoria.nombre, destino, esCambio ? null : observaciones));
     return { postulacionId: p.id, estado: destino as EstadoPostulacion, observaciones };
   }
 
@@ -324,10 +324,10 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
         },
         tx,
       );
+      await this.notificaciones.emitir({ tipo: 'oferta_vacante_enviada', claveEvento: `oferta.enviada:${oferta.id}`, recurso: 'oferta_vacante', recursoId: oferta.id, datos: { postulacionId: p.id } }, tx);
       return oferta.id;
     }, OPCIONES_TX);
 
-    await this.notificar(correoOferta(p.postulante.nombres, p.postulante.correo, p.convocatoria.nombre, ddMmAaaa(dto.fechaLimite)));
     return this.buscarOferta(id);
   }
 
@@ -611,15 +611,6 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
       postulante: aPersona(o.postulacion.postulante),
       creadaPor: `${o.creadaPor.nombres} ${o.creadaPor.apellidos}`,
     };
-  }
-
-  /** Los correos van fuera de la transacción y un fallo no deshace la operación (D-061). */
-  private async notificar(correo: Parameters<CorreoService['enviar']>[0]): Promise<void> {
-    try {
-      await this.correo.enviar(correo);
-    } catch (e) {
-      this.logger.error(`No se pudo enviar el correo «${correo.asunto}»: ${(e as Error).message}`);
-    }
   }
 }
 

@@ -125,3 +125,14 @@ export function correoDecision(
     html: html(`Tu postulación quedó ${RESULTADO_ADMISION[resultado]}`, [escapar(saludo), escapar(linea), ...(nota ? [escapar(nota)] : [])]),
   };
 }
+
+/** Correo de una notificación (D-297): título genérico, sin notas, motivos ni datos personales; el detalle se ve en la aplicación. */
+export function correoNotificacion(para: string, titulo: string, enlaceAbsoluto: string | null): Correo {
+  const texto = 'Tienes una novedad en App Maestría.';
+  return {
+    para,
+    asunto: titulo,
+    texto: [titulo, texto, enlaceAbsoluto ? `Ábrela aquí: ${enlaceAbsoluto}` : 'Ingresa a la aplicación para verla.'].join('\n\n'),
+    html: html(titulo, [escapar(texto)], enlaceAbsoluto ? { texto: 'Abrir en App Maestría', enlace: enlaceAbsoluto } : undefined),
+  };
+}

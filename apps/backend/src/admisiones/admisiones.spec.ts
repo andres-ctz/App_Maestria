@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
-import type { CorreoService } from '../correo/correo.service.js';
+import type { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { MOTIVO_SIN_DECISION, PostulacionesService } from '../postulaciones/postulaciones.service.js';
 import type { ArchivosService } from '../archivos/archivos.service.js';
@@ -61,7 +61,7 @@ function servicio(cupos = 2) {
       findFirst: jest.fn(async () => ({ id: 'p1' }) as { id: string } | null) },
     historialPostulacion: { create: jest.fn() },
     matricula: { findUnique: jest.fn(async () => null as { id: string; estado: string } | null) },
-    decisionAdmision: { create: jest.fn() },
+    decisionAdmision: { create: jest.fn(async () => ({ id: 'd1' })) },
     asignacionCupo: { count: marca('asignacion.count', 0), create: jest.fn(), updateMany: jest.fn(async () => ({ count: 1 })) },
     ofertaVacante: {
       count: marca('oferta.count', 0),
@@ -94,15 +94,15 @@ function servicio(cupos = 2) {
     }),
   };
   const auditoria = { registrar: jest.fn() };
-  const correo = { enviar: jest.fn(async () => true) };
+  const notificaciones = { emitir: jest.fn(async () => undefined) };
   const config = { get: () => 'America/Guayaquil' } as unknown as ConfigService;
   const s = new AdmisionesService(
     prisma as unknown as PrismaService,
     auditoria as unknown as AuditoriaService,
-    correo as unknown as CorreoService,
+    notificaciones as unknown as NotificacionesService,
     config,
   );
-  return { s, prisma, tx, auditoria, correo, llamadas, cierres };
+  return { s, prisma, tx, auditoria, notificaciones, llamadas, cierres };
 }
 
 const manana = () => new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
@@ -132,7 +132,7 @@ describe('AdmisionesService — decisiones', () => {
     tx.ofertaVacante.count.mockResolvedValue(0);
     await expect(s.decidir(coord, 'p1', { resultado: 'admitida' })).resolves.toMatchObject({ estado: 'admitida' });
     expect(tx.asignacionCupo.create).toHaveBeenCalledWith({ data: { convocatoriaId: 'c1', postulacionId: 'p1', asignadoPorId: 'u-coord' } });
-    expect(tx.decisionAdmision.create).toHaveBeenCalledWith({ data: { postulacionId: 'p1', resultado: 'admitida', responsableId: 'u-coord', observaciones: null } });
+    expect(tx.decisionAdmision.create).toHaveBeenCalledWith({ data: { postulacionId: 'p1', resultado: 'admitida', responsableId: 'u-coord', observaciones: null }, select: { id: true } });
   });
 
   it('bloquea la convocatoria con FOR UPDATE antes de contar los cupos', async () => {
@@ -171,17 +171,24 @@ describe('AdmisionesService — decisiones', () => {
     });
   });
 
-  it('al cambiar una decisión ya tomada (D-056), el motivo interno no va en el correo al postulante', async () => {
-    const { s, prisma, correo } = servicio();
+  it('la decisión emite el aviso al postulante en la misma transacción (D-293) sin motivo ni observaciones (D-297)', async () => {
+    const { s, prisma, notificaciones, tx, cierres } = servicio();
     prisma.postulacion.findUnique.mockResolvedValue(postulacion({ estado: 'admitida' }));
+    notificaciones.emitir.mockImplementation(async () => {
+      expect(cierres).toEqual([]); // aún dentro de la transacción
+    });
     await s.decidir(admin, 'p1', { resultado: 'no_admitida', observaciones: 'Error interno de captura' });
-    const enviado = correo.enviar.mock.calls[0]![0] as { texto: string; html: string };
-    expect(enviado.texto).not.toContain('Error interno de captura');
-    expect(enviado.html).not.toContain('Error interno de captura');
-    // Una decisión normal sí conserva el motivo.
-    prisma.postulacion.findUnique.mockResolvedValue(postulacion());
-    await s.decidir(coord, 'p1', { resultado: 'no_admitida', observaciones: 'No cumple el perfil' });
-    expect((correo.enviar.mock.calls[1]![0] as { texto: string }).texto).toContain('No cumple el perfil');
+    expect(notificaciones.emitir).toHaveBeenCalledTimes(1);
+    const [evento, cliente] = notificaciones.emitir.mock.calls[0] as unknown as [{ tipo: string; claveEvento: string; datos: unknown }, unknown];
+    expect(cliente).toBe(tx);
+    expect(evento).toMatchObject({ tipo: 'admision_resuelta', claveEvento: 'admision.decision:d1', datos: { postulacionId: 'p1' } });
+    expect(JSON.stringify(evento)).not.toContain('Error interno de captura');
+  });
+
+  it('si la decisión se rechaza, no se emite ningún aviso', async () => {
+    const { s, notificaciones } = servicio();
+    await expect(codigo(s.decidir(coord, 'p1', { resultado: 'no_admitida' }))).resolves.toBe('motivo-obligatorio');
+    expect(notificaciones.emitir).not.toHaveBeenCalled();
   });
 
   it('el coordinador sí pasa de la lista de espera a No admitida (D-057) y su oferta pendiente se anula', async () => {
@@ -278,20 +285,16 @@ describe('AdmisionesService — ofertas', () => {
     expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'oferta.enviada', motivo: 'Está por vencer su beca' }), tx);
   });
 
-  it('el primero de la lista no necesita motivo, y se envía el correo fuera de la transacción (D-061)', async () => {
-    const { s, prisma, correo, cierres } = servicio();
+  it('el primero de la lista no necesita motivo, y el aviso de la oferta se emite dentro de la transacción (D-293)', async () => {
+    const { s, prisma, notificaciones, tx } = servicio();
     prisma.postulacion.findUnique.mockResolvedValue(enLista());
     prisma.ofertaVacante.findUniqueOrThrow.mockResolvedValue({
       id: 'o1', postulacionId: 'p1', estado: 'pendiente', enviadaEn: new Date(), fechaLimite: new Date(Date.now() + 86_400_000), respondidaEn: null,
       motivoAnulacion: null, motivoSalto: null, creadaPor: { nombres: 'C', apellidos: 'D' },
       postulacion: { postulante: { nombres: 'Ana', apellidos: 'Paz', correo: 'a@correo.example', numeroIdentificacion: '9911111111' } },
     });
-    correo.enviar.mockImplementation(async () => {
-      expect(cierres).toEqual(['commit']);
-      throw new Error('SMTP caído');
-    });
     await expect(s.ofrecer(coord, 'p1', { fechaLimite: manana() })).resolves.toMatchObject({ id: 'o1' });
-    expect(correo.enviar).toHaveBeenCalledTimes(1);
+    expect(notificaciones.emitir).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'oferta_vacante_enviada', claveEvento: 'oferta.enviada:o1', datos: { postulacionId: 'p1' } }), tx);
   });
 
   it('la fecha límite no puede estar en el pasado', async () => {

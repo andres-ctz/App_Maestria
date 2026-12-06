@@ -8,7 +8,7 @@ import dotenv from 'dotenv';
 import { ArchivosService } from '../archivos/archivos.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { AdmisionesService } from '../admisiones/admisiones.service.js';
-import type { CorreoService } from '../correo/correo.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MatriculasService } from './matriculas.service.js';
@@ -80,7 +80,7 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     archivos = new ArchivosService(config, auditoria);
     matriculas = new MatriculasService(prisma, auditoria, archivos, config);
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
-    admisiones = new AdmisionesService(prisma, auditoria, { enviar: async () => true } as unknown as CorreoService, config);
+    admisiones = new AdmisionesService(prisma, auditoria, new NotificacionesService(prisma), config);
 
     const admin = await prisma.usuario.findFirstOrThrow({ where: { correo: 'rsalazar@posgrado.example' }, select: { id: true } });
     actor = { id: admin.id, direccionIp: '::1' };
@@ -104,6 +104,10 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     await prisma.matricula.deleteMany({ where: { id: { in: porMatricula.map((m) => m.id) } } });
     await prisma.archivo.deleteMany({ where: { id: { in: porMatricula.map((m) => m.comprobanteId) } } });
     await prisma.asignacionCupo.deleteMany({ where: { convocatoriaId: { in: creados.convocatorias } } });
+    // Avisos de decisiones y ofertas (D-293): se limpian con sus envíos y notificaciones.
+    await prisma.$executeRaw`DELETE FROM envios_notificacion WHERE notificacion_id IN (SELECT id FROM notificaciones WHERE evento_id IN (SELECT id FROM eventos_notificacion WHERE datos->>'postulacionId' = ANY(${creados.postulaciones}::text[])))`;
+    await prisma.$executeRaw`DELETE FROM notificaciones WHERE evento_id IN (SELECT id FROM eventos_notificacion WHERE datos->>'postulacionId' = ANY(${creados.postulaciones}::text[]))`;
+    await prisma.$executeRaw`DELETE FROM eventos_notificacion WHERE datos->>'postulacionId' = ANY(${creados.postulaciones}::text[])`;
     await prisma.decisionAdmision.deleteMany({ where: { postulacionId: { in: creados.postulaciones } } });
     // Solo se elimina una postulación en Borrador (D-030): se devuelve a Borrador antes de borrarla.
     await prisma.postulacion.updateMany({ where: { id: { in: creados.postulaciones } }, data: { estado: 'borrador' } });

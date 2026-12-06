@@ -1,8 +1,9 @@
-import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { type FechaHoraVista, fechaHoraVista } from '../comun/zona-horaria.js';
-import type { CategoriaNotificacion, Prisma, TipoNotificacion } from '../generated/prisma/client.js';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { type FechaHoraVista, fechaHoraVista, finDelDiaEnZona, instanteEnZona } from '../comun/zona-horaria.js';
+import type { CanalNotificacion, CategoriaNotificacion, EstadoEnvioNotificacion, Prisma, TipoNotificacion } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CATALOGO, debeNotificar, enlaceSeguro } from './catalogo.js';
+import type { FiltroHistorialDto } from './dto.js';
 
 export interface EventoEmitido {
   tipo: TipoNotificacion;
@@ -26,6 +27,26 @@ export interface NotificacionVista {
   enlace: string | null;
   creadaEn: FechaHoraVista;
   leida: boolean;
+}
+
+export interface CanalHistorial {
+  canal: CanalNotificacion;
+  estado: EstadoEnvioNotificacion;
+  intentos: number;
+  ultimoIntentoEn: FechaHoraVista | null;
+  siguienteIntentoEn: FechaHoraVista | null;
+  error: string | null;
+}
+
+export interface HistorialVista {
+  id: string;
+  destinatario: { id: string; nombres: string; apellidos: string; correo: string };
+  tipo: TipoNotificacion;
+  categoria: CategoriaNotificacion;
+  evento: { id: string; claveEvento: string; recurso: string; recursoId: string };
+  creadaEn: FechaHoraVista;
+  /** Una fila por canal: la interna siempre «enviado» (la propia notificación); el correo, según su envío. */
+  canales: CanalHistorial[];
 }
 
 const MAX_INTENTOS = 5;
@@ -113,12 +134,19 @@ export class NotificacionesService implements OnModuleInit, OnModuleDestroy {
           ? (await tx.usuario.findMany({ where: { id: { in: candidatos }, estado: 'activo' }, select: { id: true } })).map((u) => u.id)
           : [];
         const preferencias = activos.length
-          ? await tx.preferenciaNotificacion.findMany({ where: { usuarioId: { in: activos }, categoria: definicion.categoria, canal: 'interna' }, select: { usuarioId: true, activo: true } })
+          ? await tx.preferenciaNotificacion.findMany({ where: { usuarioId: { in: activos }, categoria: definicion.categoria }, select: { usuarioId: true, canal: true, activo: true } })
           : [];
-        const preferencia = new Map(preferencias.map((p) => [p.usuarioId, p.activo]));
+        const preferencia = new Map(preferencias.filter((p) => p.canal === 'interna').map((p) => [p.usuarioId, p.activo]));
+        const preferenciaCorreo = new Map(preferencias.filter((p) => p.canal === 'correo').map((p) => [p.usuarioId, p.activo]));
         const enlace = enlaceSeguro(definicion.enlace(datos));
         const filas = activos.filter((id) => debeNotificar(institucion?.activo, preferencia.get(id))).map((usuarioId) => ({ eventoId, usuarioId, tipo: evento.tipo, titulo: definicion.titulo, cuerpo: definicion.cuerpo, enlace }));
         if (filas.length) creadas = (await tx.notificacion.createMany({ data: filas, skipDuplicates: true })).count;
+        // Canal correo (D-291): institución Y preferencia de correo activas. El envío queda pendiente; lo manda EnviosCorreoService (D-298).
+        const paraCorreo = definicion.canales.includes('correo') ? filas.filter((f) => debeNotificar(institucion?.activo, preferenciaCorreo.get(f.usuarioId))).map((f) => f.usuarioId) : [];
+        if (paraCorreo.length) {
+          const notificacionesCorreo = await tx.notificacion.findMany({ where: { eventoId, tipo: evento.tipo, usuarioId: { in: paraCorreo } }, select: { id: true } });
+          await tx.envioNotificacion.createMany({ data: notificacionesCorreo.map((n) => ({ notificacionId: n.id, canal: 'correo' as const })), skipDuplicates: true });
+        }
       }
     }
     await tx.eventoNotificacion.update({ where: { id: eventoId }, data: { procesadoEn: new Date(), error: null } });
@@ -158,5 +186,72 @@ export class NotificacionesService implements OnModuleInit, OnModuleDestroy {
     const n = await this.prisma.notificacion.findFirst({ where: { id, usuarioId }, select: { enlace: true } });
     if (!n) throw new NotFoundException({ error: 'notificacion-no-encontrada', message: 'No se encontró la notificación.' });
     return { enlace: n.enlace };
+  }
+
+  // ================================================================================ historial (§14.5, solo administrador)
+
+  /**
+   * Historial de notificaciones con el resultado de cada canal. Una fila por notificación; cada canal lleva su estado, intentos y error.
+   * Una notificación coincide con los filtros de canal y estado si alguno de sus canales cumple ambos (la interna cuenta como «enviado»).
+   */
+  async historial(filtros: FiltroHistorialDto) {
+    const pagina = filtros.pagina ?? 1;
+    const tamano = filtros.tamano ?? 20;
+    const y: Prisma.NotificacionWhereInput[] = [];
+    const texto = filtros.usuario?.trim();
+    if (texto) {
+      y.push({ usuario: { OR: [{ correo: { contains: texto, mode: 'insensitive' } }, { nombres: { contains: texto, mode: 'insensitive' } }, { apellidos: { contains: texto, mode: 'insensitive' } }] } });
+    }
+    if (filtros.tipo && !(filtros.tipo in CATALOGO)) throw new BadRequestException({ error: 'tipo-no-valido', message: 'El tipo de notificación no es válido.' });
+    if (filtros.tipo) y.push({ tipo: filtros.tipo as TipoNotificacion });
+    if (filtros.categoria) y.push({ tipo: { in: (Object.keys(CATALOGO) as TipoNotificacion[]).filter((t) => CATALOGO[t].categoria === filtros.categoria) } });
+    const desde = filtros.desde ? instanteEnZona(`${filtros.desde}T00:00`) : undefined;
+    const hasta = filtros.hasta && instanteEnZona(`${filtros.hasta}T00:00`) ? finDelDiaEnZona(new Date(`${filtros.hasta}T00:00:00Z`)) : undefined;
+    if ((filtros.desde && !desde) || (filtros.hasta && !hasta)) throw new BadRequestException({ error: 'fecha-no-valida', message: 'La fecha no es válida.' });
+    if (desde || hasta) y.push({ creadaEn: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lt: hasta } : {}) } });
+    if (filtros.canal || filtros.estado) {
+      const alternativas: Prisma.NotificacionWhereInput[] = [];
+      if (filtros.canal !== 'correo' && (!filtros.estado || filtros.estado === 'enviado')) alternativas.push({});
+      if (filtros.canal !== 'interna') alternativas.push({ envios: { some: { canal: 'correo', ...(filtros.estado ? { estado: filtros.estado } : {}) } } });
+      y.push(alternativas.length ? { OR: alternativas } : { id: { in: [] } });
+    }
+    const where: Prisma.NotificacionWhereInput = { AND: y };
+    const [total, filas] = await Promise.all([
+      this.prisma.notificacion.count({ where }),
+      this.prisma.notificacion.findMany({
+        where,
+        orderBy: [{ creadaEn: 'desc' }, { id: 'desc' }],
+        skip: (pagina - 1) * tamano,
+        take: tamano,
+        select: {
+          id: true,
+          tipo: true,
+          creadaEn: true,
+          usuario: { select: { id: true, nombres: true, apellidos: true, correo: true } },
+          evento: { select: { id: true, claveEvento: true, recurso: true, recursoId: true } },
+          envios: { select: { canal: true, estado: true, intentos: true, ultimoIntentoEn: true, siguienteIntentoEn: true, error: true } },
+        },
+      }),
+    ]);
+    const historial: HistorialVista[] = filas.map((n) => ({
+      id: n.id,
+      destinatario: n.usuario,
+      tipo: n.tipo,
+      categoria: CATALOGO[n.tipo].categoria,
+      evento: n.evento,
+      creadaEn: fechaHoraVista(n.creadaEn),
+      canales: [
+        { canal: 'interna', estado: 'enviado', intentos: 1, ultimoIntentoEn: fechaHoraVista(n.creadaEn), siguienteIntentoEn: null, error: null },
+        ...n.envios.map((e) => ({
+          canal: e.canal,
+          estado: e.estado,
+          intentos: e.intentos,
+          ultimoIntentoEn: e.ultimoIntentoEn ? fechaHoraVista(e.ultimoIntentoEn) : null,
+          siguienteIntentoEn: e.siguienteIntentoEn ? fechaHoraVista(e.siguienteIntentoEn) : null,
+          error: e.error,
+        })),
+      ],
+    }));
+    return { historial, total, pagina, tamano };
   }
 }

@@ -22,7 +22,7 @@ export const CATEGORIAS: readonly CategoriaNotificacion[] = [
 ];
 
 /** Lo que el catálogo necesita leer para resolver destinatarios (la sesión de Prisma o la de una transacción). */
-export type ClienteLectura = Pick<PrismaService, 'evaluacion' | 'matricula'>;
+export type ClienteLectura = Pick<PrismaService, 'evaluacion' | 'matricula' | 'postulacion'>;
 
 export type DatosEvento = Record<string, unknown>;
 
@@ -48,6 +48,7 @@ export function esEnlaceInterno(enlace: string): boolean {
 /** Lista cerrada de rutas a las que puede apuntar una notificación. Solo se compone con identificadores. */
 export const ENLACES = {
   evaluacionEstudiante: (evaluacionId: string) => `/estudiante/evaluaciones/${encodeURIComponent(evaluacionId)}`,
+  postulaciones: () => '/postulante/postulaciones',
 } as const;
 
 /** Devuelve el enlace si es una ruta interna válida; si no, lanza (nunca se guarda un enlace externo). */
@@ -89,6 +90,14 @@ async function estudiantesDeLaEvaluacion(cliente: ClienteLectura, datos: DatosEv
   return [...new Set(filas.map((f) => f.estudianteId))];
 }
 
+/** La persona que postuló: recibe el aviso de una decisión u oferta de admisión (D-293). */
+async function postulanteDeLaPostulacion(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const postulacionId = typeof datos.postulacionId === 'string' ? datos.postulacionId : null;
+  if (!postulacionId) return [];
+  const p = await cliente.postulacion.findUnique({ where: { id: postulacionId }, select: { postulanteId: true } });
+  return p ? [p.postulanteId] : [];
+}
+
 /**
  * Catálogo de tipos (§14.2, D-290…D-297). Cubre las 14 categorías; los tipos aún no enganchados quedan declarados sin destinatarios.
  * El «Recordatorio de plazo» está inactivo: pendiente de definición institucional.
@@ -98,7 +107,8 @@ export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
   documentos_pendientes: declarado('documentos_pendientes', 'Documentos pendientes', 'Tu postulación tiene documentos pendientes.'),
   correccion_solicitada: declarado('solicitudes_correccion', 'Corrección solicitada', 'Se solicitó una corrección en tu postulación.'),
   estado_postulacion_cambiado: declarado('cambios_estado_postulacion', 'Cambió el estado de tu postulación', 'El estado de tu postulación cambió.'),
-  admision_resuelta: declarado('admisiones', 'Resultado de admisión', 'Hay una decisión sobre tu admisión.'),
+  admision_resuelta: { ...declarado('admisiones', 'Resultado de admisión', 'Hay una decisión sobre tu admisión.'), enlace: () => ENLACES.postulaciones(), destinatarios: postulanteDeLaPostulacion },
+  oferta_vacante_enviada: { ...declarado('admisiones', 'Oferta de vacante', 'Tienes una oferta de vacante pendiente de respuesta.'), enlace: () => ENLACES.postulaciones(), destinatarios: postulanteDeLaPostulacion },
   matricula_registrada: declarado('matriculas', 'Matrícula registrada', 'Se registró tu matrícula.'),
   compromiso_vencido: declarado('vencimientos', 'Compromiso vencido', 'Un compromiso venció sin cumplirse.'),
   recordatorio_plazo: { ...declarado('vencimientos', 'Recordatorio de plazo', 'Se acerca un plazo.'), activo: false },
