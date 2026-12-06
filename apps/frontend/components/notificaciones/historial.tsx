@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { ToneBadge } from "@/components/status/status-badge"
+import { fechaDiaLegible } from "@/lib/admisiones/tipos"
 import {
   CANALES,
   CATEGORIAS,
@@ -116,11 +117,31 @@ export function HistorialNotificaciones({ pagina: p, filtro }: { pagina: PaginaH
         </Alert>
       )}
 
-      <p className="text-sm text-muted-foreground" aria-live="polite">
+      {(filtro.desde || filtro.hasta) && (
+        <p className="text-sm text-muted-foreground tabular-nums">
+          Rango aplicado: {filtro.desde ? fechaDiaLegible(filtro.desde) : "sin inicio"} a {filtro.hasta ? fechaDiaLegible(filtro.hasta) : "sin fin"}.
+        </p>
+      )}
+
+      {/* role="status" solo al filtrar (primera página con filtros); al paginar no se repite. */}
+      <p className="text-sm text-muted-foreground" role={conFiltros && p.pagina === 1 ? "status" : undefined}>
         {p.total} {p.total === 1 ? "notificación" : "notificaciones"}. Horas de Ecuador.
       </p>
 
-      {p.historial.length === 0 ? (
+      {p.historial.length === 0 && p.total > 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <History />
+            </EmptyMedia>
+            <EmptyTitle>Esta página no existe</EmptyTitle>
+            <EmptyDescription>Ya no hay registros en la página {p.pagina}.</EmptyDescription>
+          </EmptyHeader>
+          <Button variant="outline" className="min-h-11" render={<Link href={hrefHistorial(filtro, 1)} />}>
+            Ir a la primera página
+          </Button>
+        </Empty>
+      ) : p.historial.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -188,7 +209,7 @@ export function HistorialNotificaciones({ pagina: p, filtro }: { pagina: PaginaH
               Anterior
             </Button>
           )}
-          <span className="text-sm tabular-nums" aria-current="page">
+          <span className="text-sm tabular-nums">
             {textoPagina(p.pagina, p.total, p.tamano)}
           </span>
           {p.pagina < paginas ? (

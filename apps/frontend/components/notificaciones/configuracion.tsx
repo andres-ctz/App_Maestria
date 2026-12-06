@@ -44,10 +44,10 @@ export function ConfiguracionNotificaciones({ categorias }: { categorias: Config
                 <span className="text-sm font-medium">{c.etiqueta}</span>
                 <span className="text-xs text-muted-foreground">{textoActualizacion(c)}</span>
               </div>
-              <div className="flex min-h-11 items-center gap-3">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3">
                 <Switch aria-label={`${c.etiqueta} — categoría`} checked={activo} disabled={pendiente} onCheckedChange={(v) => setValores((a) => ({ ...a, [c.categoria]: v }))} />
                 <span className="w-24 text-sm">{activo ? "Activa" : "Desactivada"}</span>
-              </div>
+              </label>
             </li>
           )
         })}

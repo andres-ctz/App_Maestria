@@ -33,12 +33,13 @@ describe("origenes permitidos del servidor de desarrollo", () => {
 describe("campana de notificaciones (comprobación estática del código)", () => {
   const fuente = readFileSync(join(process.cwd(), "components/app-shell/notifications.tsx"), "utf-8")
 
-  it("con backend usa «Ver todas» hacia /notificaciones, contador por sondeo y acciones de servidor (D-303)", () => {
+  it("con backend usa «Ver todas» hacia /notificaciones y el contador por sondeo GET, sin acciones de servidor (D-303)", () => {
     expect(fuente).toContain('href="/notificaciones"')
     expect(fuente).toContain("Ver todas")
-    expect(fuente).toMatch(/INTERVALO_SONDEO_MS = 60_000/)
+    expect(fuente).toMatch(/INTERVALO_SONDEO_MS/)
     expect(fuente).toMatch(/addEventListener\("focus"/)
-    expect(fuente).toMatch(/contadorNotificacionesAction/)
+    expect(fuente).toMatch(/consultarContador/)
+    expect(fuente).not.toMatch(/contadorNotificacionesAction/)
     expect(fuente).toMatch(/aria-live="polite"/)
   })
 

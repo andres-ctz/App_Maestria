@@ -70,7 +70,7 @@ export function PreferenciasNotificaciones({ preferencias }: { preferencias: Pre
                 const editable = preferenciaEditable(p)
                 const activo = valores[clavePreferencia(p.categoria, p.canal)] ?? p.activo
                 return (
-                  <div key={canal} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
+                  <label key={canal} className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
                     <Switch
                       aria-label={nombreInterruptor(p.etiqueta, canal)}
                       checked={editable ? activo : false}
@@ -82,7 +82,7 @@ export function PreferenciasNotificaciones({ preferencias }: { preferencias: Pre
                       {editable ? (activo ? "Activada" : "Desactivada") : p.pendienteDefinicion ? "No disponible" : "No editable"}
                     </span>
                     {!editable && !p.pendienteDefinicion && !p.activoInstitucion && <span className="basis-full text-xs text-muted-foreground">{MOTIVO_INSTITUCION}</span>}
-                  </div>
+                  </label>
                 )
               })}
             </li>

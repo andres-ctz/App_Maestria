@@ -8,19 +8,27 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { ToneBadge } from "@/components/status/status-badge"
 import { abrirNotificacionAction } from "@/lib/notificaciones/actions"
+import { EVENTO_LEIDA } from "@/lib/notificaciones/sondeo"
 import { hrefBandeja, textoCategoria, textoPagina, totalPaginas, type NotificacionApi, type PaginaNotificacionesApi } from "@/lib/notificaciones/tipos"
 
 /** Bandeja paginada. El filtro «Sin leer» y la página están en la URL: son enlaces reales. */
 export function BandejaNotificaciones({ pagina: p, soloNoLeidas }: { pagina: PaginaNotificacionesApi; soloNoLeidas: boolean }) {
   const [error, setError] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
   const [pendiente, iniciar] = useTransition()
   const paginas = totalPaginas(p.total, p.tamano)
 
   function abrir(n: NotificacionApi) {
     setError(null)
+    setAviso(null)
     iniciar(async () => {
       const r = await abrirNotificacionAction(n.id)
       if (!r.ok) setError(r.mensaje)
+      else {
+        // Sin enlace no hay navegación: se avisa y se pide a la campana que baje el contador.
+        setAviso("Marcada como leída.")
+        window.dispatchEvent(new Event(EVENTO_LEIDA))
+      }
     })
   }
 
@@ -41,7 +49,28 @@ export function BandejaNotificaciones({ pagina: p, soloNoLeidas }: { pagina: Pag
         </Alert>
       )}
 
-      {p.notificaciones.length === 0 ? (
+      <div role="status">
+        {aviso && (
+          <Alert>
+            <AlertDescription>{aviso}</AlertDescription>
+          </Alert>
+        )}
+      </div>
+
+      {p.notificaciones.length === 0 && p.total > 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Bell />
+            </EmptyMedia>
+            <EmptyTitle>Esta página no existe</EmptyTitle>
+            <EmptyDescription>Ya no hay notificaciones en la página {p.pagina}.</EmptyDescription>
+          </EmptyHeader>
+          <Button variant="outline" className="min-h-11" render={<Link href={hrefBandeja(soloNoLeidas, 1)} />}>
+            Ir a la primera página
+          </Button>
+        </Empty>
+      ) : p.notificaciones.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -89,7 +118,7 @@ export function BandejaNotificaciones({ pagina: p, soloNoLeidas }: { pagina: Pag
               Anterior
             </Button>
           )}
-          <span className="text-sm tabular-nums" aria-current="page">
+          <span className="text-sm tabular-nums">
             {textoPagina(p.pagina, p.total, p.tamano)}
           </span>
           {p.pagina < paginas ? (

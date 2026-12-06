@@ -2,16 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { Bell } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { ToneBadge } from "@/components/status/status-badge"
-import { abrirNotificacionAction, contadorNotificacionesAction, recientesNotificacionesAction } from "@/lib/notificaciones/actions"
+import { abrirNotificacionAction, recientesNotificacionesAction } from "@/lib/notificaciones/actions"
+import { consultarContador, crearSondeo, EVENTO_LEIDA, INTERVALO_SONDEO_MS } from "@/lib/notificaciones/sondeo"
 import { nombreCampana, textoCategoria, textoInsignia, type NotificacionApi } from "@/lib/notificaciones/tipos"
-
-/** Sondeo del contador (D-303): cada 60 s y al recuperar el foco; no hay tiempo real. */
-export const INTERVALO_SONDEO_MS = 60_000
 
 /**
  * Botón de notificaciones (§14).
@@ -27,7 +25,7 @@ export function Notifications({ conBackend = false }: { conBackend?: boolean }) 
 function CampanaDemostracion() {
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="Notificaciones (próximamente)" title="Notificaciones · próximamente" />}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon" className="max-md:size-11" aria-label="Notificaciones (próximamente)" title="Notificaciones · próximamente" />}>
         <Bell />
       </PopoverTrigger>
       {/* La anchura se limita al ancho de la pantalla para que no se salga en móviles. */}
@@ -46,45 +44,66 @@ function CampanaDemostracion() {
 
 function CampanaConBackend() {
   const pathname = usePathname()
+  const router = useRouter()
   const [abierto, setAbierto] = useState(false)
   const [sinLeer, setSinLeer] = useState<number | null>(null)
   const [recientes, setRecientes] = useState<NotificacionApi[] | null>(null)
   const [cargando, setCargando] = useState(false)
   const [anuncio, setAnuncio] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
   const [pendiente, iniciar] = useTransition()
   const anterior = useRef<number | null>(null)
+  const sondeo = useRef<ReturnType<typeof crearSondeo> | null>(null)
 
-  /** Actualiza el contador; solo se anuncia a lectores de pantalla si sube respecto al valor ya conocido. */
-  const actualizar = useCallback(async () => {
-    const { sinLeer: n } = await contadorNotificacionesAction()
-    if (n === null) return
-    if (anterior.current !== null && n > anterior.current) setAnuncio(n === 1 ? "Tienes 1 notificación nueva." : `Tienes ${n} notificaciones sin leer.`)
-    anterior.current = n
-    setSinLeer(n)
+  /** El anuncio se limpia antes de escribir el nuevo para que el lector de pantalla lo repita. */
+  const anunciar = useCallback((texto: string) => {
+    setAnuncio("")
+    setTimeout(() => setAnuncio(texto), 50)
   }, [])
 
+  /** Un único sondeo por campana; solo se anuncia si el contador sube respecto al valor ya conocido. */
   useEffect(() => {
-    // El primer valor y el de cada cambio de ruta se piden fuera del render.
-    const inicial = setTimeout(() => void actualizar(), 0)
-    const reloj = setInterval(() => {
-      if (document.visibilityState === "visible") void actualizar()
-    }, INTERVALO_SONDEO_MS)
-    const alEnfocar = () => {
-      if (document.visibilityState === "visible") void actualizar()
-    }
-    window.addEventListener("focus", alEnfocar)
-    document.addEventListener("visibilitychange", alEnfocar)
+    const s = crearSondeo({
+      consultar: consultarContador,
+      alRecibir: (n) => {
+        if (anterior.current !== null && n > anterior.current) anunciar(n === 1 ? "Tienes 1 notificación nueva." : `Tienes ${n} notificaciones sin leer.`)
+        anterior.current = n
+        setSinLeer(n)
+      },
+      // Sesión caducada: el sondeo se detiene y se recarga la ruta; requerirSesion llevará a iniciar sesión.
+      alCaducar: () => router.refresh(),
+      visible: () => document.visibilityState === "visible",
+      ahora: () => Date.now(),
+    })
+    sondeo.current = s
+    const primero = setTimeout(() => void s.pedir(true), 0)
+    const reloj = setInterval(() => void s.pedir(), INTERVALO_SONDEO_MS)
+    const alVolver = () => void s.pedir()
+    const alLeer = () => void s.pedir(true)
+    window.addEventListener("focus", alVolver)
+    document.addEventListener("visibilitychange", alVolver)
+    window.addEventListener(EVENTO_LEIDA, alLeer)
     return () => {
-      clearTimeout(inicial)
+      clearTimeout(primero)
       clearInterval(reloj)
-      window.removeEventListener("focus", alEnfocar)
-      document.removeEventListener("visibilitychange", alEnfocar)
+      window.removeEventListener("focus", alVolver)
+      document.removeEventListener("visibilitychange", alVolver)
+      window.removeEventListener(EVENTO_LEIDA, alLeer)
+      sondeo.current = null
     }
-  }, [actualizar, pathname])
+  }, [anunciar, router])
 
-  function alCambiar(valor: boolean) {
-    setAbierto(valor)
-    if (!valor) return
+  // Al cambiar de ruta (p. ej. tras abrir una notificación con enlace) el panel se cierra y el contador se refresca.
+  useEffect(() => {
+    setAbierto(false)
+    setError(null)
+    setAviso(null)
+    setRecientes(null)
+    void sondeo.current?.pedir(true)
+  }, [pathname])
+
+  function cargarRecientes() {
     setCargando(true)
     void recientesNotificacionesAction().then((r) => {
       if (r.disponible) {
@@ -98,12 +117,27 @@ function CampanaConBackend() {
     })
   }
 
+  function alCambiar(valor: boolean) {
+    setAbierto(valor)
+    setError(null)
+    setAviso(null)
+    if (valor) cargarRecientes()
+  }
+
   function abrir(n: NotificacionApi) {
+    setError(null)
+    setAviso(null)
     iniciar(async () => {
+      // Con enlace, la acción redirige (la promesa no resuelve): el panel se cierra al cambiar la ruta.
       const r = await abrirNotificacionAction(n.id)
-      setAbierto(false)
-      if (!r.ok) return
-      void actualizar()
+      if (!r.ok) {
+        setError(r.mensaje)
+        return
+      }
+      setAviso("Marcada como leída.")
+      anunciar("Marcada como leída.")
+      cargarRecientes()
+      void sondeo.current?.pedir(true)
     })
   }
 
@@ -111,7 +145,7 @@ function CampanaConBackend() {
   return (
     <>
       <Popover open={abierto} onOpenChange={alCambiar}>
-        <PopoverTrigger render={<Button variant="ghost" size="icon" className="relative" aria-label={nombreCampana(sinLeer)} title={nombreCampana(sinLeer)} />}>
+        <PopoverTrigger render={<Button variant="ghost" size="icon" className="relative max-md:size-11" aria-label={nombreCampana(sinLeer)} title={nombreCampana(sinLeer)} />}>
           <Bell />
           {insignia && (
             <span aria-hidden className="absolute -top-0.5 -right-0.5 flex min-w-4.5 items-center justify-center rounded-full bg-destructive px-1 text-[0.625rem] leading-4.5 font-semibold text-white tabular-nums">
@@ -123,6 +157,16 @@ function CampanaConBackend() {
           <PopoverHeader className="px-2 pt-1">
             <PopoverTitle>Notificaciones</PopoverTitle>
           </PopoverHeader>
+          {error && (
+            <p role="alert" className="rounded-lg bg-destructive/10 px-2 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {aviso && (
+            <p role="status" className="px-2 text-sm text-muted-foreground">
+              {aviso}
+            </p>
+          )}
           {cargando && recientes === null ? (
             <p className="px-2 py-3 text-sm text-muted-foreground">Cargando…</p>
           ) : recientes === null ? (
