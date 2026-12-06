@@ -22,6 +22,8 @@ export interface ProgresoActividades {
   entregadas: number;
   vencidas: number;
   pendientes: number;
+  /** Actividad grupal vencida cuyo estudiante no tiene grupo y no figura en ningún intento: no cuenta como vencida (no es su omisión). Suma al total. */
+  sinGrupo: number;
 }
 export interface ProgresoEvaluaciones {
   total: number;
@@ -147,14 +149,20 @@ export class IndicadoresService {
       }),
     ]);
     const grupoIds = [...new Set(pertenencias.map((p) => p.grupoId))];
-    const [entregas, intentosEv, calificacionesEv, integrantes] = await Promise.all([
+    const [entregas, intentosGrupo, intentosEv, calificacionesEv, integrantes] = await Promise.all([
+      // Solo importa si la entrega tiene al menos un intento: se agrupa en la base (la entrega es única por actividad y matrícula o grupo).
       actividadIds.length
-        ? cliente.entrega.findMany({
-            where: { actividadId: { in: actividadIds }, OR: [{ matriculaId: { in: matriculaIds } }, ...(grupoIds.length ? [{ grupoId: { in: grupoIds } }] : [])] },
-            select: { actividadId: true, matriculaId: true, grupoId: true, _count: { select: { intentos: true } } },
+        ? cliente.entrega.groupBy({
+            by: ['actividadId', 'matriculaId', 'grupoId'],
+            where: { actividadId: { in: actividadIds }, intentos: { some: {} }, OR: [{ matriculaId: { in: matriculaIds } }, ...(grupoIds.length ? [{ grupoId: { in: grupoIds } }] : [])] },
           })
         : [],
-      evaluacionIds.length ? cliente.intentoEvaluacion.groupBy({ by: ['evaluacionId', 'matriculaId'], where: { evaluacionId: { in: evaluacionIds }, matriculaId: { in: matriculaIds } }, _count: { _all: true } }) : [],
+      // D-160: quien entregó con su grupo anterior conserva ese intento (figura en IntegranteIntento aunque ya no esté en el grupo).
+      actividadIds.length
+        ? cliente.integranteIntento.findMany({ where: { matriculaId: { in: matriculaIds }, intento: { entrega: { actividadId: { in: actividadIds } } } }, select: { matriculaId: true, intento: { select: { entrega: { select: { actividadId: true } } } } } })
+        : [],
+      // M4: un intento en curso no cuenta como rendido; solo los finalizados.
+      evaluacionIds.length ? cliente.intentoEvaluacion.groupBy({ by: ['evaluacionId', 'matriculaId'], where: { evaluacionId: { in: evaluacionIds }, matriculaId: { in: matriculaIds }, estado: 'finalizado' }, _count: { _all: true } }) : [],
       evaluacionIds.length ? cliente.calificacionEvaluacion.findMany({ where: { evaluacionId: { in: evaluacionIds }, matriculaId: { in: matriculaIds } }, select: { evaluacionId: true, matriculaId: true, noRendida: true, nota: true } }) : [],
       actividadIds.length
         ? cliente.integranteCalificacion.findMany({
@@ -165,11 +173,12 @@ export class IndicadoresService {
     ]);
 
     const grupoDe = new Map(pertenencias.map((p) => [`${p.matriculaId}|${p.conjuntoId}`, p.grupoId]));
-    const intentosDeEntrega = new Map<string, number>();
+    const conEntrega = new Set<string>();
     for (const e of entregas) {
-      if (e.matriculaId) intentosDeEntrega.set(`${e.actividadId}|m|${e.matriculaId}`, e._count.intentos);
-      if (e.grupoId) intentosDeEntrega.set(`${e.actividadId}|g|${e.grupoId}`, e._count.intentos);
+      if (e.matriculaId) conEntrega.add(`${e.actividadId}|m|${e.matriculaId}`);
+      if (e.grupoId) conEntrega.add(`${e.actividadId}|g|${e.grupoId}`);
     }
+    const enIntentoDeGrupo = new Set(intentosGrupo.map((i) => `${i.intento.entrega.actividadId}|${i.matriculaId}`));
     const intentosDeEv = new Map(intentosEv.map((g) => [`${g.evaluacionId}|${g.matriculaId}`, g._count._all]));
     const calificacionDeEv = new Map(calificacionesEv.map((c) => [`${c.evaluacionId}|${c.matriculaId}`, c]));
     const filasDeActividad = new Map<string, typeof integrantes>();
@@ -178,7 +187,32 @@ export class IndicadoresService {
       filasDeActividad.set(clave, [...(filasDeActividad.get(clave) ?? []), f]);
     }
     const compromisosDe = new Map<string, typeof compromisos>();
-    for (const c of compromisos) compromisosDe.set(c.matriculaId, [...(compromisosDe.get(c.matriculaId) ?? []), c]);
+    for (const c of compromisos) {
+      const l = compromisosDe.get(c.matriculaId);
+      if (l) l.push(c);
+      else compromisosDe.set(c.matriculaId, [c]);
+    }
+    // Agrupa por curso una sola vez (en vez de filtrar toda la lista por cada matrícula).
+    const porCurso = <T extends { asignaturaId: string }>(lista: T[]) => {
+      const m = new Map<string, T[]>();
+      for (const x of lista) {
+        const cursoId = asignaturaDe.get(x.asignaturaId)?.cursoId;
+        if (!cursoId) continue;
+        const l = m.get(cursoId);
+        if (l) l.push(x);
+        else m.set(cursoId, [x]);
+      }
+      return m;
+    };
+    const actividadesDeCurso = porCurso(actividades);
+    const evaluacionesDeCurso = porCurso(evaluaciones);
+    const ponderacionesDeCurso = new Map<string, typeof ponderaciones>();
+    for (const p of ponderaciones) {
+      const cursoId = asignaturaDe.get(p.plan.asignaturaId)?.cursoId;
+      if (cursoId) ponderacionesDeCurso.set(cursoId, [...(ponderacionesDeCurso.get(cursoId) ?? []), p]);
+    }
+    const asignaturasDeCurso = new Map<string, typeof incluidas>();
+    for (const a of incluidas) asignaturasDeCurso.set(a.cursoId, [...(asignaturasDeCurso.get(a.cursoId) ?? []), a]);
     // Solo el cierre publicado más reciente de cada asignatura (la lista llega ordenada por número descendente).
     const cierrePorAsignatura = new Map<string, (typeof cierres)[number]>();
     for (const c of cierres) if (!cierrePorAsignatura.has(c.asignaturaId)) cierrePorAsignatura.set(c.asignaturaId, c);
@@ -188,26 +222,29 @@ export class IndicadoresService {
         const a = asignaturaDe.get(asignaturaId)!;
         return { id: a.id, nombre: a.nombre };
       };
-      const propias = <T extends { asignaturaId: string }>(lista: T[]) => lista.filter((x) => asignaturaDe.get(x.asignaturaId)?.cursoId === o.cursoId);
 
       const vencidas: IndicadoresMatricula['actividadesVencidas']['items'] = [];
       const sinRendir: IndicadoresMatricula['evaluacionesSinRendir']['items'] = [];
       const bajoMinimo: IndicadoresMatricula['calificacionesBajoMinimo']['items'] = [];
       const pendientes: IndicadoresMatricula['fechasLimitePendientes']['items'] = [];
-      const progAct: ProgresoActividades = { total: 0, entregadas: 0, vencidas: 0, pendientes: 0 };
+      const progAct: ProgresoActividades = { total: 0, entregadas: 0, vencidas: 0, pendientes: 0, sinGrupo: 0 };
       const progEv: ProgresoEvaluaciones = { total: 0, rendidas: 0, sinRendir: 0, pendientes: 0 };
       const notas = new Map<string, { nota: Prisma.Decimal; publicada: boolean }>();
 
-      for (const a of propias(actividades)) {
+      for (const a of actividadesDeCurso.get(o.cursoId) ?? []) {
         const grupoId = a.modalidad === 'grupal' && a.conjuntoId ? (grupoDe.get(`${o.matriculaId}|${a.conjuntoId}`) ?? null) : null;
-        const propios = a.modalidad === 'grupal' ? 0 : (intentosDeEntrega.get(`${a.id}|m|${o.matriculaId}`) ?? 0);
-        const delGrupo = grupoId ? (intentosDeEntrega.get(`${a.id}|g|${grupoId}`) ?? 0) : 0;
+        const propios = a.modalidad === 'grupal' ? 0 : conEntrega.has(`${a.id}|m|${o.matriculaId}`) ? 1 : 0;
+        // Entrega del grupo actual o intento en que figuró con un grupo anterior (D-160).
+        const delGrupo = a.modalidad === 'grupal' && (enIntentoDeGrupo.has(`${a.id}|${o.matriculaId}`) || (grupoId && conEntrega.has(`${a.id}|g|${grupoId}`))) ? 1 : 0;
         const concesiones = concesionesDelSujeto(concesionesAct.get(a.id), { matriculaId: a.modalidad === 'grupal' ? null : o.matriculaId, grupoId });
         const e = estadoDeActividadParaMatricula(a, concesiones, propios + delGrupo, ahora);
         if (e.visible) {
           progAct.total += 1;
           if (e.estado === 'entregada') progAct.entregadas += 1;
-          else if (e.estado === 'vencida') {
+          else if (e.estado === 'vencida' && a.modalidad === 'grupal' && !grupoId) {
+            // M5: sin grupo no hay a quién atribuir la omisión: no se cuenta como vencida.
+            progAct.sinGrupo += 1;
+          } else if (e.estado === 'vencida') {
             progAct.vencidas += 1;
             vencidas.push({ id: a.id, titulo: a.titulo, asignatura: ref(a.asignaturaId), plazo: fechaHoraVista(e.plazo) });
           } else {
@@ -224,16 +261,18 @@ export class IndicadoresService {
         }
       }
 
-      for (const ev of propias(evaluaciones)) {
+      for (const ev of evaluacionesDeCurso.get(o.cursoId) ?? []) {
         const concedidas = concesionesDelSujeto(concesionesEv.get(ev.id), { matriculaId: o.matriculaId });
         const c = calificacionDeEv.get(`${ev.id}|${o.matriculaId}`) ?? null;
-        const e = estadoDeEvaluacionParaMatricula(ev, concedidas, intentosDeEv.get(`${ev.id}|${o.matriculaId}`) ?? 0, c, ahora);
+        // D-213: el estudiante no ve «No rendida» ni la calificación antes de publicar: su estado se calcula como si no hubiera calificación.
+        const cEstado = opciones.soloPublicadas && !ev.calificacionesPublicadasEn ? null : c;
+        const e = estadoDeEvaluacionParaMatricula(ev, concedidas, intentosDeEv.get(`${ev.id}|${o.matriculaId}`) ?? 0, cEstado, ahora);
         if (e.visible) {
           progEv.total += 1;
           if (e.estado === 'rendida') progEv.rendidas += 1;
           else if (e.estado === 'sin_rendir') {
             progEv.sinRendir += 1;
-            sinRendir.push({ id: ev.id, titulo: ev.titulo, asignatura: ref(ev.asignaturaId), cierre: fechaHoraVista(e.cierre), motivo: c?.noRendida ? 'no-rendida' : 'sin-intentos' });
+            sinRendir.push({ id: ev.id, titulo: ev.titulo, asignatura: ref(ev.asignaturaId), cierre: fechaHoraVista(e.cierre), motivo: cEstado?.noRendida ? 'no-rendida' : 'sin-intentos' });
           } else {
             progEv.pendientes += 1;
             if (e.disponibilidad === 'abierta') pendientes.push({ tipo: 'evaluacion', id: ev.id, titulo: ev.titulo, asignatura: ref(ev.asignaturaId), fechaLimite: fechaHoraVista(e.cierre) });
@@ -248,14 +287,14 @@ export class IndicadoresService {
         }
       }
 
-      const ponderados = ponderaciones.filter((p) => asignaturaDe.get(p.plan.asignaturaId)?.cursoId === o.cursoId);
+      const ponderados = ponderacionesDeCurso.get(o.cursoId) ?? [];
       const calificados = ponderados.filter((p) => {
         const n = notas.get(p.actividadId ? `actividad|${p.actividadId}` : `evaluacion|${p.evaluacionId}`);
         return !!n?.publicada;
       }).length;
 
       const noAprobadas: IndicadoresMatricula['asignaturasNoAprobadas']['items'] = [];
-      for (const a of incluidas.filter((x) => x.cursoId === o.cursoId)) {
+      for (const a of asignaturasDeCurso.get(o.cursoId) ?? []) {
         const cierre = cierrePorAsignatura.get(a.id);
         const r = cierre?.resultados.find((x) => x.matriculaId === o.matriculaId);
         if (cierre && r && !r.aprobado) {
@@ -289,15 +328,18 @@ export class IndicadoresService {
    * Nota provisional ponderada de la matrícula en cada asignatura indicada (solo tutor y administrador; P4: el coordinador no la ve).
    * Reutiliza el cálculo de la fase C de calificaciones; con una asignatura que el tutor no alcanza, ese cálculo responde 404, así que quien
    * llama solo debe pasar las alcanzadas.
+   * Coste: `CalculoCalificacionesService.calcular` trabaja por asignatura y calcula a todos los estudiantes (no admite filtrar por matrícula sin
+   * tocar ese servicio), así que cada asignatura cuesta una transacción completa; se lanzan en paralelo para no sumar sus esperas.
    */
   async notasProvisionales(quien: Quien, asignaturas: AsignaturaRef[], matriculaId: string, ahora: Date = new Date()): Promise<NotaProvisionalAsignatura[]> {
-    const salida: NotaProvisionalAsignatura[] = [];
-    for (const a of asignaturas) {
-      const calculo = await this.prisma.$transaction((tx) => this.calculo.calcular(tx, quien, a.id, ahora), { timeout: 15_000 });
-      const e = calculo.estudiantes.find((x) => x.matriculaId === matriculaId);
-      if (!e) continue;
-      salida.push({ asignatura: a, planCompleto: calculo.planCompleto, notaProvisional: e.notaProvisional, motivoSinNota: e.motivoSinNota, notaMinima: calculo.notaMinima, aprobado: e.aprobado });
-    }
-    return salida;
+    const filas = await Promise.all(
+      asignaturas.map(async (a): Promise<NotaProvisionalAsignatura | null> => {
+        const calculo = await this.prisma.$transaction((tx) => this.calculo.calcular(tx, quien, a.id, ahora), { timeout: 15_000 });
+        const e = calculo.estudiantes.find((x) => x.matriculaId === matriculaId);
+        if (!e) return null;
+        return { asignatura: a, planCompleto: calculo.planCompleto, notaProvisional: e.notaProvisional, motivoSinNota: e.motivoSinNota, notaMinima: calculo.notaMinima, aprobado: e.aprobado };
+      }),
+    );
+    return filas.filter((f): f is NotaProvisionalAsignatura => f !== null);
   }
 }

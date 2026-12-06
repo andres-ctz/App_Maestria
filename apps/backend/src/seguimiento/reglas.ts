@@ -70,7 +70,7 @@ export type EstadoEvaluacionParaMatricula = 'rendida' | 'sin_rendir' | 'pendient
 
 /**
  * Estado de una evaluación para UNA matrícula con SU cierre efectivo: «No rendida» marcada por el tutor es sin rendir; con algún intento o una
- * calificación es rendida; sin nada y ya cerrada es sin rendir; si no, pendiente.
+ * calificación es rendida (los intentos que llegan aquí son solo los finalizados: uno en curso no cuenta); sin nada y ya cerrada es sin rendir; si no, pendiente.
  */
 export function estadoDeEvaluacionParaMatricula(
   e: { estado: 'borrador' | 'publicada'; fechaApertura: Date; cierreVigente: Date },

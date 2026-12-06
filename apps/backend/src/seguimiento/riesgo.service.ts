@@ -22,7 +22,7 @@ export class RiesgoService {
   async evaluar(matriculaIds: string[], criterios: CriteriosRiesgo | null = CRITERIOS_RIESGO_VIGENTES, ahora = new Date()): Promise<ResultadoEvaluarRiesgo> {
     if (!criterios) return { estado: 'pendiente-definicion-institucional' };
     const matriculas = await this.prisma.matricula.findMany({
-      where: { id: { in: matriculaIds }, convocatoria: { curso: { isNot: null } } },
+      where: { id: { in: matriculaIds }, estado: { in: ['vigente', 'finalizada'] }, convocatoria: { curso: { isNot: null } } },
       select: { id: true, convocatoria: { select: { curso: { select: { id: true } } } } },
     });
     const calculados = await this.indicadores.deMatriculas(

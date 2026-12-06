@@ -4,7 +4,7 @@ import { fechaHoraVista, instanteEnZona } from '../comun/zona-horaria.js';
 import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
-import type { EstadoConvocatoria, Prisma } from '../generated/prisma/client.js';
+import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { aFecha, conflicto, deFecha, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
@@ -15,6 +15,18 @@ import { IndicadoresService, resumirIndicadores, type OpcionesIndicadores } from
 import { cursoPermiteEscribir, esFutura, estaVencido, fechaTexto, hoyEnZona, validarCambioEstado, validarDatosDeTipo, type EstadoCompromiso } from './reglas.js';
 
 type Tx = Prisma.TransactionClient;
+
+const TAMANO_POR_DEFECTO = 50;
+
+function agrupar<T>(lista: T[], clave: (x: T) => string): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const x of lista) {
+    const l = m.get(clave(x));
+    if (l) l.push(x);
+    else m.set(clave(x), [x]);
+  }
+  return m;
+}
 
 const PERSONA = { select: { id: true, nombres: true, apellidos: true } } as const;
 
@@ -118,7 +130,7 @@ export class SeguimientoService {
     const donde: Prisma.MatriculaWhereInput = { convocatoria: { curso: { id: { in: cursoIds } } } };
     // D-282: los indicadores solo cubren las asignaturas que el tutor alcanza (o la filtrada).
     const opciones = opcionesDeTutor(alcance, filtros.asignaturaId);
-    return { estudiantes: await this.listar(donde, filtros.incluirRetiradas === 'true', filtros.asignaturaId, false, opciones) };
+    return { estudiantes: (await this.listar(donde, filtros.incluirRetiradas === 'true', filtros.asignaturaId, false, opciones)).estudiantes };
   }
 
   async detalleTutor(tutorId: string, matriculaId: string) {
@@ -139,7 +151,10 @@ export class SeguimientoService {
         ...(filtros.cursoId && { curso: { id: filtros.cursoId } }),
       },
     };
-    return { estudiantes: await this.listar(donde, filtros.incluirRetiradas === 'true', undefined, true, {}) };
+    const pagina = filtros.pagina ?? 1;
+    const tamano = filtros.tamano ?? TAMANO_POR_DEFECTO;
+    const r = await this.listar(donde, filtros.incluirRetiradas === 'true', undefined, true, {}, { pagina, tamano });
+    return { estudiantes: r.estudiantes, total: r.total, pagina, tamano };
   }
 
   async detalleGestion(matriculaId: string, alcance: string[] | undefined) {
@@ -154,36 +169,48 @@ export class SeguimientoService {
    * «Entregas por revisar» usa el criterio de la bandeja de actividades (D-216): entrega con intentos y sin calificar, o con un intento
    * posterior al que cuenta; solo actividades publicadas y matrículas no retiradas (las evaluaciones por revisar no entran).
    * «Postulaciones en proceso»: estados recibida, en revisión, pendiente de corrección y validada.
+   * Cursos de convocatorias canceladas no cuentan en ninguna consulta de matrículas; los suspendidos sí (siguen existiendo, solo en lectura).
+   * D-306: ya no incluye «estudiantes con calificación bajo el mínimo».
    */
   async resumenGestion(alcance: string[] | undefined) {
     const ahora = new Date();
     const deProgramas: Prisma.ConvocatoriaWhereInput = alcance ? { programaId: { in: alcance } } : {};
-    const [matriculas, postulaciones, entregas, compromisos] = await Promise.all([
-      this.prisma.matricula.findMany({ where: { estado: 'vigente', convocatoria: { ...deProgramas, curso: { isNot: null } } }, select: { id: true, convocatoria: { select: { curso: { select: { id: true } } } } } }),
+    const deMatriculas: Prisma.ConvocatoriaWhereInput = { ...deProgramas, estado: { not: 'cancelada' } };
+    const [matriculasVigentes, postulaciones, entregasPorRevisar, compromisos] = await Promise.all([
+      this.prisma.matricula.count({ where: { estado: 'vigente', convocatoria: { ...deMatriculas, curso: { isNot: null } } } }),
       this.prisma.postulacion.count({ where: { estado: { in: ['recibida', 'en_revision', 'pendiente_correccion', 'validada'] }, convocatoria: deProgramas } }),
-      this.prisma.entrega.findMany({
-        where: {
-          intentos: { some: {} },
-          actividad: { estado: 'publicada', asignatura: { curso: { convocatoria: { ...deProgramas, estado: { not: 'cancelada' } } } } },
-          OR: [{ matriculaId: null }, { matricula: { estado: { not: 'retirada' } } }],
-        },
-        select: { intentos: { select: { numero: true }, orderBy: { numero: 'desc' }, take: 1 }, calificacion: { select: { intento: { select: { numero: true } } } } },
-      }),
-      this.prisma.compromiso.findMany({ where: { estado: 'pendiente', matricula: { estado: 'vigente', convocatoria: deProgramas } }, select: { fechaLimite: true } }),
+      this.contarEntregasPorRevisar(alcance),
+      this.prisma.compromiso.findMany({ where: { estado: 'pendiente', matricula: { estado: 'vigente', convocatoria: deMatriculas } }, select: { fechaLimite: true } }),
     ]);
-    const indicadores = await this.indicadores.deMatriculas(
-      matriculas.map((m) => ({ matriculaId: m.id, cursoId: m.convocatoria.curso!.id })),
-      {},
-      ahora,
-    );
     return {
       calculadoEn: fechaHoraVista(ahora),
-      matriculasVigentes: matriculas.length,
+      matriculasVigentes,
       postulacionesEnProceso: postulaciones,
-      entregasPorRevisar: entregas.filter((e) => !e.calificacion || (e.calificacion.intento && e.intentos[0]!.numero > e.calificacion.intento.numero)).length,
+      entregasPorRevisar,
       compromisosVencidos: compromisos.filter((c) => estaVencido('pendiente', c.fechaLimite, ahora)).length,
-      estudiantesConCalificacionBajoMinimo: [...indicadores.values()].filter((i) => i.calificacionesBajoMinimo.cantidad > 0).length,
     };
+  }
+
+  /** Cuenta en SQL las entregas por revisar (mismo criterio que la bandeja de actividades, D-216). */
+  private async contarEntregasPorRevisar(alcance: string[] | undefined): Promise<number> {
+    const programas = alcance ? (alcance.length ? Prisma.sql`AND cv.programa_id IN (${Prisma.join(alcance)})` : Prisma.sql`AND FALSE`) : Prisma.empty;
+    const filas = await this.prisma.$queryRaw<{ n: number }[]>`
+      SELECT COUNT(*)::int AS n
+      FROM entregas e
+      JOIN actividades a ON a.id = e.actividad_id
+      JOIN asignaturas s ON s.id = a.asignatura_id
+      JOIN cursos cu ON cu.id = s.curso_id
+      JOIN convocatorias cv ON cv.id = cu.convocatoria_id
+      LEFT JOIN matriculas m ON m.id = e.matricula_id
+      LEFT JOIN calificaciones c ON c.entrega_id = e.id
+      LEFT JOIN intentos_entrega ci ON ci.id = c.intento_id
+      WHERE a.estado::text = 'publicada'
+        AND cv.estado::text <> 'cancelada'
+        AND (e.matricula_id IS NULL OR m.estado::text <> 'retirada')
+        ${programas}
+        AND EXISTS (SELECT 1 FROM intentos_entrega i WHERE i.entrega_id = e.id)
+        AND (c.id IS NULL OR (ci.id IS NOT NULL AND (SELECT MAX(i.numero) FROM intentos_entrega i WHERE i.entrega_id = e.id) > ci.numero))`;
+    return filas[0]?.n ?? 0;
   }
 
   // ------------------------------------------------------------------ vista del estudiante
@@ -203,38 +230,42 @@ export class SeguimientoService {
       { soloPublicadas: true },
       ahora,
     );
+    // Registros y compromisos de todas las matrículas en dos consultas (sin una por curso).
+    const ids = matriculas.map((m) => m.id);
+    const [todosRegistros, todosCompromisos] = await Promise.all([
+      this.prisma.registroSeguimiento.findMany({
+        where: { matriculaId: { in: ids }, anuladoEn: null, tipo: { in: ['contacto_tutoria', 'seguimiento'] } },
+        orderBy: [{ fechaContacto: 'desc' }, { id: 'asc' }],
+        select: { id: true, matriculaId: true, tipo: true, medio: true, resultado: true, fechaContacto: true, descripcion: true, asignatura: { select: { id: true, nombre: true } } },
+      }),
+      this.prisma.compromiso.findMany({
+        where: { matriculaId: { in: ids } },
+        orderBy: [{ fechaLimite: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          matriculaId: true,
+          descripcion: true,
+          fechaLimite: true,
+          estado: true,
+          creadoEn: true,
+          historial: { orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }], select: { estadoAnterior: true, estadoNuevo: true, motivo: true, creadoEn: true } },
+        },
+      }),
+    ]);
+    const registrosDe = agrupar(todosRegistros, (r) => r.matriculaId);
+    const compromisosDe = agrupar(todosCompromisos, (c) => c.matriculaId);
     for (const m of matriculas) {
       const curso = m.convocatoria.curso!;
       const estado = estadoDeCurso(m.convocatoria.estado);
-      const [registros, compromisos] = await Promise.all([
-        this.prisma.registroSeguimiento.findMany({
-          where: { matriculaId: m.id, anuladoEn: null, tipo: { in: ['contacto_tutoria', 'seguimiento'] } },
-          orderBy: [{ fechaContacto: 'desc' }, { id: 'asc' }],
-          select: { id: true, tipo: true, medio: true, resultado: true, fechaContacto: true, descripcion: true, asignatura: { select: { id: true, nombre: true } } },
-        }),
-        this.prisma.compromiso.findMany({
-          where: { matriculaId: m.id },
-          orderBy: [{ fechaLimite: 'asc' }, { id: 'asc' }],
-          select: {
-            id: true,
-            registroId: true,
-            descripcion: true,
-            fechaLimite: true,
-            estado: true,
-            creadoEn: true,
-            historial: { orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }], select: { estadoAnterior: true, estadoNuevo: true, motivo: true, creadoEn: true } },
-          },
-        }),
-      ]);
       cursos.push({
         matriculaId: m.id,
         curso: { id: curso.id, nombre: curso.nombre, estado, estadoEtiqueta: ETIQUETA_ESTADO_CURSO[estado] },
         soloLectura: m.estado === 'finalizada',
         indicadores: indicadores.get(m.id)!,
-        registros: registros.map((r) => ({ id: r.id, tipo: r.tipo, medio: r.medio, resultado: r.resultado, fechaContacto: fechaHoraVista(r.fechaContacto), descripcion: r.descripcion, asignatura: r.asignatura })),
-        compromisos: compromisos.map((c) => ({
+        registros: (registrosDe.get(m.id) ?? []).map((r) => ({ id: r.id, tipo: r.tipo, medio: r.medio, resultado: r.resultado, fechaContacto: fechaHoraVista(r.fechaContacto), descripcion: r.descripcion, asignatura: r.asignatura })),
+        // M3: sin `registroId` (el estudiante no ve el registro de origen, que puede ser una observación interna).
+        compromisos: (compromisosDe.get(m.id) ?? []).map((c) => ({
           id: c.id,
-          registroId: c.registroId,
           descripcion: c.descripcion,
           fechaLimite: fechaLimiteVista(c.fechaLimite),
           estado: c.estado,
@@ -264,9 +295,10 @@ export class SeguimientoService {
     return this.prisma.$transaction(async (tx) => {
       const m = await this.matriculaEscribible(tx, actor.id, matriculaId);
       if (dto.registroId) {
-        const r = await tx.registroSeguimiento.findFirst({ where: { id: dto.registroId, matriculaId: m.id }, select: { id: true, anuladoEn: true } });
+        // M2: FOR SHARE sobre el registro de origen: una anulación simultánea (FOR UPDATE) espera, o este compromiso ve el registro ya anulado.
+        const r = (await tx.$queryRaw<{ anulado: boolean }[]>`SELECT (anulado_en IS NOT NULL) AS anulado FROM registros_seguimiento WHERE id = ${dto.registroId} AND matricula_id = ${m.id} FOR SHARE`)[0];
         if (!r) throw noEncontrado('El registro no existe.');
-        if (r.anuladoEn) throw conflicto('registro-anulado', 'El registro está anulado: no puede originar un compromiso.');
+        if (r.anulado) throw conflicto('registro-anulado', 'El registro está anulado: no puede originar un compromiso.');
       }
       const c = await tx.compromiso.create({ data: { matriculaId: m.id, registroId: dto.registroId ?? null, autorId: actor.id, descripcion, fechaLimite }, select: { id: true } });
       await tx.historialCompromiso.create({ data: { compromisoId: c.id, estadoAnterior: null, estadoNuevo: 'pendiente', actorId: actor.id } });
@@ -276,7 +308,7 @@ export class SeguimientoService {
 
   /** D-281: solo desde pendiente; «no cumplido» y «cancelado» exigen motivo; el cambio queda en el historial y en la auditoría (D-287). */
   async cambiarEstadoCompromiso(actor: Actor, compromisoId: string, dto: CambiarEstadoCompromisoDto, ahora = new Date()) {
-    const motivo = dto.motivo?.trim() ? dto.motivo.trim().replace(/\s+/g, ' ') : null;
+    const motivo = dto.motivo?.trim() ? dto.motivo.trim().replace(/[ \t]+/g, ' ') : null;
     return this.prisma.$transaction(async (tx) => {
       const previo = await tx.compromiso.findUnique({ where: { id: compromisoId }, select: { matriculaId: true } });
       if (!previo) throw noEncontrado('El compromiso no existe.');
@@ -320,6 +352,7 @@ export class SeguimientoService {
       if (r.autorId !== actor.id) throw conflicto('solo-el-autor', 'Solo quien escribió el registro puede anularlo.');
       if (r.anuladoEn) throw conflicto('ya-anulado', 'El registro ya está anulado.');
       await tx.registroSeguimiento.update({ where: { id: registroId }, data: { anuladoPorId: actor.id, anuladoEn: ahora, motivoAnulacion: motivo } });
+      // D-307: el reemplazo sigue siendo opcional (se puede anular sin escribir el registro corregido).
       const nuevoId = dto.reemplazo ? await this.insertarRegistro(tx, actor, m, dto.reemplazo, ahora, registroId) : null;
       await this.auditoria.registrar(
         {
@@ -349,6 +382,8 @@ export class SeguimientoService {
     const fecha = instanteEnZona(dto.fechaContacto);
     if (!fecha) throw solicitudIncorrecta('fecha-invalida', 'La fecha y hora del contacto no son válidas.');
     if (esFutura(fecha, ahora)) throw solicitudIncorrecta('fecha-futura', 'La fecha del contacto no puede ser futura.');
+    // M6: el contacto no puede ser de un día anterior a la matrícula (se compara por día en America/Guayaquil).
+    if (hoyEnZona(fecha) < hoyEnZona(m.matriculadaEn)) throw solicitudIncorrecta('fecha-anterior-matricula', 'La fecha del contacto no puede ser anterior a la matrícula.');
     if (dto.asignaturaId) {
       const a = await tx.asignatura.findUnique({ where: { id: dto.asignaturaId }, select: { cursoId: true } });
       if (!a || a.cursoId !== m.curso.id || !(await tutorAlcanzaAsignatura(tx, actor.id, dto.asignaturaId))) throw noEncontrado('La asignatura no existe.');
@@ -393,13 +428,18 @@ export class SeguimientoService {
     return m;
   }
 
-  private async listar(donde: Prisma.MatriculaWhereInput, incluirRetiradas: boolean, asignaturaId: string | undefined, conPrograma: boolean, opciones: OpcionesIndicadores) {
+  private async listar(donde: Prisma.MatriculaWhereInput, incluirRetiradas: boolean, asignaturaId: string | undefined, conPrograma: boolean, opciones: OpcionesIndicadores, paginacion?: { pagina: number; tamano: number }) {
     const ahora = new Date();
-    const matriculas = await this.prisma.matricula.findMany({
-      where: { AND: [donde, { estado: { in: incluirRetiradas ? ['vigente', 'finalizada', 'retirada'] : ['vigente', 'finalizada'] } }] },
-      orderBy: [{ estudiante: { apellidos: 'asc' } }, { estudiante: { nombres: 'asc' } }, { id: 'asc' }],
-      select: DATOS_MATRICULA,
-    });
+    const where: Prisma.MatriculaWhereInput = { AND: [donde, { estado: { in: incluirRetiradas ? ['vigente', 'finalizada', 'retirada'] : ['vigente', 'finalizada'] } }] };
+    const [total, matriculas] = await Promise.all([
+      this.prisma.matricula.count({ where }),
+      this.prisma.matricula.findMany({
+        where,
+        orderBy: [{ estudiante: { apellidos: 'asc' } }, { estudiante: { nombres: 'asc' } }, { id: 'asc' }],
+        select: DATOS_MATRICULA,
+        ...(paginacion && { skip: (paginacion.pagina - 1) * paginacion.tamano, take: paginacion.tamano }),
+      }),
+    ]);
     const ids = matriculas.map((m) => m.id);
     const [registros, compromisos] = await Promise.all([
       this.prisma.registroSeguimiento.groupBy({ by: ['matriculaId'], where: { matriculaId: { in: ids }, anuladoEn: null, ...(asignaturaId && { asignaturaId }) }, _count: { _all: true } }),
@@ -411,10 +451,11 @@ export class SeguimientoService {
       opciones,
       ahora,
     );
-    return matriculas.flatMap((m) => {
+    const compromisosDe = agrupar(compromisos, (c) => c.matriculaId);
+    const estudiantes = matriculas.flatMap((m) => {
       if (!m.convocatoria.curso) return [];
       const mc = { ...m, curso: m.convocatoria.curso };
-      const propios = compromisos.filter((c) => c.matriculaId === m.id);
+      const propios = compromisosDe.get(m.id) ?? [];
       return [
         {
           matriculaId: m.id,
@@ -433,6 +474,7 @@ export class SeguimientoService {
         },
       ];
     });
+    return { estudiantes, total };
   }
 
   private async detalle(cliente: Tx | PrismaService, m: MatriculaConCurso, conPrograma: boolean, opciones: OpcionesIndicadores, quienNota: Quien | null) {

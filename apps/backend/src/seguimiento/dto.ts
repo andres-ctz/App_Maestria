@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export const TIPOS_REGISTRO = ['contacto_tutoria', 'seguimiento', 'observacion'] as const;
 export const MEDIOS_CONTACTO = ['presencial', 'videollamada', 'llamada', 'correo', 'mensaje'] as const;
@@ -73,6 +73,7 @@ export class AnularRegistroDto {
 
   /** Registro corregido que sustituye al anulado (D-280). */
   @IsOptional()
+  @IsObject({ message: 'El reemplazo debe ser un registro.' })
   @ValidateNested()
   @Type(() => RegistroSeguimientoDto)
   reemplazo?: RegistroSeguimientoDto;
@@ -113,4 +114,18 @@ export class FiltroSeguimientoGestionDto {
   @IsOptional()
   @IsIn(['true', 'false'], { message: 'incluirRetiradas debe ser true o false.' })
   incluirRetiradas?: string;
+
+  /** Paginación simple (por defecto página 1 y 50 por página; máximo 200). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  pagina?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  tamano?: number;
 }
