@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Max, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Max, Min, ValidateNested } from 'class-validator';
 
 export class FiltroNotificacionesDto {
   @IsOptional()
@@ -70,4 +70,41 @@ export class FiltroHistorialDto {
   @Min(1)
   @Max(100)
   tamano?: number;
+}
+
+export class PreferenciaItemDto {
+  @IsString()
+  categoria!: string;
+
+  @IsString()
+  canal!: string;
+
+  @IsBoolean({ message: 'activo debe ser true o false.' })
+  activo!: boolean;
+}
+
+export class ActualizarPreferenciasDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => PreferenciaItemDto)
+  preferencias!: PreferenciaItemDto[];
+}
+
+export class ConfiguracionItemDto {
+  @IsString()
+  categoria!: string;
+
+  @IsBoolean({ message: 'activo debe ser true o false.' })
+  activo!: boolean;
+}
+
+export class ActualizarConfiguracionDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => ConfiguracionItemDto)
+  categorias!: ConfiguracionItemDto[];
 }

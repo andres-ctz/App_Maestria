@@ -21,6 +21,24 @@ export const CATEGORIAS: readonly CategoriaNotificacion[] = [
   'eventos_relevantes_curso',
 ];
 
+/** Nombre de cada categoría para las pantallas de preferencias y configuración (§14.2). */
+export const ETIQUETAS_CATEGORIA: Record<CategoriaNotificacion, string> = {
+  postulaciones_nuevas: 'Postulaciones nuevas',
+  documentos_pendientes: 'Documentos pendientes',
+  solicitudes_correccion: 'Solicitudes de corrección',
+  cambios_estado_postulacion: 'Cambios de estado de la postulación',
+  admisiones: 'Admisiones',
+  matriculas: 'Matrículas',
+  vencimientos: 'Vencimientos',
+  actividades_nuevas: 'Actividades nuevas',
+  entregas_pendientes: 'Entregas pendientes',
+  calificaciones: 'Calificaciones',
+  publicacion_resultados: 'Publicación de resultados',
+  seguimiento_academico: 'Seguimiento académico',
+  compromisos: 'Compromisos',
+  eventos_relevantes_curso: 'Eventos relevantes del curso',
+};
+
 /** Lo que el catálogo necesita leer para resolver destinatarios (la sesión de Prisma o la de una transacción). */
 export type ClienteLectura = Pick<PrismaService, 'evaluacion' | 'matricula' | 'postulacion'>;
 
