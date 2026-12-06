@@ -78,6 +78,8 @@ model Usuario {
   actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   auditorias                    Auditoria[]
+  notificaciones                Notificacion[]                       @relation("notificacionUsuario")
+  preferenciasNotificacion      PreferenciaNotificacion[]            @relation("preferenciaUsuario")
   asignacionesCoordinador       AsignacionCoordinador[]              @relation("coordinadorAsignado")
   asignacionesHechas            AsignacionCoordinador[]              @relation("asignacionHechaPor")
   asignacionesTutor             AsignacionTutor[]                    @relation("tutorAsignado")
@@ -2367,4 +2369,149 @@ model EvaluacionRiesgo {
 
   @@index([matriculaId, calculadoEn])
   @@map("evaluaciones_riesgo")
+}
+
+/// Categorías de notificación (§14.2). La institución las activa o desactiva (D-290) y cada persona fija sus preferencias por categoría.
+enum CategoriaNotificacion {
+  postulaciones_nuevas
+  documentos_pendientes
+  solicitudes_correccion
+  cambios_estado_postulacion
+  admisiones
+  matriculas
+  vencimientos
+  actividades_nuevas
+  entregas_pendientes
+  calificaciones
+  publicacion_resultados
+  seguimiento_academico
+  compromisos
+  eventos_relevantes_curso
+
+  @@map("categoria_notificacion")
+}
+
+/// Tipos de notificación (módulo 14, D-290…D-305). El catálogo (`notificaciones/catalogo.ts`) declara categoría, canales y plantilla de cada uno.
+enum TipoNotificacion {
+  postulacion_recibida
+  documentos_pendientes
+  correccion_solicitada
+  estado_postulacion_cambiado
+  admision_resuelta
+  matricula_registrada
+  compromiso_vencido
+  recordatorio_plazo
+  actividad_publicada
+  entregas_por_revisar
+  calificacion_publicada
+  resultados_publicados
+  seguimiento_registrado
+  compromiso_asignado
+  evaluacion_invalidada
+  curso_suspendido
+
+  @@map("tipo_notificacion")
+}
+
+enum CanalNotificacion {
+  interna
+  correo
+
+  @@map("canal_notificacion")
+}
+
+enum EstadoEnvioNotificacion {
+  pendiente
+  enviado
+  fallido
+  omitido
+
+  @@map("estado_envio_notificacion")
+}
+
+/// Bandeja de salida (outbox, D-305): se escribe en la misma transacción que el cambio y un procesador la convierte en notificaciones.
+/// Los destinatarios se resuelven al procesar, con el alcance vigente. `datos` guarda solo identificadores (D-297).
+model EventoNotificacion {
+  id          String           @id @default(cuid())
+  tipo        TipoNotificacion
+  /// Idempotencia: p. ej. `evaluacion.invalidada:<id>`.
+  claveEvento String           @unique @map("clave_evento")
+  recurso     String
+  recursoId   String           @map("recurso_id")
+  datos       Json
+  creadoEn    DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+  procesadoEn DateTime?        @map("procesado_en") @db.Timestamptz(3)
+  intentos    Int              @default(0)
+  error       String?
+
+  notificaciones Notificacion[]
+
+  @@index([procesadoEn, creadoEn])
+  @@map("eventos_notificacion")
+}
+
+/// Notificación interna de una persona. Sin duplicados por evento + destinatario + tipo (§14.5).
+model Notificacion {
+  id        String           @id @default(cuid())
+  eventoId  String           @map("evento_id")
+  usuarioId String           @map("usuario_id")
+  tipo      TipoNotificacion
+  titulo    String
+  cuerpo    String
+  /// Ruta interna de la aplicación (empieza por «/», no por «//»).
+  enlace    String?
+  creadaEn  DateTime         @default(now()) @map("creada_en") @db.Timestamptz(3)
+  leidaEn   DateTime?        @map("leida_en") @db.Timestamptz(3)
+
+  evento  EventoNotificacion  @relation(fields: [eventoId], references: [id], onDelete: Restrict)
+  usuario Usuario             @relation("notificacionUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  envios  EnvioNotificacion[]
+
+  @@unique([eventoId, usuarioId, tipo])
+  @@index([usuarioId, creadaEn])
+  @@index([usuarioId, leidaEn])
+  @@map("notificaciones")
+}
+
+/// Envío por un canal externo (correo, fase C). La notificación interna no necesita fila: la propia `Notificacion` es su entrega.
+model EnvioNotificacion {
+  id                 String                  @id @default(cuid())
+  notificacionId     String                  @map("notificacion_id")
+  canal              CanalNotificacion
+  estado             EstadoEnvioNotificacion @default(pendiente)
+  intentos           Int                     @default(0)
+  ultimoIntentoEn    DateTime?               @map("ultimo_intento_en") @db.Timestamptz(3)
+  siguienteIntentoEn DateTime?               @map("siguiente_intento_en") @db.Timestamptz(3)
+  /// Mensaje truncado y sin la dirección del destinatario.
+  error              String?
+
+  notificacion Notificacion @relation(fields: [notificacionId], references: [id], onDelete: Restrict)
+
+  @@unique([notificacionId, canal])
+  @@index([estado, siguienteIntentoEn])
+  @@map("envios_notificacion")
+}
+
+/// Interruptor institucional por categoría (§14.3, D-290). Sin fila = activa (D-291).
+model ConfiguracionTipoNotificacion {
+  categoria        CategoriaNotificacion @id
+  activo           Boolean
+  actualizadoPorId String?               @map("actualizado_por_id")
+  actualizadoEn    DateTime              @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  @@map("configuraciones_notificacion")
+}
+
+/// Preferencia personal por categoría y canal (§14.4). Sin fila = activa (D-291); no activa lo que la institución desactivó.
+model PreferenciaNotificacion {
+  usuarioId     String                @map("usuario_id")
+  categoria     CategoriaNotificacion
+  canal         CanalNotificacion
+  activo        Boolean
+  actualizadoEn DateTime              @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  usuario Usuario @relation("preferenciaUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@id([usuarioId, categoria, canal])
+  @@map("preferencias_notificacion")
 }

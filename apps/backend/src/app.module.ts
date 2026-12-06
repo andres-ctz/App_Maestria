@@ -12,6 +12,7 @@ import { GruposModule } from './grupos/grupos.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InstitucionalModule } from './institucional/institucional.module.js';
 import { MatriculasModule } from './matriculas/matriculas.module.js';
+import { NotificacionesModule } from './notificaciones/notificaciones.module.js';
 import { PostulacionesModule } from './postulaciones/postulaciones.module.js';
 import { SeguimientoModule } from './seguimiento/seguimiento.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
@@ -59,6 +60,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     EvaluacionesModule,
     CalificacionesModule,
     SeguimientoModule,
+    NotificacionesModule,
   ],
 })
 export class AppModule {}

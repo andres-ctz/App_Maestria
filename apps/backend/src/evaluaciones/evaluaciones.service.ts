@@ -11,6 +11,7 @@ import { asignaturaCongelada } from '../calificaciones/congelada.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { OpcionTutorVista } from './banco.service.js';
@@ -439,6 +440,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {}
 
   // ================================================================================ registro de disponibilidad
@@ -914,6 +916,8 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         { actorId: actor.id, accion: 'evaluacion.invalidada', recurso: 'evaluacion', recursoId: evaluacionId, valorAnterior: { invalidada: false }, valorNuevo: { invalidada: true, invalidadaEn: ahora.toISOString(), intentosCerrados, solicitudesCanceladas }, motivo, direccionIp: actor.direccionIp },
         tx,
       );
+      // Módulo 14 (D-202, D-252): aviso a los estudiantes del curso, en la misma transacción. Sin motivo ni datos sensibles (D-297).
+      await this.notificaciones.emitir({ tipo: 'evaluacion_invalidada', claveEvento: `evaluacion.invalidada:${evaluacionId}`, recurso: 'evaluacion', recursoId: evaluacionId, datos: { evaluacionId } }, tx);
     }, OPCIONES_TX);
     return this.vistaDetalle(evaluacionId, ahora);
   }

@@ -8,6 +8,7 @@ import { AuditoriaModule } from '../auditoria/auditoria.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { InstitucionalModule } from '../institucional/institucional.module.js';
+import { NotificacionesModule } from '../notificaciones/notificaciones.module.js';
 import { BancoService } from './banco.service.js';
 import { CalificacionesEvaluacionService } from './calificaciones.service.js';
 import { GestionEvaluacionesController, MisEvaluacionesController, TutorEvaluacionesController } from './evaluaciones.controller.js';
@@ -27,6 +28,7 @@ import { GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion } from
     AuthModule,
     AuditoriaModule,
     InstitucionalModule,
+    NotificacionesModule,
     ArchivosModule,
     // La bandeja «Por revisar» une las entregas de actividades (D-216).
     ActividadesModule,
