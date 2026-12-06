@@ -49,6 +49,14 @@ export interface HistorialVista {
   canales: CanalHistorial[];
 }
 
+/** Escribe el evento con el cliente dado (una transacción). Repetir la misma clave no hace nada. */
+export async function escribirEvento(cliente: ClienteEscritura, evento: EventoEmitido): Promise<void> {
+  await cliente.eventoNotificacion.createMany({
+    data: [{ tipo: evento.tipo, claveEvento: evento.claveEvento, recurso: evento.recurso, recursoId: evento.recursoId, datos: evento.datos }],
+    skipDuplicates: true,
+  });
+}
+
 const MAX_INTENTOS = 5;
 const LOTE = 100;
 
@@ -76,10 +84,7 @@ export class NotificacionesService implements OnModuleInit, OnModuleDestroy {
 
   /** Inserta el evento en la bandeja de salida, dentro de la transacción del llamador. Repetir la misma clave no hace nada. */
   async emitir(evento: EventoEmitido, cliente: ClienteEscritura = this.prisma): Promise<void> {
-    await cliente.eventoNotificacion.createMany({
-      data: [{ tipo: evento.tipo, claveEvento: evento.claveEvento, recurso: evento.recurso, recursoId: evento.recursoId, datos: evento.datos }],
-      skipDuplicates: true,
-    });
+    await escribirEvento(cliente, evento);
   }
 
   // ================================================================================ procesador

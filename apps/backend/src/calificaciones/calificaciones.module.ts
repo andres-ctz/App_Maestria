@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuditoriaModule } from '../auditoria/auditoria.module.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { NotificacionesModule } from '../notificaciones/notificaciones.module.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { AdminCierresCalificacionController, MisCalificacionesController, TutorCierresCalificacionController } from './cierres.controller.js';
 import { CierresCalificacionService } from './cierres.service.js';
@@ -14,7 +15,7 @@ import { PlantillasCalificacionService } from './plantillas.service.js';
 
 /** Calificaciones y ponderaciones (§12). Fase A: plantillas institucionales; fase B: plan y ponderaciones; fase C: cálculo provisional; fase D: cierre, reapertura y versiones. */
 @Module({
-  imports: [AuthModule, AuditoriaModule],
+  imports: [AuthModule, AuditoriaModule, NotificacionesModule],
   controllers: [PlantillasCalificacionController, TutorPlanCalificacionController, AdminPlanCalificacionController, TutorCalculoCalificacionesController, AdminCalculoCalificacionesController, AdminCierresCalificacionController, TutorCierresCalificacionController, MisCalificacionesController],
   providers: [MisCalificacionesService, PlantillasCalificacionService, PlanesCalificacionService, CalculoCalificacionesService, CierresCalificacionService, RolesGuard],
   exports: [PlantillasCalificacionService, PlanesCalificacionService, CalculoCalificacionesService],

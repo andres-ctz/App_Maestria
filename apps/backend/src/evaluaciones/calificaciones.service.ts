@@ -14,6 +14,7 @@ import { asignaturaCongelada } from '../calificaciones/congelada.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria, type TipoCambioCalificacionEvaluacion } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { fechasConcedidasVisibles, OPCIONES_TX, type Tx } from './comun.js';
@@ -254,6 +255,7 @@ export class CalificacionesEvaluacionService {
     private readonly auditoria: AuditoriaService,
     private readonly archivos: ArchivosService,
     private readonly evaluaciones: EvaluacionesService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {}
 
   // ================================================================================ revisión (D-194, D-199, D-215)
@@ -462,6 +464,8 @@ export class CalificacionesEvaluacionService {
       const publicadasEn = new Date();
       await tx.evaluacion.update({ where: { id: evaluacionId }, data: { calificacionesPublicadasEn: publicadasEn, calificacionesPublicadasPorId: actor.id } });
       await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.calificaciones_publicadas', recurso: 'evaluacion', recursoId: evaluacionId, valorNuevo: { calificaciones: conteos.calificaciones }, direccionIp: actor.direccionIp }, tx);
+      // Módulo 14 (D-299): un aviso por estudiante con nota publicada, sin la nota (D-297). La publicación no se retira: una sola clave.
+      await this.notificaciones.emitir({ tipo: 'calificacion_publicada', claveEvento: `calificaciones.evaluacion_publicadas:${evaluacionId}`, recurso: 'evaluacion', recursoId: evaluacionId, datos: { evaluacionId } }, tx);
     }, OPCIONES_TX);
   }
 
@@ -1000,5 +1004,15 @@ export class CalificacionesEvaluacionService {
       },
       tx,
     );
+    // Módulo 14 (D-299): una nota puesta o cambiada DESPUÉS de publicar avisa a ese estudiante; sin la nota ni el motivo (D-297).
+    if (tipo === 'calificada' || tipo === 'intento_cambiado' || tipo === 'nota_recalculada' || tipo === 'no_rendida') {
+      const publicada = await tx.calificacionEvaluacion.findUnique({ where: { id: calificacionId }, select: { evaluacion: { select: { calificacionesPublicadasEn: true } } } });
+      if (publicada?.evaluacion.calificacionesPublicadasEn) {
+        await this.notificaciones.emitir(
+          { tipo: 'calificacion_actualizada', claveEvento: `calificacion_evaluacion.actualizada:${calificacionId}:${version}`, recurso: 'calificacion_evaluacion', recursoId: calificacionId, datos: { calificacionEvaluacionId: calificacionId } },
+          tx,
+        );
+      }
+    }
   }
 }

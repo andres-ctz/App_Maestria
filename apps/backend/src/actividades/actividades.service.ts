@@ -10,6 +10,7 @@ import { leerEstadoBloqueando } from '../cursos/estructura.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { MAX_ADJUNTOS, type ActividadDto } from './dto.js';
@@ -254,6 +255,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly archivos: ArchivosService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {}
 
   // ================================================================================ registro de disponibilidad (§10.2)
@@ -489,6 +491,8 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
         },
         tx,
       );
+      // Módulo 14 (§14.2): aviso a los estudiantes del curso (o de los grupos, si es grupal). Una clave por ciclo de publicación; sin descripción ni fechas (D-297).
+      await this.notificaciones.emitir({ tipo: 'actividad_publicada', claveEvento: `actividad.publicada:${actividadId}:${ciclo}`, recurso: 'actividad', recursoId: actividadId, datos: { actividadId } }, tx);
     }, OPCIONES_TX);
     return this.vistaDetalle(actividadId);
   }

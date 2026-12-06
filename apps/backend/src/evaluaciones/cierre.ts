@@ -1,5 +1,6 @@
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { escribirEvento } from '../notificaciones/notificaciones.service.js';
 import type { Tx } from './comun.js';
 import { esAbierta, notaSobre100, puntuarCerrada, respondidaDe, sumarPuntos, type OrigenFin } from './reglas.js';
 
@@ -63,6 +64,12 @@ export async function finalizarIntento(
     where: { id: intentoId },
     data: { estado: 'finalizado', finalizadoEn, origenFin: origen, puntosObtenidos: totalObtenido, notaAutomatica: nota, pendienteRevision: porRevisar > 0 },
   });
+  // Módulo 14 (D-295): un intento con preguntas abiertas respondidas queda por revisar y avisa a los tutores con alcance, sea cual sea
+  // quién lo cierra. Una evaluación invalidada ya no se revisa. Sin nombres, respuestas ni motivo (D-297).
+  if (porRevisar > 0 && origen !== 'invalidacion') {
+    const intento = await tx.intentoEvaluacion.findUniqueOrThrow({ where: { id: intentoId }, select: { evaluacionId: true } });
+    await escribirEvento(tx, { tipo: 'entregas_por_revisar', claveEvento: `evaluacion.intento_por_revisar:${intentoId}`, recurso: 'intento_evaluacion', recursoId: intentoId, datos: { evaluacionId: intento.evaluacionId } });
+  }
   await auditoria.registrar(
     {
       actorId: quien?.id ?? null,

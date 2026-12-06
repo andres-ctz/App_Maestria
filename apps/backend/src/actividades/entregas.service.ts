@@ -9,6 +9,7 @@ import { leerEstadoBloqueando } from '../cursos/estructura.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { OPCIONES_TX, type PermisosActividadVista } from './actividades.service.js';
@@ -243,6 +244,7 @@ export class EntregasService {
     private readonly auditoria: AuditoriaService,
     private readonly archivos: ArchivosService,
     private readonly calificaciones: CalificacionesService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {}
 
   // ================================================================================ estudiante
@@ -566,6 +568,8 @@ export class EntregasService {
       },
       tx,
     );
+    // Módulo 14 (D-295): cada intento nuevo queda por revisar; avisa a los tutores con alcance. Sin nombres ni comentario (D-297).
+    await this.notificaciones.emitir({ tipo: 'entregas_por_revisar', claveEvento: `entrega.intento:${intento.id}`, recurso: 'intento_entrega', recursoId: intento.id, datos: { actividadId } }, tx);
     return intento.id;
   }
 

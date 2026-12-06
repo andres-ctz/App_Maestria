@@ -7,6 +7,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { PlazosEvaluacionService } from '../evaluaciones/plazos-evaluacion.service.js';
 import { InstitucionalModule } from '../institucional/institucional.module.js';
+import { NotificacionesModule } from '../notificaciones/notificaciones.module.js';
 import { ActividadesService } from './actividades.service.js';
 import { GestionActividadesController, MisActividadesController, TutorActividadesController } from './actividades.controller.js';
 import { CalificacionesService } from './calificaciones.service.js';
@@ -22,6 +23,7 @@ import { GuardiaEnvioIntento, GuardiaSubidaAdjunto, GuardiaSubidaRetroalimentaci
     AuditoriaModule,
     InstitucionalModule,
     ArchivosModule,
+    NotificacionesModule,
     MulterModule.registerAsync({ inject: [ConfigService], useFactory: (config: ConfigService) => opcionesMulter(config) }),
   ],
   controllers: [TutorActividadesController, MisActividadesController, GestionActividadesController, TutorPlazosController, GestionPlazosController],

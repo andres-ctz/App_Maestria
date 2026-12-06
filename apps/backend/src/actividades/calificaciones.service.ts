@@ -10,6 +10,7 @@ import { asignaturaCongelada } from '../calificaciones/congelada.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria, type TipoCambioCalificacion } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { OPCIONES_TX } from './actividades.service.js';
@@ -264,6 +265,7 @@ export class CalificacionesService {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly archivos: ArchivosService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {}
 
   // ================================================================================ escrituras del tutor
@@ -374,7 +376,7 @@ export class CalificacionesService {
       await tx.integranteCalificacion.update({ where: { id: integrante.id }, data: { notaAjustada: nota, justificacion: nota === null ? null : justificacion } });
       await tx.calificacion.update({ where: { id: c.id }, data: { version: { increment: 1 }, calificadoPorId: actor.id } });
       const integrantes = c.integrantes.map((x) => (x.id === integrante.id ? { ...x, notaAjustada: nota === null ? null : new Prisma.Decimal(nota), justificacion: nota === null ? null : justificacion } : x));
-      await this.guardarVersion(tx, actor, c.id, c.version + 1, 'ajuste_individual', antes, this.foto({ ...c, integrantes }, entrega.intentos), justificacion);
+      await this.guardarVersion(tx, actor, c.id, c.version + 1, 'ajuste_individual', antes, this.foto({ ...c, integrantes }, entrega.intentos), justificacion, matriculaId);
     }, OPCIONES_TX);
     return this.detalleDeEntregaEscrita(entregaId);
   }
@@ -484,6 +486,8 @@ export class CalificacionesService {
       if (!total) throw conflicto('sin-calificaciones', 'Todavía no hay calificaciones que publicar.');
       await tx.actividad.update({ where: { id: actividadId }, data: { calificacionesPublicadasEn: ahora, calificacionesPublicadasPorId: actor.id } });
       await this.auditoria.registrar({ actorId: actor.id, accion: 'calificacion.publicadas', recurso: 'actividad', recursoId: actividadId, valorNuevo: { calificaciones: total }, direccionIp: actor.direccionIp }, tx);
+      // Módulo 14 (D-299): un aviso por estudiante con nota publicada, sin la nota (D-297). La publicación no se retira: una sola clave.
+      await this.notificaciones.emitir({ tipo: 'calificacion_publicada', claveEvento: `calificaciones.actividad_publicadas:${actividadId}`, recurso: 'actividad', recursoId: actividadId, datos: { actividadId } }, tx);
     }, OPCIONES_TX);
   }
 
@@ -859,7 +863,7 @@ export class CalificacionesService {
     };
   }
 
-  private async guardarVersion(tx: Tx, actor: Actor, calificacionId: string, version: number, tipo: TipoCambioCalificacion, antes: Foto | null, despues: Foto, motivo: string | null): Promise<void> {
+  private async guardarVersion(tx: Tx, actor: Actor, calificacionId: string, version: number, tipo: TipoCambioCalificacion, antes: Foto | null, despues: Foto, motivo: string | null, matriculaAfectada?: string): Promise<void> {
     await tx.versionCalificacion.create({
       data: { calificacionId, version, tipo, cambiadoPorId: actor.id, motivo, antes: antes ? (antes as unknown as Prisma.InputJsonValue) : Prisma.DbNull, despues: despues as unknown as Prisma.InputJsonValue },
     });
@@ -867,6 +871,17 @@ export class CalificacionesService {
       { actorId: actor.id, accion: `calificacion.${tipo}`, recurso: 'calificacion', recursoId: calificacionId, valorAnterior: (antes ?? undefined) as Prisma.InputJsonValue | undefined, valorNuevo: despues as unknown as Prisma.InputJsonValue, motivo, direccionIp: actor.direccionIp },
       tx,
     );
+    // Módulo 14 (D-299): una nota puesta o cambiada DESPUÉS de publicar avisa solo a quien la recibe. Antes de publicar no avisa; la
+    // retroalimentación y los archivos no cambian la nota. Sin la nota ni el motivo (D-297).
+    if (TIPOS_QUE_CAMBIAN_LA_NOTA.includes(tipo)) {
+      const publicada = await tx.calificacion.findUnique({ where: { id: calificacionId }, select: { entrega: { select: { actividad: { select: { calificacionesPublicadasEn: true } } } } } });
+      if (publicada?.entrega.actividad.calificacionesPublicadasEn) {
+        await this.notificaciones.emitir(
+          { tipo: 'calificacion_actualizada', claveEvento: `calificacion.actualizada:${calificacionId}:${version}`, recurso: 'calificacion', recursoId: calificacionId, datos: { calificacionId, ...(matriculaAfectada ? { matriculaId: matriculaAfectada } : {}) } },
+          tx,
+        );
+      }
+    }
   }
 
   /** Tras escribir: el detalle se arma fuera de la transacción (ya confirmada). */
@@ -876,6 +891,8 @@ export class CalificacionesService {
     return d;
   }
 }
+
+const TIPOS_QUE_CAMBIAN_LA_NOTA: readonly TipoCambioCalificacion[] = ['calificada', 'nota_modificada', 'intento_cambiado', 'penalizacion', 'ajuste_individual', 'sin_entrega'];
 
 const seleccionResumen = {
   id: true,

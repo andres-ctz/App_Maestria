@@ -6,6 +6,7 @@ import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CalculoCalificacionesService } from './calculo.service.js';
 import { vistaPlan, type Quien } from './planes.service.js';
@@ -37,6 +38,7 @@ export class CierresCalificacionService {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly calculo: CalculoCalificacionesService,
+    private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {}
 
   // ------------------------------------------------------------------ cerrar
@@ -210,6 +212,8 @@ export class CierresCalificacionService {
       },
       tx,
     );
+    // Módulo 14 (§12.6, D-299): «Publicación de resultados» a los estudiantes del resultado, sin la nota final (D-297). Reabrir no avisa (§12.5).
+    await this.notificaciones.emitir({ tipo: 'resultados_publicados', claveEvento: `cierre.publicado:${cierreId}`, recurso: 'cierre_calificacion', recursoId: cierreId, datos: { cierreId } }, tx);
     return vistaCierre(await tx.cierreCalificacion.findUniqueOrThrow({ where: { id: cierreId }, include: INCLUIR_CIERRE }));
   }
 

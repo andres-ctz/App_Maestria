@@ -861,6 +861,8 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         },
         tx,
       );
+      // Módulo 14 (§14.2): aviso a los estudiantes del curso. Una clave por ciclo de publicación; sin fechas ni contenido (D-297).
+      await this.notificaciones.emitir({ tipo: 'evaluacion_publicada', claveEvento: `evaluacion.publicada:${evaluacionId}:${ciclo}`, recurso: 'evaluacion', recursoId: evaluacionId, datos: { evaluacionId } }, tx);
     }, OPCIONES_TX);
     return this.vistaDetalle(evaluacionId);
   }

@@ -40,7 +40,21 @@ export const ETIQUETAS_CATEGORIA: Record<CategoriaNotificacion, string> = {
 };
 
 /** Lo que el catálogo necesita leer para resolver destinatarios (la sesión de Prisma o la de una transacción). */
-export type ClienteLectura = Pick<PrismaService, 'asignacionCoordinador' | 'evaluacion' | 'matricula' | 'postulacion'>;
+export type ClienteLectura = Pick<
+  PrismaService,
+  | 'actividad'
+  | 'asignacionCoordinador'
+  | 'asignacionTutor'
+  | 'calificacion'
+  | 'calificacionEvaluacion'
+  | 'cierreCalificacion'
+  | 'evaluacion'
+  | 'integranteCalificacion'
+  | 'matricula'
+  | 'pertenenciaGrupo'
+  | 'postulacion'
+  | 'resultadoCierre'
+>;
 
 export type DatosEvento = Record<string, unknown>;
 
@@ -69,6 +83,9 @@ export const ENLACES = {
   postulaciones: () => '/postulante/postulaciones',
   revisionPostulaciones: () => '/postulaciones',
   miCurso: () => '/estudiante',
+  actividadEstudiante: (actividadId: string) => `/estudiante/actividades/${encodeURIComponent(actividadId)}`,
+  calificacionesEstudiante: () => '/estudiante/calificaciones',
+  porRevisar: () => '/tutor/por-revisar',
 } as const;
 
 /** Devuelve el enlace si es una ruta interna válida; si no, lanza (nunca se guarda un enlace externo). */
@@ -136,6 +153,120 @@ async function estudianteDeLaMatricula(cliente: ClienteLectura, datos: DatosEven
   return m ? [m.estudianteId] : [];
 }
 
+type Visibles = 'vigente' | 'finalizada';
+
+const texto = (valor: unknown): string | null => (typeof valor === 'string' && valor ? valor : null);
+
+/** Asignatura y curso a los que pertenece la actividad o la evaluación del evento (según traiga `actividadId` o `evaluacionId`). */
+async function asignaturaDelEvento(cliente: ClienteLectura, datos: DatosEvento) {
+  const seleccion = { asignatura: { select: { id: true, cursoId: true, curso: { select: { convocatoria: { select: { id: true, estado: true } } } } } } } as const;
+  const actividadId = texto(datos.actividadId);
+  const evaluacionId = texto(datos.evaluacionId);
+  const fila = actividadId
+    ? await cliente.actividad.findUnique({ where: { id: actividadId }, select: seleccion })
+    : evaluacionId
+      ? await cliente.evaluacion.findUnique({ where: { id: evaluacionId }, select: seleccion })
+      : null;
+  if (!fila) return null;
+  const { asignatura } = fila;
+  return { asignaturaId: asignatura.id, cursoId: asignatura.cursoId, convocatoriaId: asignatura.curso.convocatoria.id, estado: asignatura.curso.convocatoria.estado };
+}
+
+const visiblesDe = (estadoConvocatoria: Parameters<typeof estadoDeCurso>[0]): Visibles => matriculasVisibles(estadoDeCurso(estadoConvocatoria));
+
+/** Actividad publicada: estudiantes con matrícula visible del curso; si es grupal, solo quienes están hoy en un grupo del conjunto (sin grupos archivados). */
+async function estudiantesDeLaActividad(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const actividadId = texto(datos.actividadId);
+  if (!actividadId) return [];
+  const a = await cliente.actividad.findUnique({ where: { id: actividadId }, select: { estado: true, modalidad: true, conjuntoId: true } });
+  const contexto = await asignaturaDelEvento(cliente, datos);
+  if (!a || a.estado !== 'publicada' || !contexto) return [];
+  const estado = visiblesDe(contexto.estado);
+  if (a.modalidad === 'grupal') {
+    if (!a.conjuntoId) return [];
+    const filas = await cliente.pertenenciaGrupo.findMany({ where: { conjuntoId: a.conjuntoId, fechaFin: null, grupo: { archivadoEn: null }, matricula: { convocatoriaId: contexto.convocatoriaId, estado } }, select: { estudianteId: true } });
+    return [...new Set(filas.map((f) => f.estudianteId))];
+  }
+  const filas = await cliente.matricula.findMany({ where: { convocatoriaId: contexto.convocatoriaId, estado }, select: { estudianteId: true } });
+  return [...new Set(filas.map((f) => f.estudianteId))];
+}
+
+/** Tutores con asignación activa que alcanza la asignatura (la del curso completo o la propia); un curso cancelado no da alcance (D-295). */
+async function tutoresDeLaAsignatura(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const contexto = await asignaturaDelEvento(cliente, datos);
+  if (!contexto || contexto.estado === 'cancelada') return [];
+  const filas = await cliente.asignacionTutor.findMany({
+    where: { cursoId: contexto.cursoId, estado: 'activa', OR: [{ asignaturaId: null }, { asignaturaId: contexto.asignaturaId }] },
+    select: { tutorId: true },
+  });
+  return [...new Set(filas.map((f) => f.tutorId))];
+}
+
+/** Evaluación nueva: como la invalidación, pero solo mientras siga publicada (si se retiró antes de procesar, no avisa). */
+async function estudiantesDeLaEvaluacionPublicada(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const evaluacionId = texto(datos.evaluacionId);
+  if (!evaluacionId) return [];
+  const e = await cliente.evaluacion.findUnique({ where: { id: evaluacionId }, select: { estado: true } });
+  return e?.estado === 'publicada' ? estudiantesDeLaEvaluacion(cliente, datos) : [];
+}
+
+/** Estudiantes con nota publicada en la actividad o la evaluación (D-299), con matrícula visible. */
+async function estudiantesConNotaPublicada(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const actividadId = texto(datos.actividadId);
+  const evaluacionId = texto(datos.evaluacionId);
+  const contexto = await asignaturaDelEvento(cliente, datos);
+  if (!contexto) return [];
+  const estado = visiblesDe(contexto.estado);
+  if (actividadId) {
+    const a = await cliente.actividad.findUnique({ where: { id: actividadId }, select: { calificacionesPublicadasEn: true } });
+    if (!a?.calificacionesPublicadasEn) return [];
+    const filas = await cliente.integranteCalificacion.findMany({ where: { calificacion: { entrega: { actividadId } }, matricula: { estado } }, select: { matricula: { select: { estudianteId: true } } } });
+    return [...new Set(filas.map((f) => f.matricula.estudianteId))];
+  }
+  if (!evaluacionId) return [];
+  const e = await cliente.evaluacion.findUnique({ where: { id: evaluacionId }, select: { calificacionesPublicadasEn: true } });
+  if (!e?.calificacionesPublicadasEn) return [];
+  const filas = await cliente.calificacionEvaluacion.findMany({ where: { evaluacionId, matricula: { estado } }, select: { matricula: { select: { estudianteId: true } } } });
+  return [...new Set(filas.map((f) => f.matricula.estudianteId))];
+}
+
+/** Nota puesta o cambiada después de publicar: solo quien la recibe (en una grupal con ajuste, solo ese integrante). Antes de publicar no avisa. */
+async function estudiantesDeLaNotaCambiada(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const calificacionId = texto(datos.calificacionId);
+  const calificacionEvaluacionId = texto(datos.calificacionEvaluacionId);
+  if (calificacionId) {
+    const c = await cliente.calificacion.findUnique({
+      where: { id: calificacionId },
+      select: { entrega: { select: { actividad: { select: { calificacionesPublicadasEn: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } } } } } },
+    });
+    const actividad = c?.entrega.actividad;
+    if (!actividad?.calificacionesPublicadasEn) return [];
+    const matriculaId = texto(datos.matriculaId);
+    const filas = await cliente.integranteCalificacion.findMany({
+      where: { calificacionId, ...(matriculaId ? { matriculaId } : {}), matricula: { estado: visiblesDe(actividad.asignatura.curso.convocatoria.estado) } },
+      select: { matricula: { select: { estudianteId: true } } },
+    });
+    return [...new Set(filas.map((f) => f.matricula.estudianteId))];
+  }
+  if (!calificacionEvaluacionId) return [];
+  const c = await cliente.calificacionEvaluacion.findUnique({
+    where: { id: calificacionEvaluacionId },
+    select: { matricula: { select: { estudianteId: true, estado: true } }, evaluacion: { select: { calificacionesPublicadasEn: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } } } },
+  });
+  if (!c?.evaluacion.calificacionesPublicadasEn || c.matricula.estado !== visiblesDe(c.evaluacion.asignatura.curso.convocatoria.estado)) return [];
+  return [c.matricula.estudianteId];
+}
+
+/** Estudiantes con resultado en el cierre publicado de la asignatura (§12.6); los retirados no reciben el aviso. */
+async function estudiantesDelCierre(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const cierreId = texto(datos.cierreId);
+  if (!cierreId) return [];
+  const cierre = await cliente.cierreCalificacion.findUnique({ where: { id: cierreId }, select: { estado: true } });
+  if (cierre?.estado !== 'publicado') return [];
+  const filas = await cliente.resultadoCierre.findMany({ where: { cierreId, matricula: { estado: { in: ['vigente', 'finalizada'] } } }, select: { matricula: { select: { estudianteId: true } } } });
+  return [...new Set(filas.map((f) => f.matricula.estudianteId))];
+}
+
 const aPostulaciones = () => ENLACES.postulaciones();
 
 /**
@@ -153,10 +284,20 @@ export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
   oferta_vacante_vencida: { ...declarado('vencimientos', 'Oferta de vacante vencida', 'Venció el plazo para responder tu oferta de vacante.'), enlace: aPostulaciones, destinatarios: postulanteDeLaPostulacion },
   compromiso_vencido: declarado('vencimientos', 'Compromiso vencido', 'Un compromiso venció sin cumplirse.'),
   recordatorio_plazo: { ...declarado('vencimientos', 'Recordatorio de plazo', 'Se acerca un plazo.'), activo: false },
-  actividad_publicada: declarado('actividades_nuevas', 'Nueva actividad', 'Se publicó una actividad en tu curso.'),
-  entregas_por_revisar: declarado('entregas_pendientes', 'Entregas por revisar', 'Hay entregas pendientes de revisión.'),
-  calificacion_publicada: declarado('calificaciones', 'Calificación publicada', 'Se publicó una calificación.'),
-  resultados_publicados: declarado('publicacion_resultados', 'Resultados publicados', 'Se publicaron resultados de tu curso.'),
+  actividad_publicada: {
+    ...declarado('actividades_nuevas', 'Nueva actividad', 'Se publicó una actividad en tu curso.'),
+    enlace: (datos) => (typeof datos.actividadId === 'string' ? ENLACES.actividadEstudiante(datos.actividadId) : null),
+    destinatarios: estudiantesDeLaActividad,
+  },
+  evaluacion_publicada: {
+    ...declarado('actividades_nuevas', 'Nueva evaluación', 'Se publicó una evaluación en tu curso.'),
+    enlace: (datos) => (typeof datos.evaluacionId === 'string' ? ENLACES.evaluacionEstudiante(datos.evaluacionId) : null),
+    destinatarios: estudiantesDeLaEvaluacionPublicada,
+  },
+  entregas_por_revisar: { ...declarado('entregas_pendientes', 'Entregas por revisar', 'Hay entregas pendientes de revisión.'), enlace: () => ENLACES.porRevisar(), destinatarios: tutoresDeLaAsignatura },
+  calificacion_publicada: { ...declarado('calificaciones', 'Calificación publicada', 'Se publicó una calificación.'), enlace: () => ENLACES.calificacionesEstudiante(), destinatarios: estudiantesConNotaPublicada },
+  calificacion_actualizada: { ...declarado('calificaciones', 'Calificación actualizada', 'Se actualizó una calificación.'), enlace: () => ENLACES.calificacionesEstudiante(), destinatarios: estudiantesDeLaNotaCambiada },
+  resultados_publicados: { ...declarado('publicacion_resultados', 'Resultados publicados', 'Se publicaron resultados de tu curso.'), enlace: () => ENLACES.calificacionesEstudiante(), destinatarios: estudiantesDelCierre },
   seguimiento_registrado: declarado('seguimiento_academico', 'Seguimiento académico', 'Hay novedades en tu seguimiento académico.'),
   compromiso_asignado: declarado('compromisos', 'Nuevo compromiso', 'Tienes un compromiso nuevo.'),
   evaluacion_invalidada: {
