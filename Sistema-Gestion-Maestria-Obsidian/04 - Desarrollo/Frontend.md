@@ -391,11 +391,22 @@ Decisiones D-262…D-277 (provisionales). Pendientes del Documento sin resolver:
 - **Verificado en el navegador** (05/12/2026): plantilla creada y activada por el administrador; plantilla asignada por la tutora; ponderación 60/40 con validación de categoría agotada; nota provisional exacta (80,50 × 0,6 + 87,50 × 0,4 = 83,30, «Aprueba»); condiciones de cierre bloqueando por «Por revisar» y plazos abiertos; vista de la estudiante con todo pendiente y el promedio sin calcular. Dos fallos encontrados y corregidos (aviso falso de solo lectura sin plan; categoría propuesta agotada).
 - **Sin verificar en el navegador:** cerrar, reabrir y publicar de punta a punta (bloqueados por las condiciones de los datos locales) y el lote por curso; cubiertos por 50+ pruebas de integración (41 puntos del bloqueo D-166, carrera cerrar/calificar).
 
-## Seguimiento académico y riesgos (módulo 13) — en curso
-Decisiones D-278…D-288 (provisionales). El nivel de riesgo depende de un pendiente del Documento (§23: umbrales y criterios): no se calcula; se muestra «Pendiente de definición institucional». Fase A (backend de bitácora y compromisos) hecha: commit 9dbd6c5.
+## Seguimiento académico y riesgos (módulo 13) — 06/12/2026
+Decisiones D-278…D-289, D-306, D-307 (provisionales). Pendientes del Documento sin resolver: riesgo académico (§23: umbrales, criterios y frecuencia; la estructura existe pero está inactiva y se muestra «Pendiente de definición institucional»), si el estudiante ve su riesgo (Pendientes C), indicadores del panel ejecutivo (Pendientes D) y P2–P5.
+- **Tutor (/tutor, «Mis estudiantes»):** lista real con filtros de curso y asignatura, indicadores factuales y «Solo con alertas»; detalle /tutor/estudiantes/[matriculaId] con indicadores, notas provisionales por asignatura, bitácora (contacto, seguimiento, observación; se anula con motivo, opcionalmente con reemplazo) y compromisos con historial y «Vencido».
+- **Gestión (/estudiantes):** lista paginada con datos reales e indicadores; ficha de solo lectura; riesgo «Pendiente de definición institucional».
+- **Estudiante (/estudiante):** «Mi seguimiento» con sus compromisos, contactos e indicadores; sin observaciones ni riesgo.
+- **Panel (/dashboard):** solo conteos reales (matrículas vigentes, postulaciones en proceso, entregas por revisar, compromisos vencidos) y avisos de indicadores y riesgo pendientes; sin datos de ejemplo. Búsqueda global limitada a navegación entre módulos. En modo demostración, /dashboard, /estudiantes y /tutor muestran la pantalla provisional.
+- **Revisión completa del módulo** (backend y frontend) hecha y sus arreglos aplicados (af697f1, cda770d).
+- **Verificado en el navegador** (06/12/2026): lista y detalle del tutor; contacto de tutoría (validación del medio, foco a «Bitácora») y compromiso creados; «Anular» solo en lo propio; «Mi seguimiento» de la estudiante sin autoría ni riesgo; panel con conteos reales. Corregidos dos fallos: los botones-enlace se anunciaban como botón (arreglo general en components/ui/button.tsx, 67 usos) y las notas del seguimiento salían con punto decimal.
+
+## Notificaciones (módulo 14) — en curso
+Decisiones D-290…D-305 (provisionales). Pendientes sin resolver: prioridad y «marcar todas» (B), recordatorios previos (C, tipo declarado e inactivo), proveedor de correo (Mailpit en local).
+- **Hecho:** núcleo con outbox en la transacción, procesador y canal interno (a291a02); campana con contador por sondeo y bandeja /notificaciones (979ed0c); correo con reintentos e historial para administración, y admisiones migradas al catálogo (467281a).
+- **Verificado en el navegador** (06/12/2026): invalidar una evaluación genera la notificación de la estudiante («Notificaciones, 1 sin leer»); al abrirla se marca leída, lleva a la evaluación y el contador vuelve a cero.
 
 ## Siguiente paso
-Módulo 13: fases B (frontend de la bitácora), C (indicadores), D (indicadores en pantallas y retirada de datos de ejemplo del panel) y E (riesgo preparado e inactivo); revisión completa al final.
+Módulo 14: fase D (configuración institucional y preferencias), fase E (enganchar los eventos de §14.2 por bloques) y revisión completa del módulo.
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
