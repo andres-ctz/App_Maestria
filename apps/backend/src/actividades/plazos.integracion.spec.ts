@@ -12,6 +12,7 @@ import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js'
 import { TutoresService } from '../cursos/tutores.service.js';
 import { GruposService } from '../grupos/grupos.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ActividadesService } from './actividades.service.js';
 import type { ActividadDto, SolicitudPlazoDto } from './dto.js';
@@ -201,7 +202,7 @@ describeBd('Extensiones y reaperturas — PostgreSQL y servicios (base local)', 
     tutores = new TutoresService(prisma, auditoria);
     grupos = new GruposService(prisma, auditoria);
     archivosSrv = new ArchivosService(config, auditoria);
-    matriculas = new MatriculasService(prisma, auditoria, archivosSrv, config);
+    matriculas = new MatriculasService(prisma, auditoria, archivosSrv, new NotificacionesService(prisma), config);
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
     actividades = new ActividadesService(prisma, auditoria, archivosSrv);
     calificaciones = new CalificacionesService(prisma, auditoria, archivosSrv);

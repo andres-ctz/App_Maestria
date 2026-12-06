@@ -2410,6 +2410,7 @@ enum TipoNotificacion {
   evaluacion_invalidada
   curso_suspendido
   oferta_vacante_enviada
+  oferta_vacante_vencida
 
   @@map("tipo_notificacion")
 }

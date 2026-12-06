@@ -11,6 +11,7 @@ import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js'
 import { CursosService } from '../cursos/cursos.service.js';
 import { TutoresService } from '../cursos/tutores.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GruposService, type ConjuntoVista } from './grupos.service.js';
 
@@ -195,7 +196,7 @@ describeBd('Grupos — restricciones de PostgreSQL, servicios y concurrencia (ba
     cursos = new CursosService(prisma, auditoria);
     tutores = new TutoresService(prisma, auditoria);
     grupos = new GruposService(prisma, auditoria);
-    matriculas = new MatriculasService(prisma, auditoria, new ArchivosService(config, auditoria), config);
+    matriculas = new MatriculasService(prisma, auditoria, new ArchivosService(config, auditoria), new NotificacionesService(prisma), config);
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
 
     const facultad = await prisma.facultad.create({ data: { codigo: `ZG${sufijo}`, nombre: 'Facultad de integración (grupos)' }, select: { id: true } });

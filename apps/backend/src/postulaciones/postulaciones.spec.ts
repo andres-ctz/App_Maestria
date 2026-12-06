@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { ArchivosService } from '../archivos/archivos.service.js';
 import { nombreSeguro, validarContenido } from '../archivos/validacion.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { MOTIVO_CIERRE, PostulacionesService } from './postulaciones.service.js';
 
@@ -86,7 +87,7 @@ const documento = (extra: Record<string, unknown> = {}) => ({
 function servicio() {
   const tx = {
     postulacion: { create: jest.fn(async () => ({ id: 'p1' })), updateMany: jest.fn(async () => ({ count: 1 })), delete: jest.fn() },
-    historialPostulacion: { create: jest.fn() },
+    historialPostulacion: { create: jest.fn(async () => ({ id: 'h1' })) },
     documentoPostulacion: { upsert: jest.fn(async () => ({ id: 'd1' })), update: jest.fn(), updateMany: jest.fn() },
     archivo: { create: jest.fn(async () => ({ id: 'a2' })), updateMany: jest.fn() },
     archivoDocumento: { create: jest.fn(), updateMany: jest.fn() },
@@ -107,11 +108,13 @@ function servicio() {
     descartar: jest.fn(),
     leer: jest.fn(),
   };
+  const notificaciones = { emitir: jest.fn(async () => undefined) };
   const config = { get: () => 'America/Guayaquil' } as unknown as ConfigService;
   const s = new PostulacionesService(
     prisma as unknown as PrismaService,
     auditoria as unknown as AuditoriaService,
     archivos as unknown as ArchivosService,
+    notificaciones as unknown as NotificacionesService,
     config,
   );
   return { s, prisma, tx, auditoria, archivos };

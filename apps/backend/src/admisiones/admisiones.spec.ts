@@ -59,7 +59,7 @@ function servicio(cupos = 2) {
       updateMany: marca('postulacion.updateMany', { count: 1 }),
       findUnique: jest.fn(async () => ({ estado: 'lista_espera' }) as { estado: string } | null),
       findFirst: jest.fn(async () => ({ id: 'p1' }) as { id: string } | null) },
-    historialPostulacion: { create: jest.fn() },
+    historialPostulacion: { create: jest.fn(async () => ({ id: 'h1' })) },
     matricula: { findUnique: jest.fn(async () => null as { id: string; estado: string } | null) },
     decisionAdmision: { create: jest.fn(async () => ({ id: 'd1' })) },
     asignacionCupo: { count: marca('asignacion.count', 0), create: jest.fn(), updateMany: jest.fn(async () => ({ count: 1 })) },
@@ -479,6 +479,7 @@ describe('D-058 — fin del período adicional de revisión', () => {
       prisma as unknown as PrismaService,
       auditoria as unknown as AuditoriaService,
       {} as unknown as ArchivosService,
+      { emitir: jest.fn() } as unknown as NotificacionesService,
       { get: () => 'America/Guayaquil' } as unknown as ConfigService,
     );
     prisma.convocatoria.findMany.mockResolvedValue([{ id: 'c1', cierrePostulaciones: new Date('2026-12-18T00:00:00Z'), diasRevision: 7 }]);

@@ -6,6 +6,7 @@ import { bloquearConvocatoria } from '../admisiones/cupos.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { hoyEnZona } from '../convocatorias/convocatorias.service.js';
 import { conflicto, deFecha, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { transicionPostulacion } from './transicion.js';
@@ -201,6 +202,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly archivos: ArchivosService,
+    private readonly notificaciones: NotificacionesService,
     config: ConfigService,
   ) {
     this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
@@ -519,7 +521,10 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
         },
         tx,
       );
-      if (p.estado === 'recibida') await transicionPostulacion(tx, this.auditoria, p, 'en_revision', actor, null, {}, 'postulacion.revision_iniciada');
+      if (p.estado === 'recibida') {
+        const historialId = await transicionPostulacion(tx, this.auditoria, p, 'en_revision', actor, null, {}, 'postulacion.revision_iniciada');
+        await this.emitirCambioDeEstado(tx, p.id, 'en_revision', historialId);
+      }
     });
     return this.buscar(id, programasCoordinador);
   }
@@ -544,7 +549,9 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.documentoPostulacion.updateMany({ where: { id: { in: documentoIds } }, data: { enCorreccion: true } });
-      await transicionPostulacion(tx, this.auditoria, p, 'pendiente_correccion', actor, motivoLimpio, { motivoCorreccion: motivoLimpio }, 'postulacion.correccion_solicitada');
+      const historialId = await transicionPostulacion(tx, this.auditoria, p, 'pendiente_correccion', actor, motivoLimpio, { motivoCorreccion: motivoLimpio }, 'postulacion.correccion_solicitada');
+      // D-297: el aviso no lleva el motivo ni los documentos; el detalle se ve en la aplicación.
+      await this.notificaciones.emitir({ tipo: 'correccion_solicitada', claveEvento: `postulacion.correccion:${id}:${historialId}`, recurso: 'postulacion', recursoId: id, datos: { postulacionId: id } }, tx);
     });
     return this.buscar(id, programasCoordinador);
   }
@@ -615,7 +622,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
           const { count } = await tx.postulacion.updateMany({ where: { id: p.id, estado: p.estado }, data: { estado: 'no_admitida', actualizadoEn: new Date() } });
           if (count !== 1) return;
           cambios += 1;
-          await tx.historialPostulacion.create({ data: { postulacionId: p.id, estadoAnterior: p.estado, estadoNuevo: 'no_admitida', motivo } });
+          const historial = await tx.historialPostulacion.create({ data: { postulacionId: p.id, estadoAnterior: p.estado, estadoNuevo: 'no_admitida', motivo } });
           await this.auditoria.registrar(
             {
               actorId: null,
@@ -628,10 +635,11 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
             },
             tx,
           );
+          // §6.6 / D-034: la persona afectada recibe el aviso del cierre; sin el motivo (D-297).
+          await this.emitirCambioDeEstado(tx, p.id, 'no_admitida', historial.id);
         });
       }
     }
-    // La notificación a los afectados (§6.6) llegará con el módulo de notificaciones.
     return cambios;
   }
 
@@ -684,6 +692,22 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     extra: Prisma.PostulacionUpdateManyMutationInput,
     accion: string,
   ): Promise<void> {
-    await this.prisma.$transaction((tx) => transicionPostulacion(tx, this.auditoria, p, destino, actor, motivo, extra, accion));
+    await this.prisma.$transaction(async (tx) => {
+      const historialId = await transicionPostulacion(tx, this.auditoria, p, destino, actor, motivo, extra, accion);
+      // Lo que hace el propio postulante no se le avisa a él: el envío avisa a quienes revisan (D-294).
+      if (destino === 'recibida') {
+        await this.notificaciones.emitir({ tipo: 'postulacion_recibida', claveEvento: `postulacion.enviada:${p.id}`, recurso: 'postulacion', recursoId: p.id, datos: { postulacionId: p.id } }, tx);
+      } else {
+        await this.emitirCambioDeEstado(tx, p.id, destino, historialId);
+      }
+    });
+  }
+
+  /** Aviso al postulante de un cambio de estado hecho por quien revisa. Sin motivo ni observaciones (D-297). */
+  private async emitirCambioDeEstado(tx: Prisma.TransactionClient, postulacionId: string, estadoNuevo: EstadoPostulacion, historialId: string): Promise<void> {
+    await this.notificaciones.emitir(
+      { tipo: 'estado_postulacion_cambiado', claveEvento: `postulacion.estado:${postulacionId}:${estadoNuevo}:${historialId}`, recurso: 'postulacion', recursoId: postulacionId, datos: { postulacionId } },
+      tx,
+    );
   }
 }

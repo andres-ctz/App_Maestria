@@ -12,6 +12,7 @@ import { localEnZona } from '../comun/zona-horaria.js';
 import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { TutoresService } from '../cursos/tutores.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BancoService } from './banco.service.js';
 import { CalificacionesEvaluacionService } from './calificaciones.service.js';
@@ -276,7 +277,7 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     const auditoria = new AuditoriaService(prisma);
     tutores = new TutoresService(prisma, auditoria);
     archivosSrv = new ArchivosService(config, auditoria);
-    matriculas = new MatriculasService(prisma, auditoria, archivosSrv, config);
+    matriculas = new MatriculasService(prisma, auditoria, archivosSrv, new NotificacionesService(prisma), config);
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
     banco = new BancoService(prisma, auditoria);
     evaluaciones = new EvaluacionesService(prisma, auditoria);

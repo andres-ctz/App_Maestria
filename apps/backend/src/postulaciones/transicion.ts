@@ -6,6 +6,7 @@ import type { Actor } from '../usuarios/usuarios.service.js';
 /**
  * Cambia el estado de una postulación solo si nadie lo cambió entretanto, y deja historial y
  * auditoría en la misma transacción (§6.3). Lo usan postulaciones y admisiones.
+ * Devuelve el id de la fila del historial, que identifica el hecho (p. ej. para su notificación).
  * `updateMany` no actualiza `@updatedAt`, por eso se asigna a mano.
  */
 export async function transicionPostulacion(
@@ -17,13 +18,13 @@ export async function transicionPostulacion(
   motivo: string | null,
   extra: Prisma.PostulacionUpdateManyMutationInput,
   accion: string,
-): Promise<void> {
+): Promise<string> {
   const { count } = await tx.postulacion.updateMany({
     where: { id: p.id, estado: p.estado },
     data: { estado: destino, actualizadoEn: new Date(), ...extra },
   });
   if (count !== 1) throw conflicto('estado-cambiado', 'La postulación cambió mientras tanto. Vuelve a cargarla.');
-  await tx.historialPostulacion.create({ data: { postulacionId: p.id, estadoAnterior: p.estado, estadoNuevo: destino, actorId: actor.id, motivo } });
+  const historial = await tx.historialPostulacion.create({ data: { postulacionId: p.id, estadoAnterior: p.estado, estadoNuevo: destino, actorId: actor.id, motivo } });
   await auditoria.registrar(
     {
       actorId: actor.id,
@@ -37,4 +38,5 @@ export async function transicionPostulacion(
     },
     tx,
   );
+  return historial.id;
 }

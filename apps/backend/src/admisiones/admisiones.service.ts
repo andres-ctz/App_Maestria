@@ -478,12 +478,12 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
   private async vencer(tx: Cliente, where: Prisma.OfertaVacanteWhereInput): Promise<number> {
     const caducadas = await tx.ofertaVacante.findMany({
       where: { ...where, estado: 'pendiente', fechaLimite: { lte: new Date() } },
-      select: { id: true, convocatoriaId: true },
+      select: { id: true, convocatoriaId: true, postulacionId: true },
       orderBy: [{ convocatoriaId: 'asc' }, { id: 'asc' }],
     });
     let vencidas = 0;
     let bloqueada: string | null = null;
-    for (const { id, convocatoriaId } of caducadas) {
+    for (const { id, convocatoriaId, postulacionId } of caducadas) {
       // Mismo orden de bloqueo que las demás operaciones (primero la convocatoria): sin interbloqueos.
       if (convocatoriaId !== bloqueada) {
         await bloquearConvocatoria(tx, convocatoriaId);
@@ -504,6 +504,8 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
         },
         tx,
       );
+      // D-296: se avisa al vencer, sin antelación. Sin la fecha ni el motivo (D-297).
+      await this.notificaciones.emitir({ tipo: 'oferta_vacante_vencida', claveEvento: `oferta.vencida:${id}`, recurso: 'oferta_vacante', recursoId: id, datos: { postulacionId } }, tx);
     }
     return vencidas;
   }

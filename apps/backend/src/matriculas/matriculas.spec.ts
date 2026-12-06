@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import type { ArchivosService } from '../archivos/archivos.service.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { nuevoCodigo } from './comprobante.js';
 import { MatriculasService } from './matriculas.service.js';
@@ -116,8 +117,9 @@ function servicio() {
     descartar: jest.fn(async () => undefined),
     leer: jest.fn(() => Readable.from(['x'])),
   };
+  const notificaciones = { emitir: jest.fn(async () => undefined) };
   const config = { get: (k: string) => (k === 'URL_FRONTEND' ? 'http://localhost:3000' : 'America/Guayaquil') } as unknown as ConfigService;
-  const s = new MatriculasService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, archivos as unknown as ArchivosService, config);
+  const s = new MatriculasService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, archivos as unknown as ArchivosService, notificaciones as unknown as NotificacionesService, config);
   return { s, prisma, tx, auditoria, archivos, llamadas, cierres };
 }
 

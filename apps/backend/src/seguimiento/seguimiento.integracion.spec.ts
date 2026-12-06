@@ -16,6 +16,7 @@ import { PlantillasCalificacionService } from '../calificaciones/plantillas.serv
 import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { TutoresService } from '../cursos/tutores.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GestionSeguimientoController, MiSeguimientoController, TutorSeguimientoController } from './seguimiento.controller.js';
 import { IndicadoresService } from './indicadores.service.js';
@@ -159,7 +160,7 @@ describeBd('Seguimiento académico (base local)', () => {
     const auditoria = new AuditoriaService(prisma);
     tutoresSrv = new TutoresService(prisma, auditoria);
     const archivos = new ArchivosService(config, auditoria);
-    convocatorias = new ConvocatoriasService(prisma, auditoria, config, new MatriculasService(prisma, auditoria, archivos, config));
+    convocatorias = new ConvocatoriasService(prisma, auditoria, config, new MatriculasService(prisma, auditoria, archivos, new NotificacionesService(prisma), config));
     plantillas = new PlantillasCalificacionService(prisma, auditoria);
     planes = new PlanesCalificacionService(prisma, auditoria);
     const indicadoresSrv = new IndicadoresService(prisma, new CalculoCalificacionesService(prisma));

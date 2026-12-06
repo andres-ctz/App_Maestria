@@ -78,7 +78,7 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     const config = { get: (k: string) => (k === 'ALMACENAMIENTO_DIR' ? carpeta : k === 'TIME_ZONE' ? 'America/Guayaquil' : undefined) } as unknown as ConfigService;
     const auditoria = new AuditoriaService(prisma);
     archivos = new ArchivosService(config, auditoria);
-    matriculas = new MatriculasService(prisma, auditoria, archivos, config);
+    matriculas = new MatriculasService(prisma, auditoria, archivos, new NotificacionesService(prisma), config);
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
     admisiones = new AdmisionesService(prisma, auditoria, new NotificacionesService(prisma), config);
 
@@ -100,6 +100,11 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
   afterAll(async () => {
     if (!prisma) return;
     const porMatricula = await prisma.matricula.findMany({ where: { convocatoriaId: { in: creados.convocatorias } }, select: { id: true, comprobanteId: true } });
+    // Avisos de matrícula registrada (módulo 14, E1): se limpian con sus envíos y notificaciones.
+    const idsMatricula = porMatricula.map((m) => m.id);
+    await prisma.$executeRaw`DELETE FROM envios_notificacion WHERE notificacion_id IN (SELECT id FROM notificaciones WHERE evento_id IN (SELECT id FROM eventos_notificacion WHERE datos->>'matriculaId' = ANY(${idsMatricula}::text[])))`;
+    await prisma.$executeRaw`DELETE FROM notificaciones WHERE evento_id IN (SELECT id FROM eventos_notificacion WHERE datos->>'matriculaId' = ANY(${idsMatricula}::text[]))`;
+    await prisma.$executeRaw`DELETE FROM eventos_notificacion WHERE datos->>'matriculaId' = ANY(${idsMatricula}::text[])`;
     await prisma.historialMatricula.deleteMany({ where: { matriculaId: { in: porMatricula.map((m) => m.id) } } });
     await prisma.matricula.deleteMany({ where: { id: { in: porMatricula.map((m) => m.id) } } });
     await prisma.archivo.deleteMany({ where: { id: { in: porMatricula.map((m) => m.comprobanteId) } } });

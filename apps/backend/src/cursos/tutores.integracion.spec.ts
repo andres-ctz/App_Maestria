@@ -11,6 +11,7 @@ import type { CorreoService } from '../correo/correo.service.js';
 import type { TokensCuentaService } from '../auth/tokens-cuenta.service.js';
 import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UsuariosService } from '../usuarios/usuarios.service.js';
 import { CursosService } from './cursos.service.js';
@@ -113,7 +114,7 @@ describeBd('Tutores — restricciones de PostgreSQL y servicios (base local)', (
     const auditoria = new AuditoriaService(prisma);
     cursos = new CursosService(prisma, auditoria);
     tutores = new TutoresService(prisma, auditoria);
-    matriculas = new MatriculasService(prisma, auditoria, new ArchivosService(config, auditoria), config);
+    matriculas = new MatriculasService(prisma, auditoria, new ArchivosService(config, auditoria), new NotificacionesService(prisma), config);
     convocatorias = new ConvocatoriasService(prisma, auditoria, config, matriculas);
     usuarios = new UsuariosService(prisma, auditoria, {} as TokensCuentaService, {} as CorreoService);
 

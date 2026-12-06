@@ -7,6 +7,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { cerrarPertenenciasDeMatricula } from '../grupos/pertenencias.js';
 import { Prisma, type EstadoConvocatoria, type EstadoMatricula } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { codigoValido, formatearCodigo, formatoFecha, generarComprobante, normalizarCodigo, nuevoCodigo } from './comprobante.js';
@@ -127,6 +128,7 @@ export class MatriculasService {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly archivos: ArchivosService,
+    private readonly notificaciones: NotificacionesService,
     config: ConfigService,
   ) {
     this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
@@ -261,6 +263,8 @@ export class MatriculasService {
           },
           tx,
         );
+        // Aviso a la persona matriculada (D-293); sin código ni datos del comprobante (D-297).
+        await this.notificaciones.emitir({ tipo: 'matricula_registrada', claveEvento: `matricula.registrada:${m.id}`, recurso: 'matricula', recursoId: m.id, datos: { matriculaId: m.id } }, tx);
         return m.id;
       }, OPCIONES_TX);
     } catch (e) {

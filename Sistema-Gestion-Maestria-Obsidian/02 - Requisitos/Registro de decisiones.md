@@ -314,5 +314,6 @@ Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Ma
 | D-305 | 05/12/2026 | Los destinatarios se calculan al procesar el evento (no al emitirlo), con el alcance vigente en ese momento | Planificación del módulo 14 (notificaciones) (§14.5) | Claude (provisional) | Provisional |
 | D-306 | 05/12/2026 | El resumen del panel no incluye «estudiantes con calificación bajo el mínimo» hasta que se definan los indicadores del panel ejecutivo (Pendientes D); se mantienen solo recuentos directos (D-289) | Revisión del módulo 13 (Pendientes D) | Claude (provisional) | Provisional |
 | D-307 | 05/12/2026 | Al anular un registro de seguimiento (D-280), crear el registro de reemplazo enlazado es opcional | Revisión del módulo 13 (D-280) | Claude (provisional) | Provisional |
+| D-308 | 06/12/2026 | «Documentos pendientes» (§14.2) se avisa mediante la solicitud de corrección; no hay un aviso por cada documento rechazado, para no duplicar avisos | Implementación del módulo 14, bloque E1 (§14.2) | Claude (provisional) | Provisional |
 
 Las discrepancias con el v0.2 que siguen abiertas están en [[Decisiones pendientes]].
