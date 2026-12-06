@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { AlertTriangle, CalendarClock, ClipboardX, FileX, Gauge } from "lucide-react"
 import { Progress, ProgressLabel } from "@/components/ui/progress"
+import { textoNota } from "@/lib/calificaciones/tipos"
 import { ToneBadge } from "@/components/status/status-badge"
 import { etiquetaMotivoSinNota, etiquetasIndicadores, type EnlacesIndicador, type FechaHoraApi, type IndicadoresApi, type NotaProvisionalApi, type ProgresoApi, type ResumenIndicadoresApi } from "@/lib/seguimiento/tipos"
 
@@ -133,7 +134,7 @@ export function SeccionIndicadores({ indicadores: i, enlaces, propio = false, ni
             clave: `${c.tipo}-${c.id}`,
             titulo: c.titulo,
             href: c.tipo === "actividad" ? enlaces.actividad(c.id, c.asignatura.id) : enlaces.evaluacion(c.id, c.asignatura.id),
-            detalle: `${c.asignatura.nombre} · ${c.tipo === "actividad" ? "actividad" : "evaluación"} · nota ${c.nota} (mínima ${c.notaMinima})`,
+            detalle: `${c.asignatura.nombre} · ${c.tipo === "actividad" ? "actividad" : "evaluación"} · nota ${textoNota(String(c.nota))} (mínima ${textoNota(String(c.notaMinima))})`,
             marca: c.provisional ? "Provisional" : undefined,
           }))}
         />
@@ -190,8 +191,8 @@ export function NotasProvisionales({ notas }: { notas: NotaProvisionalApi[] | nu
               <span className="font-medium break-words">{n.asignatura.nombre}</span>
               {n.notaProvisional ? (
                 <span>
-                  Nota provisional {n.notaProvisional}
-                  {n.notaMinima !== null && ` (mínima ${n.notaMinima})`} · {n.aprobado === null ? "sin resultado" : n.aprobado ? "alcanza la nota mínima" : "no alcanza la nota mínima"}
+                  Nota provisional {textoNota(n.notaProvisional)}
+                  {n.notaMinima !== null && ` (mínima ${textoNota(String(n.notaMinima))})`} · {n.aprobado === null ? "sin resultado" : n.aprobado ? "alcanza la nota mínima" : "no alcanza la nota mínima"}
                 </span>
               ) : (
                 <span className="text-muted-foreground">Sin nota provisional: {n.motivoSinNota ? etiquetaMotivoSinNota[n.motivoSinNota] : "no hay datos suficientes."}</span>
