@@ -1,5 +1,19 @@
-import { llamarApi, type ResultadoApi } from "@/lib/api/servidor"
-import { aContador, aPaginaNotificaciones, TAMANO_PAGINA, type PaginaNotificacionesApi } from "@/lib/notificaciones/tipos"
+import { enviarApi, llamarApi, type ResultadoApi } from "@/lib/api/servidor"
+import {
+  aConfiguracion,
+  aContador,
+  aPaginaHistorial,
+  aPaginaNotificaciones,
+  aPreferencias,
+  consultaHistorialApi,
+  cuerpoConfiguracion,
+  TAMANO_PAGINA,
+  type ConfiguracionCategoriaApi,
+  type FiltroHistorial,
+  type PaginaHistorialApi,
+  type PaginaNotificacionesApi,
+  type PreferenciaApi,
+} from "@/lib/notificaciones/tipos"
 
 export * from "@/lib/notificaciones/tipos"
 
@@ -26,4 +40,40 @@ export async function contarNotificaciones(): Promise<ResultadoApi<number>> {
 export async function abrirNotificacion(id: string): Promise<ResultadoApi<{ enlace: unknown }>> {
   const r = await llamarApi<{ enlace?: unknown }>(`/notificaciones/${encodeURIComponent(id)}/abrir`, { method: "POST", body: "{}" })
   return r.ok ? { ok: true, datos: { enlace: r.datos?.enlace ?? null } } : r
+}
+
+// ------------------------------------------------------------------ preferencias, configuración e historial (§14.3 a §14.5)
+export async function obtenerPreferencias(): Promise<ResultadoApi<PreferenciaApi[]>> {
+  const r = await llamarApi<unknown>("/notificaciones/preferencias")
+  if (!r.ok) return r
+  const v = aPreferencias(r.datos)
+  return v ? { ok: true, datos: v } : invalida
+}
+
+export async function guardarPreferencias(preferencias: { categoria: string; canal: string; activo: boolean }[]): Promise<ResultadoApi<PreferenciaApi[]>> {
+  const r = await enviarApi<unknown>("/notificaciones/preferencias", "PUT", { preferencias })
+  if (!r.ok) return r
+  const v = aPreferencias(r.datos)
+  return v ? { ok: true, datos: v } : invalida
+}
+
+export async function obtenerConfiguracion(): Promise<ResultadoApi<ConfiguracionCategoriaApi[]>> {
+  const r = await llamarApi<unknown>("/notificaciones/configuracion")
+  if (!r.ok) return r
+  const v = aConfiguracion(r.datos)
+  return v ? { ok: true, datos: v } : invalida
+}
+
+export async function guardarConfiguracion(categorias: { categoria: string; activo: boolean }[]): Promise<ResultadoApi<ConfiguracionCategoriaApi[]>> {
+  const r = await enviarApi<unknown>("/notificaciones/configuracion", "PUT", cuerpoConfiguracion(categorias))
+  if (!r.ok) return r
+  const v = aConfiguracion(r.datos)
+  return v ? { ok: true, datos: v } : invalida
+}
+
+export async function obtenerHistorial(f: FiltroHistorial): Promise<ResultadoApi<PaginaHistorialApi>> {
+  const r = await llamarApi<unknown>(`/notificaciones/historial?${consultaHistorialApi(f)}`)
+  if (!r.ok) return r
+  const v = aPaginaHistorial(r.datos)
+  return v ? { ok: true, datos: v } : invalida
 }
