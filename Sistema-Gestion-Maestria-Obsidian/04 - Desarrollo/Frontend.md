@@ -400,13 +400,21 @@ Decisiones D-278…D-289, D-306, D-307 (provisionales). Pendientes del Documento
 - **Revisión completa del módulo** (backend y frontend) hecha y sus arreglos aplicados (af697f1, cda770d).
 - **Verificado en el navegador** (06/12/2026): lista y detalle del tutor; contacto de tutoría (validación del medio, foco a «Bitácora») y compromiso creados; «Anular» solo en lo propio; «Mi seguimiento» de la estudiante sin autoría ni riesgo; panel con conteos reales. Corregidos dos fallos: los botones-enlace se anunciaban como botón (arreglo general en components/ui/button.tsx, 67 usos) y las notas del seguimiento salían con punto decimal.
 
-## Notificaciones (módulo 14) — en curso
+## Notificaciones (módulo 14) — 06/12/2026
 Decisiones D-290…D-305 (provisionales). Pendientes sin resolver: prioridad y «marcar todas» (B), recordatorios previos (C, tipo declarado e inactivo), proveedor de correo (Mailpit en local).
 - **Hecho:** núcleo con outbox en la transacción, procesador y canal interno (a291a02); campana con contador por sondeo y bandeja /notificaciones (979ed0c); correo con reintentos e historial para administración, y admisiones migradas al catálogo (467281a).
 - **Verificado en el navegador** (06/12/2026): invalidar una evaluación genera la notificación de la estudiante («Notificaciones, 1 sin leer»); al abrirla se marca leída, lleva a la evaluación y el contador vuelve a cero.
 
+- **Hecho después:** configuración institucional y preferencias (fase D), avisos de §14.2 por bloques E1–E4 y revisión completa con sus arreglos (26bfc7e, dad6231; D-308, D-317…D-319).
+
+## Archivos y documentos de convocatoria (módulo 15) — 06/12/2026
+Decisiones D-309…D-316 y D-320…D-325 (provisionales). Sin resolver y fuera del módulo: retención y purga (no se borra nada), proveedor de almacenamiento en producción (solo `ALMACENAMIENTO_TIPO=local`), consulta de auditoría (módulo 16).
+- **Backend:** capa `Almacenamiento` sustituible y descarga central `ArchivosService.abrir` (cuarentena 404, auditoría única D-313) en las 7 descargas (dad6231); documentos de convocatoria con versiones, archivo lógico, restauración y tope de 20 activos; catálogo público con los documentos dentro de la lista (9e80492, 26b45f4).
+- **Frontend:** sección «Documentos de la convocatoria» en la ficha de gestión y bloque «Documentos» en el catálogo con descarga pública sin sesión (26b45f4).
+- **Verificado en el navegador** (06/12/2026): subir, reemplazar (v2 con motivo, historial con v1), pasar a público con confirmación, archivar con motivo, ver archivados y restaurar; solo lectura en una convocatoria cancelada; catálogo sin sesión a 320 px con descarga de la versión vigente (adjunto, nosniff, no-store). Corregido de paso: la página del catálogo hacía una petición por convocatoria y agotaba el límite de 60/min.
+
 ## Siguiente paso
-Módulo 14: fase D (configuración institucional y preferencias), fase E (enganchar los eventos de §14.2 por bloques) y revisión completa del módulo.
+Revisión completa del módulo 15 y sus arreglos; luego módulo 16 (auditoría) según el Documento Maestro.
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.

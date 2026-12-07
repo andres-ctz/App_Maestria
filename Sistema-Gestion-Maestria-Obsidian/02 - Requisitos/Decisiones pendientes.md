@@ -45,7 +45,7 @@ Los tres pendientes del curso (Suspendida, ediciones En curso y nombre según el
 
 | Tema | Qué se encontró | Qué se hizo | Acción | Se resuelve en |
 |---|---|---|---|---|
-| Documentos adjuntos de la convocatoria (§5.3) | Públicos y privados, con versiones y archivo lógico | No se implementaron: dependen del módulo de archivos y del tamaño máximo (sección A) | Implementar con el módulo de archivos | Módulos 4 y 15 |
+| ~~Documentos adjuntos de la convocatoria (§5.3)~~ | Resuelto el 06/12/2026 en el módulo 15 (D-309…D-316, D-320…D-325): públicos y privados, con versiones y archivo lógico | — | — | — |
 | Promedio final del curso (§12.8) | El reporte final pide un «Promedio final», pero el Documento no dice cómo se combinan las notas de las asignaturas (simple, ponderado por créditos u horas…) | El módulo 12 calcula solo la nota de cada asignatura; el promedio del curso se muestra «Pendiente de definición institucional» | Definir la regla de combinación | Módulo 12 |
 | Puntos liberados por una invalidación (§12.3) | Mientras no se defina la redistribución (sección A), ¿qué pasa con los puntos que libera una evaluación invalidada? | Sin redistribución automática: quedan «disponibles» en su categoría, el tutor los reasigna a mano y la asignatura no se cierra con puntos sin reasignar | Confirmar o sustituir al definir la redistribución | Módulo 12 |
 | Coordinador en calificaciones (§12) | La Matriz de permisos lo deja «Por definir» (secciones C y D) | Por ahora el coordinador no accede a plantillas, planes, cierres ni publicación (opción más restrictiva) | Definir su papel | Módulo 12 |
@@ -60,7 +60,7 @@ Surgieron al construir la navegación y las pantallas. No se resolvieron: el fro
 | ~~Reasignaciones~~ | Resuelto con D-084 (02/12/2026) para cursos y asignaturas: solo el administrador | — | — | — |
 | Indicadores del panel ejecutivo | El v0.3 no los define | El panel muestra datos de demostración | Definir indicadores y fórmulas | Módulo 13 |
 | Recordatorios | No hay anticipación definida | Se quitó del código la secuencia 15·10·5·3·1 | Definir | Módulo 14 |
-| Reglas de riesgo, tamaño y tipos de archivo | Siguen pendientes (§23) | Se muestran marcados como «Ejemplo · pendiente de definición institucional» | Definir | Módulos 13 y 15 |
+| Reglas de riesgo | Siguen pendientes (§23). El tamaño máximo (20 MB, D-049) y los tipos de archivo (§15.2, D-309) ya están fijados | El riesgo se muestra como «Pendiente de definición institucional» | Definir | Módulo 13 |
 | Nivel de riesgo visible para el estudiante | El v0.3 no lo dice | «Mi curso» no lo muestra | Decidir | Módulo 13 |
 | Alcance del coordinador por programa | La demostración no filtra por programas asignados | El coordinador ve todos los estudiantes | Definir el modelo de asignación | Módulos 1 y 9 |
 | Centro de notificaciones | Pertenece a una fase posterior | El botón de notificaciones indica «Próximamente» y no muestra avisos | Conectarlo con los tipos y preferencias del v0.3 | Módulo 14 |
