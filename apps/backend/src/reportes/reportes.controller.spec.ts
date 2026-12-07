@@ -1,7 +1,10 @@
 import { Module, UnauthorizedException, ValidationPipe, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
+import ExcelJS from 'exceljs';
 import request from 'supertest';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { AuthService } from '../auth/auth.service.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { CalculoCalificacionesService } from '../calificaciones/calculo.service.js';
@@ -22,12 +25,16 @@ const usuarios: Record<string, { id: string; roles: string[] }> = {
   admin: { id: 'u-admin', roles: ['administrador'] },
   // Administración con rol de coordinación: el alcance es global (como en el resto de módulos).
   adminCoord: { id: 'u-adminc', roles: ['administrador', 'coordinador'] },
+  // El límite de exportaciones (D-352) cuenta por usuario: cada prueba de exportación usa el suyo.
+  admin2: { id: 'u-admin2', roles: ['administrador'] },
+  admin3: { id: 'u-admin3', roles: ['administrador'] },
+  admin4: { id: 'u-admin4', roles: ['administrador'] },
 };
 
 describe('controladores de reportes (HTTP real, sin base de datos)', () => {
   let app: INestApplication;
   const prisma = {
-    programa: { findUnique: jest.fn(async ({ where }: { where: { id: string } }) => (where.id === 'prog-a' || where.id === 'prog-b' ? { id: where.id } : null)), findMany: jest.fn(async () => [{ id: 'prog-a', codigo: 'A1', nombre: 'Programa A' }]), count: jest.fn(async () => 0) },
+    programa: { findUnique: jest.fn(async ({ where }: { where: { id: string } }) => (where.id === 'prog-a' || where.id === 'prog-b' ? { id: where.id, codigo: 'A1', nombre: 'Programa A' } : null)), findMany: jest.fn(async () => [{ id: 'prog-a', codigo: 'A1', nombre: 'Programa A' }]), count: jest.fn(async () => 0) },
     convocatoria: { findUnique: jest.fn(async ({ where }: { where: { id: string } }) => (where.id === 'conv-b' ? { programaId: 'prog-b' } : null)), count: jest.fn(async () => 0), findMany: jest.fn(async () => []), groupBy: jest.fn(async () => []) },
     matricula: { count: jest.fn(async () => 0), findMany: jest.fn(async () => []), groupBy: jest.fn(async () => []) },
     postulacion: { count: jest.fn(async () => 0), findMany: jest.fn(async () => []), groupBy: jest.fn(async () => []) },
@@ -53,9 +60,11 @@ describe('controladores de reportes (HTTP real, sin base de datos)', () => {
   const indicadores = { deMatriculas: jest.fn(async () => new Map()) };
   const estadisticas = { deEvaluacion: jest.fn() };
   const programas = { programasDeCoordinador: jest.fn(async () => ['prog-a']) };
+  const auditoria = { registrar: jest.fn(async (..._a: unknown[]) => 'evt-exportacion-1') };
 
   beforeAll(async () => {
     @Module({
+      imports: [ThrottlerModule.forRoot({ throttlers: [{ name: 'default', ttl: 60_000, limit: 1000 }] })],
       controllers: [ReportesController, TutorReportesController],
       providers: [
         RolesGuard,
@@ -74,6 +83,7 @@ describe('controladores de reportes (HTTP real, sin base de datos)', () => {
         { provide: IndicadoresService, useValue: indicadores },
         { provide: EstadisticasEvaluacionService, useValue: estadisticas },
         { provide: ProgramasService, useValue: programas },
+        { provide: AuditoriaService, useValue: auditoria },
       ],
     })
     class ModuloDePrueba {}
@@ -252,6 +262,170 @@ describe('controladores de reportes (HTTP real, sin base de datos)', () => {
   it('los filtros de cada reporte nuevo se validan contra su definición (400)', async () => {
     for (const ruta of ['/reportes/cursos?cursoId=x', '/reportes/estudiantes?estado=vigente', '/reportes/actividades?estado=cerrada', '/reportes/calificaciones?estado=otra', '/reportes/tutores?estado=vigente', '/reportes/riesgos?programaId=prog-a', '/reportes/seguimiento?convocatoriaId=x']) {
       expect([ruta, (await http().get(ruta).set(como('admin'))).status]).toEqual([ruta, 400]);
+    }
+  });
+
+  describe('exportación (D-345, D-348…D-353)', () => {
+    const binario = (res: request.Response) => (Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.body as never));
+    const pedir = (ruta: string, rol: keyof typeof usuarios) =>
+      http()
+        .get(ruta)
+        .set(como(rol))
+        .buffer(true)
+        .parse((res, cb) => {
+          const trozos: Buffer[] = [];
+          res.on('data', (t: Buffer) => trozos.push(t));
+          res.on('end', () => cb(null, Buffer.concat(trozos)));
+        });
+
+    it('sin sesión 401; el postulante 403 en ambas rutas; el tutor no exporta por gestión ni gestión por la ruta del tutor', async () => {
+      expect((await http().get('/reportes/matriculas/exportar?formato=xlsx')).status).toBe(401);
+      expect((await http().get('/tutor/reportes/cursos/exportar?formato=xlsx')).status).toBe(401);
+      for (const [ruta, rol] of [['/reportes/matriculas/exportar?formato=xlsx', 'alumno'], ['/tutor/reportes/cursos/exportar?formato=xlsx', 'alumno'], ['/reportes/matriculas/exportar?formato=xlsx', 'tutor'], ['/tutor/reportes/cursos/exportar?formato=pdf', 'admin'], ['/tutor/reportes/cursos/exportar?formato=pdf', 'coord']] as const) {
+        expect([ruta, rol, (await http().get(ruta).set(como(rol))).status]).toEqual([ruta, rol, 403]);
+      }
+      expect(auditoria.registrar).not.toHaveBeenCalled();
+    });
+
+    it('valida: formato obligatorio y válido, sin paginación, filtros como la consulta, tipo inexistente 404, riesgos no exportable 404', async () => {
+      for (const ruta of ['/reportes/matriculas/exportar', '/reportes/matriculas/exportar?formato=csv', '/reportes/matriculas/exportar?formato=xlsx&pagina=1', '/reportes/matriculas/exportar?formato=xlsx&tamano=10', '/reportes/matriculas/exportar?formato=xlsx&estado=borrador', '/reportes/matriculas/exportar?formato=xlsx&inventado=1']) {
+        expect([ruta, (await http().get(ruta).set(como('admin2'))).status]).toEqual([ruta, 400]);
+      }
+      expect((await http().get('/reportes/inventado/exportar?formato=xlsx').set(como('admin2'))).status).toBe(404);
+      expect((await http().get('/reportes/riesgos/exportar?formato=pdf').set(como('admin2'))).status).toBe(404);
+      expect((await http().get('/tutor/reportes/riesgos/exportar?formato=pdf').set(como('tutor'))).status).toBe(404);
+      expect((await http().get('/reportes/calificaciones/exportar?formato=pdf').set(como('coord'))).status).toBe(403);
+      expect((await http().get('/tutor/reportes/programas/exportar?formato=pdf').set(como('tutor'))).status).toBe(403);
+      expect(auditoria.registrar).not.toHaveBeenCalled();
+    });
+
+    it('alcance como la consulta: programa ajeno 404 para la coordinación; curso ajeno 404 para el tutor; sin auditar', async () => {
+      expect((await http().get('/reportes/matriculas/exportar?formato=xlsx&programaId=prog-b').set(como('coord'))).status).toBe(404);
+      expect((await http().get('/tutor/reportes/estudiantes/exportar?formato=xlsx&cursoId=curso-b').set(como('tutor'))).status).toBe(404);
+      expect(auditoria.registrar).not.toHaveBeenCalled();
+    });
+
+    it('XLSX: cabeceras, nombre en hora de Guayaquil, archivo legible con el id del evento y auditoría con filtros y filas', async () => {
+      const r = await pedir('/reportes/matriculas/exportar?formato=xlsx&programaId=prog-a', 'admin');
+      expect(r.status).toBe(200);
+      expect(r.headers['content-type']).toContain('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.headers['x-content-type-options']).toBe('nosniff');
+      expect(r.headers['content-disposition']).toMatch(/^attachment; filename="reporte-matriculas-\d{8}-\d{4}\.xlsx"; filename\*=UTF-8''reporte-matriculas-\d{8}-\d{4}\.xlsx$/);
+      const libro = new ExcelJS.Workbook();
+      await libro.xlsx.load(binario(r) as never);
+      const info = new Map<string, unknown>();
+      libro.getWorksheet('Información')!.eachRow((f) => info.set(String(f.getCell(1).value).trim(), f.getCell(2).value));
+      expect(info.get('Identificador de exportación')).toBe('evt-exportacion-1');
+      expect(info.get('Rol')).toBe('Administrador');
+      expect(info.get('Alcance')).toBe('Institucional');
+      expect(info.get('Programa')).toBe('A1 · Programa A');
+      expect(info.get('Número de filas')).toBe(0);
+      expect(libro.getWorksheet('Datos')!.getRow(1).getCell(1).value).toBeTruthy();
+      expect(auditoria.registrar).toHaveBeenCalledTimes(1);
+      expect(auditoria.registrar.mock.calls[0]![0]).toMatchObject({
+        actorId: 'u-admin',
+        accion: 'reporte.exportado',
+        recurso: 'reporte',
+        recursoId: 'matriculas',
+        valorNuevo: { tipo: 'matriculas', formato: 'xlsx', filtros: { programaId: 'prog-a' }, filas: 0 },
+        programaId: 'prog-a',
+      });
+    });
+
+    it('PDF: empieza por %PDF y con varios programas el evento no lleva programa', async () => {
+      const r = await pedir('/reportes/matriculas/exportar?formato=pdf', 'admin');
+      expect(r.status).toBe(200);
+      expect(r.headers['content-type']).toContain('application/pdf');
+      expect(r.headers['content-disposition']).toMatch(/\.pdf"/);
+      expect(binario(r).subarray(0, 4).toString()).toBe('%PDF');
+      expect(auditoria.registrar.mock.calls[0]![0]).toMatchObject({ valorNuevo: { formato: 'pdf', filas: 0 }, programaId: null });
+    });
+
+    it('la coordinación exporta con rol y alcance de sus programas; el evento toma su único programa', async () => {
+      const r = await pedir('/reportes/matriculas/exportar?formato=xlsx', 'coord');
+      expect(r.status).toBe(200);
+      const libro = new ExcelJS.Workbook();
+      await libro.xlsx.load(binario(r) as never);
+      const info = new Map<string, unknown>();
+      libro.getWorksheet('Información')!.eachRow((f) => info.set(String(f.getCell(1).value).trim(), f.getCell(2).value));
+      expect(info.get('Rol')).toBe('Coordinador');
+      expect(info.get('Alcance')).toBe('Programas: A1');
+      expect(auditoria.registrar.mock.calls[0]![0]).toMatchObject({ programaId: 'prog-a' });
+    });
+
+    it('límite D-349: más de 10 000 filas en Excel o 2 000 en PDF es 422 «demasiadas-filas», sin generar ni auditar', async () => {
+      prisma.matricula.count.mockResolvedValueOnce(10_001);
+      const x = await http().get('/reportes/matriculas/exportar?formato=xlsx').set(como('admin3'));
+      expect(x.status).toBe(422);
+      expect(x.body).toMatchObject({ error: 'demasiadas-filas' });
+      expect(x.body.mensaje).toContain('10001');
+      expect(x.body.mensaje).toContain('10000');
+      prisma.matricula.count.mockResolvedValueOnce(2_001);
+      const p = await http().get('/reportes/matriculas/exportar?formato=pdf').set(como('admin3'));
+      expect(p.status).toBe(422);
+      expect(p.body).toMatchObject({ error: 'demasiadas-filas' });
+      expect(auditoria.registrar).not.toHaveBeenCalled();
+      // 2 001 filas sí caben en Excel: el límite es por formato (la consulta de filas se pide después de contar).
+      prisma.matricula.count.mockResolvedValue(2_001);
+      expect((await pedir('/reportes/matriculas/exportar?formato=xlsx', 'admin4')).status).toBe(200);
+      prisma.matricula.count.mockResolvedValue(0);
+    });
+
+    it('el tutor exporta sin identificación ni columna de tutores, con rol y alcance de asignaciones', async () => {
+      const r = await pedir('/tutor/reportes/estudiantes/exportar?formato=xlsx&cursoId=curso-t', 'tutor');
+      expect(r.status).toBe(200);
+      const libro = new ExcelJS.Workbook();
+      await libro.xlsx.load(binario(r) as never);
+      const cabeceras = (libro.getWorksheet('Datos')!.getRow(1).values as unknown[]).map(String);
+      expect(cabeceras.join('|')).not.toContain('Identificación');
+      expect(cabeceras.join('|')).toContain('Apellidos');
+      const info = new Map<string, unknown>();
+      libro.getWorksheet('Información')!.eachRow((f) => info.set(String(f.getCell(1).value).trim(), f.getCell(2).value));
+      expect(info.get('Rol')).toBe('Tutor');
+      expect(info.get('Alcance')).toBe('Cursos y asignaturas asignados');
+      expect(auditoria.registrar.mock.calls[0]![0]).toMatchObject({ actorId: 'u-tutor', valorNuevo: { ambito: 'tutor' } });
+      const c = await pedir('/tutor/reportes/cursos/exportar?formato=xlsx', 'tutor');
+      const l2 = new ExcelJS.Workbook();
+      await l2.xlsx.load(binario(c) as never);
+      expect((l2.getWorksheet('Datos')!.getRow(1).values as unknown[]).map(String)).not.toContain('Tutores');
+    });
+  });
+});
+
+describe('límite de exportaciones por usuario (D-352)', () => {
+  it('el 11.º archivo en un minuto es 429, por usuario y no por IP', async () => {
+    const prisma = { matricula: { count: jest.fn(async () => 0), findMany: jest.fn(async () => []) }, programa: { findMany: jest.fn(async () => []) } };
+    @Module({
+      imports: [ThrottlerModule.forRoot({ throttlers: [{ name: 'default', ttl: 60_000, limit: 10 }] })],
+      controllers: [ReportesController],
+      providers: [
+        RolesGuard,
+        ReportesService,
+        { provide: AuthService, useValue: { validarSesion: async (t?: string) => ({ sesionId: 's', usuario: { id: `u-${t}`, nombres: 'Rosa', apellidos: 'Salazar', roles: ['administrador'] } }) } },
+        { provide: PrismaService, useValue: prisma },
+        { provide: CalculoCalificacionesService, useValue: {} },
+        { provide: IndicadoresService, useValue: {} },
+        { provide: EstadisticasEvaluacionService, useValue: {} },
+        { provide: ProgramasService, useValue: {} },
+        { provide: AuditoriaService, useValue: { registrar: jest.fn(async () => 'evt') } },
+      ],
+    })
+    class ModuloLimite {}
+    const app = await NestFactory.create(ModuloLimite, { logger: ['error'], abortOnError: false });
+    app.use(cookieParser());
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    try {
+      const pedir = (usuario: string) => request(app.getHttpServer()).get('/reportes/matriculas/exportar?formato=pdf').set({ Cookie: `am_sesion=${usuario}` });
+      for (let i = 0; i < 10; i += 1) expect((await pedir('ana')).status).toBe(200);
+      expect((await pedir('ana')).status).toBe(429);
+      // Otra persona desde la misma IP no comparte el contador.
+      expect((await pedir('luis')).status).toBe(200);
+      // Consultar en pantalla no cuenta.
+      expect((await request(app.getHttpServer()).get('/reportes/matriculas').set({ Cookie: 'am_sesion=ana' })).status).toBe(200);
+    } finally {
+      await app.close();
     }
   });
 });

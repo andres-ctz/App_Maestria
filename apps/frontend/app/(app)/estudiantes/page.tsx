@@ -8,6 +8,7 @@ import { listarConvocatorias } from "@/lib/convocatorias/api"
 import { listarCursos } from "@/lib/cursos/api"
 import { listarProgramas } from "@/lib/institucional/api"
 import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
+import { hrefReporte } from "@/lib/reportes/tipos"
 import { idValido, listarSeguimientoGestion, paginaDeConsulta } from "@/lib/seguimiento/api"
 
 export const metadata: Metadata = { title: "Estudiantes y seguimiento" }
@@ -36,7 +37,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
     <>
       <PageHeader title="Estudiantes y seguimiento" description="Consulta la bitácora y los compromisos de los estudiantes matriculados. Los tutores escriben el seguimiento; aquí es de solo lectura. La admisión de postulantes se gestiona en Postulaciones."
         actions={
-          <Button variant="outline" render={<Link href="/reportes" />}>
+          <Button variant="outline" render={<Link href={hrefReporte("estudiantes", { programaId: filtros.programaId, convocatoriaId: filtros.convocatoriaId, cursoId: filtros.cursoId, incluirRetiradas: filtros.incluirRetiradas ? "true" : "" })} />}>
             <Download data-icon="inline-start" />
             Exportar
           </Button>

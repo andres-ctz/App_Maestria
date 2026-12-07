@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const IDENTIFICADOR = /^[A-Za-z0-9_-]{1,40}$/;
@@ -74,4 +74,10 @@ export class FiltroReporteDto {
   @Min(1)
   @Max(TAMANO_MAXIMO)
   tamano?: number;
+}
+
+/** Exportación (§17.3): los mismos filtros que la consulta, sin paginación, más el formato. */
+export class ExportarReporteDto extends FiltroReporteDto {
+  @IsIn(['xlsx', 'pdf'], { message: 'El formato debe ser xlsx o pdf.' })
+  formato!: 'xlsx' | 'pdf';
 }

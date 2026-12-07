@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuditoriaModule } from '../auditoria/auditoria.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { CalificacionesModule } from '../calificaciones/calificaciones.module.js';
@@ -10,7 +11,7 @@ import { ReportesService } from './reportes.service.js';
 
 /** Reportes y exportaciones (§17). Solo lectura sobre los datos de los demás módulos. */
 @Module({
-  imports: [AuthModule, InstitucionalModule, CalificacionesModule, SeguimientoModule, EvaluacionesModule],
+  imports: [AuthModule, AuditoriaModule, InstitucionalModule, CalificacionesModule, SeguimientoModule, EvaluacionesModule],
   controllers: [ReportesController, TutorReportesController],
   providers: [ReportesService, RolesGuard],
 })

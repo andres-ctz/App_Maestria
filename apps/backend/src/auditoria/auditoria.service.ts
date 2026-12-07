@@ -33,12 +33,14 @@ type ClienteEscritura = Prisma.TransactionClient;
 export class AuditoriaService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async registrar(entrada: EntradaAuditoria, cliente: ClienteEscritura = this.prisma): Promise<void> {
+  /** Devuelve el identificador del evento (lo usa la exportación de reportes, D-348). */
+  async registrar(entrada: EntradaAuditoria, cliente: ClienteEscritura = this.prisma): Promise<string> {
     // Los eventos del sistema (sin actor) no toman IP ni agente de la petición en curso (D-329).
     const contexto = entrada.actorId === null ? undefined : contextoPeticion();
     const direccionIp = entrada.direccionIp !== undefined ? entrada.direccionIp : (contexto?.direccionIp ?? null);
     const programaId = entrada.programaId !== undefined ? entrada.programaId : await this.resolverPrograma(entrada.recurso, entrada.recursoId, cliente);
-    await cliente.auditoria.create({
+    const creado = await cliente.auditoria.create({
+      select: { id: true },
       data: {
         actorId: entrada.actorId,
         accion: entrada.accion,
@@ -52,6 +54,7 @@ export class AuditoriaService {
         programaId,
       },
     });
+    return creado?.id;
   }
 
   /** Programa del recurso (D-327); nulo si el recurso es global, no existe ya o no hay identificador. */

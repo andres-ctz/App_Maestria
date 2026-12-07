@@ -5,6 +5,7 @@ import { AlertTriangle, ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { ExportarReporte } from "@/components/reportes/exportar-reporte"
 import { AvisosPendientes, FormularioReporte, ResultadoReporte, type OpcionesFiltros } from "@/components/reportes/reportes-vista"
 import { listarConvocatorias } from "@/lib/convocatorias/api"
 import { listarCursos, listarCursosDeTutor } from "@/lib/cursos/api"
@@ -66,12 +67,14 @@ export default async function ReportePage({ params, searchParams }: { params: Pr
       <PageHeader
         title={definicion.titulo}
         description={definicion.descripcion}
-        /* Hueco para los botones de exportar (fase D): se muestran solo cuando exista la exportación en el backend. */
         actions={
-          <Button variant="outline" className="min-h-11" render={<Link href="/reportes" />}>
-            <ChevronLeft data-icon="inline-start" />
-            Todos los reportes
-          </Button>
+          <>
+            {definicion.exportable && definicion.disponible && !hayErrores && resultado?.ok && <ExportarReporte tipo={tipo} titulo={definicion.titulo} filtros={filtros} total={resultado.datos.total} />}
+            <Button variant="outline" className="min-h-11" render={<Link href="/reportes" />}>
+              <ChevronLeft data-icon="inline-start" />
+              Todos los reportes
+            </Button>
+          </>
         }
       />
       <div className="flex min-w-0 flex-col gap-6">

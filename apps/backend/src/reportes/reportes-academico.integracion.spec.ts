@@ -125,7 +125,7 @@ describeBd('Reportes académicos y de seguimiento (PostgreSQL local)', () => {
     dotenv.config({ path: '.env', override: true, quiet: true });
     prisma = new PrismaService({ getOrThrow: () => process.env.DATABASE_URL } as unknown as ConfigService);
     const calculo = new CalculoCalificacionesService(prisma);
-    reportes = new ReportesService(prisma, calculo, new IndicadoresService(prisma, calculo), new EstadisticasEvaluacionService(prisma, new EvaluacionesService(prisma, new AuditoriaService(prisma))));
+    reportes = new ReportesService(prisma, calculo, new IndicadoresService(prisma, calculo), new EstadisticasEvaluacionService(prisma, new EvaluacionesService(prisma, new AuditoriaService(prisma))), new AuditoriaService(prisma));
     const programasSvc = new ProgramasService(prisma, new AuditoriaService(prisma));
     adminId = (await prisma.usuario.findFirstOrThrow({ where: { correo: 'rsalazar@posgrado.example' }, select: { id: true } })).id;
     coordId = (await prisma.usuario.findFirstOrThrow({ where: { correo: 'mherrera@posgrado.example' }, select: { id: true } })).id;

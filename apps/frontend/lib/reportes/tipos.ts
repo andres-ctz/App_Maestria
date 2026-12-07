@@ -147,3 +147,39 @@ export const textoAlcance = (a: AlcanceApi): string =>
         : "Alcance: programas que coordinas (ninguno asignado)."
 
 export const textoResultados = (total: number) => `${total} ${total === 1 ? "resultado" : "resultados"}`
+
+/** Formatos de exportación (D-345) y límites técnicos de filas por archivo (D-349; no son objetivos de rendimiento, §23). */
+export type FormatoExportacion = "xlsx" | "pdf"
+export const FORMATOS_EXPORTACION: Record<FormatoExportacion, { etiqueta: string; limite: number }> = {
+  xlsx: { etiqueta: "Excel", limite: 10_000 },
+  pdf: { etiqueta: "PDF", limite: 2_000 },
+}
+
+const TIPO_REPORTE = /^[a-z-]{3,30}$/
+const CLAVES_EXPORTACION = ["programaId", "convocatoriaId", "periodoId", "facultadId", "cursoId", "asignaturaId", "estado", "resultado", "desde", "hasta", "incluirRetiradas"] as const
+const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/
+
+/** ¿Es un tipo de reporte con forma válida? El backend decide cuáles existen. */
+export const tipoReporteValido = (tipo: string) => TIPO_REPORTE.test(tipo)
+
+/**
+ * Filtros que se reenvían al exportar: solo los conocidos y con forma válida (el backend vuelve a validarlos contra el reporte).
+ * Los desconocidos y los vacíos se descartan; `pagina` y `tamano` nunca pasan.
+ */
+export function filtrosDeExportacion(q: URLSearchParams): FiltrosReporte {
+  const filtros: FiltrosReporte = {}
+  for (const clave of CLAVES_EXPORTACION) {
+    const v = (q.get(clave) ?? "").trim()
+    if (!v) continue
+    const bien = clave === "desde" || clave === "hasta" ? FECHA_ISO.test(v) : clave === "incluirRetiradas" ? v === "true" || v === "false" : clave === "estado" || clave === "resultado" ? CLAVE_ESTADO.test(v) : IDENTIFICADOR.test(v)
+    if (bien) filtros[clave] = v
+  }
+  return filtros
+}
+
+/** Enlace de descarga del navegador hacia el manejador `/descargas/reportes/<tipo>` con los filtros aplicados. */
+export function urlExportacionReporte(tipo: string, formato: FormatoExportacion, filtros: FiltrosReporte): string {
+  const p = new URLSearchParams({ formato })
+  for (const [k, v] of parametrosReporte(filtros)) p.set(k, v)
+  return `/descargas/reportes/${encodeURIComponent(tipo)}?${p.toString()}`
+}

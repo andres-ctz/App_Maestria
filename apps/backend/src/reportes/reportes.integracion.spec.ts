@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import ExcelJS from 'exceljs';
 import { NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import dotenv from 'dotenv';
@@ -103,7 +104,7 @@ describeBd('Reportes de admisión (PostgreSQL local)', () => {
     dotenv.config({ path: '.env', override: true, quiet: true });
     prisma = new PrismaService({ getOrThrow: () => process.env.DATABASE_URL } as unknown as ConfigService);
     const calculo = new CalculoCalificacionesService(prisma);
-    reportes = new ReportesService(prisma, calculo, new IndicadoresService(prisma, calculo), new EstadisticasEvaluacionService(prisma, new EvaluacionesService(prisma, new AuditoriaService(prisma))));
+    reportes = new ReportesService(prisma, calculo, new IndicadoresService(prisma, calculo), new EstadisticasEvaluacionService(prisma, new EvaluacionesService(prisma, new AuditoriaService(prisma))), new AuditoriaService(prisma));
     const programasSvc = new ProgramasService(prisma, new AuditoriaService(prisma));
     adminId = (await prisma.usuario.findFirstOrThrow({ where: { correo: 'rsalazar@posgrado.example' }, select: { id: true } })).id;
     coordId = (await prisma.usuario.findFirstOrThrow({ where: { correo: 'mherrera@posgrado.example' }, select: { id: true } })).id;
@@ -417,6 +418,65 @@ describeBd('Reportes de admisión (PostgreSQL local)', () => {
       expect((await consultar('convocatorias', { programaId: ids.a, estado: 'abierta' })).total).toBe(1);
       expect((await consultar('convocatorias', { programaId: ids.a, desde: '2026-10-15' })).total).toBe(1);
       expect((await consultar('convocatorias', { programaId: ids.a, hasta: '2026-10-01' })).total).toBe(1);
+    });
+  });
+
+  describe('exportación (fase D)', () => {
+    const exportar = (tipo: Parameters<ReportesService['exportar']>[0], datos: Partial<FiltroReporteDto>, formato: 'xlsx' | 'pdf', quien: Quien, actorId: string) =>
+      reportes.exportar(tipo, filtro(datos), formato, quien, { id: actorId, nombres: 'Rosa', apellidos: 'Salazar' });
+    const hojas = async (contenido: Buffer) => {
+      const libro = new ExcelJS.Workbook();
+      await libro.xlsx.load(contenido as never);
+      return libro;
+    };
+
+    it('la coordinación exporta solo su programa, y el archivo lleva el id del evento de auditoría con filtros y filas', async () => {
+      const archivo = await exportar('postulaciones', { convocatoriaId: ids.a1, estado: 'lista_espera' }, 'xlsx', coord, coordId);
+      expect(archivo.nombre).toMatch(/^reporte-postulaciones-\d{8}-\d{4}\.xlsx$/);
+      const libro = await hojas(archivo.contenido);
+      const info = libro.getWorksheet('Información')!;
+      const datos = new Map<string, unknown>();
+      info.eachRow((fila) => datos.set(String(fila.getCell(1).value).trim(), fila.getCell(2).value));
+      const id = String(datos.get('Identificador de exportación'));
+      expect(datos.get('Rol')).toBe('Coordinador');
+      expect(datos.get('Número de filas')).toBe(2);
+      expect(datos.get('Convocatoria')).toBe(nombreA1);
+      expect(datos.get('Estado')).toBe('Lista de espera');
+      const evento = await prisma.auditoria.findUniqueOrThrow({ where: { id } });
+      expect(evento).toMatchObject({ accion: 'reporte.exportado', recurso: 'reporte', recursoId: 'postulaciones', actorId: coordId });
+      expect(evento.valorNuevo).toMatchObject({ tipo: 'postulaciones', formato: 'xlsx', filas: 2, filtros: { convocatoriaId: ids.a1, estado: 'lista_espera' } });
+      const hoja = libro.getWorksheet('Datos')!;
+      expect(hoja.rowCount).toBe(3);
+    });
+
+    it('sin filtros, la coordinación no recibe filas del programa B (ni en XLSX ni en PDF) y un programa ajeno es 404', async () => {
+      const libro = await hojas((await exportar('matriculas', {}, 'xlsx', coord, coordId)).contenido);
+      const texto = JSON.stringify(libro.getWorksheet('Datos')!.getSheetValues());
+      expect(texto).not.toContain(`Reporte BAdmitida ${sufijo}`);
+      expect(texto).toContain(`Reporte Admitida ${sufijo}`);
+      await expect(exportar('postulaciones', { programaId: ids.b }, 'pdf', coord, coordId)).rejects.toBeInstanceOf(NotFoundException);
+      const pdf = await exportar('postulaciones', { programaId: ids.a }, 'pdf', coord, coordId);
+      expect(pdf.contenido.subarray(0, 4).toString()).toBe('%PDF');
+    });
+
+    it('el evento lleva programaId solo si el filtro deja un único programa', async () => {
+      const con = await hojas((await exportar('postulaciones', { programaId: ids.a }, 'xlsx', admin, adminId)).contenido);
+      const sin = await hojas((await exportar('postulaciones', {}, 'xlsx', admin, adminId)).contenido);
+      const idDe = (l: ExcelJS.Workbook) => {
+        let id = '';
+        l.getWorksheet('Información')!.eachRow((f) => {
+          if (String(f.getCell(1).value) === 'Identificador de exportación') id = String(f.getCell(2).value);
+        });
+        return id;
+      };
+      expect((await prisma.auditoria.findUniqueOrThrow({ where: { id: idDe(con) } })).programaId).toBe(ids.a);
+      expect((await prisma.auditoria.findUniqueOrThrow({ where: { id: idDe(sin) } })).programaId).toBeNull();
+    });
+
+    it('un reporte no exportable (riesgos) no se exporta y no deja evento de auditoría', async () => {
+      const antes = await prisma.auditoria.count({ where: { accion: 'reporte.exportado', actorId: adminId } });
+      await expect(exportar('riesgos', {}, 'xlsx', admin, adminId)).rejects.toBeInstanceOf(NotFoundException);
+      expect(await prisma.auditoria.count({ where: { accion: 'reporte.exportado', actorId: adminId } })).toBe(antes);
     });
   });
 

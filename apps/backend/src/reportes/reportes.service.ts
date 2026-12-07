@@ -1,5 +1,6 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { fechaHoraVista } from '../comun/zona-horaria.js';
+import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { CalculoCalificacionesService } from '../calificaciones/calculo.service.js';
 import { cursosDeTutor, type AlcanceDeCurso } from '../cursos/alcance-tutor.js';
 import { EstadisticasEvaluacionService } from '../evaluaciones/estadisticas.service.js';
@@ -11,7 +12,10 @@ import { riesgos, seguimiento, tutores } from './consultas/seguimiento.js';
 import { DEFINICIONES, TIPOS_REPORTE, columnasVisibles, type Definicion, type TipoReporte } from './definiciones.js';
 import { TAMANO_POR_DEFECTO, type FiltroReporteDto } from './dto.js';
 import { normalizarFiltros } from './filtros.js';
-import type { AlcanceVista, Consulta, FiltrosNormalizados, Quien, RespuestaReporte } from './tipos.js';
+import { LIMITE_FILAS, nombreArchivo, TIPO_MIME, type FormatoExportacion, type MetadatosExportacion } from './exportar/comun.js';
+import { generarPdf } from './exportar/pdf.js';
+import { generarXlsx } from './exportar/xlsx.js';
+import type { AlcanceVista, Consulta, ContextoConsulta, FiltrosAplicados, FiltrosNormalizados, Quien, RespuestaReporte } from './tipos.js';
 
 /** Reportes con consulta implementada. Los demás de §17.1 se añaden por fases: mientras tanto no se ofrecen ni se sirven. */
 const CONSULTAS: Partial<Record<TipoReporte, Consulta>> = {
@@ -48,6 +52,21 @@ export interface EntradaCatalogo {
   pendientes: string[];
 }
 
+/** Quien exporta: lo que lleva el archivo y la auditoría (D-348). */
+export interface ActorExportacion {
+  id: string;
+  nombres: string;
+  apellidos: string;
+}
+
+export interface ArchivoReporte {
+  contenido: Buffer;
+  nombre: string;
+  tipoMime: string;
+}
+
+const ROL_ETIQUETA = { admin: 'Administrador', coordinador: 'Coordinador', tutor: 'Tutor' } as const;
+
 const noEncontrado = (mensaje: string) => new NotFoundException({ error: 'no-encontrado', mensaje });
 
 /**
@@ -61,6 +80,7 @@ export class ReportesService {
     private readonly calculo: CalculoCalificacionesService,
     private readonly indicadores: IndicadoresService,
     private readonly estadisticas: EstadisticasEvaluacionService,
+    private readonly auditoria: AuditoriaService,
   ) {}
 
   /** ¿Existe el reporte para este ámbito? `null` = no es del ámbito; texto = pendiente que lo impide. */
@@ -96,7 +116,8 @@ export class ReportesService {
     return { reportes };
   }
 
-  async consultar(tipo: TipoReporte, dto: FiltroReporteDto, quien: Quien): Promise<RespuestaReporte> {
+  /** Acceso, filtros validados y alcance: lo comparten la consulta en pantalla y la exportación (mismas reglas). */
+  private async preparar(tipo: TipoReporte, dto: FiltroReporteDto, quien: Quien) {
     const acceso = this.acceso(tipo, quien);
     if (!acceso.permitido) {
       throw new ForbiddenException({ error: 'sin-permiso', mensaje: acceso.motivo ?? 'No tienes permiso para este reporte.' });
@@ -109,12 +130,22 @@ export class ReportesService {
     // D-356: el tutor trabaja solo con sus cursos con asignación activa.
     const cursosTutor = quien.tipo === 'tutor' ? await cursosDeTutor(this.prisma, quien.usuarioId) : undefined;
     await this.comprobarAlcance(filtros, alcance, cursosTutor);
+    return { consulta, filtros, aplicados, alcance, cursosTutor };
+  }
+
+  private contexto(base: Awaited<ReturnType<ReportesService['preparar']>>, quien: Quien, skip: number, take: number, ahora: Date): ContextoConsulta {
+    const servicios = { calculo: this.calculo, indicadores: this.indicadores, estadisticas: this.estadisticas };
+    return { prisma: this.prisma, servicios, cursosTutor: base.cursosTutor, filtros: base.filtros, quien, alcance: base.alcance, skip, take, ahora };
+  }
+
+  async consultar(tipo: TipoReporte, dto: FiltroReporteDto, quien: Quien): Promise<RespuestaReporte> {
+    const base = await this.preparar(tipo, dto, quien);
+    const { consulta, aplicados } = base;
 
     const pagina = dto.pagina ?? 1;
     const tamano = dto.tamano ?? TAMANO_POR_DEFECTO;
     const ahora = new Date();
-    const servicios = { calculo: this.calculo, indicadores: this.indicadores, estadisticas: this.estadisticas };
-    const { filas, total } = await consulta({ prisma: this.prisma, servicios, cursosTutor, filtros, quien, alcance, skip: (pagina - 1) * tamano, take: tamano, ahora });
+    const { filas, total } = await consulta(this.contexto(base, quien, (pagina - 1) * tamano, tamano, ahora));
     const d = DEFINICIONES[tipo];
     // Solo salen las columnas del reporte para este ámbito: ninguna clave de más (D-351).
     const columnas = columnasVisibles(tipo, quien.tipo === 'tutor');
@@ -132,6 +163,116 @@ export class ReportesService {
       pendientes: d.pendientes,
       exportable: d.exportable,
     };
+  }
+
+  /**
+   * Exporta un reporte a XLSX o PDF (§17.3). Mismos accesos, alcance y filtros que la consulta; sin paginación. Se cuenta antes de generar
+   * (D-349) y el evento de auditoría se registra ANTES de producir el archivo para escribir su id dentro de él (D-348, D-353).
+   */
+  async exportar(tipo: TipoReporte, dto: FiltroReporteDto, formato: FormatoExportacion, quien: Quien, actor: ActorExportacion): Promise<ArchivoReporte> {
+    if (dto.pagina !== undefined || dto.tamano !== undefined) {
+      throw new BadRequestException({ error: 'filtro-no-admitido', mensaje: 'La exportación no admite paginación.' });
+    }
+    const base = await this.preparar(tipo, dto, quien);
+    const d = DEFINICIONES[tipo];
+    if (!d.exportable) throw noEncontrado('Este reporte no se puede exportar.');
+
+    const limite = LIMITE_FILAS[formato];
+    const ahora = new Date();
+    const demasiadas = (total: number) =>
+      new UnprocessableEntityException({
+        error: 'demasiadas-filas',
+        mensaje: `El reporte tiene ${total} filas y el máximo para ${formato === 'xlsx' ? 'Excel' : 'PDF'} es ${limite}. Acota los filtros.`,
+      });
+    const { total } = await base.consulta(this.contexto(base, quien, 0, 1, ahora));
+    if (total > limite) throw demasiadas(total);
+    const resultado = await base.consulta(this.contexto(base, quien, 0, limite, ahora));
+    if (resultado.total > limite) throw demasiadas(resultado.total);
+
+    const columnas = columnasVisibles(tipo, quien.tipo === 'tutor');
+    const filas = resultado.filas.map((fila) => Object.fromEntries(columnas.map((col) => [col.clave, fila[col.clave] ?? null])));
+    const generadoEn = fechaHoraVista(ahora);
+
+    const identificador = await this.auditoria.registrar({
+      actorId: actor.id,
+      accion: 'reporte.exportado',
+      recurso: 'reporte',
+      recursoId: tipo,
+      valorNuevo: { tipo, formato, filtros: base.aplicados as Record<string, string | boolean>, filas: filas.length, ambito: quien.tipo === 'tutor' ? 'tutor' : 'gestion' },
+      programaId: base.filtros.programaId ?? (quien.tipo === 'coordinador' && quien.programas.length === 1 ? quien.programas[0]! : null),
+    });
+
+    const meta: MetadatosExportacion = {
+      titulo: d.titulo,
+      identificador,
+      generadoPor: `${actor.nombres} ${actor.apellidos}`,
+      rol: ROL_ETIQUETA[quien.tipo],
+      generadoEn,
+      alcance: await this.alcanceTexto(quien),
+      filtros: await this.filtrosLegibles(tipo, base.aplicados),
+      filas: filas.length,
+      pendientes: d.pendientes,
+    };
+    const datos = { meta, columnas, filas };
+    return {
+      contenido: formato === 'xlsx' ? await generarXlsx(datos) : await generarPdf(datos),
+      nombre: nombreArchivo(tipo, generadoEn, formato),
+      tipoMime: TIPO_MIME[formato],
+    };
+  }
+
+  /** Alcance en texto para el archivo: institucional, códigos de programa o «cursos y asignaturas asignados». */
+  private async alcanceTexto(quien: Quien): Promise<string> {
+    const a = await this.alcanceVista(quien);
+    if (a.tipo === 'institucional') return 'Institucional';
+    if (a.tipo === 'asignaciones') return 'Cursos y asignaturas asignados';
+    return `Programas: ${a.programas.map((p) => p.codigo).join(', ') || 'ninguno'}`;
+  }
+
+  /** Filtros aplicados con etiquetas legibles: nombres en lugar de identificadores, estados con su nombre y fechas DD/MM/AAAA. */
+  private async filtrosLegibles(tipo: TipoReporte, aplicados: FiltrosAplicados): Promise<{ etiqueta: string; valor: string }[]> {
+    const resultado: { etiqueta: string; valor: string }[] = [];
+    for (const filtro of DEFINICIONES[tipo].filtros) {
+      const valor = aplicados[filtro.clave];
+      if (valor === undefined) continue;
+      const id = String(valor);
+      let texto: string | undefined;
+      switch (filtro.tipo) {
+        case 'programa': {
+          const x = await this.prisma.programa.findUnique({ where: { id }, select: { codigo: true, nombre: true } });
+          texto = x ? `${x.codigo} · ${x.nombre}` : undefined;
+          break;
+        }
+        case 'convocatoria':
+          texto = (await this.prisma.convocatoria.findUnique({ where: { id }, select: { nombre: true } }))?.nombre;
+          break;
+        case 'periodo': {
+          const x = await this.prisma.periodoAcademico.findUnique({ where: { id }, select: { codigo: true, nombre: true } });
+          texto = x ? `${x.codigo} · ${x.nombre}` : undefined;
+          break;
+        }
+        case 'facultad':
+          texto = (await this.prisma.facultad.findUnique({ where: { id }, select: { nombre: true } }))?.nombre;
+          break;
+        case 'curso':
+          texto = (await this.prisma.curso.findUnique({ where: { id }, select: { nombre: true } }))?.nombre;
+          break;
+        case 'asignatura':
+          texto = (await this.prisma.asignatura.findUnique({ where: { id }, select: { nombre: true } }))?.nombre;
+          break;
+        case 'estado':
+          texto = filtro.opciones?.find((o) => o.valor === id)?.etiqueta;
+          break;
+        case 'fecha':
+          texto = id.split('-').reverse().join('/');
+          break;
+        case 'booleano':
+          texto = valor === true || valor === 'true' ? 'Sí' : 'No';
+          break;
+      }
+      resultado.push({ etiqueta: filtro.etiqueta, valor: texto ?? id });
+    }
+    return resultado;
   }
 
   /**
