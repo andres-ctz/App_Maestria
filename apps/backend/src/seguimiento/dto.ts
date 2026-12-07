@@ -4,6 +4,7 @@ import { IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, M
 export const TIPOS_REGISTRO = ['contacto_tutoria', 'seguimiento', 'observacion'] as const;
 export const MEDIOS_CONTACTO = ['presencial', 'videollamada', 'llamada', 'correo', 'mensaje'] as const;
 export const RESULTADOS_CONTACTO = ['contactado', 'no_contesta'] as const;
+export const NIVELES_FILTRO_RIESGO = ['alto', 'medio', 'bajo', 'sin-calcular'] as const;
 export const ESTADOS_NUEVOS_COMPROMISO = ['cumplido', 'no_cumplido', 'cancelado'] as const;
 
 const FECHA_HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
@@ -93,6 +94,11 @@ export class FiltroSeguimientoTutorDto {
   @IsOptional()
   @IsIn(['true', 'false'], { message: 'incluirRetiradas debe ser true o false.' })
   incluirRetiradas?: string;
+
+  /** Nivel de riesgo (D-415): el del curso para la gestión; el calculado con sus asignaturas para el tutor. */
+  @IsOptional()
+  @IsIn(NIVELES_FILTRO_RIESGO, { message: 'El nivel de riesgo debe ser alto, medio, bajo o sin-calcular.' })
+  riesgo?: (typeof NIVELES_FILTRO_RIESGO)[number];
 }
 
 export class FiltroSeguimientoGestionDto {
@@ -114,6 +120,11 @@ export class FiltroSeguimientoGestionDto {
   @IsOptional()
   @IsIn(['true', 'false'], { message: 'incluirRetiradas debe ser true o false.' })
   incluirRetiradas?: string;
+
+  /** Nivel de riesgo (D-415): el del curso para la gestión; el calculado con sus asignaturas para el tutor. */
+  @IsOptional()
+  @IsIn(NIVELES_FILTRO_RIESGO, { message: 'El nivel de riesgo debe ser alto, medio, bajo o sin-calcular.' })
+  riesgo?: (typeof NIVELES_FILTRO_RIESGO)[number];
 
   /** Paginación simple (por defecto página 1 y 50 por página; máximo 200). */
   @IsOptional()

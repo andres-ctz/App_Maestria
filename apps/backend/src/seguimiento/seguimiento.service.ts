@@ -10,8 +10,8 @@ import { NotificacionesService } from '../notificaciones/notificaciones.service.
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { Quien } from '../calificaciones/planes.service.js';
-import type { AnularRegistroDto, CambiarEstadoCompromisoDto, CompromisoDto, FiltroSeguimientoGestionDto, FiltroSeguimientoTutorDto, RegistroSeguimientoDto } from './dto.js';
-import { RIESGO_PENDIENTE } from './riesgo.js';
+import type { AnularRegistroDto, CambiarEstadoCompromisoDto, CompromisoDto, FiltroSeguimientoGestionDto, FiltroSeguimientoTutorDto, NIVELES_FILTRO_RIESGO, RegistroSeguimientoDto } from './dto.js';
+import { vistaRiesgo, type AudienciaRiesgo } from './riesgo-vista.js';
 import { IndicadoresService, resumirIndicadores, type OpcionesIndicadores } from './indicadores.service.js';
 import { cursoPermiteEscribir, esFutura, estaVencido, fechaTexto, hoyEnZona, validarCambioEstado, validarDatosDeTipo, type EstadoCompromiso } from './reglas.js';
 
@@ -51,6 +51,7 @@ const DATOS_MATRICULA = {
   estado: true,
   matriculadaEn: true,
   retiradaEn: true,
+  riesgoActual: { select: { nivel: true, indicadores: true, versionCriterios: true, calculadoEn: true } },
   estudiante: { select: { id: true, nombres: true, apellidos: true, correo: true } },
   convocatoria: { select: { id: true, nombre: true, estado: true, programa: { select: { id: true, codigo: true, nombre: true } }, curso: { select: { id: true, nombre: true } } } },
 } satisfies Prisma.MatriculaSelect;
@@ -59,6 +60,13 @@ type MatriculaLeida = Prisma.MatriculaGetPayload<{ select: typeof DATOS_MATRICUL
 
 interface MatriculaConCurso extends MatriculaLeida {
   curso: { id: string; nombre: string };
+}
+
+/** Nombres de las asignaturas de los cursos dados, en una consulta (para escribir el riesgo por asignatura). */
+async function nombresDeAsignaturas(cliente: Tx | PrismaService, cursoIds: string[]): Promise<Map<string, string>> {
+  if (!cursoIds.length) return new Map();
+  const filas = await cliente.asignatura.findMany({ where: { cursoId: { in: [...new Set(cursoIds)] } }, select: { id: true, nombre: true } });
+  return new Map(filas.map((a) => [a.id, a.nombre]));
 }
 
 function cursoResumen(m: MatriculaConCurso) {
@@ -192,7 +200,8 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
     const donde: Prisma.MatriculaWhereInput = { convocatoria: { curso: { id: { in: cursoIds } } } };
     // D-282: los indicadores solo cubren las asignaturas que el tutor alcanza (o la filtrada).
     const opciones = opcionesDeTutor(alcance, filtros.asignaturaId);
-    return { estudiantes: (await this.listar(donde, filtros.incluirRetiradas === 'true', filtros.asignaturaId, false, opciones)).estudiantes };
+    // El nivel del tutor se deriva de sus asignaturas: el filtro por nivel se aplica sobre ese nivel derivado, no en la consulta.
+    return { estudiantes: (await this.listar(donde, filtros.incluirRetiradas === 'true', filtros.asignaturaId, false, opciones, { audiencia: 'tutor', filtro: filtros.riesgo })).estudiantes };
   }
 
   async detalleTutor(tutorId: string, matriculaId: string) {
@@ -212,10 +221,11 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
         ...(filtros.programaId ? { programaId: filtros.programaId } : alcance && { programaId: { in: alcance } }),
         ...(filtros.cursoId && { curso: { id: filtros.cursoId } }),
       },
+      ...(filtros.riesgo && dondeRiesgo(filtros.riesgo)),
     };
     const pagina = filtros.pagina ?? 1;
     const tamano = filtros.tamano ?? TAMANO_POR_DEFECTO;
-    const r = await this.listar(donde, filtros.incluirRetiradas === 'true', undefined, true, {}, { pagina, tamano });
+    const r = await this.listar(donde, filtros.incluirRetiradas === 'true', undefined, true, {}, { audiencia: alcance ? 'coordinador' : 'administrador' }, { pagina, tamano });
     return { estudiantes: r.estudiantes, total: r.total, pagina, tamano };
   }
 
@@ -238,19 +248,37 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
     const ahora = new Date();
     const deProgramas: Prisma.ConvocatoriaWhereInput = alcance ? { programaId: { in: alcance } } : {};
     const deMatriculas: Prisma.ConvocatoriaWhereInput = { ...deProgramas, estado: { not: 'cancelada' } };
-    const [matriculasVigentes, postulaciones, entregasPorRevisar, compromisos] = await Promise.all([
+    const [matriculasVigentes, postulaciones, entregasPorRevisar, compromisos, riesgo] = await Promise.all([
       this.prisma.matricula.count({ where: { estado: 'vigente', convocatoria: { ...deMatriculas, curso: { isNot: null } } } }),
       this.prisma.postulacion.count({ where: { estado: { in: ['recibida', 'en_revision', 'pendiente_correccion', 'validada'] }, convocatoria: deProgramas } }),
       this.contarEntregasPorRevisar(alcance),
       this.prisma.compromiso.findMany({ where: { estado: 'pendiente', matricula: { estado: 'vigente', convocatoria: deMatriculas } }, select: { fechaLimite: true } }),
+      this.contarRiesgo(alcance),
     ]);
     return {
       calculadoEn: fechaHoraVista(ahora),
       matriculasVigentes,
+      // D-421: recuentos por nivel de las matrículas vigentes (el nivel del curso; sin evaluación o «Sin calcular» van aparte).
+      riesgo,
       postulacionesEnProceso: postulaciones,
       entregasPorRevisar,
       compromisosVencidos: compromisos.filter((c) => estaVencido('pendiente', c.fechaLimite, ahora)).length,
     };
+  }
+
+  /** Matrículas vigentes por nivel de riesgo vigente (D-421), en una consulta. Las que no tienen evaluación o están «Sin calcular» suman a `sinCalcular`. */
+  private async contarRiesgo(alcance: string[] | undefined): Promise<{ alto: number; medio: number; bajo: number; sinCalcular: number }> {
+    const programas = alcance ? (alcance.length ? Prisma.sql`AND cv.programa_id IN (${Prisma.join(alcance)})` : Prisma.sql`AND FALSE`) : Prisma.empty;
+    const filas = await this.prisma.$queryRaw<{ nivel: string | null; n: number }[]>`
+      SELECT er.nivel::text AS nivel, COUNT(*)::int AS n
+      FROM matriculas m
+      JOIN convocatorias cv ON cv.id = m.convocatoria_id
+      JOIN cursos cu ON cu.convocatoria_id = cv.id
+      LEFT JOIN evaluaciones_riesgo er ON er.id = m.riesgo_actual_id
+      WHERE m.estado::text = 'vigente' AND cv.estado::text <> 'cancelada' ${programas}
+      GROUP BY er.nivel`;
+    const cuenta = (nivel: string) => filas.find((f) => f.nivel === nivel)?.n ?? 0;
+    return { alto: cuenta('alto'), medio: cuenta('medio'), bajo: cuenta('bajo'), sinCalcular: filas.filter((f) => f.nivel === null).reduce((t, f) => t + f.n, 0) };
   }
 
   /** Cuenta en SQL las entregas por revisar (mismo criterio que la bandeja de actividades, D-216). */
@@ -283,8 +311,9 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
     const matriculas = await this.prisma.matricula.findMany({
       where: { estudianteId: usuarioId, estado: { in: ['vigente', 'finalizada'] }, convocatoria: { estado: { not: 'cancelada' }, curso: { isNot: null } } },
       orderBy: [{ matriculadaEn: 'desc' }, { id: 'asc' }],
-      select: { id: true, estado: true, convocatoria: { select: { estado: true, curso: { select: { id: true, nombre: true } } } } },
+      select: { id: true, estado: true, riesgoActual: { select: { nivel: true, indicadores: true, versionCriterios: true, calculadoEn: true } }, convocatoria: { select: { estado: true, curso: { select: { id: true, nombre: true } } } } },
     });
+    const nombres = await nombresDeAsignaturas(this.prisma, matriculas.map((m) => m.convocatoria.curso!.id));
     const cursos = [];
     // Indicadores factuales propios, en bloque: sin nivel de riesgo y solo con notas publicadas.
     const indicadores = await this.indicadores.deMatriculas(
@@ -324,6 +353,8 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
         curso: { id: curso.id, nombre: curso.nombre, estado, estadoEtiqueta: ETIQUETA_ESTADO_CURSO[estado] },
         soloLectura: m.estado === 'finalizada',
         indicadores: indicadores.get(m.id)!,
+        // D-392, D-415: el estudiante ve su progreso, su nivel y sus puntos.
+        riesgo: vistaRiesgo(m.riesgoActual, { audiencia: 'estudiante', nombres }),
         registros: (registrosDe.get(m.id) ?? []).map((r) => ({ id: r.id, tipo: r.tipo, medio: r.medio, resultado: r.resultado, fechaContacto: fechaHoraVista(r.fechaContacto), descripcion: r.descripcion, asignatura: r.asignatura })),
         // M3: sin `registroId` (el estudiante no ve el registro de origen, que puede ser una observación interna).
         compromisos: (compromisosDe.get(m.id) ?? []).map((c) => ({
@@ -498,7 +529,15 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
     return m;
   }
 
-  private async listar(donde: Prisma.MatriculaWhereInput, incluirRetiradas: boolean, asignaturaId: string | undefined, conPrograma: boolean, opciones: OpcionesIndicadores, paginacion?: { pagina: number; tamano: number }) {
+  private async listar(
+    donde: Prisma.MatriculaWhereInput,
+    incluirRetiradas: boolean,
+    asignaturaId: string | undefined,
+    conPrograma: boolean,
+    opciones: OpcionesIndicadores,
+    riesgo: { audiencia: AudienciaRiesgo; filtro?: (typeof NIVELES_FILTRO_RIESGO)[number] },
+    paginacion?: { pagina: number; tamano: number },
+  ) {
     const ahora = new Date();
     const where: Prisma.MatriculaWhereInput = { AND: [donde, { estado: { in: incluirRetiradas ? ['vigente', 'finalizada', 'retirada'] : ['vigente', 'finalizada'] } }] };
     const [total, matriculas] = await Promise.all([
@@ -522,6 +561,7 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
       ahora,
     );
     const compromisosDe = agrupar(compromisos, (c) => c.matriculaId);
+    const nombres = await nombresDeAsignaturas(this.prisma, matriculas.flatMap((m) => (m.convocatoria.curso ? [m.convocatoria.curso.id] : [])));
     const estudiantes = matriculas.flatMap((m) => {
       if (!m.convocatoria.curso) return [];
       const mc = { ...m, curso: m.convocatoria.curso };
@@ -539,12 +579,14 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
             compromisosVencidos: propios.filter((c) => estaVencido('pendiente', c.fechaLimite, ahora)).length,
           },
           indicadores: resumirIndicadores(indicadores.get(m.id)!),
-          // §13.3: criterios pendientes (§23); no se calcula. Solo tutor y gestión: el estudiante no recibe riesgo.
-          riesgo: RIESGO_PENDIENTE,
+          // D-415: el nivel según quien lee (el tutor, solo con sus asignaturas; la coordinación, sin puntos).
+          riesgo: vistaRiesgo(m.riesgoActual, { audiencia: riesgo.audiencia, nombres, permitidas: opciones.asignaturasPermitidas?.(m.convocatoria.curso.id) ?? null, retirada: m.estado === 'retirada' }),
         },
       ];
     });
-    return { estudiantes, total };
+    // El tutor filtra sobre su nivel derivado; en la gestión el filtro ya se aplicó en la consulta (y `total` es el de la consulta).
+    const filtrados = riesgo.filtro && riesgo.audiencia === 'tutor' ? estudiantes.filter((e) => nivelDeFiltro(e.riesgo) === riesgo.filtro) : estudiantes;
+    return { estudiantes: filtrados, total: filtrados === estudiantes ? total : filtrados.length };
   }
 
   private async detalle(cliente: Tx | PrismaService, m: MatriculaConCurso, conPrograma: boolean, opciones: OpcionesIndicadores, quienNota: Quien | null) {
@@ -574,13 +616,30 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
         puedeEscribir: !conPrograma && m.estado !== 'retirada' && cursoPermiteEscribir(estado),
       },
       indicadores,
-      riesgo: RIESGO_PENDIENTE,
+      // D-415: según quien lee. P4: las notas provisionales siguen ausentes para el coordinador.
+      riesgo: vistaRiesgo(m.riesgoActual, {
+        audiencia: quienNota?.tipo === 'tutor' ? 'tutor' : quienNota?.tipo === 'admin' ? 'administrador' : 'coordinador',
+        nombres: await nombresDeAsignaturas(cliente, [m.curso.id]),
+        permitidas: opciones.asignaturasPermitidas?.(m.curso.id) ?? null,
+        retirada: m.estado === 'retirada',
+      }),
       // P4: ausente para el coordinador.
       ...(notasProvisionales && { notasProvisionales }),
       registros: registros.map(vistaRegistro),
       compromisos: compromisos.map((c) => vistaCompromiso(c, ahora)),
     };
   }
+}
+
+/** Condición sobre la evaluación vigente para el filtro por nivel (gestión). «Sin calcular»: sin evaluación, con nivel nulo o matrícula retirada. */
+export function dondeRiesgo(nivel: (typeof NIVELES_FILTRO_RIESGO)[number]): Prisma.MatriculaWhereInput {
+  if (nivel === 'sin-calcular') return { OR: [{ estado: 'retirada' }, { riesgoActualId: null }, { riesgoActual: { nivel: null } }] };
+  return { estado: { not: 'retirada' }, riesgoActual: { nivel } };
+}
+
+/** Nivel de una vista de riesgo como lo filtra el tutor. */
+function nivelDeFiltro(r: { nivel: string | null }): string {
+  return r.nivel ?? 'sin-calcular';
 }
 
 /** D-282: el tutor solo ve indicadores de las asignaturas que alcanza (todas con la asignación del curso completo); con filtro, solo esa. */

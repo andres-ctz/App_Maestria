@@ -12,16 +12,18 @@ import { RolesGuard } from '../auth/roles.guard.js';
 import { localEnZona } from '../comun/zona-horaria.js';
 import { CalculoCalificacionesService } from '../calificaciones/calculo.service.js';
 import { PlanesCalificacionService, type Quien } from '../calificaciones/planes.service.js';
+import { CalificacionesService } from '../actividades/calificaciones.service.js';
 import { PlantillasCalificacionService } from '../calificaciones/plantillas.service.js';
 import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { TutoresService } from '../cursos/tutores.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { bloquearMatriculasDeRiesgo, recalcularRiesgo, recalcularTodosLosCursos } from '../riesgo/recalcular.js';
+import { CATALOGO } from '../notificaciones/catalogo.js';
+import { CierresCalificacionService } from '../calificaciones/cierres.service.js';
 import { GestionSeguimientoController, MiSeguimientoController, TutorSeguimientoController } from './seguimiento.controller.js';
 import { IndicadoresService } from './indicadores.service.js';
-import { RiesgoService } from './riesgo.service.js';
-import type { CriteriosRiesgo } from './riesgo.js';
 import { SeguimientoService } from './seguimiento.service.js';
 
 /**
@@ -37,7 +39,7 @@ describeBd('Seguimiento académico (base local)', () => {
   let convocatorias: ConvocatoriasService;
   let tutoresSrv: TutoresService;
   let servicio: SeguimientoService;
-  let riesgo: RiesgoService;
+  let cierres: CierresCalificacionService;
   let plantillas: PlantillasCalificacionService;
   let planes: PlanesCalificacionService;
   let carpeta: string;
@@ -165,7 +167,7 @@ describeBd('Seguimiento académico (base local)', () => {
     planes = new PlanesCalificacionService(prisma, auditoria);
     const indicadoresSrv = new IndicadoresService(prisma, new CalculoCalificacionesService(prisma));
     servicio = new SeguimientoService(prisma, auditoria, indicadoresSrv);
-    riesgo = new RiesgoService(prisma, indicadoresSrv);
+    cierres = new CierresCalificacionService(prisma, auditoria, new CalculoCalificacionesService(prisma));
 
     const facultad = await prisma.facultad.create({ data: { codigo: `ZS${sufijo}`, nombre: 'Facultad de integración (seguimiento)' }, select: { id: true } });
     base.facultadId = facultad.id;
@@ -551,7 +553,7 @@ describeBd('Seguimiento académico (base local)', () => {
     expect(texto).not.toContain('Registro anulado');
     expect(texto).not.toContain('ajen');
     expect(texto).not.toContain(e.tutor.id); // sin autoría
-    expect(texto).not.toMatch(/riesgo/i);
+    expect(texto).not.toMatch(/ajen|Error de captura/);
     expect(texto).not.toContain('Error de captura'); // el motivo de anulación no se expone
   });
 
@@ -783,8 +785,8 @@ describeBd('Seguimiento académico (base local)', () => {
       const lista = (await servicio.listarGestion({ cursoId: e.cursoId }, [base.programaId!])).estudiantes;
       expect(lista).toHaveLength(2);
       expect(lista[0]).not.toHaveProperty('notasProvisionales');
-      // El riesgo solo figura como pendiente de definición institucional (§13.3, §23): nunca un nivel calculado.
-      expect(lista.every((x) => x.riesgo.estado === 'pendiente-definicion-institucional' && x.riesgo.nivel === null)).toBe(true);
+      // La coordinación recibe el nivel y la explicación del riesgo, nunca los puntos (D-415).
+      expect(lista.every((x) => x.riesgo.estado === 'evaluado' && x.riesgo.nivel === 'bajo' && x.riesgo.asignaturas.every((a) => a.puntos === undefined))).toBe(true);
     });
 
     it('una concesión aprobada mueve el plazo y no hay vencida (D-174)', async () => {
@@ -934,7 +936,7 @@ describeBd('Seguimiento académico (base local)', () => {
       await prisma.convocatoria.update({ where: { id: cancelado.convocatoriaId }, data: { estado: 'cancelada', estadoAnterior: null, motivoEstado: 'Prueba' } });
       const r = await servicio.resumenGestion([base.programaEstadosId!]);
       expect(r).toMatchObject({ matriculasVigentes: 2, entregasPorRevisar: 2, compromisosVencidos: 2 });
-      expect(Object.keys(r).sort()).toEqual(['calculadoEn', 'compromisosVencidos', 'entregasPorRevisar', 'matriculasVigentes', 'postulacionesEnProceso']);
+      expect(Object.keys(r).sort()).toEqual(['calculadoEn', 'compromisosVencidos', 'entregasPorRevisar', 'matriculasVigentes', 'postulacionesEnProceso', 'riesgo']);
       const admin2 = await servicio.resumenGestion(undefined);
       expect(admin2.matriculasVigentes).toBeGreaterThanOrEqual(2);
       expect(admin2.entregasPorRevisar).toBeGreaterThanOrEqual(2);
@@ -957,13 +959,14 @@ describeBd('Seguimiento académico (base local)', () => {
       expect(d2.items[0]).toMatchObject({ asignatura: { id: e.asignaturaB }, notaFinal: '40.00', notaMinima: '70.00', cierreNumero: 1 });
     });
 
-    it('el estudiante ve sus indicadores sin riesgo ni notas sin publicar', async () => {
+    it('el estudiante ve sus indicadores y su riesgo, pero no notas sin publicar', async () => {
       const { e, e2, act1 } = await completo();
       const antes = (await servicio.miSeguimiento(e2.estudianteId)).cursos[0]!;
       expect(antes.indicadores.calificacionesBajoMinimo.cantidad).toBe(0); // 69,99 aún sin publicar
       expect(antes.indicadores.fechasLimitePendientes.cantidad).toBe(1); // solo act2, la abierta
       expect(antes).not.toHaveProperty('notasProvisionales');
-      expect(JSON.stringify(antes)).not.toMatch(/riesgo|75\.99|69\.99/i);
+      expect(JSON.stringify(antes)).not.toMatch(/75\.99|69\.99/);
+      expect(antes.riesgo).toMatchObject({ estado: 'evaluado', nivel: 'bajo', pocosDatos: true });
       await publicar('actividad', act1.id, e);
       const despues = (await servicio.miSeguimiento(e2.estudianteId)).cursos[0]!;
       expect(despues.indicadores.calificacionesBajoMinimo.items).toEqual([expect.objectContaining({ id: act1.id, nota: '69.99', provisional: false })]);
@@ -1012,68 +1015,288 @@ describeBd('Seguimiento académico (base local)', () => {
       expect(() => guard.canActivate(contexto(['tutor']))).toThrow(ForbiddenException);
       expect(() => guard.canActivate(contexto(['postulante']))).toThrow(ForbiddenException);
     });
-  });
 
-  describe('riesgo académico (§13.3, §13.4): preparado e inactivo', () => {
-    const FICTICIOS: CriteriosRiesgo = { version: 'ficticio-prueba-1', evaluar: () => ({ nivel: 'medio', explicacion: 'Criterio ficticio de prueba.' }) };
-    const filas = (ids: string[]) => prisma.evaluacionRiesgo.findMany({ where: { matriculaId: { in: ids } }, orderBy: [{ calculadoEn: 'asc' }, { id: 'asc' }] });
+    // ---------------------------------------------------------------- riesgo académico (§13.3, §13.4; D-389…D-399, D-415…D-422)
 
-    it('sin criterios no se escribe nada y las vistas de tutor y gestión dicen pendiente', async () => {
-      const e = await escenario({ n: 2 });
-      const ids = e.estudiantes.map((x) => x.matriculaId);
-      expect(await riesgo.evaluar(ids)).toEqual({ estado: 'pendiente-definicion-institucional' });
-      expect(await filas(ids)).toHaveLength(0);
-      const esperado = { estado: 'pendiente-definicion-institucional', nivel: null };
-      const lista = await servicio.listarTutor(e.tutor.id, {});
-      expect(lista.estudiantes.find((x) => x.matriculaId === ids[0])!.riesgo).toEqual(esperado);
-      expect((await servicio.detalleTutor(e.tutor.id, ids[0]!)).riesgo).toEqual(esperado);
-      const gestion = await servicio.listarGestion({ cursoId: e.cursoId }, undefined);
-      expect(gestion.estudiantes.every((x) => x.riesgo.nivel === null)).toBe(true);
-      expect((await servicio.detalleGestion(ids[0]!, undefined)).riesgo).toEqual(esperado);
-    });
+    describe('riesgo académico v1 «puntos alcanzables»', () => {
+      const desde = new Date();
+      const ids = (e: Escenario) => e.estudiantes.map((x) => x.matriculaId);
+      const filas = (matriculaIds: string[]) => prisma.evaluacionRiesgo.findMany({ where: { matriculaId: { in: matriculaIds } }, orderBy: [{ calculadoEn: 'asc' }, { id: 'asc' }] });
+      const recalcular = (e: Escenario, extra: { matriculaIds?: string[]; notificar?: boolean } = {}) => prisma.$transaction((tx) => recalcularRiesgo(tx, { cursoId: e.cursoId, ...extra }));
+      const vigente = async (matriculaId: string) => (await prisma.matricula.findUniqueOrThrow({ where: { id: matriculaId }, select: { riesgoActual: true } })).riesgoActual;
+      /** Eventos de aviso de riesgo alto creados por esta suite para las matrículas dadas. */
+      const avisos = async (matriculaIds: string[]) =>
+        (await prisma.eventoNotificacion.findMany({ where: { tipo: { in: ['riesgo_alto_estudiante', 'riesgo_alto_seguimiento'] }, creadoEn: { gte: desde } }, orderBy: { claveEvento: 'asc' } })).filter((ev) =>
+          matriculaIds.includes((ev.datos as { matriculaId: string }).matriculaId),
+        );
+      const asignaturaA = (fila: { indicadores: unknown } | null, asignaturaId: string) => (fila!.indicadores as { asignaturas: Array<{ asignaturaId: string; nivel: string; pocosDatos: boolean }> }).asignaturas.find((a) => a.asignaturaId === asignaturaId)!;
+      const tutorSoloB = async (e: Escenario) => {
+        const tutorId = await usuarioFijo('tutor', 'tutor3.pruebas-seguimiento@posgrado.example', 'TutorTres', 52);
+        await tutoresSrv.asignar(admin, e.cursoId, { tutorId, asignaturaId: e.asignaturaB });
+        return tutorId;
+      };
 
-    it('con criterios ficticios inyectados guarda una fila por matrícula y la segunda evaluación añade historial', async () => {
-      const e = await escenario({ n: 2 });
-      const ids = e.estudiantes.map((x) => x.matriculaId);
-      const r1 = await riesgo.evaluar(ids, FICTICIOS);
-      expect(r1).toMatchObject({ estado: 'evaluado', versionCriterios: 'ficticio-prueba-1' });
-      const primeras = await filas(ids);
-      expect(primeras).toHaveLength(2);
-      expect(primeras[0]).toMatchObject({ nivel: 'medio', explicacion: 'Criterio ficticio de prueba.', versionCriterios: 'ficticio-prueba-1' });
-      expect(primeras[0]!.indicadores).toHaveProperty('actividadesVencidas');
-      await riesgo.evaluar(ids, { ...FICTICIOS, version: 'ficticio-prueba-2', evaluar: () => ({ nivel: 'alto', explicacion: 'Segunda.' }) });
-      const todas = await filas(ids);
-      expect(todas).toHaveLength(4);
-      expect(todas.filter((f) => f.versionCriterios === 'ficticio-prueba-1').map((f) => f.id).sort()).toEqual(primeras.map((f) => f.id).sort());
-      expect(todas.filter((f) => f.nivel === 'medio')).toHaveLength(2);
-      // Criterios que no concluyen nada no escriben.
-      await riesgo.evaluar(ids, { version: 'v-nula', evaluar: () => null });
-      expect(await filas(ids)).toHaveLength(4);
-    });
+      it('al completar el plan se guarda la primera evaluación (Bajo, pocos datos) y la matrícula apunta a ella; repetir no crea filas', async () => {
+        const { e } = await completo();
+        const todas = await filas(ids(e));
+        expect(todas).toHaveLength(2);
+        expect(todas.every((f) => f.nivel === 'bajo' && f.versionCriterios === 'v1-puntos-alcanzables')).toBe(true);
+        expect(asignaturaA(todas[0]!, e.asignaturaA)).toMatchObject({ nivel: 'bajo', pocosDatos: true });
+        expect(asignaturaA(todas[0]!, e.asignaturaB)).toMatchObject({ nivel: 'sin-calcular' });
+        for (const m of ids(e)) expect((await vigente(m))?.matriculaId).toBe(m);
+        const r = await recalcular(e);
+        expect(r).toMatchObject({ evaluadas: 2, sinCambios: 2, creadas: [] });
+        expect(await filas(ids(e))).toHaveLength(2);
+      });
 
-    it('solo evalúa matrículas vigentes o finalizadas (M7)', async () => {
-      const e = await escenario({ n: 2 });
-      const [a, b] = e.estudiantes;
-      await prisma.matricula.update({ where: { id: a!.matriculaId }, data: { estado: 'retirada', retiradaEn: new Date(), motivoRetiro: 'Prueba', retiradaPorId: admin.id } });
-      const r = await riesgo.evaluar([a!.matriculaId, b!.matriculaId], FICTICIOS);
-      expect(r).toMatchObject({ estado: 'evaluado' });
-      expect((await filas([a!.matriculaId, b!.matriculaId])).map((f) => f.matriculaId)).toEqual([b!.matriculaId]);
-    });
+      it('publicar una actividad con el servicio recalcula en la misma transacción; cambiar una nota publicada, también', async () => {
+        const { e, act1, ev1 } = await completo();
+        const [e1, e2] = e.estudiantes as [(typeof e.estudiantes)[number], (typeof e.estudiantes)[number]];
+        await publicar('evaluacion', ev1.id, e);
+        const servicioActividades = new CalificacionesService(prisma, new AuditoriaService(prisma), new ArchivosService({ getOrThrow: () => carpeta, get: (_: string, d: unknown) => d } as unknown as ConfigService, new AuditoriaService(prisma)));
+        await servicioActividades.publicar(e.tutor, act1.id);
+        // E2: 69,99 en 60 puntos y 85 en 40: evaluado todo, rendimiento 75,994 %. E1 no tiene notas: nada evaluado.
+        const f2 = await vigente(e2.matriculaId);
+        expect(f2).toMatchObject({ nivel: 'bajo' });
+        expect(asignaturaA(f2, e.asignaturaA)).toMatchObject({ nivel: 'bajo', pocosDatos: false });
+        expect((f2!.indicadores as { progreso: unknown }).progreso).toEqual({ evaluados: '100.00', total: '100.00' });
+        expect(await filas([e1.matriculaId])).toHaveLength(1); // sin cambios: sin fila nueva
+        expect(await filas([e2.matriculaId])).toHaveLength(2);
 
-    it('la tabla no admite UPDATE ni DELETE', async () => {
-      const e = await escenario({ n: 1 });
-      await riesgo.evaluar([e.estudiantes[0]!.matriculaId], FICTICIOS);
-      const [fila] = await filas([e.estudiantes[0]!.matriculaId]);
-      expect(await sqlFalla('UPDATE "evaluaciones_riesgo" SET "nivel" = \'alto\' WHERE "id" = $1', fila!.id)).not.toBeNull();
-      expect(await sqlFalla('DELETE FROM "evaluaciones_riesgo" WHERE "id" = $1', fila!.id)).not.toBeNull();
-      expect(await filas([e.estudiantes[0]!.matriculaId])).toHaveLength(1);
-    });
+        // Cambiar la nota ya publicada de E2: 69,99 → 30; con todo evaluado suma 52 de 100: ya no alcanza el 70.
+        const entrega = await prisma.entrega.findFirstOrThrow({ where: { actividadId: act1.id, matriculaId: e2.matriculaId }, select: { id: true, calificacion: { select: { intentoId: true } } } });
+        await servicioActividades.calificar(e.tutor, entrega.id, { intentoId: entrega.calificacion!.intentoId!, nota: 30, motivo: 'Corrección tras revisión' });
+        const despues = await vigente(e2.matriculaId);
+        expect(despues).toMatchObject({ nivel: 'alto' });
+        expect(await filas([e2.matriculaId])).toHaveLength(3);
+      });
 
-    it('el estudiante no recibe nada de riesgo', async () => {
-      const e = await escenario({ n: 1 });
-      await riesgo.evaluar([e.estudiantes[0]!.matriculaId], FICTICIOS);
-      const mio = await servicio.miSeguimiento(e.estudiantes[0]!.estudianteId);
-      expect(JSON.stringify(mio)).not.toMatch(/riesgo|ficticio/i);
+      it('sube a Alto: una fila, avisos al estudiante y al equipo una sola vez por subida; sin avisos con notificar=false', async () => {
+        const { e, act1, ev1 } = await completo();
+        const [e1] = e.estudiantes as [(typeof e.estudiantes)[number]];
+        await publicar('actividad', act1.id, e);
+        await publicar('evaluacion', ev1.id, e);
+        await entregar(e, act1.id, e1, 0); // «Sin entrega»/0 en 60 puntos: el máximo alcanzable es 40
+        const r = await recalcular(e, { matriculaIds: [e1.matriculaId] });
+        expect(r.creadas).toHaveLength(1);
+        const fila = await vigente(e1.matriculaId);
+        expect(fila).toMatchObject({ nivel: 'alto' });
+        expect(asignaturaA(fila, e.asignaturaA)).toMatchObject({ nivel: 'alto' });
+        const eventos = await avisos([e1.matriculaId]);
+        expect(eventos.map((x) => x.claveEvento)).toEqual([`riesgo.alto:${fila!.id}:${e.asignaturaA}`, `riesgo.alto:${fila!.id}:${e.asignaturaA}:coordinacion`, `riesgo.alto:${fila!.id}:${e.asignaturaA}:tutores`]);
+        expect(eventos.map((x) => x.tipo).sort()).toEqual(['riesgo_alto_estudiante', 'riesgo_alto_seguimiento', 'riesgo_alto_seguimiento']);
+        // Solo identificadores (D-297): ni notas ni nombres.
+        expect(Object.keys(eventos[0]!.datos as object).sort()).toEqual(['evaluacionRiesgoId', 'asignaturaId', 'matriculaId'].sort().concat(eventos[0]!.tipo === 'riesgo_alto_seguimiento' ? ['audiencia'] : []).sort());
+        // Sin cambios: ni fila ni avisos nuevos.
+        expect((await recalcular(e, { matriculaIds: [e1.matriculaId] })).creadas).toHaveLength(0);
+        expect(await avisos([e1.matriculaId])).toHaveLength(3);
+        // Baja a Bajo (nota 90) y vuelve a subir a Alto (0): cada subida avisa una vez.
+        const c = await prisma.calificacion.findFirstOrThrow({ where: { entrega: { actividadId: act1.id, matriculaId: e1.matriculaId } }, select: { id: true } });
+        await prisma.calificacion.update({ where: { id: c.id }, data: { nota: 90, notaOriginal: 90 } });
+        await recalcular(e, { matriculaIds: [e1.matriculaId] });
+        expect((await vigente(e1.matriculaId))?.nivel).toBe('bajo');
+        expect(await avisos([e1.matriculaId])).toHaveLength(3);
+        await prisma.calificacion.update({ where: { id: c.id }, data: { nota: 0, notaOriginal: 0 } });
+        await recalcular(e, { matriculaIds: [e1.matriculaId] });
+        expect((await vigente(e1.matriculaId))?.nivel).toBe('alto');
+        expect(await avisos([e1.matriculaId])).toHaveLength(6);
+
+        // Con notificar=false (publicar el cierre, carga inicial) la subida no avisa.
+        const otro = await completo();
+        await publicar('actividad', otro.act1.id, otro.e);
+        await publicar('evaluacion', otro.ev1.id, otro.e);
+        await entregar(otro.e, otro.act1.id, otro.e1, 0);
+        await recalcular(otro.e, { notificar: false });
+        expect((await vigente(otro.e1.matriculaId))?.nivel).toBe('alto');
+        expect(await avisos(ids(otro.e))).toHaveLength(0);
+      });
+
+      it('los destinatarios se resuelven con el alcance vigente: estudiante, tutores de la asignatura y coordinación del programa', async () => {
+        const { e } = await completo();
+        const [e1] = e.estudiantes as [(typeof e.estudiantes)[number]];
+        const datos = { matriculaId: e1.matriculaId, asignaturaId: e.asignaturaA, evaluacionRiesgoId: 'x' };
+        expect(await CATALOGO.riesgo_alto_estudiante.destinatarios(prisma, datos)).toEqual([e1.estudianteId]);
+        const tutores = await CATALOGO.riesgo_alto_seguimiento.destinatarios(prisma, { ...datos, audiencia: 'tutores' });
+        expect([...tutores].sort()).toEqual([e.tutor.id, e.tutor2.id].sort()); // tutor 1 (asignatura A) y tutor 2 (curso completo)
+        const soloB = await CATALOGO.riesgo_alto_seguimiento.destinatarios(prisma, { ...datos, asignaturaId: e.asignaturaB, audiencia: 'tutores' });
+        expect(soloB).toEqual([e.tutor2.id]); // el tutor de A no alcanza B
+        expect(await CATALOGO.riesgo_alto_seguimiento.destinatarios(prisma, { ...datos, audiencia: 'coordinacion' })).toEqual(expect.any(Array));
+        // Una matrícula retirada ya no se avisa a nadie.
+        await prisma.matricula.update({ where: { id: e1.matriculaId }, data: { estado: 'retirada', retiradaEn: new Date(), motivoRetiro: 'Prueba', retiradaPorId: admin.id } });
+        expect(await CATALOGO.riesgo_alto_estudiante.destinatarios(prisma, datos)).toEqual([]);
+        expect(await CATALOGO.riesgo_alto_seguimiento.destinatarios(prisma, { ...datos, audiencia: 'tutores' })).toEqual([]);
+        // Los textos no llevan notas ni nombres.
+        for (const t of ['riesgo_alto_estudiante', 'riesgo_alto_seguimiento'] as const) expect(CATALOGO[t].cuerpo).not.toMatch(/\d|@/);
+      });
+
+      it('invalidar una evaluación deja «Sin calcular» (fila con nivel nulo) y reasignar los puntos recalcula', async () => {
+        const { e, ev1 } = await completo();
+        await prisma.evaluacion.update({ where: { id: ev1.id }, data: { invalidadaEn: new Date(), invalidadaPorId: e.tutor.id, motivoInvalidacion: 'Prueba' } });
+        await recalcular(e);
+        for (const m of ids(e)) {
+          const f = await vigente(m);
+          expect(f).toMatchObject({ nivel: null });
+          expect(f!.explicacion).toMatch(/^Sin calcular/);
+          expect(await filas([m])).toHaveLength(2);
+        }
+        // Reasignar los 40 puntos liberados a otra evaluación (con el servicio de planes, que recalcula en su transacción).
+        const nueva = await evaluacion(e, e.asignaturaA);
+        const plan = (await planes.ver(tutorQuien(e), e.asignaturaA)).plan!;
+        await planes.crearPonderacion(e.tutor, e.asignaturaA, { categoriaPlanId: plan.categorias.find((c) => c.nombre === 'Examen')!.id, evaluacionId: nueva.id, puntos: 40 });
+        for (const m of ids(e)) {
+          expect(await vigente(m)).toMatchObject({ nivel: 'bajo' });
+          expect(await filas([m])).toHaveLength(3);
+        }
+      });
+
+      it('una matrícula retirada no se calcula; una finalizada sí, y su puntero también se mueve', async () => {
+        const { e, act1, ev1 } = await completo();
+        const [e1, e2] = e.estudiantes as [(typeof e.estudiantes)[number], (typeof e.estudiantes)[number]];
+        await prisma.matricula.update({ where: { id: e1.matriculaId }, data: { estado: 'retirada', retiradaEn: new Date(), motivoRetiro: 'Prueba', retiradaPorId: admin.id } });
+        await prisma.matricula.update({ where: { id: e2.matriculaId }, data: { estado: 'finalizada', finalizadaEn: new Date() } });
+        await publicar('actividad', act1.id, e);
+        await publicar('evaluacion', ev1.id, e);
+        const antes = await filas([e1.matriculaId]);
+        const r = await recalcular(e);
+        expect(r.evaluadas).toBe(1);
+        expect(await filas([e1.matriculaId])).toHaveLength(antes.length); // la retirada no cambia
+        expect(await filas([e2.matriculaId])).toHaveLength(2);
+        expect(asignaturaA(await vigente(e2.matriculaId), e.asignaturaA)).toMatchObject({ pocosDatos: false });
+        // Una retirada se lee como «Sin calcular» aunque conserve su última evaluación.
+        const lista = await servicio.listarTutor(e.tutor.id, { incluirRetiradas: 'true' });
+        expect(lista.estudiantes.find((x) => x.matriculaId === e1.matriculaId)!.riesgo).toMatchObject({ estado: 'sin-calcular', nivel: null });
+      });
+
+      it('dos recálculos simultáneos del mismo curso no duplican filas ni se bloquean entre sí', async () => {
+        const { e, act1, ev1 } = await completo();
+        await publicar('actividad', act1.id, e);
+        await publicar('evaluacion', ev1.id, e);
+        const [a, b] = await Promise.all([recalcular(e), recalcular(e)]);
+        expect(a.creadas.length + b.creadas.length).toBe(1); // solo E2 cambia (E1 sigue sin notas)
+        expect(await filas(ids(e))).toHaveLength(3);
+        // El bloqueo ignora las matrículas retiradas.
+        const [e1] = e.estudiantes as [(typeof e.estudiantes)[number]];
+        await prisma.matricula.update({ where: { id: e1.matriculaId }, data: { estado: 'retirada', retiradaEn: new Date(), motivoRetiro: 'Prueba', retiradaPorId: admin.id } });
+        expect(await prisma.$transaction((tx) => bloquearMatriculasDeRiesgo(tx, ids(e)))).toEqual([e.estudiantes[1]!.matriculaId]);
+      });
+
+      it('si la transacción falla, nada del recálculo queda (filas, puntero ni avisos)', async () => {
+        const { e, act1, ev1 } = await completo();
+        const [e1] = e.estudiantes as [(typeof e.estudiantes)[number]];
+        await publicar('actividad', act1.id, e);
+        await publicar('evaluacion', ev1.id, e);
+        await entregar(e, act1.id, e1, 0);
+        const antes = await vigente(e1.matriculaId);
+        await expect(
+          prisma.$transaction(async (tx) => {
+            const r = await recalcularRiesgo(tx, { cursoId: e.cursoId });
+            expect(r.creadas.length).toBeGreaterThan(0);
+            throw new Error('fallo simulado');
+          }),
+        ).rejects.toThrow('fallo simulado');
+        expect((await vigente(e1.matriculaId))?.id).toBe(antes?.id);
+        expect(await filas([e1.matriculaId])).toHaveLength(1);
+        expect(await avisos([e1.matriculaId])).toHaveLength(0);
+      });
+
+      it('publicar el cierre fija el nivel con su resultado (no aprobada = Alto, aprobada = Bajo) y no avisa de riesgo (D-397, D-417)', async () => {
+        const { e, e1, e2, act1, ev1 } = await completo();
+        await entregar(e, act1.id, e1, 40);
+        await rendir(e, ev1.id, e1, 30);
+        await publicar('actividad', act1.id, e);
+        await publicar('evaluacion', ev1.id, e);
+        await recalcular(e, { notificar: false });
+        const cierre = await cierres.cerrar(admin, e.asignaturaA);
+        await cierres.publicar(admin, cierre.id);
+        const f1 = await vigente(e1.matriculaId);
+        const f2 = await vigente(e2.matriculaId);
+        expect(f1).toMatchObject({ nivel: 'alto' });
+        expect(asignaturaA(f1, e.asignaturaA)).toMatchObject({ nivel: 'alto', cierre: 'no-aprobada' });
+        expect(f2).toMatchObject({ nivel: 'bajo' });
+        expect(asignaturaA(f2, e.asignaturaA)).toMatchObject({ nivel: 'bajo', cierre: 'aprobada' });
+        expect(await avisos(ids(e))).toHaveLength(0);
+      });
+
+      it('lectura según quién lee: estudiante con puntos, tutor solo con sus asignaturas, coordinación sin puntos, administración todo (D-415)', async () => {
+        const { e, act1, ev1 } = await completo();
+        const [e1, e2] = e.estudiantes as [(typeof e.estudiantes)[number], (typeof e.estudiantes)[number]];
+        await publicar('actividad', act1.id, e);
+        await publicar('evaluacion', ev1.id, e);
+        await entregar(e, act1.id, e1, 0);
+        await recalcular(e);
+        const tutor3 = await tutorSoloB(e);
+
+        const mio = (await servicio.miSeguimiento(e1.estudianteId)).cursos[0]!.riesgo;
+        expect(mio).toMatchObject({ estado: 'evaluado', nivel: 'alto', version: 'v1-puntos-alcanzables', progreso: { puntosEvaluados: '60.00', puntosTotales: '100.00', porcentaje: 60 } });
+        expect(mio.vigenteDesde!.texto).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+        expect(mio.asignaturas.find((a) => a.asignaturaId === e.asignaturaA)).toMatchObject({ nombre: 'Redacción', nivel: 'alto', puntos: { total: '100.00', evaluados: '60.00', obtenidos: '0.0000', maximoAlcanzable: '40.00', notaMinima: 70 } });
+
+        // El tutor 1 solo alcanza A; el tutor 3, solo B (sin plan): su nivel derivado es «Sin calcular» aunque el curso esté en Alto.
+        const t1 = (await servicio.listarTutor(e.tutor.id, {})).estudiantes.find((x) => x.matriculaId === e1.matriculaId)!.riesgo;
+        expect(t1).toMatchObject({ nivel: 'alto' });
+        expect(t1.asignaturas.map((a) => a.nombre)).toEqual(['Redacción']);
+        const t3 = (await servicio.listarTutor(tutor3, {})).estudiantes.find((x) => x.matriculaId === e1.matriculaId)!.riesgo;
+        expect(t3).toMatchObject({ estado: 'sin-calcular', nivel: null });
+        expect(t3.asignaturas.map((a) => a.nombre)).toEqual(['Metodología']);
+        expect(JSON.stringify(t3)).not.toContain('Redacción');
+        expect((await servicio.detalleTutor(tutor3, e1.matriculaId)).riesgo).toMatchObject({ nivel: null });
+        expect((await servicio.detalleTutor(e.tutor2.id, e1.matriculaId)).riesgo).toMatchObject({ nivel: 'alto' }); // curso completo
+        // Filtro por nivel del tutor: sobre el nivel que él ve.
+        const delEscenario = (l: { estudiantes: Array<{ matriculaId: string }> }) => l.estudiantes.map((x) => x.matriculaId).filter((id) => ids(e).includes(id));
+        expect(delEscenario(await servicio.listarTutor(e.tutor.id, { riesgo: 'alto' }))).toEqual([e1.matriculaId]);
+        expect(delEscenario(await servicio.listarTutor(tutor3, { riesgo: 'alto' }))).toHaveLength(0);
+        expect(delEscenario(await servicio.listarTutor(tutor3, { riesgo: 'sin-calcular' }))).toHaveLength(2);
+
+        // Coordinación: nivel y explicación, sin puntos ni progreso; administración: todo.
+        const coord = (await servicio.listarGestion({ cursoId: e.cursoId }, [base.programaId!])).estudiantes.find((x) => x.matriculaId === e1.matriculaId)!.riesgo;
+        expect(coord).toMatchObject({ nivel: 'alto' });
+        expect(JSON.stringify(coord)).not.toMatch(/"(obtenidos|evaluados|maximoAlcanzable|noEvaluados|puntos|progreso)"/);
+        const dCoord = (await servicio.detalleGestion(e1.matriculaId, [base.programaId!])).riesgo;
+        expect(JSON.stringify(dCoord)).not.toMatch(/"(obtenidos|evaluados|maximoAlcanzable|noEvaluados|puntos|progreso)"/);
+        const adm = (await servicio.detalleGestion(e1.matriculaId, undefined)).riesgo;
+        expect(adm.progreso).toMatchObject({ porcentaje: 60 });
+        expect(adm.asignaturas.find((a) => a.asignaturaId === e.asignaturaA)!.puntos).toBeDefined();
+        // Filtro de gestión por nivel (consulta) y «sin-calcular».
+        expect((await servicio.listarGestion({ cursoId: e.cursoId, riesgo: 'alto' }, undefined)).estudiantes.map((x) => x.matriculaId)).toEqual([e1.matriculaId]);
+        expect((await servicio.listarGestion({ cursoId: e.cursoId, riesgo: 'bajo' }, undefined)).estudiantes.map((x) => x.matriculaId)).toEqual([e2.matriculaId]);
+        expect((await servicio.listarGestion({ cursoId: e.cursoId, riesgo: 'sin-calcular' }, undefined)).estudiantes).toHaveLength(0);
+      });
+
+      it('el resumen del panel cuenta las matrículas vigentes por nivel', async () => {
+        const antes = await servicio.resumenGestion([base.programaId!]);
+        const { e, act1, ev1 } = await completo();
+        const [e1] = e.estudiantes as [(typeof e.estudiantes)[number]];
+        await publicar('actividad', act1.id, e);
+        await publicar('evaluacion', ev1.id, e);
+        await entregar(e, act1.id, e1, 0);
+        await recalcular(e);
+        const despues = await servicio.resumenGestion([base.programaId!]);
+        expect(despues.riesgo.alto - antes.riesgo.alto).toBe(1);
+        expect(despues.riesgo.bajo - antes.riesgo.bajo).toBe(1);
+        expect(despues.riesgo.medio).toBe(antes.riesgo.medio);
+        expect(despues.matriculasVigentes - antes.matriculasVigentes).toBe(2);
+        expect(Object.keys(despues.riesgo).sort()).toEqual(['alto', 'bajo', 'medio', 'sinCalcular']);
+      });
+
+      it('el comando de carga crea las filas que faltan, sin avisos, y repetirlo no crea nada (D-422)', async () => {
+        const { e, act1, ev1 } = await completo();
+        const [e1] = e.estudiantes as [(typeof e.estudiantes)[number]];
+        await publicar('actividad', act1.id, e);
+        await publicar('evaluacion', ev1.id, e);
+        await entregar(e, act1.id, e1, 0);
+        // Simula una base anterior al riesgo: sin evaluaciones ni puntero.
+        await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT set_config('app.limpieza_pruebas', 'si', true)`;
+          await tx.evaluacionRiesgo.deleteMany({ where: { matriculaId: { in: ids(e) } } });
+        });
+        expect(await filas(ids(e))).toHaveLength(0);
+        expect((await vigente(e1.matriculaId))).toBeNull();
+        const r = await recalcularTodosLosCursos(prisma, new Date(), [e.cursoId]);
+        expect(r).toMatchObject({ cursos: 1, matriculas: 2, filasCreadas: 2, porNivel: { alto: 1, bajo: 1, medio: 0, 'sin-calcular': 0 } });
+        expect((await vigente(e1.matriculaId))?.nivel).toBe('alto');
+        expect(await avisos(ids(e))).toHaveLength(0);
+        expect(await recalcularTodosLosCursos(prisma, new Date(), [e.cursoId])).toMatchObject({ cursos: 1, matriculas: 2, filasCreadas: 0 });
+      });
     });
   });
 });

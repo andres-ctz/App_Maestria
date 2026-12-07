@@ -490,12 +490,6 @@ describeBd('Reportes de admisión (PostgreSQL local)', () => {
       expect((await prisma.auditoria.findUniqueOrThrow({ where: { id: idDe(con) } })).programaId).toBe(ids.a);
       expect((await prisma.auditoria.findUniqueOrThrow({ where: { id: idDe(sin) } })).programaId).toBeNull();
     });
-
-    it('un reporte no exportable (riesgos) no se exporta y no deja evento de auditoría', async () => {
-      const antes = await prisma.auditoria.count({ where: { accion: 'reporte.exportado', actorId: adminId } });
-      await expect(exportar('riesgos', {}, 'xlsx', admin, adminId)).rejects.toBeInstanceOf(NotFoundException);
-      expect(await prisma.auditoria.count({ where: { accion: 'reporte.exportado', actorId: adminId } })).toBe(antes);
-    });
   });
 
   it('ningún reporte entrega datos sensibles (teléfono, hash, contraseñas, código de verificación)', async () => {

@@ -16,6 +16,7 @@ import { Prisma, type EstadoConvocatoria, type TipoCambioCalificacionEvaluacion 
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { bloquearMatriculasDeRiesgo, recalcularRiesgo } from '../riesgo/recalcular.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { fechasConcedidasVisibles, OPCIONES_TX, type Tx } from './comun.js';
 import type { CalificarEvaluacionDto, NoRendidaDto, PuntuacionDto } from './dto.js';
@@ -245,7 +246,7 @@ function calificacionVista(c: FilaCalificacion): CalificacionEvaluacionVista {
 interface ContextoEvaluacion {
   estado: EstadoConvocatoria;
   convocatoriaId: string;
-  evaluacion: { id: string; titulo: string; estado: 'borrador' | 'publicada'; fechaApertura: Date; cierreVigente: Date; fechaPublicacion: Date; intentosMaximos: number; calificacionesPublicadasEn: Date | null };
+  evaluacion: { id: string; asignaturaId: string; titulo: string; estado: 'borrador' | 'publicada'; fechaApertura: Date; cierreVigente: Date; fechaPublicacion: Date; intentosMaximos: number; calificacionesPublicadasEn: Date | null };
 }
 
 @Injectable()
@@ -271,6 +272,8 @@ export class CalificacionesEvaluacionService {
       const { evaluacion, convocatoriaId, estado } = await this.contextoDeEvaluacion(tx, actor.id, previo.evaluacionId, 'share', 'El intento no existe.');
       await this.matriculaDelCurso(tx, convocatoriaId, previo.matriculaId, estado, 'El intento no existe.');
       await this.cerrojoDeEstudiante(tx, previo.evaluacionId, previo.matriculaId);
+      // Con las notas publicadas se recalcula el riesgo: la matrícula se bloquea ANTES que el intento (orden de la rendición: matrícula → intento).
+      if (evaluacion.calificacionesPublicadasEn) await bloquearMatriculasDeRiesgo(tx, [previo.matriculaId]);
       await tx.$queryRaw`SELECT id FROM intentos_evaluacion WHERE id = ${intentoId} FOR UPDATE`;
       const intento = await tx.intentoEvaluacion.findUniqueOrThrow({ where: { id: intentoId }, select: { estado: true } });
       if (intento.estado !== 'finalizado') throw conflicto('intento-en-curso', 'El intento todavía está en curso: se revisa cuando termina.');
@@ -355,6 +358,7 @@ export class CalificacionesEvaluacionService {
       const { evaluacion, convocatoriaId, estado } = await this.contextoDeEvaluacion(tx, actor.id, evaluacionId, 'share');
       await this.matriculaDelCurso(tx, convocatoriaId, matriculaId, estado);
       await this.cerrojoDeEstudiante(tx, evaluacionId, matriculaId);
+      if (evaluacion.calificacionesPublicadasEn) await bloquearMatriculasDeRiesgo(tx, [matriculaId]);
       const intento = await tx.intentoEvaluacion.findFirst({ where: { id: dto.intentoId, evaluacionId, matriculaId }, select: { id: true, numero: true } });
       if (!intento) throw solicitudIncorrecta('intento-invalido', 'El intento no es de este estudiante en esta evaluación.');
       await tx.$queryRaw`SELECT id FROM intentos_evaluacion WHERE id = ${intento.id} FOR UPDATE`;
@@ -414,6 +418,7 @@ export class CalificacionesEvaluacionService {
       const concesiones = (await concesionesDeEvaluaciones(tx, [evaluacionId])).get(evaluacionId);
       let registradas = 0;
       let omitidas = 0;
+      const afectadas: string[] = [];
       const omitir = (codigo: string, mensaje: string) => {
         if (dto.matriculaId) throw conflicto(codigo, mensaje);
         omitidas += 1;
@@ -425,7 +430,8 @@ export class CalificacionesEvaluacionService {
         else if ((await tx.calificacionEvaluacion.count({ where: { evaluacionId, matriculaId: m.id } })) > 0) omitir('ya-calificada', 'Este estudiante ya tiene calificación.');
         else {
           const c = await tx.calificacionEvaluacion.create({ data: { evaluacionId, matriculaId: m.id, noRendida: true, nota: 0, calificadoPorId: actor.id }, select: { id: true } });
-          await this.guardarVersion(tx, actor, c.id, 1, 'no_rendida', null, { intentoId: null, intentoNumero: null, noRendida: true, nota: 0, retroalimentacion: null, archivos: [] }, motivo);
+          await this.guardarVersion(tx, actor, c.id, 1, 'no_rendida', null, { intentoId: null, intentoNumero: null, noRendida: true, nota: 0, retroalimentacion: null, archivos: [] }, motivo, false);
+          afectadas.push(m.id);
           registradas += 1;
         }
       }
@@ -433,6 +439,8 @@ export class CalificacionesEvaluacionService {
         { actorId: actor.id, accion: 'evaluacion.no_rendida_registrada', recurso: 'evaluacion', recursoId: evaluacionId, valorNuevo: { registradas, omitidas, todos: !!dto.todos, matriculaId: dto.matriculaId ?? null }, motivo, direccionIp: actor.direccionIp },
         tx,
       );
+      // D-398: «No rendida» sobre una evaluación ya publicada cambia las notas: el riesgo se recalcula una vez para todos los registrados.
+      if (evaluacion.calificacionesPublicadasEn) await recalcularRiesgo(tx, { asignaturaId: evaluacion.asignaturaId, matriculaIds: afectadas });
       return { registradas, omitidas };
     }, OPCIONES_TX);
   }
@@ -466,6 +474,8 @@ export class CalificacionesEvaluacionService {
       await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.calificaciones_publicadas', recurso: 'evaluacion', recursoId: evaluacionId, valorNuevo: { calificaciones: conteos.calificaciones }, direccionIp: actor.direccionIp }, tx);
       // Módulo 14 (D-299): un aviso por estudiante con nota publicada, sin la nota (D-297). La publicación no se retira: una sola clave.
       await this.notificaciones.emitir({ tipo: 'calificacion_publicada', claveEvento: `calificaciones.evaluacion_publicadas:${evaluacionId}`, recurso: 'evaluacion', recursoId: evaluacionId, datos: { evaluacionId } }, tx);
+      // D-391, D-398: publicar cambia el riesgo de todo el curso; se recalcula en esta transacción, con la evaluación ya FOR UPDATE.
+      await recalcularRiesgo(tx, { asignaturaId: evaluacion.asignaturaId });
     }, OPCIONES_TX);
   }
 
@@ -953,7 +963,7 @@ export class CalificacionesEvaluacionService {
     await asignaturaCongelada(tx, previo.asignaturaId);
     const evaluacion = await tx.evaluacion.findUniqueOrThrow({
       where: { id: evaluacionId },
-      select: { id: true, titulo: true, estado: true, fechaPublicacion: true, fechaApertura: true, cierreVigente: true, intentosMaximos: true, calificacionesPublicadasEn: true, invalidadaEn: true },
+      select: { id: true, asignaturaId: true, titulo: true, estado: true, fechaPublicacion: true, fechaApertura: true, cierreVigente: true, intentosMaximos: true, calificacionesPublicadasEn: true, invalidadaEn: true },
     });
     // D-250: una evaluación invalidada es de solo lectura (no se puntúa, califica, registra ni publica).
     if (evaluacion.invalidadaEn) throw conflicto('evaluacion-invalidada', 'La evaluación está invalidada: es de solo lectura.');
@@ -993,7 +1003,7 @@ export class CalificacionesEvaluacionService {
     };
   }
 
-  private async guardarVersion(tx: Tx, actor: Actor, calificacionId: string, version: number, tipo: TipoCambioCalificacionEvaluacion, antes: Foto | null, despues: Foto, motivo: string | null): Promise<void> {
+  private async guardarVersion(tx: Tx, actor: Actor, calificacionId: string, version: number, tipo: TipoCambioCalificacionEvaluacion, antes: Foto | null, despues: Foto, motivo: string | null, recalcularElRiesgo = true): Promise<void> {
     await tx.versionCalificacionEvaluacion.create({
       data: { calificacionId, version, tipo, cambiadoPorId: actor.id, motivo, antes: antes ? (antes as unknown as Prisma.InputJsonValue) : Prisma.DbNull, despues: despues as unknown as Prisma.InputJsonValue },
     });
@@ -1012,12 +1022,14 @@ export class CalificacionesEvaluacionService {
     );
     // Módulo 14 (D-299): una nota puesta o cambiada DESPUÉS de publicar avisa a ese estudiante; sin la nota ni el motivo (D-297).
     if (tipo === 'calificada' || tipo === 'intento_cambiado' || tipo === 'nota_recalculada' || tipo === 'no_rendida') {
-      const publicada = await tx.calificacionEvaluacion.findUnique({ where: { id: calificacionId }, select: { evaluacion: { select: { calificacionesPublicadasEn: true } } } });
+      const publicada = await tx.calificacionEvaluacion.findUnique({ where: { id: calificacionId }, select: { matriculaId: true, evaluacion: { select: { calificacionesPublicadasEn: true, asignaturaId: true } } } });
       if (publicada?.evaluacion.calificacionesPublicadasEn) {
         await this.notificaciones.emitir(
           { tipo: 'calificacion_actualizada', claveEvento: `calificacion_evaluacion.actualizada:${calificacionId}:${version}`, recurso: 'calificacion_evaluacion', recursoId: calificacionId, datos: { calificacionEvaluacionId: calificacionId } },
           tx,
         );
+        // D-398: cambiar una nota ya publicada recalcula el riesgo de esa matrícula en la misma transacción.
+        if (recalcularElRiesgo) await recalcularRiesgo(tx, { asignaturaId: publicada.evaluacion.asignaturaId, matriculaIds: [publicada.matriculaId] });
       }
     }
   }

@@ -13,6 +13,7 @@ import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoObligatorio, textoOpcional } from '../institucional/comun.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { recalcularRiesgo } from '../riesgo/recalcular.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { OpcionTutorVista } from './banco.service.js';
 import { finalizarIntento } from './cierre.js';
@@ -920,6 +921,8 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       );
       // Módulo 14 (D-202, D-252): aviso a los estudiantes del curso, en la misma transacción. Sin motivo ni datos sensibles (D-297).
       await this.notificaciones.emitir({ tipo: 'evaluacion_invalidada', claveEvento: `evaluacion.invalidada:${evaluacionId}`, recurso: 'evaluacion', recursoId: evaluacionId, datos: { evaluacionId } }, tx);
+      // D-398: invalidar libera puntos del plan (queda «Sin calcular» hasta reasignarlos): el riesgo se recalcula en esta misma transacción.
+      await recalcularRiesgo(tx, { asignaturaId: evaluacion.asignaturaId });
     }, OPCIONES_TX);
     return this.vistaDetalle(evaluacionId, ahora);
   }

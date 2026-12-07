@@ -12,7 +12,7 @@ import { EstadisticasEvaluacionService } from '../evaluaciones/estadisticas.serv
 import { ProgramasService } from '../institucional/programas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IndicadoresService } from '../seguimiento/indicadores.service.js';
-import { PENDIENTE_COORDINACION_CALIFICACIONES, PENDIENTE_RIESGO, TIPOS_REPORTE } from './definiciones.js';
+import { PENDIENTE_COORDINACION_CALIFICACIONES, TIPOS_REPORTE } from './definiciones.js';
 import { ReportesController, TutorReportesController } from './reportes.controller.js';
 import { ReportesService } from './reportes.service.js';
 
@@ -140,7 +140,7 @@ describe('controladores de reportes (HTTP real, sin base de datos)', () => {
     const cal = r.body.reportes.find((x: { tipo: string }) => x.tipo === 'calificaciones');
     expect(cal).toMatchObject({ disponible: true, pendientes: [] });
     expect(cal.columnas.map((x: { clave: string }) => x.clave)).toContain('resultadoCurso');
-    expect(r.body.reportes.find((x: { tipo: string }) => x.tipo === 'riesgos')).toMatchObject({ exportable: false, columnas: [], pendientes: [PENDIENTE_RIESGO] });
+    expect(r.body.reportes.find((x: { tipo: string }) => x.tipo === 'riesgos')).toMatchObject({ exportable: true, pendientes: [] });
   });
 
   it('D-354: el coordinador ve el catálogo, pero calificaciones aparece no disponible con su motivo y sin columnas', async () => {
@@ -167,12 +167,15 @@ describe('controladores de reportes (HTTP real, sin base de datos)', () => {
     expect(r.body.reportes.every((x: { disponible: boolean }) => x.disponible)).toBe(true);
   });
 
-  it('el reporte de riesgos es solo un aviso para los tres ámbitos: sin filas, con el pendiente (§23)', async () => {
+  it('el reporte de riesgos tiene columnas y filtros para los tres ámbitos (D-421) y valida el nivel', async () => {
     for (const [ruta, rol] of [['/reportes/riesgos', 'admin'], ['/reportes/riesgos', 'coord'], ['/tutor/reportes/riesgos', 'tutor']] as const) {
       const r = await http().get(ruta).set(como(rol));
       expect([ruta, rol, r.status]).toEqual([ruta, rol, 200]);
-      expect(r.body).toMatchObject({ reporte: 'riesgos', columnas: [], filas: [], total: 0, pendientes: [PENDIENTE_RIESGO], exportable: false });
+      expect(r.body).toMatchObject({ reporte: 'riesgos', pendientes: [], exportable: true });
+      expect(r.body.columnas.map((x: { clave: string }) => x.clave)).toEqual(['apellidos', 'nombres', 'curso', 'nivel', 'asignaturasEnRiesgo', 'explicacion', 'vigenteDesde']);
     }
+    expect((await http().get('/reportes/riesgos?estado=critico').set(como('admin'))).status).toBe(400);
+    expect((await http().get('/reportes/riesgos?estado=alto').set(como('admin'))).status).toBe(200);
   });
 
   it('valida la consulta: filtros desconocidos, no declarados por el reporte, fechas y paginación (400)', async () => {
@@ -261,7 +264,7 @@ describe('controladores de reportes (HTTP real, sin base de datos)', () => {
   });
 
   it('los filtros de cada reporte nuevo se validan contra su definición (400)', async () => {
-    for (const ruta of ['/reportes/cursos?cursoId=x', '/reportes/estudiantes?estado=vigente', '/reportes/actividades?estado=cerrada', '/reportes/calificaciones?estado=otra', '/reportes/tutores?estado=vigente', '/reportes/riesgos?programaId=prog-a', '/reportes/seguimiento?convocatoriaId=x']) {
+    for (const ruta of ['/reportes/cursos?cursoId=x', '/reportes/estudiantes?estado=vigente', '/reportes/actividades?estado=cerrada', '/reportes/calificaciones?estado=otra', '/reportes/tutores?estado=vigente', '/reportes/riesgos?asignaturaId=x', '/reportes/seguimiento?convocatoriaId=x']) {
       expect([ruta, (await http().get(ruta).set(como('admin'))).status]).toEqual([ruta, 400]);
     }
   });
@@ -288,13 +291,11 @@ describe('controladores de reportes (HTTP real, sin base de datos)', () => {
       expect(auditoria.registrar).not.toHaveBeenCalled();
     });
 
-    it('valida: formato obligatorio y válido, sin paginación, filtros como la consulta, tipo inexistente 404, riesgos no exportable 404', async () => {
+    it('valida: formato obligatorio y válido, sin paginación, filtros como la consulta, tipo inexistente 404, riesgos sí exportable', async () => {
       for (const ruta of ['/reportes/matriculas/exportar', '/reportes/matriculas/exportar?formato=csv', '/reportes/matriculas/exportar?formato=xlsx&pagina=1', '/reportes/matriculas/exportar?formato=xlsx&tamano=10', '/reportes/matriculas/exportar?formato=xlsx&estado=borrador', '/reportes/matriculas/exportar?formato=xlsx&inventado=1']) {
         expect([ruta, (await http().get(ruta).set(como('admin2'))).status]).toEqual([ruta, 400]);
       }
       expect((await http().get('/reportes/inventado/exportar?formato=xlsx').set(como('admin2'))).status).toBe(404);
-      expect((await http().get('/reportes/riesgos/exportar?formato=pdf').set(como('admin2'))).status).toBe(404);
-      expect((await http().get('/tutor/reportes/riesgos/exportar?formato=pdf').set(como('tutor'))).status).toBe(404);
       expect((await http().get('/reportes/calificaciones/exportar?formato=pdf').set(como('coord'))).status).toBe(403);
       expect((await http().get('/tutor/reportes/programas/exportar?formato=pdf').set(como('tutor'))).status).toBe(403);
       expect(auditoria.registrar).not.toHaveBeenCalled();

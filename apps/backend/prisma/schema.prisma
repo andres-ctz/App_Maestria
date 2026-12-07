@@ -860,7 +860,10 @@ model Matricula {
   resultadosCierre         ResultadoCierre[]
   registrosSeguimiento     RegistroSeguimiento[]
   compromisos              Compromiso[]
-  evaluacionesRiesgo       EvaluacionRiesgo[]
+  /// Historial de riesgo (solo inserción, §13.4) y la evaluación vigente (D-399).
+  evaluacionesRiesgo       EvaluacionRiesgo[]       @relation("historialRiesgo")
+  riesgoActualId           String?                  @unique @map("riesgo_actual_id")
+  riesgoActual             EvaluacionRiesgo?        @relation("riesgoActual", fields: [riesgoActualId], references: [id], onDelete: SetNull)
 
   /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
   @@unique([postulacionId, convocatoriaId, estudianteId])
@@ -2426,18 +2429,19 @@ enum NivelRiesgo {
   @@map("nivel_riesgo")
 }
 
-/// Evaluación de riesgo académico (§13.3, §13.4): solo inserción (historial). Estructura PREPARADA e inactiva: los umbrales y criterios son una
-/// decisión pendiente del Documento Maestro (§23); en producción no hay criterios configurados y no se escribe ninguna fila.
+/// Evaluación de riesgo académico (§13.3, §13.4): solo inserción (historial). Criterios «v1-puntos-alcanzables» (D-389…D-399): se inserta una
+/// fila solo si cambia el nivel, los indicadores o la versión; `nivel` nulo es «Sin calcular». `Matricula.riesgoActualId` apunta a la vigente.
 model EvaluacionRiesgo {
-  id               String      @id @default(cuid())
-  matriculaId      String      @map("matricula_id")
-  nivel            NivelRiesgo
+  id               String       @id @default(cuid())
+  matriculaId      String       @map("matricula_id")
+  nivel            NivelRiesgo?
   indicadores      Json
   explicacion      String
-  versionCriterios String      @map("version_criterios")
-  calculadoEn      DateTime    @default(now()) @map("calculado_en") @db.Timestamptz(3)
+  versionCriterios String       @map("version_criterios")
+  calculadoEn      DateTime     @default(now()) @map("calculado_en") @db.Timestamptz(3)
 
-  matricula Matricula @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  matricula Matricula  @relation("historialRiesgo", fields: [matriculaId], references: [id], onDelete: Restrict)
+  vigenteDe Matricula? @relation("riesgoActual")
 
   @@index([matriculaId, calculadoEn])
   @@map("evaluaciones_riesgo")
@@ -2491,6 +2495,8 @@ enum TipoNotificacion {
   curso_reanudado
   curso_cancelado
   correccion_reenviada
+  riesgo_alto_estudiante
+  riesgo_alto_seguimiento
 
   @@map("tipo_notificacion")
 }

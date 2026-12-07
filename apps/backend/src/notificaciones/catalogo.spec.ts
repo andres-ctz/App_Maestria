@@ -33,6 +33,15 @@ describe('Catálogo de notificaciones (§14.2)', () => {
     expect(() => enlaceSeguro(enlace)).toThrow();
   });
 
+  it('los avisos de riesgo alto (D-417) están activos, sin datos sensibles y con enlaces internos', () => {
+    for (const t of ['riesgo_alto_estudiante', 'riesgo_alto_seguimiento'] as const) {
+      expect(CATALOGO[t].categoria).toBe('seguimiento_academico');
+      expect(CATALOGO[t].cuerpo).not.toMatch(/\d|@/);
+    }
+    expect(esEnlaceInterno(ENLACES.seguimientoGestion())).toBe(true);
+    expect(esEnlaceInterno(ENLACES.seguimientoDelEstudiante('m1'))).toBe(true);
+  });
+
   it('acepta rutas internas y el enlace nulo', () => {
     expect(enlaceSeguro('/notificaciones')).toBe('/notificaciones');
     expect(enlaceSeguro(null)).toBeNull();

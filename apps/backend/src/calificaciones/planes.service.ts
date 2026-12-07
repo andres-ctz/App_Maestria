@@ -6,6 +6,7 @@ import { leerEstadoBloqueando } from '../cursos/estructura.js';
 import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { recalcularRiesgo } from '../riesgo/recalcular.js';
 import type { CrearPonderacionDto, EditarPonderacionDto } from './dto.js';
 import { asignaturaCongelada } from './congelada.js';
 import type { Actor } from './plantillas.service.js';
@@ -141,6 +142,8 @@ export class PlanesCalificacionService {
         { actorId: actor.id, accion: 'ponderacion.creada', recurso: 'ponderacion', recursoId: creada.id, valorNuevo: despues, direccionIp: actor.direccionIp },
         tx,
       );
+      // D-398: crear o reasignar una ponderación cambia el plan (y con él el riesgo); el recálculo va en esta misma transacción.
+      await recalcularRiesgo(tx, { asignaturaId });
       return { ponderacionId: creada.id, ...(await vistaPlan(tx, quien, asignaturaId)) };
     }, OPCIONES_TX);
   }
@@ -173,6 +176,7 @@ export class PlanesCalificacionService {
         { actorId: actor.id, accion: 'ponderacion.modificada', recurso: 'ponderacion', recursoId: ponderacionId, valorAnterior: antes, valorNuevo: despues, motivo, direccionIp: actor.direccionIp },
         tx,
       );
+      await recalcularRiesgo(tx, { asignaturaId });
       return { ponderacionId, ...(await vistaPlan(tx, quien, asignaturaId)) };
     }, OPCIONES_TX);
   }
@@ -196,6 +200,7 @@ export class PlanesCalificacionService {
         { actorId: actor.id, accion: 'ponderacion.retirada', recurso: 'ponderacion', recursoId: ponderacionId, valorAnterior: antes, valorNuevo: { ...antes, retirada: true }, motivo, direccionIp: actor.direccionIp },
         tx,
       );
+      await recalcularRiesgo(tx, { asignaturaId });
       return { ponderacionId, ...(await vistaPlan(tx, quien, asignaturaId)) };
     }, OPCIONES_TX);
   }

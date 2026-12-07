@@ -1,5 +1,6 @@
 import type { Prisma } from '../../generated/prisma/client.js';
-import { opcionesDeTutor } from '../../seguimiento/seguimiento.service.js';
+import { vistaRiesgo, type AudienciaRiesgo } from '../../seguimiento/riesgo-vista.js';
+import { dondeRiesgo, opcionesDeTutor } from '../../seguimiento/seguimiento.service.js';
 import { estaVencido } from '../../seguimiento/reglas.js';
 import { ETIQUETA_ASIGNACION } from '../etiquetas.js';
 import type { Consulta } from '../tipos.js';
@@ -65,8 +66,60 @@ export const seguimiento: Consulta = async (ctx) => {
 
 // =============================================================================== 14. Riesgos
 
-/** §23: los criterios de riesgo siguen pendientes; el reporte es un aviso, sin filas (el aviso lo da la definición). */
-export const riesgos: Consulta = async () => ({ total: 0, filas: [] });
+/** Etiqueta del nivel en el reporte. */
+const ETIQUETA_NIVEL: Record<string, string> = { alto: 'Alto', medio: 'Medio', bajo: 'Bajo', 'sin-calcular': 'Sin calcular' };
+
+/**
+ * Riesgo académico por estudiante (D-421, D-415): nivel, asignaturas en riesgo, explicación y desde cuándo vige. Sin notas ni puntos: así lo ve cada
+ * ámbito igual que en la lista de seguimiento. El tutor ve el nivel calculado SOLO con las asignaturas que alcanza (por eso su filtro por nivel se
+ * aplica después de derivarlo); la coordinación y la administración, el nivel del curso. Las matrículas retiradas no se calculan.
+ */
+export const riesgos: Consulta = async (ctx) => {
+  const { prisma, filtros } = ctx;
+  const tutor = ctx.quien.tipo === 'tutor';
+  const nivelFiltrado = filtros.estado;
+  const base = dondeMatriculasDeCursos(ctx);
+  const where: Prisma.MatriculaWhereInput = nivelFiltrado && !tutor ? { AND: [base, dondeRiesgo(nivelFiltrado as 'alto' | 'medio' | 'bajo' | 'sin-calcular')] } : base;
+  const consulta = {
+    where,
+    select: {
+      id: true,
+      estado: true,
+      estudiante: { select: { nombres: true, apellidos: true } },
+      riesgoActual: { select: { nivel: true, indicadores: true, versionCriterios: true, calculadoEn: true } },
+      convocatoria: { select: { curso: { select: { id: true, nombre: true } } } },
+    },
+    orderBy: [{ estudiante: { apellidos: 'asc' } }, { estudiante: { nombres: 'asc' } }, { id: 'asc' }],
+  } satisfies Prisma.MatriculaFindManyArgs;
+  // El filtro del tutor es sobre su nivel derivado: se leen todas las suyas y se pagina en memoria.
+  const enMemoria = tutor && !!nivelFiltrado;
+  const [total, matriculas] = await Promise.all([enMemoria ? Promise.resolve(0) : prisma.matricula.count({ where }), prisma.matricula.findMany({ ...consulta, ...(!enMemoria && { skip: ctx.skip, take: ctx.take }) })]);
+  if (!matriculas.length) return { total: enMemoria ? 0 : total, filas: [] };
+
+  const cursoIds = [...new Set(matriculas.flatMap((m) => (m.convocatoria.curso ? [m.convocatoria.curso.id] : [])))];
+  const nombres = new Map((await prisma.asignatura.findMany({ where: { cursoId: { in: cursoIds } }, select: { id: true, nombre: true } })).map((a) => [a.id, a.nombre]));
+  const opciones = ctx.cursosTutor ? opcionesDeTutor(ctx.cursosTutor) : {};
+  const audiencia: AudienciaRiesgo = tutor ? 'tutor' : ctx.quien.tipo === 'coordinador' ? 'coordinador' : 'administrador';
+  const filas = matriculas.map((m) => {
+    const riesgo = vistaRiesgo(m.riesgoActual, { audiencia, nombres, permitidas: m.convocatoria.curso ? (opciones.asignaturasPermitidas?.(m.convocatoria.curso.id) ?? null) : null, retirada: m.estado === 'retirada' });
+    const enRiesgo = riesgo.asignaturas.filter((a) => a.nivel === 'alto' || a.nivel === 'medio').map((a) => `${a.nombre} (${ETIQUETA_NIVEL[a.nivel]})`);
+    return {
+      nivel: riesgo.nivel ?? 'sin-calcular',
+      fila: {
+        apellidos: m.estudiante.apellidos,
+        nombres: m.estudiante.nombres,
+        curso: m.convocatoria.curso?.nombre ?? null,
+        nivel: `${ETIQUETA_NIVEL[riesgo.nivel ?? 'sin-calcular']}${riesgo.pocosDatos ? ' (pocos datos)' : ''}`,
+        asignaturasEnRiesgo: enRiesgo.length ? enRiesgo.join('; ') : null,
+        explicacion: riesgo.explicacion,
+        vigenteDesde: riesgo.vigenteDesde,
+      },
+    };
+  });
+  if (!enMemoria) return { total, filas: filas.map((f) => f.fila) };
+  const filtradas = filas.filter((f) => f.nivel === nivelFiltrado);
+  return { total: filtradas.length, filas: filtradas.slice(ctx.skip, ctx.skip + ctx.take).map((f) => f.fila) };
+};
 
 // =============================================================================== 15. Tutores y asignaciones
 

@@ -75,7 +75,6 @@ const CURSO = f('cursoId', 'Curso', 'curso');
 const ASIGNATURA = f('asignaturaId', 'Asignatura', 'asignatura');
 const PERSONA = [c('apellidos', 'Apellidos'), c('nombres', 'Nombres'), c('identificacion', 'Identificación')];
 
-export const PENDIENTE_RIESGO = 'Riesgo académico: pendiente de definición institucional (v0.3 §23).';
 export const PENDIENTE_COORDINACION_CALIFICACIONES = 'Papel de la coordinación en calificaciones: pendiente de definición institucional.';
 
 /** Columnas que el tutor no recibe aunque tenga el reporte: sin comparaciones con otros tutores (D-356). */
@@ -437,14 +436,32 @@ export const DEFINICIONES: Record<TipoReporte, Definicion> = {
   },
   riesgos: {
     titulo: 'Riesgos',
-    descripcion: 'Riesgo académico.',
+    descripcion: 'Nivel de riesgo académico por estudiante, con las asignaturas en riesgo y la explicación, según tu alcance.',
     grupo: 'seguimiento',
     ambitos: ['gestion', 'tutor'],
     rolesGestion: ['administrador', 'coordinador'],
-    columnas: [],
-    filtros: [],
-    pendientes: [PENDIENTE_RIESGO],
-    exportable: false,
+    columnas: [
+      c('apellidos', 'Apellidos'),
+      c('nombres', 'Nombres'),
+      c('curso', 'Curso'),
+      c('nivel', 'Nivel de riesgo', 'estado'),
+      c('asignaturasEnRiesgo', 'Asignaturas en riesgo'),
+      c('explicacion', 'Explicación'),
+      c('vigenteDesde', 'Vigente desde', 'fechaHora'),
+    ],
+    filtros: [
+      PROGRAMA,
+      CURSO,
+      f('estado', 'Nivel de riesgo', 'estado', [
+        { valor: 'alto', etiqueta: 'Alto' },
+        { valor: 'medio', etiqueta: 'Medio' },
+        { valor: 'bajo', etiqueta: 'Bajo' },
+        { valor: 'sin-calcular', etiqueta: 'Sin calcular' },
+      ]),
+      f('incluirRetiradas', 'Incluir retiradas', 'booleano'),
+    ],
+    pendientes: [],
+    exportable: true,
     incluyeIdentificacion: false,
   },
   tutores: {

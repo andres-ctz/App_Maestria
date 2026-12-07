@@ -7,6 +7,7 @@ import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.j
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
 import { asignaturaCongelada } from '../calificaciones/congelada.js';
+import { bloquearMatriculasDeRiesgo, recalcularRiesgo } from '../riesgo/recalcular.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { Prisma, type EstadoConvocatoria, type TipoCambioCalificacion } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
@@ -227,7 +228,7 @@ const archivoVista = (x: FilaCalificacion['archivos'][number]): AdjuntoVista => 
 /** Contexto de escritura sobre una entrega, con los bloqueos tomados. */
 interface ContextoEntrega {
   estado: EstadoConvocatoria;
-  actividad: { id: string; modalidad: ModalidadActividad; estado: 'borrador' | 'publicada'; calificacionesPublicadasEn: Date | null };
+  actividad: { id: string; asignaturaId: string; modalidad: ModalidadActividad; estado: 'borrador' | 'publicada'; calificacionesPublicadasEn: Date | null };
   entrega: {
     id: string;
     modalidad: ModalidadActividad;
@@ -292,6 +293,7 @@ export class CalificacionesService {
         await tx.integranteCalificacion.createMany({ data: integrantesDelIntento.map((matriculaId) => ({ calificacionId: nueva.id, matriculaId })) });
         const despues: Foto = { intentoId: intento.id, intentoNumero: intento.numero, sinEntrega: false, notaOriginal: dto.nota, penalizacion: 0, motivoPenalizacion: null, nota: dto.nota, retroalimentacion: retro, ajustes: [], archivos: [] };
         await this.guardarVersion(tx, actor, nueva.id, 1, 'calificada', null, despues, motivo);
+        await this.riesgoTrasCambio(tx, actividad, integrantesDelIntento);
         return;
       }
 
@@ -333,6 +335,7 @@ export class CalificacionesService {
         entrega.intentos,
       );
       await this.guardarVersion(tx, actor, c.id, c.version + 1, tipo, antes, despues, motivo);
+      await this.riesgoTrasCambio(tx, actividad, [...new Set([...integrantesDelIntento, ...c.integrantes.map((x) => x.matriculaId)])]);
     }, OPCIONES_TX);
     return this.detalleDeEntregaEscrita(entregaId);
   }
@@ -341,7 +344,7 @@ export class CalificacionesService {
   async penalizar(actor: Actor, entregaId: string, dto: PenalizacionDto): Promise<CalificacionDetalleVista> {
     if (!notaValida(dto.puntos)) throw solicitudIncorrecta('penalizacion-invalida', 'La penalización va de 0 a 100 puntos, con hasta 2 decimales.');
     await this.prisma.$transaction(async (tx) => {
-      const { entrega } = await this.contextoDeEntrega(tx, actor.id, entregaId);
+      const { actividad, entrega } = await this.contextoDeEntrega(tx, actor.id, entregaId);
       const c = entrega.calificacion;
       if (!c || c.sinEntrega) throw conflicto('sin-calificacion', 'Primero califica la entrega.');
       if (Number(c.penalizacion) === dto.puntos) return;
@@ -354,6 +357,7 @@ export class CalificacionesService {
       });
       const despues = this.foto({ ...c, penalizacion: new Prisma.Decimal(dto.puntos), motivoPenalizacion: dto.puntos > 0 ? motivo : null, nota: new Prisma.Decimal(nota) }, entrega.intentos);
       await this.guardarVersion(tx, actor, c.id, c.version + 1, 'penalizacion', antes, despues, motivo);
+      await this.riesgoTrasCambio(tx, actividad, c.integrantes.map((x) => x.matriculaId));
     }, OPCIONES_TX);
     return this.detalleDeEntregaEscrita(entregaId);
   }
@@ -363,7 +367,7 @@ export class CalificacionesService {
     const nota = dto.nota ?? null;
     if (nota !== null && !notaValida(nota)) throw solicitudIncorrecta('nota-invalida', 'La nota va de 0 a 100, con hasta 2 decimales.');
     await this.prisma.$transaction(async (tx) => {
-      const { entrega } = await this.contextoDeEntrega(tx, actor.id, entregaId);
+      const { actividad, entrega } = await this.contextoDeEntrega(tx, actor.id, entregaId);
       if (entrega.modalidad !== 'grupal') throw conflicto('ajuste-solo-grupal', 'Los ajustes individuales son para actividades grupales.');
       const c = entrega.calificacion;
       if (!c) throw conflicto('sin-calificacion', 'Primero califica la entrega.');
@@ -377,6 +381,7 @@ export class CalificacionesService {
       await tx.calificacion.update({ where: { id: c.id }, data: { version: { increment: 1 }, calificadoPorId: actor.id } });
       const integrantes = c.integrantes.map((x) => (x.id === integrante.id ? { ...x, notaAjustada: nota === null ? null : new Prisma.Decimal(nota), justificacion: nota === null ? null : justificacion } : x));
       await this.guardarVersion(tx, actor, c.id, c.version + 1, 'ajuste_individual', antes, this.foto({ ...c, integrantes }, entrega.intentos), justificacion, matriculaId);
+      await this.riesgoTrasCambio(tx, actividad, [matriculaId]);
     }, OPCIONES_TX);
     return this.detalleDeEntregaEscrita(entregaId);
   }
@@ -399,6 +404,7 @@ export class CalificacionesService {
       const plazoAbierto = (sujeto: { matriculaId?: string; grupoId?: string }) => plazoEfectivo(actividad, concesionesDelSujeto(concesiones, sujeto)).getTime() > ahora.getTime();
       let registradas = 0;
       let omitidas = 0;
+      const afectadas: string[] = [];
       const omitir = (codigo: string, mensaje: string) => {
         if (unico) throw conflicto(codigo, mensaje);
         omitidas += 1;
@@ -424,6 +430,7 @@ export class CalificacionesService {
           else if (estado.calificada) omitir('ya-calificada', 'Esta entrega ya tiene calificación.');
           else {
             await this.crearSinEntrega(tx, actor, fila.id, [m.id]);
+            afectadas.push(m.id);
             registradas += 1;
           }
         }
@@ -448,6 +455,7 @@ export class CalificacionesService {
           else if (!integrantes.length) omitir('grupo-vacio', 'El grupo no tiene integrantes.');
           else {
             await this.crearSinEntrega(tx, actor, fila.id, integrantes);
+            afectadas.push(...integrantes);
             registradas += 1;
           }
         }
@@ -456,6 +464,8 @@ export class CalificacionesService {
         { actorId: actor.id, accion: 'calificacion.sin_entrega', recurso: 'actividad', recursoId: actividadId, valorNuevo: { registradas, omitidas, todos: !!dto.todos, matriculaId: dto.matriculaId ?? null, grupoId: dto.grupoId ?? null }, direccionIp: actor.direccionIp },
         tx,
       );
+      // D-398: «Sin entrega» sobre una actividad ya publicada cambia las notas: el riesgo se recalcula una vez para todos los registrados.
+      await this.riesgoTrasCambio(tx, actividad, afectadas);
       return { registradas, omitidas };
     }, OPCIONES_TX);
   }
@@ -488,6 +498,8 @@ export class CalificacionesService {
       await this.auditoria.registrar({ actorId: actor.id, accion: 'calificacion.publicadas', recurso: 'actividad', recursoId: actividadId, valorNuevo: { calificaciones: total }, direccionIp: actor.direccionIp }, tx);
       // Módulo 14 (D-299): un aviso por estudiante con nota publicada, sin la nota (D-297). La publicación no se retira: una sola clave.
       await this.notificaciones.emitir({ tipo: 'calificacion_publicada', claveEvento: `calificaciones.actividad_publicadas:${actividadId}`, recurso: 'actividad', recursoId: actividadId, datos: { actividadId } }, tx);
+      // D-391, D-398: publicar cambia el riesgo de todo el curso; se recalcula en esta transacción, con la actividad ya FOR UPDATE.
+      await recalcularRiesgo(tx, { asignaturaId: actividad.asignaturaId });
     }, OPCIONES_TX);
   }
 
@@ -793,7 +805,7 @@ export class CalificacionesService {
     await asignaturaCongelada(tx, previo.asignaturaId);
     const a = await tx.actividad.findUniqueOrThrow({
       where: { id: actividadId },
-      select: { id: true, estado: true, modalidad: true, conjuntoId: true, fechaPublicacion: true, fechaVencimiento: true, vencimientoVigente: true, calificacionesPublicadasEn: true },
+      select: { id: true, asignaturaId: true, estado: true, modalidad: true, conjuntoId: true, fechaPublicacion: true, fechaVencimiento: true, vencimientoVigente: true, calificacionesPublicadasEn: true },
     });
     return { actividad: { ...a, convocatoriaId, estadoConvocatoria: estado } };
   }
@@ -810,6 +822,8 @@ export class CalificacionesService {
       throw error;
     }
     if (actividad.estado !== 'publicada') throw conflicto('actividad-no-publicada', 'La actividad no está publicada.');
+    // Con las notas publicadas, esta escritura recalcula el riesgo: sus matrículas se bloquean ANTES que la entrega (orden del envío: matrícula → entrega).
+    if (actividad.calificacionesPublicadasEn) await bloquearMatriculasDeRiesgo(tx, await this.matriculasDeLaEntrega(tx, entregaId));
     await tx.$queryRaw`SELECT id FROM entregas WHERE id = ${entregaId} FOR UPDATE`;
     const entrega = await tx.entrega.findUniqueOrThrow({
       where: { id: entregaId },
@@ -837,6 +851,19 @@ export class CalificacionesService {
       },
     });
     return { estado: actividad.estadoConvocatoria, actividad, entrega };
+  }
+
+  /** Matrículas a las que alcanza una nota de la entrega: la propia (individual) o los integrantes actuales del grupo (grupal). */
+  private async matriculasDeLaEntrega(tx: Tx, entregaId: string): Promise<string[]> {
+    const e = await tx.entrega.findUnique({ where: { id: entregaId }, select: { matriculaId: true, grupoId: true } });
+    if (e?.matriculaId) return [e.matriculaId];
+    if (!e?.grupoId) return [];
+    return (await tx.pertenenciaGrupo.findMany({ where: { grupoId: e.grupoId, fechaFin: null }, select: { matriculaId: true } })).map((p) => p.matriculaId);
+  }
+
+  /** D-398: con las notas de la actividad publicadas, el riesgo de las matrículas afectadas se recalcula en la misma transacción. */
+  private async riesgoTrasCambio(tx: Tx, actividad: { asignaturaId: string; calificacionesPublicadasEn: Date | null }, matriculaIds: string[]): Promise<void> {
+    if (actividad.calificacionesPublicadasEn) await recalcularRiesgo(tx, { asignaturaId: actividad.asignaturaId, matriculaIds });
   }
 
   private async estadoDeEntrega(tx: Tx, entregaId: string): Promise<{ intentos: number; calificada: boolean }> {

@@ -21,11 +21,13 @@ describe('definiciones de los reportes (§17.1)', () => {
       expect(new Set(filtros).size).toBe(filtros.length);
       // Si hay `desde`, hay `hasta`, y viceversa.
       expect(filtros.includes('desde')).toBe(filtros.includes('hasta'));
-      // Un reporte exportable tiene columnas; el de riesgos es solo un aviso con su pendiente.
+      // Un reporte exportable tiene columnas.
       if (d.exportable) expect(d.columnas.length).toBeGreaterThan(0);
     }
-    expect(DEFINICIONES.riesgos.exportable).toBe(false);
-    expect(DEFINICIONES.riesgos.pendientes.join(' ')).toContain('pendiente de definición institucional');
+    // D-421: el reporte de riesgos ya es exportable y no trae puntos ni notas.
+    expect(DEFINICIONES.riesgos.exportable).toBe(true);
+    expect(DEFINICIONES.riesgos.pendientes).toEqual([]);
+    expect(DEFINICIONES.riesgos.columnas.map((c) => c.clave)).toEqual(['apellidos', 'nombres', 'curso', 'nivel', 'asignaturasEnRiesgo', 'explicacion', 'vigenteDesde']);
   });
 
   it('minimización (D-351): ninguna columna es dato sensible y la identificación nunca llega al tutor', () => {

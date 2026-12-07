@@ -8,6 +8,7 @@ import { Prisma, type EstadoConvocatoria } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta, textoOpcional } from '../institucional/comun.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { recalcularRiesgo } from '../riesgo/recalcular.js';
 import { CalculoCalificacionesService } from './calculo.service.js';
 import { vistaPlan, type Quien } from './planes.service.js';
 import type { Actor } from './plantillas.service.js';
@@ -214,6 +215,8 @@ export class CierresCalificacionService {
     );
     // Módulo 14 (§12.6, D-299): «Publicación de resultados» a los estudiantes del resultado, sin la nota final (D-297). Reabrir no avisa (§12.5).
     await this.notificaciones.emitir({ tipo: 'resultados_publicados', claveEvento: `cierre.publicado:${cierreId}`, recurso: 'cierre_calificacion', recursoId: cierreId, datos: { cierreId } }, tx);
+    // D-397, D-398: el nivel de la asignatura sale ahora de su resultado publicado. Sin aviso de riesgo (D-417): ya llega «resultados publicados».
+    await recalcularRiesgo(tx, { asignaturaId, notificar: false });
     return vistaCierre(await tx.cierreCalificacion.findUniqueOrThrow({ where: { id: cierreId }, include: INCLUIR_CIERRE }));
   }
 

@@ -1,18 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { calificacionQueCuenta } from '../actividades/reglas.js';
 import { notaMinimaPara } from '../comun/calificacion.js';
 import { tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { noEncontrado } from '../institucional/comun.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { claveNota, notasPorElemento } from './notas.js';
 import { vistaPlan, type Quien } from './planes.service.js';
 import {
   aporteDe,
   esAprobada,
-  notaDeActividad,
   notaDeAsignatura,
-  notaDeEvaluacion,
   precondicionesDeCierre,
   sumarPuntos,
   type ElementoRef,
@@ -65,8 +63,6 @@ export class CalculoCalificacionesService {
             calificacionesPublicadas: p.elemento.calificacionesPublicadas,
           })),
       );
-      const actividadIds = elementos.filter((e) => e.tipo === 'actividad').map((e) => e.id);
-      const evaluacionIds = elementos.filter((e) => e.tipo === 'evaluacion').map((e) => e.id);
 
       const matriculas = await tx.matricula.findMany({
         where: { convocatoriaId: a.curso.convocatoriaId, estado: { in: [...ESTADOS_MATRICULA] } },
@@ -75,36 +71,11 @@ export class CalculoCalificacionesService {
       matriculas.sort((x, y) => `${x.estudiante.apellidos} ${x.estudiante.nombres}`.localeCompare(`${y.estudiante.apellidos} ${y.estudiante.nombres}`, 'es'));
       const matriculaIds = matriculas.map((m) => m.id);
 
-      const [integrantes, calificacionesEv] = await Promise.all([
-        actividadIds.length && matriculaIds.length
-          ? tx.integranteCalificacion.findMany({
-              where: { matriculaId: { in: matriculaIds }, calificacion: { entrega: { actividadId: { in: actividadIds } } } },
-              select: { matriculaId: true, notaAjustada: true, calificacion: { select: { id: true, nota: true, sinEntrega: true, intento: { select: { enviadoEn: true } }, entrega: { select: { actividadId: true } } } } },
-            })
-          : [],
-        evaluacionIds.length && matriculaIds.length
-          ? tx.calificacionEvaluacion.findMany({ where: { evaluacionId: { in: evaluacionIds }, matriculaId: { in: matriculaIds } }, select: { evaluacionId: true, matriculaId: true, noRendida: true, nota: true } })
-          : [],
-      ]);
-
-      const porActividad = new Map<string, typeof integrantes>();
-      for (const f of integrantes) {
-        const clave = `${f.matriculaId}|${f.calificacion.entrega.actividadId}`;
-        porActividad.set(clave, [...(porActividad.get(clave) ?? []), f]);
-      }
-      const porEvaluacion = new Map(calificacionesEv.map((c) => [`${c.matriculaId}|${c.evaluacionId}`, c]));
+      const notas = await notasPorElemento(tx, elementos, matriculaIds);
 
       const estudiantes = matriculas.map((m) => {
         const filas = elementos.map((e) => {
-          let nota: Prisma.Decimal | null = null;
-          if (e.tipo === 'actividad') {
-            const lista = porActividad.get(`${m.id}|${e.id}`) ?? [];
-            const elegida = calificacionQueCuenta(lista.map((f) => ({ calificacionId: f.calificacion.id, sinEntrega: f.calificacion.sinEntrega, enviadoEn: f.calificacion.intento?.enviadoEn ?? null, fila: f })));
-            if (elegida) nota = notaDeActividad(elegida.fila.calificacion.nota, elegida.fila.notaAjustada);
-          } else {
-            const c = porEvaluacion.get(`${m.id}|${e.id}`);
-            if (c) nota = notaDeEvaluacion(c);
-          }
+          const nota = notas.get(claveNota(m.id, e.tipo, e.id)) ?? null;
           // Sin publicar o sin calificar: pendiente (no 0).
           const estado: EstadoNota = !e.calificacionesPublicadas ? 'sin-publicar' : nota === null ? 'sin-calificar' : 'calificada';
           const contada = estado === 'calificada' ? nota : null;

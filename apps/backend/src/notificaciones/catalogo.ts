@@ -94,6 +94,7 @@ export const ENLACES = {
   porRevisar: () => '/tutor/por-revisar',
   misCursosTutor: () => '/tutor/cursos',
   seguimientoDelEstudiante: (matriculaId: string) => `/tutor/estudiantes/${encodeURIComponent(matriculaId)}`,
+  seguimientoGestion: () => '/estudiantes',
 } as const;
 
 /** Devuelve el enlace si es una ruta interna válida; si no, lanza (nunca se guarda un enlace externo). */
@@ -330,6 +331,32 @@ async function estudianteDelRegistro(cliente: ClienteLectura, datos: DatosEvento
   return estudianteDeLaMatriculaVisible(cliente, { matriculaId: r.matriculaId });
 }
 
+/**
+ * Riesgo alto (D-393, D-417), según la audiencia del evento. Estudiante: la persona de la matrícula (vigente o finalizada). Tutores: asignación activa
+ * que alcanza la asignatura que subió a Alto (curso completo o la propia); coordinación: asignación activa en el programa. Una matrícula retirada o de una
+ * convocatoria cancelada no se avisa; el alcance es el vigente al procesar (D-305).
+ */
+async function destinatariosDelRiesgoAlto(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
+  const matriculaId = texto(datos.matriculaId);
+  const asignaturaId = texto(datos.asignaturaId);
+  if (!matriculaId || !asignaturaId) return [];
+  const m = await cliente.matricula.findFirst({
+    where: { id: matriculaId, estado: { in: ['vigente', 'finalizada'] }, convocatoria: { estado: { not: 'cancelada' } } },
+    select: { estudianteId: true, convocatoria: { select: { programaId: true, curso: { select: { id: true, asignaturas: { where: { id: asignaturaId }, select: { id: true } } } } } } },
+  });
+  const curso = m?.convocatoria.curso;
+  if (!m || !curso?.asignaturas.length) return [];
+  if (datos.audiencia === 'tutores') {
+    const filas = await cliente.asignacionTutor.findMany({ where: { cursoId: curso.id, estado: 'activa', OR: [{ asignaturaId: null }, { asignaturaId }] }, select: { tutorId: true } });
+    return [...new Set(filas.map((f) => f.tutorId))];
+  }
+  if (datos.audiencia === 'coordinacion') {
+    const filas = await cliente.asignacionCoordinador.findMany({ where: { programaId: m.convocatoria.programaId, estado: 'activa' }, select: { coordinadorId: true } });
+    return [...new Set(filas.map((f) => f.coordinadorId))];
+  }
+  return [m.estudianteId];
+}
+
 /** El tutor de una asignación nueva, mientras siga activa (D-096). */
 async function tutorDeLaAsignacion(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
   const asignacionId = texto(datos.asignacionId);
@@ -419,4 +446,18 @@ export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
   curso_suspendido: { ...declarado('eventos_relevantes_curso', 'Curso suspendido', 'Tu curso fue suspendido.'), enlace: enlaceDelCurso, destinatarios: participantesDelCurso(false) },
   curso_reanudado: { ...declarado('eventos_relevantes_curso', 'Curso reanudado', 'Tu curso fue reanudado.'), enlace: enlaceDelCurso, destinatarios: participantesDelCurso(false) },
   curso_cancelado: { ...declarado('eventos_relevantes_curso', 'Curso cancelado', 'Tu curso fue cancelado.'), enlace: enlaceDelCurso, destinatarios: participantesDelCurso(true) },
+  riesgo_alto_estudiante: {
+    ...declarado(
+      'seguimiento_academico',
+      'Riesgo académico en una asignatura',
+      'En una de tus asignaturas ya no es posible alcanzar la nota mínima con lo que queda por evaluar. Conversa con tu tutor o tutora sobre tus opciones.',
+    ),
+    enlace: () => ENLACES.miCurso(),
+    destinatarios: destinatariosDelRiesgoAlto,
+  },
+  riesgo_alto_seguimiento: {
+    ...declarado('seguimiento_academico', 'Estudiante en riesgo alto', 'Un estudiante de tu seguimiento pasó a riesgo académico alto en una asignatura. Abre el aviso para ver su seguimiento.'),
+    enlace: (datos) => (datos.audiencia === 'tutores' && texto(datos.matriculaId) ? ENLACES.seguimientoDelEstudiante(texto(datos.matriculaId)!) : ENLACES.seguimientoGestion()),
+    destinatarios: destinatariosDelRiesgoAlto,
+  },
 };
