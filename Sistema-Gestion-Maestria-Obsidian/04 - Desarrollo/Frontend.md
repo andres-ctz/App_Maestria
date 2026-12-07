@@ -434,6 +434,14 @@ Decisiones D-360…D-377 (confirmadas por el usuario el 07/12/2026). D-374 = sol
 ## Siguiente paso
 Arreglos de la revisión completa del módulo 18. Con él quedan construidos los 18 módulos de §1.4; queda pendiente lo que depende de decisiones institucionales (ver «Decisiones pendientes») y lo que decide el usuario (colores D-368, push y merge a main).
 
+## Producto reutilizable (marca blanca) — 07/12/2026
+Decisiones D-378…D-385 (provisionales). Ver [[Adaptación a otra institución]].
+- **Región:** `lib/config/region.ts` (`NEXT_PUBLIC_ZONA_HORARIA`, `NEXT_PUBLIC_LOCALE`, `NEXT_PUBLIC_ETIQUETA_ZONA_HORARIA`); una prueba impide volver a escribir `America/Guayaquil` o `es-EC` fuera de ese archivo.
+- **Backend:** zona única y validada (`TIME_ZONE`, `ETIQUETA_ZONA_HORARIA`), correos con la marca de la configuración institucional y `pnpm crear-administrador` para instalaciones nuevas.
+- **Sesión con backend:** conserva el id del backend; `lib/mock-data` solo se usa en modo demostración.
+- **Verificado en el navegador** (07/12/2026, backend real): inicio de sesión de la tutora, cursos y actividades cargados, «(hora de Ecuador)» en el formulario de actividad, título «· Precursus»; correo de recuperación en Mailpit con el pie de la unidad configurada. Suite backend 1266/1266 con BD; frontend 734/734, typecheck y build.
+- **Sin verificar en el navegador:** cambiar de verdad la zona o la región (cubierto por pruebas con America/Bogota y Europe/Madrid) y la exportación PDF/XLSX con la etiqueta nueva (cubierta por `exportar.spec.ts`).
+
 ## Pantallas por módulo
 Desde el 07/12/2026 todas las pantallas de los 18 módulos están desarrolladas y conectadas a la API. La pantalla provisional solo aparece en el modo demostración (sin backend) y en lo que depende de decisiones institucionales (riesgo académico, promedio final y reporte final en PDF).
 
