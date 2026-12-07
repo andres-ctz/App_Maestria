@@ -13,7 +13,7 @@ vi.mock("@/lib/calificaciones/api", async (original) => ({
 
 import * as api from "@/lib/calificaciones/api"
 import { publicarCierreAction, publicarCursoAction } from "@/lib/calificaciones/actions"
-import { aLotePublicaciones, aMisCalificaciones, avisoSoloLecturaCierre, aCierreVigente, mensajeErrorCierre, puedePublicar, YA_HECHO_PUBLICACION, textoNota, TEXTO_PROMEDIO_PENDIENTE } from "@/lib/calificaciones/tipos"
+import { aLotePublicaciones, aMisCalificaciones, avisoSoloLecturaCierre, aCierreVigente, mensajeErrorCierre, puedePublicar, YA_HECHO_PUBLICACION, textoNota, textoPromedioPendiente, textoResultadoCurso, urlReporteFinal } from "@/lib/calificaciones/tipos"
 import { buscarRuta } from "@/lib/modules"
 import { puedeAcceder } from "@/lib/access"
 
@@ -30,9 +30,9 @@ describe("adaptador de la vista del estudiante", () => {
   it("datos nulos o vacíos no rompen", () => {
     expect(aMisCalificaciones(null)).toEqual({ cursos: [] })
     const c = aMisCalificaciones({ cursos: [{}] }).cursos[0]
-    expect(c).toMatchObject({ soloLectura: false, promedioPendiente: true, asignaturas: [], pendientes: [] })
+    expect(c).toMatchObject({ soloLectura: false, promedioCurso: null, aprobadoCurso: null, reporteFinalDisponible: false, asignaturas: [], pendientes: [] })
   })
-  it("aprobado, no aprobado, pendientes y promedio pendiente (sin calcular)", () => {
+  it("aprobado, no aprobado, pendientes y promedio pendiente cuando falta una asignatura (D-418)", () => {
     const v = aMisCalificaciones({
       cursos: [
         {
@@ -42,8 +42,12 @@ describe("adaptador de la vista del estudiante", () => {
           estadoEtiqueta: "Finalizado",
           matriculaId: ID2,
           soloLectura: true,
-          promedioCurso: 99,
-          motivo: "pendiente-definicion-institucional",
+          promedioCurso: null,
+          aprobadoCurso: true,
+          motivo: "asignaturas-sin-publicar",
+          asignaturasPublicadas: 2,
+          asignaturasTotal: 3,
+          reporteFinalDisponible: true,
           asignaturas: [
             { asignaturaId: ID, asignatura: "Matemática", cierre: { numero: 2, publicadoEn: "2026-12-06T03:00:00.000Z" }, notaFinal: "84.40", aprobado: true, notaMinima: "70.00", detalle: [{ titulo: "Tarea 1", tipo: "actividad", categoria: "Tareas", puntos: "60.00", nota: "80.50", aporte: "48.3000" }, { titulo: "x" }] },
             { asignaturaId: ID2, asignatura: "Lectura", cierre: null, notaFinal: "55.5", aprobado: false, notaMinima: null, detalle: null },
@@ -54,15 +58,23 @@ describe("adaptador de la vista del estudiante", () => {
     })
     const c = v.cursos[0]
     expect(c.soloLectura).toBe(true)
-    expect(c.promedioPendiente).toBe(true)
-    expect(JSON.stringify(c)).not.toContain("99")
+    // Sin promedio no hay resultado ni reporte, aunque el servidor enviara otra cosa.
+    expect(c).toMatchObject({ promedioCurso: null, aprobadoCurso: null, reporteFinalDisponible: false, asignaturasPublicadas: 2, asignaturasTotal: 3 })
     expect(c.asignaturas[0]).toMatchObject({ numero: 2, aprobado: true, notaFinal: "84.40" })
     expect(textoNota(c.asignaturas[0].notaFinal)).toBe("84,40")
     expect(textoNota(c.asignaturas[0].detalle[0].aporte)).toBe("48,30")
     expect(c.asignaturas[0].detalle[1]).toMatchObject({ nota: null, puntos: null })
     expect(c.asignaturas[1]).toMatchObject({ aprobado: false, notaMinima: "70.00", publicadoEn: null, detalle: [] })
     expect(c.pendientes[0].estado).toBe("Pendiente de publicación")
-    expect(TEXTO_PROMEDIO_PENDIENTE).toMatch(/pendiente de definición institucional/)
+    expect(textoPromedioPendiente(2, 3)).toBe("Disponible cuando se publiquen todas las asignaturas (2 de 3)")
+  })
+  it("con todos los cierres publicados trae promedio, resultado en texto y reporte disponible", () => {
+    const c = aMisCalificaciones({ cursos: [{ id: ID, matriculaId: ID2, promedioCurso: "82.50", aprobadoCurso: false, motivo: null, asignaturasPublicadas: 2, asignaturasTotal: 2, reporteFinalDisponible: true }] }).cursos[0]
+    expect(c).toMatchObject({ promedioCurso: "82.50", aprobadoCurso: false, reporteFinalDisponible: true })
+    expect(textoNota(c.promedioCurso)).toBe("82,50")
+    expect(textoResultadoCurso(false)).toBe("No aprobado")
+    expect(textoResultadoCurso(true)).toBe("Aprobado")
+    expect(urlReporteFinal("a/b")).toBe("/descargas/mi-curso/a%2Fb/reporte-final")
   })
 })
 

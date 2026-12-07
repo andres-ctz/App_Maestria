@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Req, StreamableFile, UseGuards } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { SolicitudAutenticada } from '../auth/auth.types.js';
 import { RequiereRoles, RolesGuard } from '../auth/roles.guard.js';
 import { SesionGuard } from '../auth/sesion.guard.js';
@@ -76,5 +77,15 @@ export class MisCalificacionesController {
   @Get()
   async listar(@Req() s: SolicitudAutenticada) {
     return this.mis.listar(s.usuario.id);
+  }
+
+  /** Reporte final en PDF (D-388, D-420): generado al momento, sin guardarse; la descarga del dueño no se audita (D-313). */
+  @Get(':matriculaId/reporte-final')
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async reporteFinal(@Req() s: SolicitudAutenticada, @Param('matriculaId') matriculaId: string) {
+    const r = await this.mis.reporteFinal(s.usuario.id, matriculaId);
+    return new StreamableFile(r.contenido, { type: 'application/pdf', length: r.contenido.length, disposition: `attachment; filename="${r.nombreArchivo}"` });
   }
 }

@@ -44,7 +44,7 @@ describe('definiciones de los reportes (§17.1)', () => {
   it('la coordinación no tiene el reporte de calificaciones mientras el pendiente P4 siga abierto (D-354)', () => {
     expect(DEFINICIONES.calificaciones.rolesGestion).toEqual(['administrador']);
     expect(DEFINICIONES.calificaciones.motivoSinCoordinacion).toContain('pendiente de definición institucional');
-    expect(DEFINICIONES.calificaciones.pendientes.join(' ')).toContain('Promedio final del curso');
+    expect(DEFINICIONES.calificaciones.pendientes).toEqual([]);
   });
 
   it('la exportación se audita con la acción y el recurso catalogados (D-353)', () => {

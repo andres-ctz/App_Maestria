@@ -11,6 +11,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { TutoresService } from '../cursos/tutores.service.js';
+import { InstitucionService } from '../institucion/institucion.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -215,7 +216,7 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
     planes = new PlanesCalificacionService(prisma, auditoria);
     servicio = new CalculoCalificacionesService(prisma);
     cierres = new CierresCalificacionService(prisma, auditoria, servicio);
-    mis = new MisCalificacionesService(prisma);
+    mis = new MisCalificacionesService(prisma, new InstitucionService(prisma, auditoria, archivos));
     califActividades = new CalificacionesService(prisma, auditoria, archivos);
     evaluacionesSrv = new EvaluacionesService(prisma, auditoria);
     actividadesSrv = new ActividadesService(prisma, auditoria, archivos);
@@ -537,7 +538,7 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
       // solo cerrado: no aparece como resultado
       let vista = { cursos: await delCurso(a!.estudianteId, a!.matriculaId) };
       expect(vista.cursos).toHaveLength(1);
-      expect(vista.cursos[0]).toMatchObject({ matriculaId: a!.matriculaId, promedioCurso: null, motivo: 'pendiente-definicion-institucional', asignaturas: [], pendientes: [{ asignaturaId: e.asignaturaId, estado: 'Pendiente de publicación' }] });
+      expect(vista.cursos[0]).toMatchObject({ matriculaId: a!.matriculaId, promedioCurso: null, aprobadoCurso: null, motivo: 'asignaturas-sin-publicar', asignaturasPublicadas: 0, asignaturasTotal: 1, reporteFinalDisponible: false, asignaturas: [], pendientes: [{ asignaturaId: e.asignaturaId, estado: 'Pendiente de publicación' }] });
       await cierres.publicar(admin, v.id);
       vista = { cursos: await delCurso(a!.estudianteId, a!.matriculaId) };
       const mia = vista.cursos[0]!.asignaturas[0]!;
@@ -549,6 +550,27 @@ describeBd('Cierre, reapertura y versiones de calificaciones (base local)', () =
       expect(JSON.stringify(vista)).not.toContain('64.00');
       expect(JSON.stringify(vista)).not.toContain(b!.matriculaId);
       expect(cursoId).toBeTruthy();
+    });
+
+    it('promedio y resultado del curso (D-387, D-418) y reporte final en PDF (D-388, D-420)', async () => {
+      const { e } = await listaParaCerrar();
+      const [a, b] = e.estudiantes;
+      const v = await cierres.cerrar(admin, e.asignaturaId);
+      // Solo cerrado: sin promedio y el reporte responde 409.
+      await expect(mis.reporteFinal(a!.estudianteId, a!.matriculaId)).rejects.toMatchObject({ status: 409, response: { error: 'reporte-no-disponible' } });
+      await cierres.publicar(admin, v.id);
+      expect((await delCurso(a!.estudianteId, a!.matriculaId))[0]).toMatchObject({ promedioCurso: '84.40', aprobadoCurso: true, motivo: null, reporteFinalDisponible: true });
+      // Una asignatura no aprobada: el curso queda No aprobado (opción B).
+      expect((await delCurso(b!.estudianteId, b!.matriculaId))[0]).toMatchObject({ promedioCurso: '64.00', aprobadoCurso: false, reporteFinalDisponible: true });
+      const r = await mis.reporteFinal(a!.estudianteId, a!.matriculaId, new Date('2026-12-08T03:30:00Z'));
+      expect(r.contenido.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+      expect(r.nombreArchivo).toBe('reporte-final-20261207-2230.pdf');
+      // Lo ajeno es igual que lo inexistente.
+      await expect(mis.reporteFinal(a!.estudianteId, b!.matriculaId)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(mis.reporteFinal(a!.estudianteId, 'no-existe')).rejects.toBeInstanceOf(NotFoundException);
+      // Retirada: 404.
+      await prisma.matricula.update({ where: { id: b!.matriculaId }, data: { estado: 'retirada', motivoRetiro: 'Retiro de prueba', retiradaEn: new Date(), retiradaPorId: admin.id } });
+      await expect(mis.reporteFinal(b!.estudianteId, b!.matriculaId)).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('no muestra versiones reabiertas: tras reabrir, el estudiante vuelve a «Pendiente de publicación»', async () => {

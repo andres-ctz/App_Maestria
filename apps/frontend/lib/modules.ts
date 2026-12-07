@@ -84,7 +84,7 @@ export const RUTAS: DefinicionRuta[] = [
     pendientes: ["Retención de los registros (v0.3 §23)", "Papel del coordinador en calificaciones"] },
   { id: "reportes", ruta: "/reportes", titulo: "Reportes", descripcion: "Reportes de admisión, académicos y de seguimiento según tu alcance.", roles: TODOS, requiere: "matricula", estado: "implementada", modulo: "17. Reportes y exportaciones",
     incluira: ["Quince reportes agrupados por tema, con filtros, paginación y alcance según el rol (administración, coordinación y tutor)", "Exportación a Excel y PDF con los filtros aplicados, con registro en la auditoría (límites de 10 000 filas en Excel y 2 000 en PDF)", "El estudiante ve enlaces a su comprobante y a sus calificaciones publicadas"],
-    pendientes: ["Riesgo académico (v0.3 §23)", "Promedio final del curso y reporte final en PDF (§12.8, D-270)", "Papel de la coordinación en calificaciones"] },
+    pendientes: ["Riesgo académico (v0.3 §23)", "Papel de la coordinación en calificaciones"] },
 
   // ---------------------------------------------------------------- tutor
   { id: "tutor-cursos", ruta: "/tutor/cursos", titulo: "Mis cursos y asignaturas", descripcion: "Cursos y asignaturas que tienes asignados.", roles: ["tutor"], estado: "implementada", modulo: "8. Cursos, módulos y asignaturas",
@@ -105,8 +105,7 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "estudiante-evaluaciones", ruta: "/estudiante/evaluaciones", titulo: "Evaluaciones", descripcion: "Evaluaciones disponibles en tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "11. Evaluaciones en línea",
     incluira: ["Evaluaciones disponibles y su ventana de fechas", "Rendición en línea con temporizador y revisión según la configuración de cada evaluación"] },
   { id: "estudiante-calificaciones", ruta: "/estudiante/calificaciones", titulo: "Calificaciones", descripcion: "Calificaciones publicadas de tus asignaturas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "12. Calificaciones y ponderaciones",
-    incluira: [TEXTO_ESCALA, "Calificaciones publicadas por asignatura"],
-    pendientes: ["Reporte final en PDF (aplazado, D-270)"] },
+    incluira: [TEXTO_ESCALA, "Calificaciones publicadas por asignatura", "Promedio final y resultado del curso (Aprobado / No aprobado) cuando se publican todas las asignaturas", "Reporte final en PDF del curso"] },
 
   // ---------------------------------------------------------------- transversales
   { id: "notificaciones", ruta: "/notificaciones", titulo: "Notificaciones", descripcion: "Tus notificaciones, tus preferencias por canal y, para administración, la configuración y el historial de envíos.", roles: TODOS, estado: "implementada", modulo: "14. Notificaciones",

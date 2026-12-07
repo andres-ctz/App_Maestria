@@ -12,7 +12,7 @@ import { EstadisticasEvaluacionService } from '../evaluaciones/estadisticas.serv
 import { ProgramasService } from '../institucional/programas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IndicadoresService } from '../seguimiento/indicadores.service.js';
-import { PENDIENTE_COORDINACION_CALIFICACIONES, PENDIENTE_PROMEDIO_FINAL, PENDIENTE_RIESGO, TIPOS_REPORTE } from './definiciones.js';
+import { PENDIENTE_COORDINACION_CALIFICACIONES, PENDIENTE_RIESGO, TIPOS_REPORTE } from './definiciones.js';
 import { ReportesController, TutorReportesController } from './reportes.controller.js';
 import { ReportesService } from './reportes.service.js';
 
@@ -138,7 +138,8 @@ describe('controladores de reportes (HTTP real, sin base de datos)', () => {
     expect(post).toMatchObject({ disponible: true, incluyeIdentificacion: true, grupo: 'admision', pendientes: [] });
     expect(post.filtros.find((x: { clave: string }) => x.clave === 'estado').opciones.map((o: { valor: string }) => o.valor)).not.toContain('borrador');
     const cal = r.body.reportes.find((x: { tipo: string }) => x.tipo === 'calificaciones');
-    expect(cal).toMatchObject({ disponible: true, pendientes: [PENDIENTE_PROMEDIO_FINAL] });
+    expect(cal).toMatchObject({ disponible: true, pendientes: [] });
+    expect(cal.columnas.map((x: { clave: string }) => x.clave)).toContain('resultadoCurso');
     expect(r.body.reportes.find((x: { tipo: string }) => x.tipo === 'riesgos')).toMatchObject({ exportable: false, columnas: [], pendientes: [PENDIENTE_RIESGO] });
   });
 

@@ -1,22 +1,24 @@
-import { CheckCircle2, ChevronDown, Clock, GraduationCap, Info, XCircle } from "lucide-react"
+import { CheckCircle2, ChevronDown, Clock, FileDown, GraduationCap, Info, XCircle } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { ToneBadge } from "@/components/status/status-badge"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { ESCALA_CALIFICACION } from "@/lib/config/calificaciones"
 import {
-  TEXTO_PDF_PENDIENTE,
-  TEXTO_PROMEDIO_PENDIENTE,
   etiquetaTipoDetalle,
   fechaCierre,
   textoNota,
+  textoPromedioPendiente,
+  textoResultadoCurso,
+  urlReporteFinal,
   type AsignaturaPublicadaApi,
   type CursoCalificacionesApi,
   type MisCalificacionesApi,
 } from "@/lib/calificaciones/tipos"
 
-/** Calificaciones publicadas del estudiante, por curso (§12.6, §12.7). Solo lectura; el promedio del curso no se calcula (P2). */
+/** Calificaciones publicadas del estudiante, por curso (§12.6, §12.7). Solo lectura; el promedio final y el reporte en PDF solo con todos los cierres publicados (D-387, D-388, D-418). */
 export function MisCalificacionesVista({ cursos }: { cursos: MisCalificacionesApi["cursos"] }) {
   if (cursos.length === 0) {
     return (
@@ -36,7 +38,6 @@ export function MisCalificacionesVista({ cursos }: { cursos: MisCalificacionesAp
       {cursos.map((c) => (
         <CursoCalificaciones key={c.id} curso={c} />
       ))}
-      <p className="text-sm text-muted-foreground">{TEXTO_PDF_PENDIENTE}</p>
     </div>
   )
 }
@@ -82,10 +83,51 @@ function CursoCalificaciones({ curso: c }: { curso: CursoCalificacionesApi }) {
           </ul>
         </section>
       )}
-      <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-        {TEXTO_PROMEDIO_PENDIENTE}. Todavía no se calcula ni se muestra un promedio.
-      </p>
+      <PromedioFinal curso={c} />
     </section>
+  )
+}
+
+function PromedioFinal({ curso: c }: { curso: CursoCalificacionesApi }) {
+  if (c.promedioCurso === null || c.aprobadoCurso === null) {
+    return (
+      <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+        Promedio final del curso: {textoPromedioPendiente(c.asignaturasPublicadas, c.asignaturasTotal)}. El reporte final en PDF también estará disponible entonces.
+      </p>
+    )
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex flex-wrap items-center gap-2">
+          <h3>Promedio final del curso</h3>
+          {c.aprobadoCurso ? (
+            <ToneBadge tone="success">
+              <CheckCircle2 aria-hidden /> {textoResultadoCurso(true)}
+            </ToneBadge>
+          ) : (
+            <ToneBadge tone="danger">
+              <XCircle aria-hidden /> {textoResultadoCurso(false)}
+            </ToneBadge>
+          )}
+        </CardTitle>
+        <CardDescription>Promedio simple de las notas finales de las asignaturas. El curso se aprueba solo si todas las asignaturas alcanzan la nota mínima.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="text-3xl font-semibold tabular-nums">{textoNota(c.promedioCurso)}</span>
+          <span className="text-sm text-muted-foreground">de {ESCALA_CALIFICACION.maximo}</span>
+        </p>
+        {c.reporteFinalDisponible && (
+          <div>
+            <Button variant="outline" className="min-h-11" render={<a href={urlReporteFinal(c.matriculaId)} aria-label={`Descargar reporte final en PDF de ${c.nombre}`} />}>
+              <FileDown data-icon="inline-start" />
+              Descargar reporte final en PDF
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

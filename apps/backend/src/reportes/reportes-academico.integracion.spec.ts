@@ -9,7 +9,7 @@ import { EvaluacionesService } from '../evaluaciones/evaluaciones.service.js';
 import { ProgramasService } from '../institucional/programas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IndicadoresService } from '../seguimiento/indicadores.service.js';
-import { PENDIENTE_PROMEDIO_FINAL, PENDIENTE_RIESGO, TIPOS_REPORTE } from './definiciones.js';
+import { PENDIENTE_RIESGO, TIPOS_REPORTE } from './definiciones.js';
 import { FiltroReporteDto } from './dto.js';
 import { ReportesService } from './reportes.service.js';
 import type { FilaReporte, Quien } from './tipos.js';
@@ -430,9 +430,9 @@ describeBd('Reportes académicos y de seguimiento (PostgreSQL local)', () => {
   });
 
   describe('calificaciones', () => {
-    it('informa el cierre vigente (Cerrada o Publicada vN) o la nota provisional, con el promedio final pendiente (P2)', async () => {
+    it('informa el cierre vigente (Cerrada o Publicada vN) o la nota provisional, con el resultado del curso (D-387, D-419)', async () => {
       const r = await consultar('calificaciones', { cursoId: ids.cursoA, tamano: 100 });
-      expect(r.pendientes).toEqual([PENDIENTE_PROMEDIO_FINAL]);
+      expect(r.pendientes).toEqual([]);
       const de = (asignatura: string) => r.filas.filter((f) => f.asignatura === `${asignatura} ${sufijo}`);
       expect(de('Redacción')).toEqual([
         expect.objectContaining({ apellidos: nombre('E1'), nota: 85, aprobado: 'Sí', situacion: 'Cerrada v1' }),
@@ -445,8 +445,15 @@ describeBd('Reportes académicos y de seguimiento (PostgreSQL local)', () => {
       expect(de('Metodología').map((f) => [f.nota, f.aprobado, f.situacion])).toEqual([[null, null, 'Provisional (plan incompleto)'], [null, null, 'Provisional (plan incompleto)']]);
       // Nada de la matrícula retirada ni de B.
       expect(r.filas.some((f) => f.apellidos === nombre('E3') || f.apellidos === nombre('E4'))).toBe(false);
-      expect(r.filas.every((f) => f.promedioFinal === 'Pendiente de definición institucional')).toBe(true);
+      // Redacción está cerrada, no publicada, y el curso tiene más asignaturas: sin todos los cierres publicados no hay promedio.
+      expect(r.filas.every((f) => /^Pendiente \(\d+ de \d+\)$/.test(String(f.resultadoCurso)))).toBe(true);
       expect(r.total).toBe(6);
+    });
+
+    it('D-419: el tutor ve «No disponible» como resultado del curso', async () => {
+      const filas = await todas('calificaciones', { cursoId: ids.cursoA }, tutor.t1);
+      expect(filas.length).toBeGreaterThan(0);
+      expect(filas.every((f) => f.resultadoCurso === 'No disponible')).toBe(true);
     });
 
     it('la paginación recorre las asignaturas con un total coherente y los filtros por situación y asignatura', async () => {

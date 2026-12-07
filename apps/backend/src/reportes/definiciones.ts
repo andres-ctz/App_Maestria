@@ -76,7 +76,6 @@ const ASIGNATURA = f('asignaturaId', 'Asignatura', 'asignatura');
 const PERSONA = [c('apellidos', 'Apellidos'), c('nombres', 'Nombres'), c('identificacion', 'Identificación')];
 
 export const PENDIENTE_RIESGO = 'Riesgo académico: pendiente de definición institucional (v0.3 §23).';
-export const PENDIENTE_PROMEDIO_FINAL = 'Promedio final del curso: pendiente de definición institucional.';
 export const PENDIENTE_COORDINACION_CALIFICACIONES = 'Papel de la coordinación en calificaciones: pendiente de definición institucional.';
 
 /** Columnas que el tutor no recibe aunque tenga el reporte: sin comparaciones con otros tutores (D-356). */
@@ -395,7 +394,7 @@ export const DEFINICIONES: Record<TipoReporte, Definicion> = {
       c('nota', 'Nota', 'nota'),
       c('aprobado', 'Aprobado', 'estado'),
       c('situacion', 'Situación', 'estado'),
-      c('promedioFinal', 'Promedio final del curso'),
+      c('resultadoCurso', 'Resultado del curso'),
     ],
     filtros: [
       CURSO,
@@ -406,7 +405,7 @@ export const DEFINICIONES: Record<TipoReporte, Definicion> = {
         { valor: 'publicada', etiqueta: 'Publicada' },
       ]),
     ],
-    pendientes: [PENDIENTE_PROMEDIO_FINAL],
+    pendientes: [],
     exportable: true,
     incluyeIdentificacion: false,
   },

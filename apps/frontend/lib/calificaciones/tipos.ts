@@ -890,8 +890,15 @@ export interface CursoCalificacionesApi {
   estadoEtiqueta: string
   matriculaId: string
   soloLectura: boolean
-  /** El promedio del curso no se calcula: depende de una decisión institucional pendiente (P2). */
-  promedioPendiente: boolean
+  /** Promedio final con dos decimales (D-387); `null` hasta que se publiquen todas las asignaturas (D-418). */
+  promedioCurso: string | null
+  /** Resultado del curso: aprobado solo si todas las asignaturas aprueban; `null` sin promedio. */
+  aprobadoCurso: boolean | null
+  /** Asignaturas con calificaciones publicadas (n) y total del curso (m). */
+  asignaturasPublicadas: number
+  asignaturasTotal: number
+  /** Reporte final en PDF (D-388): disponible con todos los cierres publicados. */
+  reporteFinalDisponible: boolean
   asignaturas: AsignaturaPublicadaApi[]
   pendientes: AsignaturaPendienteApi[]
 }
@@ -899,14 +906,22 @@ export interface MisCalificacionesApi {
   cursos: CursoCalificacionesApi[]
 }
 const ESTADOS_CURSO: EstadoCursoApi[] = ["en_preparacion", "en_curso", "finalizado", "suspendido", "cancelado"]
-export const TEXTO_PROMEDIO_PENDIENTE = "Promedio del curso: pendiente de definición institucional"
-export const TEXTO_PDF_PENDIENTE = "El reporte en PDF estará disponible más adelante."
+/** D-418: sin todos los cierres publicados no hay promedio. */
+export const textoPromedioPendiente = (publicadas: number, total: number) => `Disponible cuando se publiquen todas las asignaturas (${publicadas} de ${total})`
+/** D-418: en pantalla y PDF se dice «Aprobado / No aprobado». */
+export const textoResultadoCurso = (aprobado: boolean) => (aprobado ? "Aprobado" : "No aprobado")
+/** Descarga del reporte final (D-420); la ruta del servidor reenvía la sesión al backend. */
+export const urlReporteFinal = (matriculaId: string) => `/descargas/mi-curso/${encodeURIComponent(matriculaId)}/reporte-final`
 
 export function aMisCalificaciones(x: unknown): MisCalificacionesApi {
   const d = registro(x)
   return {
     cursos: lista(d.cursos).map((c, i): CursoCalificacionesApi => {
       const o = registro(c)
+      const asignaturas = lista(o.asignaturas)
+      const pendientes = lista(o.pendientes)
+      const promedioCurso = decimalONulo(o.promedioCurso)
+      const publicadas = num(o.asignaturasPublicadas, asignaturas.length)
       return {
         id: texto(o.id, `curso-${i}`),
         nombre: texto(o.nombre, "Curso"),
@@ -914,9 +929,12 @@ export function aMisCalificaciones(x: unknown): MisCalificacionesApi {
         estadoEtiqueta: texto(o.estadoEtiqueta, texto(o.estado)),
         matriculaId: texto(o.matriculaId),
         soloLectura: o.soloLectura === true,
-        // Sin cálculo alguno: aunque el servidor enviara un número, no se muestra (P2).
-        promedioPendiente: true,
-        asignaturas: lista(o.asignaturas).map((a, j): AsignaturaPublicadaApi => {
+        promedioCurso,
+        aprobadoCurso: promedioCurso !== null && typeof o.aprobadoCurso === "boolean" ? o.aprobadoCurso : null,
+        asignaturasPublicadas: publicadas,
+        asignaturasTotal: num(o.asignaturasTotal, publicadas + pendientes.length),
+        reporteFinalDisponible: o.reporteFinalDisponible === true && promedioCurso !== null && typeof o.aprobadoCurso === "boolean",
+        asignaturas: asignaturas.map((a, j): AsignaturaPublicadaApi => {
           const k = registro(a)
           const cierre = registro(k.cierre)
           return {
@@ -933,7 +951,7 @@ export function aMisCalificaciones(x: unknown): MisCalificacionesApi {
             }),
           }
         }),
-        pendientes: lista(o.pendientes).map((p, j): AsignaturaPendienteApi => {
+        pendientes: pendientes.map((p, j): AsignaturaPendienteApi => {
           const k = registro(p)
           return { asignaturaId: texto(k.asignaturaId, `pendiente-${j}`), asignatura: texto(k.asignatura, "Asignatura"), estado: texto(k.estado, "Pendiente de publicación") }
         }),

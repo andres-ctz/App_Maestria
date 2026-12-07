@@ -13,6 +13,7 @@ import {
   notaDeAsignatura,
   notaDeEvaluacion,
   planCompleto,
+  promedioFinalCurso,
   precondicionesDeCierre,
   puntosValidos,
   redondearNota,
@@ -198,5 +199,34 @@ describe('precondiciones de cierre (§12.4)', () => {
     expect(r.puedeCerrar).toBe(false);
     expect(r.motivos.map((m) => m.codigo)).toEqual(['curso-no-admite', 'plan-incompleto', 'puntos-liberados', 'elementos-sin-publicar', 'por-revisar', 'plazos-pendientes']);
     expect(r.motivos.find((m) => m.codigo === 'por-revisar')!.cantidad).toBe(2);
+  });
+});
+
+describe('promedio final del curso (D-387, D-418)', () => {
+  const r = (nota: string, aprobado: boolean) => ({ notaFinal: nota, aprobado });
+
+  it('promedia las notas finales con dos decimales, mitad hacia arriba', () => {
+    // (70 + 70,01) / 2 = 70,005 → 70,01
+    const x = promedioFinalCurso([r('70.00', true), r('70.01', true)]);
+    expect(x.promedio!.toFixed(2)).toBe('70.01');
+    expect(promedioFinalCurso([r('80', true), r('90.5', true), r('85', true)]).promedio!.toFixed(2)).toBe('85.17');
+  });
+
+  it('aprobado cuando todas las asignaturas están aprobadas', () => {
+    expect(promedioFinalCurso([r('70', true), r('95', true)])).toMatchObject({ aprobado: true, motivo: null, publicadas: 2, total: 2 });
+  });
+
+  it('con una asignatura reprobada el curso no se aprueba aunque el promedio pase de 70 (opción B)', () => {
+    const x = promedioFinalCurso([r('100', true), r('65', false)]);
+    expect(x.promedio!.toFixed(2)).toBe('82.50');
+    expect(x.aprobado).toBe(false);
+  });
+
+  it('con una asignatura sin publicar no hay promedio y se informa n de m', () => {
+    expect(promedioFinalCurso([r('90', true), null, r('80', true)])).toEqual({ promedio: null, aprobado: null, motivo: 'asignaturas-sin-publicar', publicadas: 2, total: 3 });
+  });
+
+  it('sin asignaturas no hay promedio', () => {
+    expect(promedioFinalCurso([])).toEqual({ promedio: null, aprobado: null, motivo: 'sin-asignaturas', publicadas: 0, total: 0 });
   });
 });

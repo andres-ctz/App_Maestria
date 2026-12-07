@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InstitucionService } from '../institucion/institucion.service.js';
+import { fechaHoraVista, textoEnZona, zonaInstitucional } from '../comun/zona-horaria.js';
+import { generarReporteFinal } from './reporte-final.js';
+import { promedioFinalCurso } from './reglas.js';
 import { estadoDeCurso } from '../cursos/estado.js';
 import { matriculasVisibles } from '../cursos/tutores.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -18,11 +22,15 @@ interface DetalleResultado {
  */
 @Injectable()
 export class MisCalificacionesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly institucion: InstitucionService,
+  ) {}
 
-  async listar(usuarioId: string) {
+  /** `matriculaId` limita la lectura a una matrícula propia (la usa el reporte final: mismos números que la pantalla). */
+  async listar(usuarioId: string, matriculaId?: string) {
     const matriculas = await this.prisma.matricula.findMany({
-      where: { estudianteId: usuarioId, estado: { in: ['vigente', 'finalizada'] } },
+      where: { estudianteId: usuarioId, ...(matriculaId && { id: matriculaId }), estado: { in: ['vigente', 'finalizada'] } },
       orderBy: [{ matriculadaEn: 'desc' }, { id: 'asc' }],
       select: {
         id: true,
@@ -76,17 +84,76 @@ export class MisCalificacionesService {
           }),
         });
       }
+      // D-387, D-418: promedio y resultado del curso solo con todos los cierres publicados.
+      const resultado = promedioFinalCurso(
+        curso.asignaturas.map((a) => {
+          const r = porAsignatura.get(a.id)?.resultados[0];
+          return r ? { notaFinal: r.notaFinal, aprobado: r.aprobado } : null;
+        }),
+      );
       cursos.push({
         ...resumenDeCurso(curso.id, curso.nombre, m.convocatoria.estado),
         matriculaId: m.id,
         soloLectura: m.estado === 'finalizada',
-        // P2: no hay promedio final del curso mientras la institución no lo defina.
-        promedioCurso: null,
-        motivo: 'pendiente-definicion-institucional',
+        promedioCurso: resultado.promedio?.toFixed(2) ?? null,
+        aprobadoCurso: resultado.aprobado,
+        motivo: resultado.motivo,
+        asignaturasPublicadas: resultado.publicadas,
+        asignaturasTotal: resultado.total,
+        reporteFinalDisponible: resultado.promedio !== null,
         asignaturas,
         pendientes,
       });
     }
     return { cursos };
+  }
+
+  /**
+   * Reporte final en PDF (D-388, D-420): solo del propio estudiante, generado al momento y sin guardarse. Una matrícula ajena, retirada o
+   * inexistente es 404; sin todos los cierres publicados, 409 `reporte-no-disponible`.
+   */
+  async reporteFinal(usuarioId: string, matriculaId: string, ahora: Date = new Date()): Promise<{ contenido: Buffer; nombreArchivo: string }> {
+    const { cursos } = await this.listar(usuarioId, matriculaId);
+    const vista = cursos[0];
+    if (!vista) throw new NotFoundException({ error: 'no-encontrado', mensaje: 'La matrícula no existe.' });
+    if (!vista.reporteFinalDisponible || vista.promedioCurso === null || vista.aprobadoCurso === null) {
+      throw new ConflictException({ error: 'reporte-no-disponible', mensaje: 'El reporte final estará disponible cuando se publiquen las calificaciones de todas las asignaturas del curso.' });
+    }
+    const m = await this.prisma.matricula.findUniqueOrThrow({
+      where: { id: matriculaId },
+      select: {
+        estudiante: { select: { nombres: true, apellidos: true, numeroIdentificacion: true } },
+        convocatoria: { select: { nombre: true, fechaInicio: true, fechaFin: true, periodo: { select: { nombre: true } }, programa: { select: { nombre: true, facultad: { select: { nombre: true } } } } } },
+      },
+    });
+    const identidad = await this.institucion.identidadParaDocumentos();
+    const zona = zonaInstitucional();
+    const generadoEn = fechaHoraVista(ahora, zona);
+    const [dia, hora] = generadoEn.local.split('T') as [string, string];
+    const contenido = await generarReporteFinal(
+      {
+        facultad: m.convocatoria.programa.facultad.nombre,
+        programa: m.convocatoria.programa.nombre,
+        periodo: m.convocatoria.periodo.nombre,
+        curso: vista.nombre,
+        fechaInicio: m.convocatoria.fechaInicio,
+        fechaFin: m.convocatoria.fechaFin,
+        estudiante: { nombres: m.estudiante.nombres, apellidos: m.estudiante.apellidos, identificacion: m.estudiante.numeroIdentificacion },
+        asignaturas: vista.asignaturas.map((a) => ({
+          nombre: a.asignatura,
+          notaFinal: a.notaFinal,
+          aprobado: a.aprobado,
+          notaMinima: a.notaMinima,
+          cierre: { numero: a.cierre.numero, publicadoEn: a.cierre.publicadoEn },
+          detalle: a.detalle,
+        })),
+        promedio: vista.promedioCurso,
+        aprobado: vista.aprobadoCurso,
+        generadoEn: textoEnZona(ahora, zona),
+        zona,
+      },
+      identidad,
+    );
+    return { contenido, nombreArchivo: `reporte-final-${dia.replaceAll('-', '')}-${hora.replace(':', '')}.pdf` };
   }
 }

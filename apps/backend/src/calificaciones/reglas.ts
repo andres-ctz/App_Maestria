@@ -185,3 +185,32 @@ export function precondicionesDeCierre(x: DatosPrecondiciones): { puedeCerrar: b
   }
   return { puedeCerrar: motivos.length === 0, motivos };
 }
+
+// ================================================================================ promedio final del curso (§12.8; D-387, D-418)
+
+export type MotivoSinPromedio = 'sin-asignaturas' | 'asignaturas-sin-publicar';
+
+export interface ResultadoCurso {
+  /** Promedio simple de las notas finales publicadas, 2 decimales (mitad hacia arriba); `null` si aún no hay promedio. */
+  promedio: Prisma.Decimal | null;
+  /** D-387 (opción B): aprobado solo si TODAS las asignaturas están aprobadas; `null` mientras no haya promedio. */
+  aprobado: boolean | null;
+  motivo: MotivoSinPromedio | null;
+  /** Asignaturas con cierre publicado y resultado de la matrícula (n de m). */
+  publicadas: number;
+  total: number;
+}
+
+/**
+ * Promedio final del curso (D-387, D-418). `asignaturas` trae una entrada por asignatura del curso: su resultado publicado o `null` si aún
+ * no tiene (sin cierre publicado o sin resultado de la matrícula). Se promedian las notas finales ya redondeadas (D-271); la aprobación de
+ * cada asignatura es la guardada en su cierre (con la nota mínima de entonces), no se recalcula.
+ */
+export function promedioFinalCurso(asignaturas: Array<{ notaFinal: Prisma.Decimal | string | number; aprobado: boolean } | null>): ResultadoCurso {
+  const total = asignaturas.length;
+  const publicadas = asignaturas.filter((a) => a !== null) as Array<{ notaFinal: Prisma.Decimal | string | number; aprobado: boolean }>;
+  if (total === 0) return { promedio: null, aprobado: null, motivo: 'sin-asignaturas', publicadas: 0, total: 0 };
+  if (publicadas.length < total) return { promedio: null, aprobado: null, motivo: 'asignaturas-sin-publicar', publicadas: publicadas.length, total };
+  const suma = sumarPuntos(publicadas.map((a) => new Prisma.Decimal(a.notaFinal)));
+  return { promedio: redondearNota(suma.dividedBy(total)), aprobado: publicadas.every((a) => a.aprobado), motivo: null, publicadas: publicadas.length, total };
+}
