@@ -1,3 +1,4 @@
+import { NOMBRE_PRODUCTO_PREDETERMINADO, SUBTITULO_COMPROBANTE } from '../comun/marca.js';
 import { randomBytes } from 'node:crypto';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
@@ -64,7 +65,7 @@ export async function generarComprobante(datos: DatosComprobante): Promise<Buffe
   const doc = new PDFDocument({
     size: 'A4',
     margin: 56,
-    info: { Title: 'Comprobante de matrícula', Author: datos.institucion?.nombre ?? 'App Maestría', Subject: `Matrícula ${formatearCodigo(datos.codigo)}` },
+    info: { Title: 'Comprobante de matrícula', Author: datos.institucion?.nombre ?? NOMBRE_PRODUCTO_PREDETERMINADO, Subject: `Matrícula ${formatearCodigo(datos.codigo)}` },
   });
   const partes: Buffer[] = [];
   const fin = new Promise<Buffer>((resolver, rechazar) => {
@@ -75,7 +76,7 @@ export async function generarComprobante(datos: DatosComprobante): Promise<Buffe
 
   if (datos.institucion) doc.y = dibujarCabeceraInstitucional(doc, datos.institucion, 56, 56, doc.page.width - 112);
   doc.font('Helvetica-Bold').fontSize(20).fillColor('#000000').text('Comprobante de matrícula', 56, doc.y, { align: 'center', width: doc.page.width - 112 });
-  doc.moveDown(0.3).font('Helvetica').fontSize(11).fillColor('#555555').text('Curso preparatorio para maestría', { align: 'center' });
+  doc.moveDown(0.3).font('Helvetica').fontSize(11).fillColor('#555555').text(SUBTITULO_COMPROBANTE, { align: 'center' });
   doc.moveDown(2).fillColor('#000000');
 
   const campo = (etiqueta: string, valor: string) => {

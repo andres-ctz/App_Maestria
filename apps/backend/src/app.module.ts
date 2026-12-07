@@ -4,6 +4,7 @@ import Joi from 'joi';
 import { ActividadesModule } from './actividades/actividades.module.js';
 import { AdmisionesModule } from './admisiones/admisiones.module.js';
 import { middlewareContextoPeticion } from './comun/contexto-peticion.js';
+import { ESQUEMA_ETIQUETA_ZONA, ESQUEMA_ZONA_HORARIA } from './comun/zona-horaria.js';
 import { AuditoriaConsultaModule } from './auditoria/consulta.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CalificacionesModule } from './calificaciones/calificaciones.module.js';
@@ -35,7 +36,9 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
           .uri({ scheme: ['postgresql', 'postgres'] })
           .required(),
         CORS_ORIGINS: Joi.string().default('http://localhost:3000'),
-        TIME_ZONE: Joi.string().default('America/Guayaquil'),
+        // Zona y etiqueta de la institución (D-379): una zona que `Intl` no reconoce se rechaza al arrancar.
+        TIME_ZONE: ESQUEMA_ZONA_HORARIA,
+        ETIQUETA_ZONA_HORARIA: ESQUEMA_ETIQUETA_ZONA,
         // Valor de «trust proxy» de Express: 'loopback', una lista de IP/subredes o 'false'.
         TRUST_PROXY: Joi.string().default('loopback'),
         // Correo (Mailpit en desarrollo, D-013) y dirección del frontend para los enlaces de los correos.

@@ -1,5 +1,5 @@
 import type { Prisma } from '../../generated/prisma/client.js';
-import { fechaHoraVista, ZONA_INSTITUCIONAL, type FechaHoraVista } from '../../comun/zona-horaria.js';
+import { fechaHoraVista, zonaInstitucional, type FechaHoraVista } from '../../comun/zona-horaria.js';
 import { ddMmAaaa, diaDelLimite } from '../../admisiones/fechas.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { ContextoConsulta, FechaVista } from '../tipos.js';
@@ -12,7 +12,7 @@ export function vistaFecha(fecha: Date | null | undefined): FechaVista | null {
 }
 
 /** Instante en hora de Guayaquil (`fechaHoraVista`). */
-export const vistaFechaHora = (instante: Date | null | undefined): FechaHoraVista | null => (instante ? fechaHoraVista(instante, ZONA_INSTITUCIONAL) : null);
+export const vistaFechaHora = (instante: Date | null | undefined): FechaHoraVista | null => (instante ? fechaHoraVista(instante, zonaInstitucional()) : null);
 
 export const nombreCompleto = (u: { nombres: string; apellidos: string }) => `${u.nombres} ${u.apellidos}`;
 
@@ -44,7 +44,7 @@ export const disponibles = (cupos: number, c: { asignados: number; reservados: n
 export function vistaFechaDeInstante(instante: Date | null | undefined): FechaVista | null {
   if (!instante) return null;
   // `diaDelLimite` descuenta 1 ms (límites al final del día): se suma para obtener el día del propio instante.
-  return vistaFecha(new Date(`${diaDelLimite(new Date(instante.getTime() + 1), ZONA_INSTITUCIONAL)}T00:00:00Z`));
+  return vistaFecha(new Date(`${diaDelLimite(new Date(instante.getTime() + 1), zonaInstitucional())}T00:00:00Z`));
 }
 
 const esTutor = (ctx: ContextoConsulta) => ctx.quien.tipo === 'tutor';

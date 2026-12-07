@@ -3,7 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AuditoriaService } from '../../auditoria/auditoria.service.js';
 import { CorreoService } from '../../correo/correo.service.js';
+import { MarcaCorreoService } from '../../correo/marca-correo.service.js';
 import { correoCuentaExistente, correoVerificacion } from '../../correo/plantillas.js';
+import { mensajeIdentificacionInvalida, normalizarIdentificacion } from '../../comun/identificacion.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
   cumplePoliticaContrasena,
@@ -26,13 +28,6 @@ function solicitudIncorrecta(error: string, mensaje: string) {
   return new BadRequestException({ error, mensaje });
 }
 
-/** Normaliza y valida la identificación. Cédula: 10 dígitos. Pasaporte: 5 a 20 letras o números. */
-export function normalizarIdentificacion(tipo: 'cedula' | 'pasaporte', numero: string): string | null {
-  const limpio = numero.replace(/[\s-]/g, '').toUpperCase();
-  if (tipo === 'cedula') return /^\d{10}$/.test(limpio) ? limpio : null;
-  return /^[A-Z0-9]{5,20}$/.test(limpio) ? limpio : null;
-}
-
 /**
  * Registro público de postulantes y verificación del correo (§2.6).
  * - Solo crea cuentas con el rol de postulante; no se pueden elegir roles institucionales.
@@ -49,6 +44,7 @@ export class RegistroService {
     private readonly auditoria: AuditoriaService,
     private readonly correo: CorreoService,
     config: ConfigService,
+    private readonly marcaCorreo?: MarcaCorreoService,
   ) {
     this.urlFrontend = config.get<string>('URL_FRONTEND', 'http://localhost:3000').replace(/\/+$/, '');
   }
@@ -63,9 +59,7 @@ export class RegistroService {
     if (!numeroIdentificacion) {
       throw solicitudIncorrecta(
         'identificacion-invalida',
-        dto.tipoIdentificacion === 'cedula'
-          ? 'La cédula debe tener 10 dígitos.'
-          : 'El pasaporte debe tener entre 5 y 20 letras o números.',
+        mensajeIdentificacionInvalida(dto.tipoIdentificacion),
       );
     }
     if (!cumplePoliticaContrasena(dto.contrasena)) {
@@ -84,7 +78,7 @@ export class RegistroService {
       if (!existente.correoVerificadoEn && existente.estado === 'activo') {
         await this.enviarVerificacion(existente.id, existente.nombres, correo);
       } else {
-        await this.correo.enviar(correoCuentaExistente(existente.nombres, correo, `${this.urlFrontend}/login`));
+        await this.correo.enviar(correoCuentaExistente(existente.nombres, correo, `${this.urlFrontend}/login`, await this.marcaCorreo?.marcaParaCorreos()));
       }
       return { mensaje: MENSAJE_REVISA_CORREO };
     }
@@ -142,7 +136,7 @@ export class RegistroService {
       throw error;
     }
 
-    await this.correo.enviar(correoVerificacion(nombres, correo, this.enlace(token), HORAS_VIGENCIA_VERIFICACION));
+    await this.correo.enviar(correoVerificacion(nombres, correo, this.enlace(token), HORAS_VIGENCIA_VERIFICACION, await this.marcaCorreo?.marcaParaCorreos()));
     this.logger.log(`Postulante registrado (${usuarioId}).`);
     return { mensaje: MENSAJE_REVISA_CORREO };
   }
@@ -201,7 +195,7 @@ export class RegistroService {
         data: { usuarioId, tipo: 'verificacion_correo', tokenHash: hashToken(token), expiraEn: new Date(ahora.getTime() + VIGENCIA_MS) },
       }),
     ]);
-    await this.correo.enviar(correoVerificacion(nombres, correo, this.enlace(token), HORAS_VIGENCIA_VERIFICACION));
+    await this.correo.enviar(correoVerificacion(nombres, correo, this.enlace(token), HORAS_VIGENCIA_VERIFICACION, await this.marcaCorreo?.marcaParaCorreos()));
   }
 
   private enlace(token: string): string {

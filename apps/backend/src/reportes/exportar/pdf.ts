@@ -1,7 +1,9 @@
+import { NOMBRE_PRODUCTO_PREDETERMINADO } from '../../comun/marca.js';
 import PDFDocument from 'pdfkit';
 import { dibujarCabeceraInstitucional } from '../../institucion/identidad.js';
 import type { Columna } from '../definiciones.js';
 import { textoCelda, type DatosExportacion } from './comun.js';
+import { etiquetaZona } from '../../comun/zona-horaria.js';
 
 const MARGEN = 36;
 const TAMANO_TEXTO = 7.5;
@@ -32,7 +34,7 @@ export async function generarPdf(datos: DatosExportacion): Promise<Buffer> {
     layout: columnas.length > COLUMNAS_PARA_HORIZONTAL ? 'landscape' : 'portrait',
     margin: MARGEN,
     bufferPages: true,
-    info: { Title: meta.titulo, Author: institucion?.nombre ?? 'App Maestría', Subject: `Exportación ${meta.identificador}` },
+    info: { Title: meta.titulo, Author: institucion?.nombre ?? NOMBRE_PRODUCTO_PREDETERMINADO, Subject: `Exportación ${meta.identificador}` },
   });
   const trozos: Buffer[] = [];
   doc.on('data', (t: Buffer) => trozos.push(t));
@@ -51,7 +53,7 @@ export async function generarPdf(datos: DatosExportacion): Promise<Buffer> {
   const datosMeta: [string, string][] = [
     ['Identificador de exportación', meta.identificador],
     ['Generado por', `${meta.generadoPor} (${meta.rol})`],
-    ['Fecha y hora (Guayaquil)', meta.generadoEn.texto],
+    [`Fecha y hora (${etiquetaZona()})`, meta.generadoEn.texto],
     ['Alcance', meta.alcance],
     ['Filtros aplicados', meta.filtros.length ? meta.filtros.map((f) => `${f.etiqueta}: ${f.valor}`).join(' · ') : 'Ninguno'],
     ['Número de filas', String(meta.filas)],

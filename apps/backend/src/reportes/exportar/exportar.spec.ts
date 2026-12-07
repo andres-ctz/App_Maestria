@@ -88,7 +88,7 @@ describe('XLSX', () => {
     expect(lineas.get('Identificador de exportación')).toBe('evento-abc123');
     expect(lineas.get('Generado por')).toBe('Rosa Salazar');
     expect(lineas.get('Rol')).toBe('Administrador');
-    expect(lineas.get('Fecha y hora (Guayaquil)')).toBe('05/12/2026 23:30');
+    expect(lineas.get('Fecha y hora (hora de Ecuador)')).toBe('05/12/2026 23:30');
     expect(lineas.get('Alcance')).toBe('Institucional');
     expect(lineas.get('Programa')).toBe('ZR1 · Programa de prueba');
     expect(lineas.get('Número de filas')).toBe(1);

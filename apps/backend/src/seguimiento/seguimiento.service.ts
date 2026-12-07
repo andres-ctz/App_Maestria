@@ -1,6 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { fechaHoraVista, instanteEnZona } from '../comun/zona-horaria.js';
+import { fechaHoraVista, instanteEnZona, zonaInstitucional } from '../comun/zona-horaria.js';
 import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
@@ -144,17 +144,18 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Módulo 14 (D-288, D-296): al terminar el día de la fecha límite en America/Guayaquil, un compromiso que sigue pendiente se avisa una sola vez, en
+   * Módulo 14 (D-288, D-296): al terminar el día de la fecha límite en la zona de la institución, un compromiso que sigue pendiente se avisa una sola vez, en
    * el momento en que vence y sin antelación (D-319: solo si venció en los últimos 2 días; no se avisan vencimientos antiguos): al estudiante y a su autor (el tutor). Cada aviso lleva su propia clave; el primero, `compromiso.vencido:<id>`,
    * es el que impide repetir. Las matrículas retiradas no se avisan (ni al estudiante ni al tutor). Ninguno sale del riesgo (§23). Devuelve cuántos compromisos avisó; `compromisoIds` limita la revisión (pruebas).
    */
   async avisarCompromisosVencidos(ahora: Date = new Date(), compromisoIds: string[] | null = null): Promise<number> {
+    const zona = zonaInstitucional();
     const candidatos = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT c.id FROM compromisos c
       JOIN matriculas m ON m.id = c.matricula_id AND m.estado <> 'retirada'
       WHERE c.estado = 'pendiente'
-        AND (c.fecha_limite + 1)::timestamp AT TIME ZONE 'America/Guayaquil' <= ${ahora}::timestamptz
-        AND (c.fecha_limite + 3)::timestamp AT TIME ZONE 'America/Guayaquil' > ${ahora}::timestamptz
+        AND (c.fecha_limite + 1)::timestamp AT TIME ZONE ${zona} <= ${ahora}::timestamptz
+        AND (c.fecha_limite + 3)::timestamp AT TIME ZONE ${zona} > ${ahora}::timestamptz
         AND (${compromisoIds}::text[] IS NULL OR c.id = ANY(${compromisoIds}::text[]))
         AND NOT EXISTS (SELECT 1 FROM eventos_notificacion e WHERE e.clave_evento = 'compromiso.vencido:' || c.id)
       ORDER BY c.fecha_limite, c.id LIMIT 500`;

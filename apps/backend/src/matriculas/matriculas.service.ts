@@ -12,6 +12,7 @@ import { NotificacionesService } from '../notificaciones/notificaciones.service.
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { codigoValido, formatearCodigo, formatoFecha, generarComprobante, normalizarCodigo, nuevoCodigo } from './comprobante.js';
+import { zonaInstitucional } from '../comun/zona-horaria.js';
 
 type Cliente = Prisma.TransactionClient;
 
@@ -143,7 +144,7 @@ export class MatriculasService {
     /** Identidad institucional del comprobante (D-370). Opcional para no cambiar las construcciones de las pruebas ajenas al módulo 18. */
     @Optional() private readonly institucion?: InstitucionService,
   ) {
-    this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
+    this.zona = config.get<string>('TIME_ZONE') ?? zonaInstitucional();
     this.urlFrontend = (config.get<string>('URL_FRONTEND') ?? 'http://localhost:3000').replace(/\/+$/, '');
   }
 

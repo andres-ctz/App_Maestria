@@ -11,6 +11,7 @@ import type { Actor } from '../usuarios/usuarios.service.js';
 import { bloquearConvocatoria, contarOcupados } from './cupos.js';
 import type { DecisionDto, OfertaDto } from './dto.js';
 import { diaDelLimite, finDelDiaEnZona } from './fechas.js';
+import { zonaInstitucional } from '../comun/zona-horaria.js';
 
 type Cliente = Prisma.TransactionClient;
 
@@ -101,7 +102,7 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
     private readonly notificaciones: NotificacionesService,
     config: ConfigService,
   ) {
-    this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
+    this.zona = config.get<string>('TIME_ZONE') ?? zonaInstitucional();
   }
 
   onModuleInit(): void {

@@ -1,7 +1,9 @@
+import { NOMBRE_PRODUCTO_PREDETERMINADO } from '../../comun/marca.js';
 import ExcelJS from 'exceljs';
 import type { Columna } from '../definiciones.js';
 import type { FilaReporte } from '../tipos.js';
 import type { DatosExportacion } from './comun.js';
+import { etiquetaZona } from '../../comun/zona-horaria.js';
 
 /**
  * Evita la inyección de fórmulas (OWASP «CSV injection»): un texto que empieza por = + - @ tabulación o retorno de carro se guarda como
@@ -37,7 +39,7 @@ function valorCelda(columna: Columna, valor: FilaReporte[string]): { valor: Exce
 export async function generarXlsx(datos: DatosExportacion): Promise<Buffer> {
   const { meta, columnas, filas, institucion } = datos;
   const libro = new ExcelJS.Workbook();
-  libro.creator = institucion?.nombre ?? 'App Maestría';
+  libro.creator = institucion?.nombre ?? NOMBRE_PRODUCTO_PREDETERMINADO;
   libro.created = new Date(meta.generadoEn.iso);
 
   const info = libro.addWorksheet('Información');
@@ -48,7 +50,7 @@ export async function generarXlsx(datos: DatosExportacion): Promise<Buffer> {
     ['Identificador de exportación', meta.identificador],
     ['Generado por', meta.generadoPor],
     ['Rol', meta.rol],
-    ['Fecha y hora (Guayaquil)', meta.generadoEn.texto],
+    [`Fecha y hora (${etiquetaZona()})`, meta.generadoEn.texto],
     ['Alcance', meta.alcance],
     ['Filtros aplicados', meta.filtros.length ? '' : 'Ninguno'],
     ...meta.filtros.map((f): [string, string] => [`   ${f.etiqueta}`, f.valor]),

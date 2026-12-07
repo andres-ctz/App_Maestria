@@ -5,7 +5,8 @@ import type { CorreoService } from '../../correo/correo.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { hashToken } from '../credenciales.js';
 import type { RegistroDto } from './registro.dto.js';
-import { MENSAJE_REVISA_CORREO, RegistroService, normalizarIdentificacion } from './registro.service.js';
+import { normalizarIdentificacion } from '../../comun/identificacion.js';
+import { MENSAJE_REVISA_CORREO, RegistroService } from './registro.service.js';
 
 const jest = import.meta.jest;
 

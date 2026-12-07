@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CorreoService, errorSinDestinatario } from '../correo/correo.service.js';
+import { MarcaCorreoService } from '../correo/marca-correo.service.js';
 import { correoNotificacion } from '../correo/plantillas.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { esEnlaceInterno } from './catalogo.js';
@@ -42,6 +43,7 @@ export class EnviosCorreoService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly correo: CorreoService,
     config: ConfigService,
+    private readonly marcaCorreo?: MarcaCorreoService,
   ) {
     this.urlFrontend = config.get<string>('URL_FRONTEND', 'http://localhost:3000');
   }
@@ -121,7 +123,7 @@ export class EnviosCorreoService implements OnModuleInit, OnModuleDestroy {
     const intentos = envio.intentos + 1;
     let resultado: { ok: boolean; error?: string };
     try {
-      resultado = await this.correo.enviar(correoNotificacion(usuario.correo, titulo, enlaceAbsoluto(this.urlFrontend, enlace)));
+      resultado = await this.correo.enviar(correoNotificacion(usuario.correo, titulo, enlaceAbsoluto(this.urlFrontend, enlace), await this.marcaCorreo?.marcaParaCorreos()));
     } catch (error) {
       resultado = { ok: false, error: errorSinDestinatario(error, usuario.correo) };
     }

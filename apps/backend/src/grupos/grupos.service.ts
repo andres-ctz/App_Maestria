@@ -12,12 +12,12 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { AbrirInscripcionDto, AsignarIntegranteDto, CrearConjuntoDto, EditarConjuntoDto, EditarGrupoDto, GrupoDto, MoverIntegranteDto } from './dto.js';
 import { estadoGestionGrupos } from './pertenencias.js';
+import { zonaInstitucional } from '../comun/zona-horaria.js';
 
 type Tx = Prisma.TransactionClient;
 
 /** Tiempo máximo de las transacciones que bloquean (los bloqueos esperan en cola). */
 const OPCIONES_TX = { timeout: 15_000 };
-const ZONA = 'America/Guayaquil';
 
 // ------------------------------------------------------------------------------- vistas
 
@@ -155,7 +155,7 @@ export interface MisGruposVista {
 
 /** Fecha de hoy (AAAA-MM-DD) en Ecuador. */
 export function hoyEnEcuador(ahora: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ahora);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: zonaInstitucional(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(ahora);
 }
 
 /** D-117: la fecha límite vence al terminar ese día en Ecuador. */

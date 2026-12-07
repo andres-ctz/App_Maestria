@@ -2,11 +2,12 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { EstadoUsuario, Prisma, Rol } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { normalizarIdentificacion } from '../auth/registro/registro.service.js';
+import { mensajeIdentificacionInvalida, normalizarIdentificacion } from '../comun/identificacion.js';
 import { normalizarCorreo } from '../auth/credenciales.js';
 import { HORAS_VIGENCIA_ACTIVACION, TokensCuentaService } from '../auth/tokens-cuenta.service.js';
 import { finalizarAsignacionesVigentes } from '../cursos/alcance-tutor.js';
 import { CorreoService } from '../correo/correo.service.js';
+import { MarcaCorreoService } from '../correo/marca-correo.service.js';
 import { correoActivacion } from '../correo/plantillas.js';
 import type { CrearUsuarioDto, ListarUsuariosDto } from './dto/usuarios.dto.js';
 
@@ -94,6 +95,7 @@ export class UsuariosService {
     private readonly auditoria: AuditoriaService,
     private readonly tokens: TokensCuentaService,
     private readonly correo: CorreoService,
+    private readonly marcaCorreo?: MarcaCorreoService,
   ) {}
 
   /**
@@ -114,8 +116,7 @@ export class UsuariosService {
     if (!numeroIdentificacion) {
       throw new BadRequestException({
         error: 'identificacion-invalida',
-        mensaje:
-          dto.tipoIdentificacion === 'cedula' ? 'La cédula debe tener 10 dígitos.' : 'El pasaporte debe tener entre 5 y 20 letras o números.',
+        mensaje: mensajeIdentificacionInvalida(dto.tipoIdentificacion),
       });
     }
     const [porCorreo, porIdentificacion] = await Promise.all([
@@ -181,7 +182,7 @@ export class UsuariosService {
   private async enviarActivacion(usuarioId: string, nombres: string, correo: string): Promise<void> {
     const token = await this.tokens.emitir(usuarioId, 'establecer_contrasena', HORAS_VIGENCIA_ACTIVACION * 3_600_000);
     await this.correo.enviar(
-      correoActivacion(nombres, correo, this.tokens.enlaceNuevaContrasena(token), HORAS_VIGENCIA_ACTIVACION),
+      correoActivacion(nombres, correo, this.tokens.enlaceNuevaContrasena(token), HORAS_VIGENCIA_ACTIVACION, await this.marcaCorreo?.marcaParaCorreos()),
     );
   }
 

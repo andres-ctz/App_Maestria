@@ -1,4 +1,5 @@
-import { finDelDiaEnZona, instanteEnZona, localEnZona, textoEnZona } from './zona-horaria.js';
+import Joi from 'joi';
+import { ESQUEMA_ETIQUETA_ZONA, ESQUEMA_ZONA_HORARIA, etiquetaZona, fechaHoraVista, finDelDiaEnZona, instanteEnZona, localEnZona, textoEnZona, zonaInstitucional } from './zona-horaria.js';
 
 describe('zona horaria de Ecuador (America/Guayaquil, UTC-5 sin horario de verano)', () => {
   it('interpreta la hora local sin desfase', () => {
@@ -29,5 +30,51 @@ describe('zona horaria de Ecuador (America/Guayaquil, UTC-5 sin horario de veran
     expect(fin.toISOString()).toBe('2027-01-30T05:00:00.000Z');
     expect(instanteEnZona('2027-01-29T20:00')!.getTime()).toBeLessThan(fin.getTime());
     expect(instanteEnZona('2027-01-30T00:00')!.getTime()).toBe(fin.getTime());
+  });
+});
+
+describe('zona configurable (TIME_ZONE, ETIQUETA_ZONA_HORARIA)', () => {
+  const original = { zona: process.env.TIME_ZONE, etiqueta: process.env.ETIQUETA_ZONA_HORARIA };
+  afterEach(() => {
+    if (original.zona === undefined) delete process.env.TIME_ZONE;
+    else process.env.TIME_ZONE = original.zona;
+    if (original.etiqueta === undefined) delete process.env.ETIQUETA_ZONA_HORARIA;
+    else process.env.ETIQUETA_ZONA_HORARIA = original.etiqueta;
+  });
+
+  it('sin variables: America/Guayaquil y «hora de Ecuador»', () => {
+    delete process.env.TIME_ZONE;
+    delete process.env.ETIQUETA_ZONA_HORARIA;
+    expect(zonaInstitucional()).toBe('America/Guayaquil');
+    expect(etiquetaZona()).toBe('hora de Ecuador');
+    expect(textoEnZona(new Date('2026-12-06T04:30:00Z'))).toBe('05/12/2026 23:30');
+  });
+
+  it('lee la variable en cada llamada y los valores por defecto la siguen (America/Bogota)', () => {
+    process.env.TIME_ZONE = 'America/Bogota';
+    expect(zonaInstitucional()).toBe('America/Bogota');
+    expect(instanteEnZona('2026-12-02T08:30')?.toISOString()).toBe('2026-12-02T13:30:00.000Z');
+    expect(fechaHoraVista(new Date('2026-12-06T04:30:00Z')).texto).toBe('05/12/2026 23:30');
+  });
+
+  it('Europe/Madrid respeta el horario de verano', () => {
+    process.env.TIME_ZONE = 'Europe/Madrid';
+    expect(instanteEnZona('2026-12-02T08:30')?.toISOString()).toBe('2026-12-02T07:30:00.000Z'); // UTC+1
+    expect(instanteEnZona('2026-07-02T08:30')?.toISOString()).toBe('2026-07-02T06:30:00.000Z'); // UTC+2
+    expect(finDelDiaEnZona(new Date('2026-12-15T00:00:00Z')).toISOString()).toBe('2026-12-15T23:00:00.000Z');
+    expect(localEnZona(new Date('2026-07-02T06:30:00Z'))).toBe('2026-07-02T08:30');
+  });
+
+  it('la etiqueta se define con ETIQUETA_ZONA_HORARIA', () => {
+    process.env.ETIQUETA_ZONA_HORARIA = 'hora de Colombia';
+    expect(etiquetaZona()).toBe('hora de Colombia');
+  });
+
+  it('Joi acepta zonas válidas, aplica el valor por defecto y rechaza las inválidas', () => {
+    const esquema = Joi.object({ TIME_ZONE: ESQUEMA_ZONA_HORARIA, ETIQUETA_ZONA_HORARIA: ESQUEMA_ETIQUETA_ZONA });
+    expect(esquema.validate({}).value).toEqual({ TIME_ZONE: 'America/Guayaquil' });
+    expect(esquema.validate({ TIME_ZONE: 'Europe/Madrid', ETIQUETA_ZONA_HORARIA: 'hora de España' }).error).toBeUndefined();
+    const malo = esquema.validate({ TIME_ZONE: 'Marte/Olympus' });
+    expect(malo.error?.message).toContain('TIME_ZONE debe ser una zona horaria válida');
   });
 });

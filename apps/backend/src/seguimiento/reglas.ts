@@ -1,5 +1,5 @@
 import { disponibilidadPara, estadoParaEstudiante, plazoEfectivo, visibleParaEstudiante, calificacionQueCuenta, type EstadoActividad, type EstadoParaEstudiante } from '../actividades/reglas.js';
-import { finDelDiaEnZona } from '../comun/zona-horaria.js';
+import { finDelDiaEnZona, zonaInstitucional } from '../comun/zona-horaria.js';
 import { disponibilidadParaEstudiante, cierreEfectivo, type DisponibilidadEvaluacion } from '../evaluaciones/reglas.js';
 import { notaDeActividad } from '../calificaciones/reglas.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -41,7 +41,7 @@ export function esFutura(fecha: Date, ahora: Date): boolean {
 }
 
 /** Fecha de hoy en la zona institucional como AAAA-MM-DD. */
-export function hoyEnZona(ahora: Date, zona = 'America/Guayaquil'): string {
+export function hoyEnZona(ahora: Date, zona: string = zonaInstitucional()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ahora);
 }
 

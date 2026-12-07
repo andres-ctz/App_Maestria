@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AuditoriaService } from '../../auditoria/auditoria.service.js';
 import { CorreoService } from '../../correo/correo.service.js';
+import { MarcaCorreoService } from '../../correo/marca-correo.service.js';
 import { correoRecuperacion } from '../../correo/plantillas.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { cumplePoliticaContrasena, hashContrasena, hashToken, normalizarCorreo } from '../credenciales.js';
@@ -28,6 +29,7 @@ export class ContrasenaService {
     private readonly tokens: TokensCuentaService,
     private readonly correo: CorreoService,
     private readonly auditoria: AuditoriaService,
+    private readonly marcaCorreo?: MarcaCorreoService,
   ) {}
 
   async solicitarRecuperacion(correoEntrada: string): Promise<{ mensaje: string }> {
@@ -39,7 +41,7 @@ export class ContrasenaService {
     if (usuario && usuario.estado === 'activo' && !usuario.protegida) {
       const token = await this.tokens.emitir(usuario.id, 'recuperacion_contrasena', MINUTOS_VIGENCIA_RECUPERACION * 60_000);
       await this.correo.enviar(
-        correoRecuperacion(usuario.nombres, correo, this.tokens.enlaceNuevaContrasena(token), MINUTOS_VIGENCIA_RECUPERACION),
+        correoRecuperacion(usuario.nombres, correo, this.tokens.enlaceNuevaContrasena(token), MINUTOS_VIGENCIA_RECUPERACION, await this.marcaCorreo?.marcaParaCorreos()),
       );
     }
     return { mensaje: MENSAJE_RECUPERACION };

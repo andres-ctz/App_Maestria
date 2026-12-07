@@ -11,6 +11,7 @@ import { NotificacionesService } from '../notificaciones/notificaciones.service.
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import { transicionPostulacion } from './transicion.js';
+import { zonaInstitucional } from '../comun/zona-horaria.js';
 
 export interface ArchivoVista {
   id: string;
@@ -233,7 +234,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     private readonly notificaciones: NotificacionesService,
     config: ConfigService,
   ) {
-    this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
+    this.zona = config.get<string>('TIME_ZONE') ?? zonaInstitucional();
   }
 
   onModuleInit(): void {

@@ -13,6 +13,7 @@ import { NotificacionesService } from '../notificaciones/notificaciones.service.
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 import type { ConvocatoriaDto, FiltroConvocatoriasDto, RequisitoDto } from './dto.js';
+import { zonaInstitucional } from '../comun/zona-horaria.js';
 
 export interface RequisitoVista {
   id: string;
@@ -201,7 +202,7 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
     private readonly matriculas: MatriculasService,
     private readonly notificaciones: NotificacionesService = new NotificacionesService(prisma),
   ) {
-    this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
+    this.zona = config.get<string>('TIME_ZONE') ?? zonaInstitucional();
   }
 
   onModuleInit(): void {

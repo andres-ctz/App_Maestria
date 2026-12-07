@@ -1,7 +1,7 @@
 import type { EstadoMatricula, EstadoPostulacion, Prisma } from '../../generated/prisma/client.js';
 import { ORDEN_LISTA } from '../../admisiones/admisiones.service.js';
 import { diaDelLimite } from '../../admisiones/fechas.js';
-import { ZONA_INSTITUCIONAL } from '../../comun/zona-horaria.js';
+import { zonaInstitucional } from '../../comun/zona-horaria.js';
 import { ETIQUETA_ESTADO } from '../../convocatorias/convocatorias.service.js';
 import { dondeMatriculas } from '../../matriculas/matriculas.service.js';
 import { dondePostulaciones } from '../../postulaciones/postulaciones.service.js';
@@ -379,7 +379,7 @@ export const listasEspera: Consulta = async (ctx) => {
         identificacion: p.postulante.numeroIdentificacion,
         validadaEn: vistaFechaHora(p.validadaEn),
         ofertaPendiente: abierta ? ETIQUETA_OFERTA[efectiva(abierta)] : null,
-        fechaLimite: abierta ? vistaFecha(new Date(`${diaDelLimite(abierta.fechaLimite, ZONA_INSTITUCIONAL)}T00:00:00Z`)) : null,
+        fechaLimite: abierta ? vistaFecha(new Date(`${diaDelLimite(abierta.fechaLimite, zonaInstitucional())}T00:00:00Z`)) : null,
         ofertasRechazadas: cuenta('rechazada'),
         ofertasVencidas: cuenta('vencida'),
         ofertasAnuladas: cuenta('anulada'),
