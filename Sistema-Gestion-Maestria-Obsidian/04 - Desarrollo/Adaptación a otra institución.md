@@ -9,6 +9,7 @@ El administrador los configura desde la aplicación: **Administración → Confi
 |---|---|
 | Nombre y unidad (p. ej. «Escuela de Posgrado») | Cabecera, título de la pestaña, pie de los correos (D-382), comprobantes, PDF y Excel |
 | Logotipo (PNG, JPEG o SVG) | Cabecera, inicio de sesión, comprobantes y reportes PDF |
+| Color principal y color de acento (opcional, `#rrggbb`; D-386) | Botones, enlaces, menú activo, foco, primer color de los gráficos y fondos suaves de resaltado, en el tema claro y el oscuro. Sin colores se usa el tema por defecto. El color principal debe tener contraste ≥ 4,5:1 con el texto blanco de los botones; hay vista previa y botón «Restablecer colores predeterminados» |
 | Correo, teléfono, dirección y sitio web | Pie de los documentos y página pública |
 | Texto de los documentos | Pie de los comprobantes y reportes |
 
@@ -44,7 +45,7 @@ No son configurables a propósito (D-383): cambian poco y dependen de la normati
 ## 4. Lo que no se adapta
 - **Escala de 0 a 100 y nota mínima de 70:** reglas del Documento Maestro. La nota mínima está en una sola función (`notaMinimaPara`) por si un programa la cambia (P3, pendiente).
 - **Formato de fecha DD/MM/AAAA** (D-381).
-- **Colores institucionales:** aplazados (D-368). Hoy se usa el tema por defecto, claro y oscuro.
+- **Tipografías y estructura del tema:** solo cambian los colores (D-386); `globals.css` no se modifica.
 - **Idioma:** la aplicación está solo en español.
 
 ## 5. Datos y puesta en marcha

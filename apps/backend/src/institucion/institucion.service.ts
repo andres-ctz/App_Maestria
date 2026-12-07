@@ -6,7 +6,8 @@ import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { fechaHoraVista, type FechaHoraVista } from '../comun/zona-horaria.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { ActualizarDatosDto } from './dto.js';
+import { CONTRASTE_MINIMO, contrasteContraBlanco } from './contraste.js';
+import type { ActualizarColoresDto, ActualizarDatosDto } from './dto.js';
 import type { IdentidadDocumentos } from './identidad.js';
 import { LOGOTIPO_TAMANO_MAXIMO, procesarLogotipo } from './logotipo.js';
 
@@ -32,6 +33,8 @@ export interface InstitucionPublica {
   unidad: string | null;
   contacto: { correo: string | null; telefono: string | null; direccion: string | null; sitioWeb: string | null };
   logotipo: LogotipoVista | null;
+  /** #rrggbb o nulo (tema predeterminado, D-386). */
+  colores: { principal: string | null; acento: string | null };
 }
 
 export interface InstitucionAdministracion extends InstitucionPublica {
@@ -82,8 +85,7 @@ async function aBuffer(flujo: Readable): Promise<Buffer> {
 }
 
 /**
- * Configuración institucional (§3, §18; D-360…D-377): fila única con versión. La personalización de colores (§3.3, D-368) está aplazada y
- * no existe aquí. El historial vive en la auditoría y los logotipos anteriores se conservan como archivos (D-361, §15.6).
+ * Configuración institucional (§3, §18; D-360…D-377): fila única con versión. Los colores (§3.3, D-368, D-386) se guardan aparte de los datos. El historial vive en la auditoría y los logotipos anteriores se conservan como archivos (D-361, §15.6).
  */
 @Injectable()
 export class InstitucionService {
@@ -112,6 +114,7 @@ export class InstitucionService {
       unidad: f.unidad,
       contacto: { correo: f.correoContacto, telefono: f.telefonoContacto, direccion: f.direccion, sitioWeb: f.sitioWeb },
       logotipo: this.logotipo(f),
+      colores: { principal: f.colorPrincipal, acento: f.colorAcento },
     };
   }
 
@@ -171,6 +174,51 @@ export class InstitucionService {
       if (count === 0) throw obsoleta();
       await this.auditoria.registrar(
         { actorId: actor.id, accion: 'institucion.datos_actualizados', recurso: 'configuracion_institucional', recursoId: ID, valorAnterior: anterior, valorNuevo: nuevo, direccionIp: actor.direccionIp },
+        tx,
+      );
+    });
+    return this.administracion();
+  }
+
+  /**
+   * Guarda o restablece los colores (D-386). Reemplazo completo: un color ausente vuelve al tema. El color principal debe dar al menos 4,5:1
+   * frente al texto blanco de los botones. Sin cambios: 200 sin evento ni nueva versión (D-372).
+   */
+  async actualizarColores(actor: Actor, dto: ActualizarColoresDto): Promise<InstitucionAdministracion> {
+    const principal = dto.colorPrincipal ?? null;
+    const acento = dto.colorAcento ?? null;
+    if (principal) {
+      const razon = contrasteContraBlanco(principal);
+      if (razon < CONTRASTE_MINIMO) {
+        throw new BadRequestException({
+          error: 'contraste-insuficiente',
+          mensaje: `El color principal no tiene contraste suficiente con el texto blanco de los botones (${razon.toFixed(1).replace('.', ',')}:1; se necesita al menos 4,5:1). Elige un color más oscuro.`,
+        });
+      }
+    }
+    const actual = await this.fila();
+    if (actual.version !== dto.version) throw obsoleta();
+    const anterior: Record<string, string | null> = {};
+    const nuevo: Record<string, string | null> = {};
+    if (principal !== actual.colorPrincipal) {
+      anterior.colorPrincipal = actual.colorPrincipal;
+      nuevo.colorPrincipal = principal;
+    }
+    if (acento !== actual.colorAcento) {
+      anterior.colorAcento = actual.colorAcento;
+      nuevo.colorAcento = acento;
+    }
+    if (!Object.keys(nuevo).length) return this.vistaAdministracion(actual);
+    const restaurado = principal === null && acento === null;
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.configuracionInstitucional.updateMany({
+        where: { id: ID, version: dto.version },
+        data: { colorPrincipal: principal, colorAcento: acento, version: { increment: 1 }, actualizadoPorId: actor.id, actualizadoEn: new Date() },
+      });
+      if (count === 0) throw obsoleta();
+      await this.auditoria.registrar(
+        { actorId: actor.id, accion: restaurado ? 'institucion.tema_restaurado' : 'institucion.tema_actualizado', recurso: 'configuracion_institucional', recursoId: ID, valorAnterior: anterior, valorNuevo: nuevo, direccionIp: actor.direccionIp },
         tx,
       );
     });

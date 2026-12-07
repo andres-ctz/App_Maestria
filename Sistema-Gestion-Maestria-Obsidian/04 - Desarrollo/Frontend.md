@@ -426,13 +426,18 @@ Decisiones D-345…D-359 (confirmadas por el usuario el 07/12/2026). Pendientes:
 - **Verificado en el navegador** (07/12/2026): administración (reportes con datos y descargas XLSX y PDF), coordinación (solo MES y MGP; calificaciones «No disponible»), tutora (sus estudiantes sin identificación; reportes de gestión 404/403), estudiante (enlaces; reportes de gestión sin acceso).
 
 ## Configuración institucional (módulo 18) — 07/12/2026
-Decisiones D-360…D-377 (confirmadas por el usuario el 07/12/2026). D-374 = solo aviso. **D-368 (colores institucionales, §3.3) aplazada** hasta que el usuario la confirme (CLAUDE.md). El reporte final de §12.8 sigue bloqueado por el promedio final (P2).
+Decisiones D-360…D-377 (confirmadas por el usuario el 07/12/2026). D-374 = solo aviso. D-368 (colores institucionales, §3.3) decidida por el usuario y construida el 07/12/2026 (D-386, ver más abajo). El reporte final de §12.8 sigue bloqueado por el promedio final (P2).
 - **Backend:** fila única con versión (409), lectura pública limitada, logotipo PNG/JPG/SVG (ClamAV, firma de bytes, SVG con lista blanca estricta, sharp 0.35.6 con solo los cargadores PNG/JPEG/SVG, PNG ≤512 px), identidad en comprobante y reportes, lista de configuración inicial (808eb73).
 - **Frontend:** marca configurable en login, catálogo, menú y título; /configuracion con vista previa del logotipo; /configuracion/inicial y avisos (dac8f8c).
 - **Verificado en el navegador** (07/12/2026): validación accesible, guardado con «Última modificación», SVG con script rechazado, SVG válido convertido a PNG 512×512 y visible sin sesión en el login, retirar logotipo (URL vieja 404), configuración inicial completa, coordinación sin acceso. Datos locales restaurados a «Precursus».
 
+### Colores institucionales (D-368, D-386)
+- **Backend:** columnas opcionales `color_principal` y `color_acento` (migración `20261207150000_institucion_colores`, CHECK `^#[0-9a-f]{6}$`), `PUT /administracion/institucion/colores` (con `version`; reemplazo completo, nulo = predeterminado), DTO `#rrggbb` guardado en minúsculas, 400 `contraste-insuficiente` si el principal da menos de 4,5:1 con blanco (`contraste.ts`), `colores` en la configuración pública y auditoría `institucion.tema_actualizado` / `institucion.tema_restaurado`.
+- **Frontend:** `lib/institucion/tema.ts` (`generarCssTema`, contraste, regex), `components/institucion/estilo-tema.tsx` (un `<style>` en el `<body>` del layout raíz solo si hay colores; sobrescribe `--primary`, `--ring`, `--chart-1`, `--sidebar-primary`, `--sidebar-ring` y, con acento, `--accent` y `--sidebar-accent` en `:root` y `.dark` con `oklch(from …)`), y `seccion-colores.tsx` en `/configuracion` (selector + campo `#rrggbb`, vista previa, aviso de contraste, «Restablecer colores predeterminados»). `globals.css` no se modifica; `--primary-foreground` queda como está. El valor se valida por regex antes de entrar en el CSS.
+- **No verificado en el navegador** (solo pruebas automáticas y compilación).
+
 ## Siguiente paso
-Arreglos de la revisión completa del módulo 18. Con él quedan construidos los 18 módulos de §1.4; queda pendiente lo que depende de decisiones institucionales (ver «Decisiones pendientes») y lo que decide el usuario (colores D-368, push y merge a main).
+Arreglos de la revisión completa del módulo 18. Con él quedan construidos los 18 módulos de §1.4; queda pendiente lo que depende de decisiones institucionales (ver «Decisiones pendientes») y lo que decide el usuario (push y merge a main).
 
 ## Producto reutilizable (marca blanca) — 07/12/2026
 Decisiones D-378…D-385 (provisionales). Ver [[Adaptación a otra institución]].
@@ -441,6 +446,8 @@ Decisiones D-378…D-385 (provisionales). Ver [[Adaptación a otra institución]
 - **Sesión con backend:** conserva el id del backend; `lib/mock-data` solo se usa en modo demostración.
 - **Verificado en el navegador** (07/12/2026, backend real): inicio de sesión de la tutora, cursos y actividades cargados, «(hora de Ecuador)» en el formulario de actividad, título «· Precursus»; correo de recuperación en Mailpit con el pie de la unidad configurada. Suite backend 1266/1266 con BD; frontend 734/734, typecheck y build.
 - **Sin verificar en el navegador:** cambiar de verdad la zona o la región (cubierto por pruebas con America/Bogota y Europe/Madrid) y la exportación PDF/XLSX con la etiqueta nueva (cubierta por `exportar.spec.ts`).
+
+- **Colores verificados en el navegador** (07/12/2026, administrador): sin colores no se inyecta nada; un amarillo claro muestra «Contraste insuficiente» y no deja guardar; un verde (#1b5e20 con acento #a5d6a7) se guarda y se aplica en el tema claro y en el oscuro (botón verde claro con texto oscuro legible); «Restablecer» vuelve al tema predeterminado; la auditoría registra `institucion.tema_actualizado` y `institucion.tema_restaurado`; a 320 px sin desborde. Pulido tras la prueba: las muestras y la vista previa enseñan el tema predeterminado cuando no hay color y los botones ocupan el ancho en móvil.
 
 ## Pantallas por módulo
 Desde el 07/12/2026 todas las pantallas de los 18 módulos están desarrolladas y conectadas a la API. La pantalla provisional solo aparece en el modo demostración (sin backend) y en lo que depende de decisiones institucionales (riesgo académico, promedio final y reporte final en PDF).

@@ -2619,6 +2619,10 @@ model ConfiguracionInstitucional {
   direccion          String?
   sitioWeb           String?   @map("sitio_web")
   textoDocumentos    String?   @map("texto_documentos")
+  /// Color principal #rrggbb en minúsculas (D-386). Nulo = tema predeterminado.
+  colorPrincipal     String?   @map("color_principal")
+  /// Color de acento #rrggbb en minúsculas (D-386). Nulo = el del tema.
+  colorAcento        String?   @map("color_acento")
   /// PNG derivado (máx. 512×512) que se sirve y se usa en los PDF.
   logotipoId         String?   @unique @map("logotipo_id")
   /// Archivo subido, solo para trazabilidad: no se sirve.

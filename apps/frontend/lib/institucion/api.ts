@@ -7,6 +7,7 @@ import {
   type ConfiguracionInicialApi,
   type DatosFormulario,
 } from "@/lib/institucion/tipos"
+import type { ColoresInstitucion } from "@/lib/institucion/tema"
 
 export * from "@/lib/institucion/tipos"
 
@@ -23,6 +24,13 @@ export async function obtenerConfiguracionAdministracion(): Promise<ResultadoApi
 
 export async function guardarDatosInstitucion(version: number, datos: DatosFormulario): Promise<ResultadoApi<ConfiguracionAdministracion>> {
   const r = await enviarApi<unknown>("/administracion/institucion/datos", "PUT", cuerpoDatos(version, datos))
+  if (!r.ok) return r
+  const v = aConfiguracionAdministracion(r.datos)
+  return v ? { ok: true, datos: v } : invalida
+}
+
+export async function guardarColoresInstitucion(version: number, colores: ColoresInstitucion): Promise<ResultadoApi<ConfiguracionAdministracion>> {
+  const r = await enviarApi<unknown>("/administracion/institucion/colores", "PUT", { version, colorPrincipal: colores.principal, colorAcento: colores.acento })
   if (!r.ok) return r
   const v = aConfiguracionAdministracion(r.datos)
   return v ? { ok: true, datos: v } : invalida

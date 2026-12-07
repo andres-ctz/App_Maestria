@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/providers/theme-provider'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
 import { institucion } from '@/lib/config/institucion'
+import { EstiloTema } from '@/components/institucion/estilo-tema'
 import { obtenerConfiguracionPublica } from '@/lib/institucion/publica'
 import './globals.css'
 
@@ -57,6 +58,7 @@ export default function RootLayout({
   return (
     <html lang="es" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable}`}>
       <body className="font-sans antialiased">
+        <EstiloTema />
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <TooltipProvider>
             {children}

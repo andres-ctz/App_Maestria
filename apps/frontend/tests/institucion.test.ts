@@ -109,7 +109,7 @@ describe("logotipo en el navegador", () => {
 describe("lectura de las respuestas del backend", () => {
   const publica = { version: 4, nombre: "Universidad Ficticia", unidad: null, contacto: { correo: "a@b.example", telefono: null, direccion: null, sitioWeb: null }, logotipo: { url: "/institucion/logotipo?v=4", ancho: 512, alto: 128, version: 4 } }
   it("pública", () => {
-    expect(aConfiguracionPublica(publica)).toEqual({ version: 4, nombre: "Universidad Ficticia", unidad: null, contacto: { correo: "a@b.example", telefono: null, direccion: null, sitioWeb: null }, logotipo: { ancho: 512, alto: 128, version: 4 } })
+    expect(aConfiguracionPublica(publica)).toEqual({ version: 4, nombre: "Universidad Ficticia", unidad: null, contacto: { correo: "a@b.example", telefono: null, direccion: null, sitioWeb: null }, logotipo: { ancho: 512, alto: 128, version: 4 }, colores: { principal: null, acento: null } })
     expect(aConfiguracionPublica({ ...publica, logotipo: null })?.logotipo).toBeNull()
     expect(aConfiguracionPublica({ ...publica, nombre: "" })).toBeNull()
     expect(aConfiguracionPublica(null)).toBeNull()
@@ -227,5 +227,50 @@ describe("subida del logotipo: /subidas/institucion/logotipo", () => {
     sesion.actual = null
     expect((await reenviarSubida(peticion(), "logotipo-institucional")).status).toBe(401)
     expect(f).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("colores institucionales (D-386)", () => {
+  it("sin colores o con valores inválidos no genera CSS", async () => {
+    const { generarCssTema } = await import("@/lib/institucion/tema")
+    expect(generarCssTema(null)).toBe("")
+    expect(generarCssTema({ principal: null, acento: null })).toBe("")
+    expect(generarCssTema({ principal: "rojo", acento: "#fff" })).toBe("")
+    expect(generarCssTema({ principal: "#0a3d62;}body{display:none", acento: null })).toBe("")
+  })
+
+  it("con color principal sobrescribe las variables en :root y .dark sin tocar --primary-foreground", async () => {
+    const { generarCssTema } = await import("@/lib/institucion/tema")
+    const css = generarCssTema({ principal: "#0A3D62", acento: null })
+    expect(css).toContain(":root{--primary:#0a3d62;--chart-1:#0a3d62;--sidebar-primary:#0a3d62;")
+    expect(css).toContain(".dark{--primary:oklch(from #0a3d62 0.72 c h)")
+    for (const v of ["--ring", "--sidebar-ring", "--chart-1", "--sidebar-primary"]) expect(css).toContain(v)
+    expect(css).not.toContain("--primary-foreground")
+    expect(css).not.toContain("--accent")
+  })
+
+  it("con acento añade --accent y --sidebar-accent suavizados; un acento inválido se ignora", async () => {
+    const { generarCssTema } = await import("@/lib/institucion/tema")
+    const css = generarCssTema({ principal: "#0a3d62", acento: "#e0f2fe" })
+    expect(css).toContain("--accent:oklch(from #e0f2fe 0.94 min(c, 0.04) h)")
+    expect(css).toContain("--accent:oklch(from #e0f2fe 0.29 min(c, 0.05) h)")
+    expect(css).toContain("--sidebar-accent:")
+    expect(generarCssTema({ principal: "#0a3d62", acento: "x" })).not.toContain("--accent")
+  })
+
+  it("contraste: igual que el backend (#767676 pasa, #777777 y el amarillo no) y el aviso lo explica", async () => {
+    const { avisoContraste, contrasteContraBlanco } = await import("@/lib/institucion/tema")
+    expect(contrasteContraBlanco("#000000")).toBeCloseTo(21, 1)
+    expect(avisoContraste("#767676")).toBeNull()
+    expect(avisoContraste("#777777")).toContain("4,5:1")
+    expect(avisoContraste("#ffff00")).toContain("más oscuro")
+    expect(avisoContraste("no-es-color")).toBeNull()
+  })
+
+  it("la configuración pública lee los colores y tolera su ausencia o valores inválidos", () => {
+    const base = { version: 1, nombre: "X", unidad: null, contacto: {}, logotipo: null }
+    expect(aConfiguracionPublica(base)?.colores).toEqual({ principal: null, acento: null })
+    expect(aConfiguracionPublica({ ...base, colores: { principal: "#0A3D62", acento: "malo" } })?.colores).toEqual({ principal: "#0a3d62", acento: null })
+    expect(CONFIGURACION_PREDETERMINADA.colores).toEqual({ principal: null, acento: null })
   })
 })

@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Bell, ClipboardList } from "lucide-react"
 import { AvisoConfiguracionInicial } from "@/components/institucion/aviso-configuracion-inicial"
 import { FormularioDatosInstitucion, ID_TITULO_DATOS } from "@/components/institucion/formulario-datos"
+import { ID_TITULO_COLORES, SeccionColores } from "@/components/institucion/seccion-colores"
 import { ID_TITULO_LOGOTIPO, SeccionLogotipo } from "@/components/institucion/seccion-logotipo"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
@@ -13,8 +14,7 @@ import { formularioDesde, obtenerConfiguracionAdministracion } from "@/lib/insti
 export const metadata: Metadata = { title: "Configuración institucional" }
 
 /**
- * Configuración institucional (§3.1, §3.2; D-360…D-377): solo administración. Datos y logotipo; el tema institucional (§3.3, D-368)
- * está aplazado. Sin backend (modo demostración) se muestra la pantalla provisional.
+ * Configuración institucional (§3.1, §3.2; D-360…D-377): solo administración. Datos, logotipo y colores (§3.3, D-368, D-386). Sin backend (modo demostración) se muestra la pantalla provisional.
  */
 export default async function ConfiguracionPage() {
   const contexto = await prepararPagina("/configuracion")
@@ -66,6 +66,20 @@ export default async function ConfiguracionPage() {
             </CardHeader>
             <CardContent>
               <SeccionLogotipo configuracion={r.datos} />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2 id={ID_TITULO_COLORES} tabIndex={-1} className="outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                  Colores
+                </h2>
+              </CardTitle>
+              <CardDescription>Sin colores se usa el tema predeterminado. Se aplican en toda la plataforma, en el tema claro y en el oscuro.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {/* Se vuelve a montar si cambian los colores guardados (recarga tras un conflicto o cambio de otro administrador). */}
+              <SeccionColores key={JSON.stringify(r.datos.colores) + r.datos.version} configuracion={r.datos} />
             </CardContent>
           </Card>
         </div>

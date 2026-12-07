@@ -74,3 +74,23 @@ export class ConsultaLogotipoDto {
   @Min(1)
   v!: number;
 }
+
+const COLOR = /^#[0-9a-fA-F]{6}$/;
+/** Se guarda en minúsculas; vacío = predeterminado (nulo). */
+const colorNormalizado = ({ value }: { value: unknown }) => {
+  const v = recortarOVacio({ value });
+  return typeof v === 'string' ? v.toLowerCase() : v;
+};
+
+/** Colores institucionales (§3.3, D-386). Reemplazo completo: lo que no se envía vuelve al tema predeterminado. */
+export class ActualizarColoresDto extends VersionDto {
+  @IsOptional()
+  @Transform(colorNormalizado)
+  @Matches(COLOR, { message: 'El color principal debe tener el formato #rrggbb.' })
+  colorPrincipal?: string | null;
+
+  @IsOptional()
+  @Transform(colorNormalizado)
+  @Matches(COLOR, { message: 'El color de acento debe tener el formato #rrggbb.' })
+  colorAcento?: string | null;
+}

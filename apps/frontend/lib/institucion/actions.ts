@@ -3,7 +3,8 @@
 import { revalidatePath, updateTag } from "next/cache"
 import { leerSesion } from "@/lib/auth/session"
 import { modoAuth } from "@/lib/auth/constants"
-import { guardarDatosInstitucion, retirarLogotipoInstitucion, validarFormulario, type DatosFormulario } from "@/lib/institucion/api"
+import { guardarColoresInstitucion, guardarDatosInstitucion, retirarLogotipoInstitucion, validarFormulario, type DatosFormulario } from "@/lib/institucion/api"
+import { colorONulo, esColorValido } from "@/lib/institucion/tema"
 import { ETIQUETA_INSTITUCION } from "@/lib/institucion/publica"
 
 export type ResultadoInstitucion = { ok: true } | { ok: false; error: string; mensaje: string }
@@ -31,6 +32,19 @@ export async function guardarDatosAction(version: unknown, datos: DatosFormulari
   const primero = Object.values(errores)[0]
   if (primero) return { ok: false, error: "validacion", mensaje: primero }
   const r = await guardarDatosInstitucion(version, datos)
+  if (!r.ok) return { ok: false, error: r.error, mensaje: r.mensaje }
+  invalidar()
+  return { ok: true }
+}
+
+/** `null` = tema predeterminado. Un valor que no sea #rrggbb se rechaza antes de llegar al backend. */
+export async function guardarColoresAction(version: unknown, principal: unknown, acento: unknown): Promise<ResultadoInstitucion> {
+  if (!(await esAdmin())) return SIN_PERMISO
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 1) return { ok: false, error: "version-invalida", mensaje: "Recarga la página para ver la versión actual." }
+  for (const c of [principal, acento]) {
+    if (c !== null && !esColorValido(c)) return { ok: false, error: "validacion", mensaje: "Los colores deben tener el formato #rrggbb." }
+  }
+  const r = await guardarColoresInstitucion(version, { principal: colorONulo(principal), acento: colorONulo(acento) })
   if (!r.ok) return { ok: false, error: r.error, mensaje: r.mensaje }
   invalidar()
   return { ok: true }

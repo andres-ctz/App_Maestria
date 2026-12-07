@@ -22,7 +22,7 @@ const jest = import.meta.jest;
  */
 const describeBd = process.env.PRUEBAS_BD === 'true' ? describe : describe.skip;
 
-const CAMPOS = ['version', 'nombre', 'unidad', 'correoContacto', 'telefonoContacto', 'direccion', 'sitioWeb', 'textoDocumentos', 'logotipoId', 'logotipoOriginalId', 'logotipoAncho', 'logotipoAlto', 'logotipoVersion', 'confirmadaEn', 'actualizadoPorId', 'actualizadoEn'] as const;
+const CAMPOS = ['version', 'nombre', 'unidad', 'correoContacto', 'telefonoContacto', 'direccion', 'sitioWeb', 'textoDocumentos', 'colorPrincipal', 'colorAcento', 'logotipoId', 'logotipoOriginalId', 'logotipoAncho', 'logotipoAlto', 'logotipoVersion', 'confirmadaEn', 'actualizadoPorId', 'actualizadoEn'] as const;
 
 describeBd('Configuración institucional (PostgreSQL local)', () => {
   let prisma: PrismaService;
@@ -85,7 +85,7 @@ describeBd('Configuración institucional (PostgreSQL local)', () => {
 
   it('la fila predeterminada existe con los valores del frontend y la vista pública no expone campos internos', async () => {
     const p = await servicio.publica();
-    expect(Object.keys(p).sort()).toEqual(['contacto', 'logotipo', 'nombre', 'unidad', 'version']);
+    expect(Object.keys(p).sort()).toEqual(['colores', 'contacto', 'logotipo', 'nombre', 'unidad', 'version']);
     expect(Object.keys(p.contacto).sort()).toEqual(['correo', 'direccion', 'sitioWeb', 'telefono']);
     const a = await servicio.administracion();
     expect(Object.keys(a)).toEqual(expect.arrayContaining(['informacionConfirmada', 'confirmadaEn', 'actualizadoEn', 'actualizadoPor', 'textoDocumentos']));
@@ -321,6 +321,36 @@ describeBd('Configuración institucional (PostgreSQL local)', () => {
     const otra = await servicio.subirLogotipo(admin, f.version, subida('zz-otra.png', 'image/png', await png(64, 64)));
     await recordar();
     expect(otra.logotipo!.version).toBeGreaterThan(vigente);
+  });
+
+  it('colores (D-386): guardar, contraste insuficiente (400), versión obsoleta (409), sin cambios y restablecer, con auditoría', async () => {
+    await prisma.configuracionInstitucional.update({ where: { id: 'institucion' }, data: { colorPrincipal: null, colorAcento: null } });
+    let v = await version();
+    const dto = (cambio: Record<string, unknown>) => ({ version: v, ...cambio }) as ActualizarColoresDto;
+    const e400 = await error(servicio.actualizarColores(admin, dto({ colorPrincipal: '#ffff00' })));
+    expect(e400.estado).toBe(400);
+    expect(e400.cuerpo.error).toBe('contraste-insuficiente');
+    expect((await error(servicio.actualizarColores(admin, { version: v - 1, colorPrincipal: '#0a3d62' } as ActualizarColoresDto))).cuerpo.error).toBe('version-obsoleta');
+    expect(await version()).toBe(v);
+
+    const r = await servicio.actualizarColores(admin, dto({ colorPrincipal: '#0a3d62', colorAcento: '#e0f2fe' }));
+    expect(r.colores).toEqual({ principal: '#0a3d62', acento: '#e0f2fe' });
+    expect((await servicio.publica()).colores).toEqual({ principal: '#0a3d62', acento: '#e0f2fe' });
+    expect(r.version).toBe(v + 1);
+    const ev = (await eventos('institucion.tema_actualizado')).at(-1)!;
+    expect(ev.valorAnterior).toEqual({ colorPrincipal: null, colorAcento: null });
+    expect(ev.valorNuevo).toEqual({ colorPrincipal: '#0a3d62', colorAcento: '#e0f2fe' });
+
+    v = r.version;
+    const igual = await servicio.actualizarColores(admin, dto({ colorPrincipal: '#0a3d62', colorAcento: '#e0f2fe' }));
+    expect(igual.version).toBe(v);
+
+    const res = await servicio.actualizarColores(admin, dto({}));
+    expect(res.colores).toEqual({ principal: null, acento: null });
+    const evr = (await eventos('institucion.tema_restaurado')).at(-1)!;
+    expect(evr.valorAnterior).toEqual({ colorPrincipal: '#0a3d62', colorAcento: '#e0f2fe' });
+    expect(evr.valorNuevo).toEqual({ colorPrincipal: null, colorAcento: null });
+    await expect(prisma.configuracionInstitucional.update({ where: { id: 'institucion' }, data: { colorPrincipal: 'rojo' } })).rejects.toThrow();
   });
 
   it('la lista de comprobación de §18 refleja cada paso', async () => {

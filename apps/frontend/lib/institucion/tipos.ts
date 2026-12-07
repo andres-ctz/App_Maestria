@@ -3,6 +3,7 @@
  * validación del formulario. Sin dependencias de servidor, para usarse también en el navegador.
  */
 import { institucion as predeterminada } from "@/lib/config/institucion"
+import { colorONulo, SIN_COLORES, type ColoresInstitucion } from "@/lib/institucion/tema"
 
 export interface LogotipoApi {
   ancho: number
@@ -17,6 +18,8 @@ export interface ConfiguracionPublica {
   unidad: string | null
   contacto: { correo: string | null; telefono: string | null; direccion: string | null; sitioWeb: string | null }
   logotipo: LogotipoApi | null
+  /** #rrggbb o nulo (tema predeterminado, D-386). */
+  colores: ColoresInstitucion
 }
 
 export interface FechaHoraApi {
@@ -53,6 +56,7 @@ export const CONFIGURACION_PREDETERMINADA: ConfiguracionPublica = {
   unidad: predeterminada.unidad,
   contacto: { correo: null, telefono: null, direccion: null, sitioWeb: null },
   logotipo: null,
+  colores: SIN_COLORES,
 }
 
 /** Ruta del frontend que reenvía el logotipo sin sesión. Solo acepta una versión entera positiva. */
@@ -85,6 +89,7 @@ export function aConfiguracionPublica(x: unknown): ConfiguracionPublica | null {
     unidad: texto(o.unidad),
     contacto: { correo: texto(c.correo), telefono: texto(c.telefono), direccion: texto(c.direccion), sitioWeb: texto(c.sitioWeb) },
     logotipo: aLogotipo(o.logotipo),
+    colores: { principal: colorONulo(objeto(o.colores)?.principal), acento: colorONulo(objeto(o.colores)?.acento) },
   }
 }
 

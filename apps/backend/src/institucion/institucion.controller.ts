@@ -26,7 +26,7 @@ import type { ArchivoRecibido } from '../archivos/archivos.service.js';
 import type { SolicitudAutenticada } from '../auth/auth.types.js';
 import { RequiereRoles, RolesGuard } from '../auth/roles.guard.js';
 import { SesionGuard } from '../auth/sesion.guard.js';
-import { ActualizarDatosDto, ConsultaLogotipoDto, VersionDto } from './dto.js';
+import { ActualizarColoresDto, ActualizarDatosDto, ConsultaLogotipoDto, VersionDto } from './dto.js';
 import { InstitucionService } from './institucion.service.js';
 import { LOGOTIPO_TAMANO_MAXIMO } from './logotipo.js';
 
@@ -92,6 +92,13 @@ export class InstitucionAdministracionController {
   @Throttle(ESCRITURA)
   actualizarDatos(@Req() s: SolicitudAutenticada, @Body() dto: ActualizarDatosDto) {
     return this.institucion.actualizarDatos(actor(s), dto);
+  }
+
+  @Put('colores')
+  @UseGuards(ThrottlerGuard)
+  @Throttle(ESCRITURA)
+  actualizarColores(@Req() s: SolicitudAutenticada, @Body() dto: ActualizarColoresDto) {
+    return this.institucion.actualizarColores(actor(s), dto);
   }
 
   @Post('logotipo')

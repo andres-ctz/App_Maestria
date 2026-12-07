@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { ActualizarDatosDto } from './dto.js';
+import { ActualizarColoresDto, ActualizarDatosDto } from './dto.js';
 
 const base = { version: 3, nombre: 'Universidad de Prueba', unidad: 'Escuela de Posgrado', correo: 'contacto@posgrado.example', telefono: '+593 2 000 0000', sitioWeb: 'https://posgrado.example' };
 
@@ -61,5 +61,25 @@ describe('datos institucionales: validación (D-362)', () => {
     expect(await campos({ version: 0 })).toEqual(['version']);
     expect(await campos({ colorPrincipal: '#ffffff' })).toEqual(['colorPrincipal']);
     expect(await campos({ id: 'otra' })).toEqual(['id']);
+  });
+});
+
+describe('colores institucionales: validación (D-386)', () => {
+  const colores = (c: Record<string, unknown>) => plainToInstance(ActualizarColoresDto, { version: 2, ...c });
+
+  it('acepta #rrggbb, lo guarda en minúsculas y trata vacío u omitido como nulo/ausente', async () => {
+    const dto = colores({ colorPrincipal: ' #0A3D62 ', colorAcento: '' });
+    expect(await validate(dto)).toEqual([]);
+    expect(dto.colorPrincipal).toBe('#0a3d62');
+    expect(dto.colorAcento).toBeNull();
+    expect(await validate(colores({}))).toEqual([]);
+  });
+
+  it('rechaza formatos que no son #rrggbb (también intentos de inyección)', async () => {
+    for (const malo of ['0a3d62', '#fff', '#12345g', '#0a3d6200', 'red', '#000000;}body{display:none', 'oklch(0.5 0.1 200)']) {
+      const errores = await validate(colores({ colorPrincipal: malo }));
+      expect(errores.map((e) => e.property)).toEqual(['colorPrincipal']);
+    }
+    expect((await validate(colores({ colorAcento: 'azul' }))).map((e) => e.property)).toEqual(['colorAcento']);
   });
 });

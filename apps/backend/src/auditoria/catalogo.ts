@@ -239,6 +239,8 @@ export const ACCIONES_AUDITORIA = {
   'institucion.datos_actualizados': a('configuracion', 'Datos institucionales actualizados'),
   'institucion.logotipo_actualizado': a('configuracion', 'Logotipo institucional actualizado'),
   'institucion.logotipo_retirado': a('configuracion', 'Logotipo institucional retirado'),
+  'institucion.tema_actualizado': a('configuracion', 'Colores institucionales actualizados'),
+  'institucion.tema_restaurado': a('configuracion', 'Colores institucionales restablecidos'),
   'notificacion.configuracion_actualizada': a('configuracion', 'Configuración de notificaciones actualizada'),
   'archivo.descargado': a('archivos', 'Archivo descargado'),
   'archivo.amenaza_detectada': a('archivos', 'Amenaza detectada en un archivo'),
