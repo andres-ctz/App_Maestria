@@ -425,8 +425,14 @@ Decisiones D-345…D-359 (provisionales). Pendientes: promedio final (P2), riesg
 - **Frontend:** /reportes por grupos y /reportes/<tipo> con filtros, tabla, paginación y botones de exportar (1a25083, 3fb651e); el estudiante ve enlaces a su comprobante y calificaciones.
 - **Verificado en el navegador** (07/12/2026): administración (reportes con datos y descargas XLSX y PDF), coordinación (solo MES y MGP; calificaciones «No disponible»), tutora (sus estudiantes sin identificación; reportes de gestión 404/403), estudiante (enlaces; reportes de gestión sin acceso).
 
+## Configuración institucional (módulo 18) — 07/12/2026
+Decisiones D-360…D-377 (provisionales). D-374 = solo aviso. **D-368 (colores institucionales, §3.3) aplazada** hasta que el usuario la confirme (CLAUDE.md). El reporte final de §12.8 sigue bloqueado por el promedio final (P2).
+- **Backend:** fila única con versión (409), lectura pública limitada, logotipo PNG/JPG/SVG (ClamAV, firma de bytes, SVG con lista blanca estricta, sharp 0.35.6 con solo los cargadores PNG/JPEG/SVG, PNG ≤512 px), identidad en comprobante y reportes, lista de configuración inicial (808eb73).
+- **Frontend:** marca configurable en login, catálogo, menú y título; /configuracion con vista previa del logotipo; /configuracion/inicial y avisos (dac8f8c).
+- **Verificado en el navegador** (07/12/2026): validación accesible, guardado con «Última modificación», SVG con script rechazado, SVG válido convertido a PNG 512×512 y visible sin sesión en el login, retirar logotipo (URL vieja 404), configuración inicial completa, coordinación sin acceso. Datos locales restaurados a «Precursus».
+
 ## Siguiente paso
-Arreglos de la revisión completa del módulo 17; luego módulo 18 (configuración institucional).
+Arreglos de la revisión completa del módulo 18. Con él quedan construidos los 18 módulos de §1.4; queda pendiente lo que depende de decisiones institucionales (ver «Decisiones pendientes») y lo que decide el usuario (colores D-368, push y merge a main).
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
