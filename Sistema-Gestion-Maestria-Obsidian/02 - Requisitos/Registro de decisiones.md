@@ -323,5 +323,8 @@ Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Ma
 | D-314 | 06/12/2026 | Las descargas públicas del catálogo no se auditan (son anónimas); bastan el límite de peticiones y que solo se sirva la versión vigente | Planificación del módulo 15 (archivos y almacenamiento) (§5.4, §16) | Claude (provisional) | Provisional |
 | D-315 | 06/12/2026 | Un documento puede pasar de privado a público con confirmación («se podrá descargar sin iniciar sesión») y auditoría de los valores anterior y nuevo | Planificación del módulo 15 (archivos y almacenamiento) (§5.3) | Claude (provisional) | Provisional |
 | D-316 | 06/12/2026 | Hasta 20 documentos activos por convocatoria; título hasta 200, descripción hasta 1000 y motivo hasta 500 caracteres; un archivo por documento, que se reemplaza por versión | Planificación del módulo 15 (archivos y almacenamiento) (§5.3, §15.5) | Claude (provisional) | Provisional |
+| D-317 | 06/12/2026 | Los canales interno y correo son independientes (D-291): con el interno apagado y el correo activo se envía el correo; esa notificación no aparece en la bandeja ni en el contador | Revisión del módulo 14 (D-291) | Claude (provisional) | Provisional |
+| D-318 | 06/12/2026 | Cuando el postulante reenvía una corrección, se avisa a la coordinación del programa (categoría de postulaciones) | Revisión del módulo 14 (D-294, D-308) | Claude (provisional) | Provisional |
+| D-319 | 06/12/2026 | El aviso de compromiso vencido (D-296) solo se emite para compromisos vencidos en los últimos 2 días; no se avisan vencimientos antiguos al desplegar | Revisión del módulo 14 (D-288, D-296) | Claude (provisional) | Provisional |
 
 Las discrepancias con el v0.2 que siguen abiertas están en [[Decisiones pendientes]].

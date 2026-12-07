@@ -83,21 +83,23 @@ export class PreferenciasNotificacionService {
       cambios.push({ categoria: p.categoria, canal: p.canal, activo: p.activo });
     }
     const activar = cambios.filter((c) => c.activo).map((c) => c.categoria);
-    if (activar.length) {
-      const desactivadas = await this.prisma.configuracionTipoNotificacion.findMany({ where: { categoria: { in: activar }, activo: false }, select: { categoria: true } });
-      if (desactivadas.length) {
-        throw new ConflictException({ error: 'desactivada-por-la-institucion', message: 'La institución desactivó esta categoría: no se puede activar.' });
+    // La comprobación institucional y el guardado van en la misma transacción: no se activa lo que la institución desactiva entretanto.
+    await this.prisma.$transaction(async (tx) => {
+      if (activar.length) {
+        // FOR SHARE: un cambio institucional simultáneo espera a que esta transacción termine.
+        const filas = await tx.$queryRaw<{ activo: boolean }[]>`SELECT activo FROM configuraciones_notificacion WHERE categoria::text = ANY(${activar}::text[]) FOR SHARE`;
+        if (filas.some((f) => !f.activo)) {
+          throw new ConflictException({ error: 'desactivada-por-la-institucion', message: 'La institución desactivó esta categoría: no se puede activar.' });
+        }
       }
-    }
-    await this.prisma.$transaction(
-      cambios.map((c) =>
-        this.prisma.preferenciaNotificacion.upsert({
+      for (const c of cambios) {
+        await tx.preferenciaNotificacion.upsert({
           where: { usuarioId_categoria_canal: { usuarioId, categoria: c.categoria, canal: c.canal } },
           create: { usuarioId, categoria: c.categoria, canal: c.canal, activo: c.activo },
           update: { activo: c.activo, actualizadoEn: new Date() },
-        }),
-      ),
-    );
+        });
+      }
+    });
     return this.preferencias(usuarioId);
   }
 

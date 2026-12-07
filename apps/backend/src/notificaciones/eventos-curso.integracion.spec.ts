@@ -434,6 +434,8 @@ describeBd('Notificaciones, fase E2: actividades, evaluaciones y calificaciones 
     const eventos = await eventosConPrefijo(`actividad.publicada:${act.id}`);
     expect(eventos.map((x) => x.claveEvento).sort()).toEqual([`actividad.publicada:${act.id}:1`, `actividad.publicada:${act.id}:2`]);
 
+    // El aviso se difiere hasta la fecha de publicación: se simula que ya llegó.
+    await prisma.actividad.update({ where: { id: act.id }, data: { fechaPublicacion: new Date(Date.now() - 1000) } });
     await procesar();
     const ultimo = eventos.find((x) => x.claveEvento.endsWith(':2'))!;
     expect(await deUsuario(a!.estudianteId, ultimo.id)).toHaveLength(1);

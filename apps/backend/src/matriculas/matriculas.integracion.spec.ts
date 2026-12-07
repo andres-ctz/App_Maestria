@@ -147,6 +147,23 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     expect(Object.keys(await matriculas.verificar(m.codigo)).sort()).toEqual(['convocatoria', 'estado', 'fechaMatricula', 'programa', 'valido']);
   });
 
+  it('D-313: el comprobante lo audita la gestión que no lo subió, no la persona dueña; en cuarentena es un 404', async () => {
+    const { postulacionId } = await escenario();
+    const vista = await matriculas.registrar(actor, postulacionId);
+    creados.matriculas.push(vista.id);
+    const m = await prisma.matricula.findUniqueOrThrow({ where: { id: vista.id }, select: { comprobanteId: true, estudianteId: true } });
+    const otraGestion = await prisma.usuario.findFirstOrThrow({ where: { id: { not: actor.id } }, select: { id: true } });
+    const auditadas = (actorId: string) => prisma.auditoria.count({ where: { accion: 'archivo.descargado', recursoId: m.comprobanteId, actorId } });
+    (await matriculas.miComprobante(m.estudianteId, vista.id)).contenido.destroy();
+    expect(await auditadas(m.estudianteId)).toBe(0);
+    (await matriculas.comprobante(vista.id, otraGestion.id)).contenido.destroy();
+    expect(await auditadas(otraGestion.id)).toBe(1);
+    await prisma.archivo.update({ where: { id: m.comprobanteId }, data: { estado: 'en_cuarentena' } });
+    await expect(matriculas.miComprobante(m.estudianteId, vista.id)).rejects.toMatchObject({ status: 404 });
+    await expect(matriculas.comprobante(vista.id, otraGestion.id)).rejects.toMatchObject({ status: 404 });
+    expect(await auditadas(otraGestion.id)).toBe(1);
+  });
+
   it('con la convocatoria abierta no se registra (D-072)', async () => {
     const { postulacionId } = await escenario('abierta');
     await expect(matriculas.registrar(actor, postulacionId)).rejects.toBeInstanceOf(ConflictException);

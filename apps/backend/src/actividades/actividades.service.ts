@@ -636,7 +636,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       },
     });
     const noExiste = () => noEncontrado('El archivo no existe.');
-    if (!fila || fila.archivo.estado === 'en_cuarentena') throw noExiste();
+    if (!fila) throw noExiste();
     const conv = fila.actividad.asignatura.curso.convocatoria;
     // Curso Cancelado: solo administración consulta y descarga (solo lectura); tutor y estudiante, 404.
     if (conv.estado === 'cancelada' && quien.tipo !== 'gestion') throw noExiste();
@@ -649,10 +649,12 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       const visible = disponibilidad(fila.actividad, ahora);
       if (!m || !fila.vigente || (visible !== 'abierta' && visible !== 'cerrada')) throw noExiste();
     }
-    if (fila.archivo.subidoPorId !== usuarioId) {
-      await this.auditoria.registrar({ actorId: usuarioId, accion: 'archivo.descargado', recurso: 'archivo', recursoId: archivoId, valorNuevo: { actividadId, origen: 'adjunto' } });
-    }
-    return { ...fila.archivo, contenido: this.archivos.leer(fila.archivo.claveAlmacenamiento) };
+    const contenido = await this.archivos.abrir(fila.archivo, {
+      actorId: usuarioId,
+      auditar: ArchivosService.auditarDescarga(fila.archivo.subidoPorId, usuarioId, false),
+      contexto: { actividadId, origen: 'adjunto' },
+    });
+    return { ...fila.archivo, contenido };
   }
 
   // ================================================================================ contexto y auxiliares

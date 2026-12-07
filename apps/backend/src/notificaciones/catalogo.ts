@@ -71,6 +71,11 @@ export interface DefinicionTipo {
   enlace: (datos: DatosEvento) => string | null;
   /** Personas a notificar, con el alcance vigente al procesar el evento (D-305). */
   destinatarios: (cliente: ClienteLectura, datos: DatosEvento) => Promise<string[]>;
+  /**
+   * Publicación programada: instante desde el que el aviso puede salir. Mientras sea futuro, el evento queda pendiente (sin sumar intento).
+   * `null` si no hay espera (ya visible, o el recurso ya no está publicado: entonces `destinatarios` lo descarta).
+   */
+  listoEn?: (cliente: ClienteLectura, datos: DatosEvento) => Promise<Date | null>;
 }
 
 /** Una ruta interna: empieza por «/», no por «//» ni contiene barras invertidas, esquemas, espacios o caracteres de control. */
@@ -181,9 +186,9 @@ const visiblesDe = (estadoConvocatoria: Parameters<typeof estadoDeCurso>[0]): Vi
 async function estudiantesDeLaActividad(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
   const actividadId = texto(datos.actividadId);
   if (!actividadId) return [];
-  const a = await cliente.actividad.findUnique({ where: { id: actividadId }, select: { estado: true, modalidad: true, conjuntoId: true } });
+  const a = await cliente.actividad.findUnique({ where: { id: actividadId }, select: { estado: true, fechaPublicacion: true, modalidad: true, conjuntoId: true } });
   const contexto = await asignaturaDelEvento(cliente, datos);
-  if (!a || a.estado !== 'publicada' || !contexto) return [];
+  if (!a || a.estado !== 'publicada' || a.fechaPublicacion.getTime() > Date.now() || !contexto) return [];
   const estado = visiblesDe(contexto.estado);
   if (a.modalidad === 'grupal') {
     if (!a.conjuntoId) return [];
@@ -205,12 +210,24 @@ async function tutoresDeLaAsignatura(cliente: ClienteLectura, datos: DatosEvento
   return [...new Set(filas.map((f) => f.tutorId))];
 }
 
-/** Evaluación nueva: como la invalidación, pero solo mientras siga publicada (si se retiró antes de procesar, no avisa). */
+/** Evaluación nueva: como la invalidación, pero solo si ya es visible (publicada y con la fecha de publicación cumplida); si se retiró antes, no avisa. */
 async function estudiantesDeLaEvaluacionPublicada(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
   const evaluacionId = texto(datos.evaluacionId);
   if (!evaluacionId) return [];
-  const e = await cliente.evaluacion.findUnique({ where: { id: evaluacionId }, select: { estado: true } });
-  return e?.estado === 'publicada' ? estudiantesDeLaEvaluacion(cliente, datos) : [];
+  const e = await cliente.evaluacion.findUnique({ where: { id: evaluacionId }, select: { estado: true, fechaPublicacion: true } });
+  return e?.estado === 'publicada' && e.fechaPublicacion.getTime() <= Date.now() ? estudiantesDeLaEvaluacion(cliente, datos) : [];
+}
+
+/** Publicada pero con la fecha de publicación en el futuro: el aviso espera a que sea visible. Retirada o ya visible: sin espera. */
+async function fechaDePublicacionPendiente(cliente: ClienteLectura, datos: DatosEvento): Promise<Date | null> {
+  const actividadId = texto(datos.actividadId);
+  const evaluacionId = texto(datos.evaluacionId);
+  const fila = actividadId
+    ? await cliente.actividad.findUnique({ where: { id: actividadId }, select: { estado: true, fechaPublicacion: true } })
+    : evaluacionId
+      ? await cliente.evaluacion.findUnique({ where: { id: evaluacionId }, select: { estado: true, fechaPublicacion: true } })
+      : null;
+  return fila?.estado === 'publicada' && fila.fechaPublicacion.getTime() > Date.now() ? fila.fechaPublicacion : null;
 }
 
 /** Estudiantes con nota publicada en la actividad o la evaluación (D-299), con matrícula visible. */
@@ -293,11 +310,12 @@ async function estudianteDelCompromiso(cliente: ClienteLectura, datos: DatosEven
 async function destinatariosDelCompromisoVencido(cliente: ClienteLectura, datos: DatosEvento): Promise<string[]> {
   const compromisoId = texto(datos.compromisoId);
   if (!compromisoId) return [];
-  const c = await cliente.compromiso.findUnique({ where: { id: compromisoId }, select: { estado: true, autorId: true, matriculaId: true, matricula: { select: { convocatoria: { select: { curso: { select: { id: true } } } } } } } });
+  const c = await cliente.compromiso.findUnique({ where: { id: compromisoId }, select: { estado: true, autorId: true, matriculaId: true, matricula: { select: { estado: true, convocatoria: { select: { curso: { select: { id: true } } } } } } } });
   if (c?.estado !== 'pendiente') return [];
   if (datos.audiencia === 'tutor') {
     const cursoId = c.matricula.convocatoria.curso?.id;
-    if (!cursoId) return [];
+    // Como el estudiante, el tutor no recibe el aviso de una matrícula retirada (I2).
+    if (!cursoId || c.matricula.estado === 'retirada') return [];
     return (await cliente.asignacionTutor.count({ where: { tutorId: c.autorId, cursoId, estado: 'activa' } })) ? [c.autorId] : [];
   }
   return estudianteDeLaMatriculaVisible(cliente, { matriculaId: c.matriculaId });
@@ -354,6 +372,7 @@ const aPostulaciones = () => ENLACES.postulaciones();
  */
 export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
   postulacion_recibida: { ...declarado('postulaciones_nuevas', 'Nueva postulación', 'Hay una nueva postulación para revisar.'), enlace: () => ENLACES.revisionPostulaciones(), destinatarios: coordinadoresDelPrograma },
+  correccion_reenviada: { ...declarado('postulaciones_nuevas', 'Corrección reenviada', 'Un postulante reenvió su corrección para revisar.'), enlace: () => ENLACES.revisionPostulaciones(), destinatarios: coordinadoresDelPrograma },
   documentos_pendientes: declarado('documentos_pendientes', 'Documentos pendientes', 'Tu postulación tiene documentos pendientes.'),
   correccion_solicitada: { ...declarado('solicitudes_correccion', 'Corrección solicitada', 'Se solicitó una corrección en tu postulación.'), enlace: aPostulaciones, destinatarios: postulanteDeLaPostulacion },
   estado_postulacion_cambiado: { ...declarado('cambios_estado_postulacion', 'Cambió el estado de tu postulación', 'El estado de tu postulación cambió.'), enlace: aPostulaciones, destinatarios: postulanteDeLaPostulacion },
@@ -371,11 +390,13 @@ export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
     ...declarado('actividades_nuevas', 'Nueva actividad', 'Se publicó una actividad en tu curso.'),
     enlace: (datos) => (typeof datos.actividadId === 'string' ? ENLACES.actividadEstudiante(datos.actividadId) : null),
     destinatarios: estudiantesDeLaActividad,
+    listoEn: fechaDePublicacionPendiente,
   },
   evaluacion_publicada: {
     ...declarado('actividades_nuevas', 'Nueva evaluación', 'Se publicó una evaluación en tu curso.'),
     enlace: (datos) => (typeof datos.evaluacionId === 'string' ? ENLACES.evaluacionEstudiante(datos.evaluacionId) : null),
     destinatarios: estudiantesDeLaEvaluacionPublicada,
+    listoEn: fechaDePublicacionPendiente,
   },
   entregas_por_revisar: { ...declarado('entregas_pendientes', 'Entregas por revisar', 'Hay entregas pendientes de revisión.'), enlace: () => ENLACES.porRevisar(), destinatarios: tutoresDeLaAsignatura },
   calificacion_publicada: { ...declarado('calificaciones', 'Calificación publicada', 'Se publicó una calificación.'), enlace: () => ENLACES.calificacionesEstudiante(), destinatarios: estudiantesConNotaPublicada },

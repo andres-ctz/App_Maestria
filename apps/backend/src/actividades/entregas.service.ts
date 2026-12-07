@@ -745,7 +745,7 @@ export class EntregasService {
       },
     });
     const noExiste = () => noEncontrado('El archivo no existe.');
-    if (!fila || fila.archivo.estado === 'en_cuarentena') throw noExiste();
+    if (!fila) throw noExiste();
     const e = fila.intento.entrega;
     const conv = e.actividad.asignatura.curso.convocatoria;
     // Curso Cancelado: solo administración consulta y descarga (solo lectura); tutor y estudiante, 404.
@@ -762,10 +762,12 @@ export class EntregasService {
       const enGrupoVigente = !!e.grupoId && !!(await this.prisma.pertenenciaGrupo.findFirst({ where: { grupoId: e.grupoId, matriculaId: m.id, fechaFin: null }, select: { id: true } }));
       if (!propio && !enFotografia && !enGrupoVigente) throw noExiste();
     }
-    if (fila.archivo.subidoPorId !== usuarioId) {
-      await this.auditoria.registrar({ actorId: usuarioId, accion: 'archivo.descargado', recurso: 'archivo', recursoId: archivoId, valorNuevo: { intentoId, actividadId: e.actividadId } });
-    }
-    return { ...fila.archivo, contenido: this.archivos.leer(fila.archivo.claveAlmacenamiento) };
+    const contenido = await this.archivos.abrir(fila.archivo, {
+      actorId: usuarioId,
+      auditar: ArchivosService.auditarDescarga(fila.archivo.subidoPorId, usuarioId, quien.tipo === 'estudiante'),
+      contexto: { intentoId, actividadId: e.actividadId },
+    });
+    return { ...fila.archivo, contenido };
   }
 
   // ================================================================================ auxiliares

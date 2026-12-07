@@ -64,7 +64,7 @@ export class MatriculasController {
   @Get(':id/comprobante')
   @Header('Cache-Control', 'no-store')
   async comprobante(@Req() s: SolicitudAutenticada, @Param('id') id: string) {
-    return descarga(await this.matriculas.comprobante(id, await this.alcance(s)));
+    return descarga(await this.matriculas.comprobante(id, s.usuario.id, await this.alcance(s)));
   }
 }
 

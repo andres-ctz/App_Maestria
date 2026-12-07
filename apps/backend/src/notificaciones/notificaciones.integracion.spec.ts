@@ -237,7 +237,7 @@ describeBd('Notificaciones, fase A (base local)', () => {
     const primera = await servicio.procesarPendientes();
     expect(primera.eventos).toBeGreaterThanOrEqual(1);
     const segunda = await servicio.procesarPendientes();
-    expect(segunda).toEqual({ eventos: 0, notificaciones: 0 });
+    expect(segunda).toEqual({ eventos: 0, notificaciones: 0, diferidos: 0, fallidos: 0 });
     expect(await prisma.notificacion.count({ where: { eventoId: evento.id } })).toBe(2);
 
     const deA = await deUsuario(a!.estudianteId, evento.id);
@@ -309,13 +309,18 @@ describeBd('Notificaciones, fase A (base local)', () => {
     expect(await prisma.notificacion.count({ where: { eventoId: e1.id } })).toBe(2);
 
     // Preferencia de B: desactiva la categoría para su canal interno; A sigue recibiendo.
+    await prisma.preferenciaNotificacion.deleteMany({ where: { usuarioId: b!.estudianteId } }); // restos de una ejecución anterior interrumpida
     await prisma.preferenciaNotificacion.create({ data: { usuarioId: b!.estudianteId, categoria: 'eventos_relevantes_curso', canal: 'interna', activo: false } });
     const ev2 = await evaluacionVisible(e);
     await evaluaciones.invalidar(e.tutor, ev2, `Motivo ${sufijo}`);
     await servicio.procesarPendientes();
     const e2 = (await eventoDe(ev2))!;
     expect(await deUsuario(a!.estudianteId, e2.id)).toHaveLength(1);
-    expect(await deUsuario(b!.estudianteId, e2.id)).toHaveLength(0);
+    // D-317: con la interna apagada y el correo activo se crea una fila soloCorreo (solo para enviar el correo).
+    const deB = await deUsuario(b!.estudianteId, e2.id);
+    expect(deB).toHaveLength(1);
+    expect(deB[0]!.soloCorreo).toBe(true);
+    expect((await servicio.listar(b!.estudianteId, {})).total).toBe(await prisma.notificacion.count({ where: { usuarioId: b!.estudianteId, soloCorreo: false } })); // la soloCorreo no aparece en la bandeja
 
     // La institución desactiva la categoría: aunque la preferencia de A sea «activa», no se crea nada; lo ya creado se conserva.
     await prisma.preferenciaNotificacion.upsert({
@@ -332,7 +337,7 @@ describeBd('Notificaciones, fase A (base local)', () => {
       expect(e3.procesadoEn).not.toBeNull();
       expect(await prisma.notificacion.count({ where: { eventoId: e3.id } })).toBe(0);
       expect(await prisma.notificacion.count({ where: { eventoId: e1.id } })).toBe(2);
-      expect(await prisma.notificacion.count({ where: { eventoId: e2.id } })).toBe(1);
+      expect(await prisma.notificacion.count({ where: { eventoId: e2.id } })).toBe(2);
     } finally {
       await prisma.configuracionTipoNotificacion.deleteMany({ where: { categoria: 'eventos_relevantes_curso' } });
       await prisma.preferenciaNotificacion.deleteMany({ where: { usuarioId: { in: [a!.estudianteId, b!.estudianteId] } } });

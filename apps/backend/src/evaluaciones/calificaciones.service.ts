@@ -808,7 +808,7 @@ export class CalificacionesEvaluacionService {
       },
     });
     const noExiste = () => noEncontrado('El archivo no existe.');
-    if (!fila || fila.archivo.estado === 'en_cuarentena') throw noExiste();
+    if (!fila) throw noExiste();
     const i = fila.respuesta.preguntaIntento.intento;
     const ev = i.evaluacion;
     const conv = ev.asignatura.curso.convocatoria;
@@ -825,10 +825,12 @@ export class CalificacionesEvaluacionService {
       const visible = i.estado === 'en_curso' || revisionVisible(ev.verRespuestas, true, disponibilidadParaEstudiante(ev, fechas, ahora), ev.calificacionesPublicadasEn !== null);
       if (!visible) throw noExiste();
     }
-    if (fila.archivo.subidoPorId !== usuarioId) {
-      await this.auditoria.registrar({ actorId: usuarioId, accion: 'archivo.descargado', recurso: 'archivo', recursoId: archivoId, valorNuevo: { intentoId, origen: 'respuesta_evaluacion' } });
-    }
-    return { ...fila.archivo, contenido: this.archivos.leer(fila.archivo.claveAlmacenamiento) };
+    const contenido = await this.archivos.abrir(fila.archivo, {
+      actorId: usuarioId,
+      auditar: ArchivosService.auditarDescarga(fila.archivo.subidoPorId, usuarioId, quien.tipo === 'estudiante'),
+      contexto: { intentoId, origen: 'respuesta_evaluacion' },
+    });
+    return { ...fila.archivo, contenido };
   }
 
   /**
@@ -856,7 +858,7 @@ export class CalificacionesEvaluacionService {
       },
     });
     const noExiste = () => noEncontrado('El archivo no existe.');
-    if (!fila || fila.archivo.estado === 'en_cuarentena') throw noExiste();
+    if (!fila) throw noExiste();
     const ev = fila.calificacion.evaluacion;
     const conv = ev.asignatura.curso.convocatoria;
     if (conv.estado === 'cancelada' && quien.tipo !== 'gestion') throw noExiste();
@@ -869,10 +871,12 @@ export class CalificacionesEvaluacionService {
       const propio = m.estudianteId === usuarioId && m.estado === matriculasVisibles(estadoDeCurso(conv.estado));
       if (!propio || !fila.vigente || !ev.calificacionesPublicadasEn) throw noExiste();
     }
-    if (fila.archivo.subidoPorId !== usuarioId) {
-      await this.auditoria.registrar({ actorId: usuarioId, accion: 'archivo.descargado', recurso: 'archivo', recursoId: archivoId, valorNuevo: { calificacionId, evaluacionId: fila.calificacion.evaluacionId, origen: 'retroalimentacion_evaluacion' } });
-    }
-    return { ...fila.archivo, contenido: this.archivos.leer(fila.archivo.claveAlmacenamiento) };
+    const contenido = await this.archivos.abrir(fila.archivo, {
+      actorId: usuarioId,
+      auditar: ArchivosService.auditarDescarga(fila.archivo.subidoPorId, usuarioId, quien.tipo === 'estudiante'),
+      contexto: { calificacionId, evaluacionId: fila.calificacion.evaluacionId, origen: 'retroalimentacion_evaluacion' },
+    });
+    return { ...fila.archivo, contenido };
   }
 
   // ================================================================================ auxiliares

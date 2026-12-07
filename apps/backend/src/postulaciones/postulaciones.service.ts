@@ -397,7 +397,9 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     const corregidos = p.documentos.filter((d) => d.enCorreccion && d.documentoId).map((d) => d.documentoId!);
     await this.prisma.$transaction(async (tx) => {
       await tx.documentoPostulacion.updateMany({ where: { id: { in: corregidos } }, data: { enCorreccion: false, estado: 'pendiente' } });
-      await transicionPostulacion(tx, this.auditoria, p, 'en_revision', actor, null, { motivoCorreccion: null }, 'postulacion.correccion_enviada');
+      const historialId = await transicionPostulacion(tx, this.auditoria, p, 'en_revision', actor, null, { motivoCorreccion: null }, 'postulacion.correccion_enviada');
+      // D-318: lo que hace el postulante no se le avisa a él; la coordinación del programa sabe que hay una corrección por revisar.
+      await this.notificaciones.emitir({ tipo: 'correccion_reenviada', claveEvento: `postulacion.correccion_reenviada:${id}:${historialId}`, recurso: 'postulacion', recursoId: id, datos: { postulacionId: id } }, tx);
     });
     return this.miPostulacion(actor.id, id);
   }
@@ -656,13 +658,15 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     // También se pueden descargar versiones anteriores: se busca en todos los vínculos del documento.
     const vinculo = await this.prisma.archivoDocumento.findFirst({
       where: { archivoId, documento: { postulacionId: vista.id } },
-      select: { archivo: { select: { id: true, claveAlmacenamiento: true, nombreOriginal: true, tipoMime: true, tamano: true, estado: true } } },
+      select: { archivo: { select: { id: true, claveAlmacenamiento: true, nombreOriginal: true, tipoMime: true, tamano: true, estado: true, subidoPorId: true } } },
     });
-    if (!vinculo || vinculo.archivo.estado === 'en_cuarentena') throw noEncontrado('El archivo no existe.');
-    if (!alcance.postulante) {
-      await this.auditoria.registrar({ actorId: usuarioId, accion: 'archivo.descargado', recurso: 'archivo', recursoId: archivoId, valorNuevo: { postulacionId } });
-    }
-    return { ...vinculo.archivo, contenido: this.archivos.leer(vinculo.archivo.claveAlmacenamiento) };
+    if (!vinculo) throw noEncontrado('El archivo no existe.');
+    const contenido = await this.archivos.abrir(vinculo.archivo, {
+      actorId: usuarioId,
+      auditar: ArchivosService.auditarDescarga(vinculo.archivo.subidoPorId, usuarioId, alcance.postulante),
+      contexto: { postulacionId },
+    });
+    return { ...vinculo.archivo, contenido };
   }
 
   // =============================================================================== auxiliares

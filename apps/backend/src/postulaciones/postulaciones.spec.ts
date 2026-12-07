@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import type { ArchivosService } from '../archivos/archivos.service.js';
+import { AlmacenamientoMemoria } from '../archivos/almacenamiento.js';
+import { ArchivosService } from '../archivos/archivos.service.js';
 import { nombreSeguro, validarContenido } from '../archivos/validacion.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { NotificacionesService } from '../notificaciones/notificaciones.service.js';
@@ -106,7 +107,7 @@ function servicio() {
   const archivos = {
     preparar: jest.fn(async () => ({ claveAlmacenamiento: '2026/11/x', nombreOriginal: 'nuevo.pdf', tamano: 5, formato: 'pdf', tipoMime: 'application/pdf', checksum: 'a'.repeat(64) })),
     descartar: jest.fn(),
-    leer: jest.fn(),
+    abrir: jest.fn(),
   };
   const notificaciones = { emitir: jest.fn(async () => undefined) };
   const config = { get: () => 'America/Guayaquil' } as unknown as ConfigService;
@@ -268,5 +269,34 @@ describe('PostulacionesService — revisión', () => {
       data: { postulacionId: 'p1', estadoAnterior: 'en_revision', estadoNuevo: 'no_admitida', motivo: MOTIVO_CIERRE },
     });
     expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ actorId: null, accion: 'postulacion.no_admitida_automatica' }), tx);
+  });
+});
+
+describe('PostulacionesService — descarga de documentos (D-313)', () => {
+  function conAlmacenamiento(estado: string) {
+    const almacenamiento = new AlmacenamientoMemoria();
+    void almacenamiento.guardar('k', Buffer.from('x'));
+    const auditoria = { registrar: jest.fn(async () => undefined) };
+    const archivosReal = new ArchivosService({ get: () => undefined } as unknown as ConfigService, auditoria as unknown as AuditoriaService, almacenamiento);
+    const prisma = { archivoDocumento: { findFirst: jest.fn(async () => ({ archivo: { id: 'a1', claveAlmacenamiento: 'k', nombreOriginal: 'd.pdf', tipoMime: 'application/pdf', tamano: 1, estado, subidoPorId: 'u-post' } })) } };
+    const s = new PostulacionesService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, archivosReal, { emitir: jest.fn() } as unknown as NotificacionesService, { get: () => 'America/Guayaquil' } as unknown as ConfigService);
+    jest.spyOn(s as never, 'miPostulacion').mockResolvedValue({ id: 'p1' } as never);
+    jest.spyOn(s as never, 'buscar').mockResolvedValue({ id: 'p1' } as never);
+    return { s, auditoria };
+  }
+
+  it('el postulante con sus documentos no se audita; la gestión sí', async () => {
+    const { s, auditoria } = conAlmacenamiento('activo');
+    (await s.archivoParaDescargar('u-post', 'p1', 'a1', { postulante: true })).contenido.destroy();
+    expect(auditoria.registrar).not.toHaveBeenCalled();
+    (await s.archivoParaDescargar('u-coord', 'p1', 'a1', { postulante: false })).contenido.destroy();
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'u-coord', accion: 'archivo.descargado', recursoId: 'a1', valorNuevo: { postulacionId: 'p1' } }));
+  });
+
+  it('un archivo en cuarentena es un 404 para el postulante y para la gestión', async () => {
+    const { s, auditoria } = conAlmacenamiento('en_cuarentena');
+    await expect(codigo(s.archivoParaDescargar('u-post', 'p1', 'a1', { postulante: true }))).resolves.toBe('no-encontrado');
+    await expect(codigo(s.archivoParaDescargar('u-coord', 'p1', 'a1', { postulante: false }))).resolves.toBe('no-encontrado');
+    expect(auditoria.registrar).not.toHaveBeenCalled();
   });
 });

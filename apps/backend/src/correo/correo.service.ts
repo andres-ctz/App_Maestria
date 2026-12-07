@@ -20,6 +20,8 @@ export interface ResultadoEnvio {
 }
 
 const MAX_ERROR = 300;
+/** Tiempo máximo de conexión, saludo y silencio del socket SMTP (I3). */
+const TIEMPO_SMTP_MS = 30_000;
 
 /** Quita direcciones de correo y recorta el mensaje: no se guardan datos personales en el historial. */
 export function errorSinDestinatario(error: unknown, para?: string): string {
@@ -45,6 +47,10 @@ export class CorreoService {
         host: config.get<string>('SMTP_HOST', '127.0.0.1'),
         port: config.get<number>('SMTP_PORT', 1025),
         secure: false,
+        // Por debajo de la reserva de un envío (5 min): un SMTP colgado no deja el envío reservado ni el temporizador atascado.
+        connectionTimeout: TIEMPO_SMTP_MS,
+        greetingTimeout: TIEMPO_SMTP_MS,
+        socketTimeout: TIEMPO_SMTP_MS,
       });
     this.remitente = config.get<string>('CORREO_REMITENTE', 'App Maestría <no-responder@posgrado.example>');
   }

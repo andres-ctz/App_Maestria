@@ -115,7 +115,7 @@ function servicio() {
       checksum: 'abc',
     })),
     descartar: jest.fn(async () => undefined),
-    leer: jest.fn(() => Readable.from(['x'])),
+    abrir: jest.fn(async () => Readable.from(['x'])),
   };
   const notificaciones = { emitir: jest.fn(async () => undefined) };
   const config = { get: (k: string) => (k === 'URL_FRONTEND' ? 'http://localhost:3000' : 'America/Guayaquil') } as unknown as ConfigService;
@@ -368,9 +368,9 @@ describe('MatriculasService — estudiante', () => {
 
   it('el comprobante propio se entrega', async () => {
     const { s, prisma, archivos } = servicio();
-    prisma.matricula.findFirst.mockResolvedValue({ comprobante: { claveAlmacenamiento: 'k', nombreOriginal: 'c.pdf', tipoMime: 'application/pdf', tamano: 10 } });
+    prisma.matricula.findFirst.mockResolvedValue({ id: 'm1', comprobante: { id: 'a1', claveAlmacenamiento: 'k', nombreOriginal: 'c.pdf', tipoMime: 'application/pdf', tamano: 10, estado: 'activo', subidoPorId: 'u-admin' } });
     const d = await s.miComprobante('u-est', 'm1');
-    expect(archivos.leer).toHaveBeenCalledWith('k');
+    expect(archivos.abrir).toHaveBeenCalledWith(expect.objectContaining({ claveAlmacenamiento: 'k' }), expect.objectContaining({ actorId: 'u-est', auditar: false }));
     expect(d).toMatchObject({ nombreOriginal: 'c.pdf', tipoMime: 'application/pdf', tamano: 10 });
     expect(d).not.toHaveProperty('claveAlmacenamiento');
   });

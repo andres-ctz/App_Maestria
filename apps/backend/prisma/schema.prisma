@@ -80,6 +80,7 @@ model Usuario {
   auditorias                    Auditoria[]
   notificaciones                Notificacion[]                       @relation("notificacionUsuario")
   preferenciasNotificacion      PreferenciaNotificacion[]            @relation("preferenciaUsuario")
+  configuracionesNotificacion   ConfiguracionTipoNotificacion[]      @relation("configuracionNotificacionUsuario")
   asignacionesCoordinador       AsignacionCoordinador[]              @relation("coordinadorAsignado")
   asignacionesHechas            AsignacionCoordinador[]              @relation("asignacionHechaPor")
   asignacionesTutor             AsignacionTutor[]                    @relation("tutorAsignado")
@@ -2418,6 +2419,7 @@ enum TipoNotificacion {
   grupo_cambiado
   curso_reanudado
   curso_cancelado
+  correccion_reenviada
 
   @@map("tipo_notificacion")
 }
@@ -2461,16 +2463,18 @@ model EventoNotificacion {
 
 /// Notificación interna de una persona. Sin duplicados por evento + destinatario + tipo (§14.5).
 model Notificacion {
-  id        String           @id @default(cuid())
-  eventoId  String           @map("evento_id")
-  usuarioId String           @map("usuario_id")
-  tipo      TipoNotificacion
-  titulo    String
-  cuerpo    String
+  id         String           @id @default(cuid())
+  eventoId   String           @map("evento_id")
+  usuarioId  String           @map("usuario_id")
+  tipo       TipoNotificacion
+  titulo     String
+  cuerpo     String
   /// Ruta interna de la aplicación (empieza por «/», no por «//»).
-  enlace    String?
-  creadaEn  DateTime         @default(now()) @map("creada_en") @db.Timestamptz(3)
-  leidaEn   DateTime?        @map("leida_en") @db.Timestamptz(3)
+  enlace     String?
+  creadaEn   DateTime         @default(now()) @map("creada_en") @db.Timestamptz(3)
+  leidaEn    DateTime?        @map("leida_en") @db.Timestamptz(3)
+  /// D-317: canal interno apagado y correo activo. No se lista ni cuenta en la bandeja; solo existe para enviar el correo.
+  soloCorreo Boolean          @default(false) @map("solo_correo")
 
   evento  EventoNotificacion  @relation(fields: [eventoId], references: [id], onDelete: Restrict)
   usuario Usuario             @relation("notificacionUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
@@ -2479,6 +2483,7 @@ model Notificacion {
   @@unique([eventoId, usuarioId, tipo])
   @@index([usuarioId, creadaEn])
   @@index([usuarioId, leidaEn])
+  @@index([creadaEn, id])
   @@map("notificaciones")
 }
 
@@ -2507,6 +2512,8 @@ model ConfiguracionTipoNotificacion {
   activo           Boolean
   actualizadoPorId String?               @map("actualizado_por_id")
   actualizadoEn    DateTime              @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  actualizadoPor Usuario? @relation("configuracionNotificacionUsuario", fields: [actualizadoPorId], references: [id], onDelete: Restrict)
 
   @@map("configuraciones_notificacion")
 }

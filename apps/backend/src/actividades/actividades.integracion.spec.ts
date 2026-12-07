@@ -402,6 +402,13 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     d.contenido.destroy();
     expect(d.nombreOriginal).toBe('guia.pdf');
     expect(await auditorias('archivo.descargado')).toBe(antes + 1);
+    // D-313: el tutor que lo subió no audita; el adjunto en cuarentena es un 404 para todos.
+    (await actividades.adjuntoParaDescargar(e.tutor.id, a.id, adjuntoId, { tipo: 'tutor' })).contenido.destroy();
+    expect(await auditorias('archivo.descargado')).toBe(antes + 1);
+    await prisma.archivo.update({ where: { id: adjuntoId }, data: { estado: 'en_cuarentena' } });
+    await expect(codigo(actividades.adjuntoParaDescargar(est.estudianteId, a.id, adjuntoId, { tipo: 'estudiante' }))).resolves.toBe('no-encontrado');
+    await expect(codigo(actividades.adjuntoParaDescargar(e.tutor.id, a.id, adjuntoId, { tipo: 'tutor' }))).resolves.toBe('no-encontrado');
+    await prisma.archivo.update({ where: { id: adjuntoId }, data: { estado: 'activo' } });
 
     // D-143 con la actividad visible y sin intentos.
     await expect(codigo(actividades.editar(e.tutor, a.id, dto({ titulo: a.titulo, fechaVencimiento: en(2 * DIA), motivo: 'x yz' })))).resolves.toBe('fechas-no-editables');
@@ -1108,6 +1115,14 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     await expect(codigo(calificaciones.archivoParaDescargar(a!.estudianteId, c.id, archivoId, { tipo: 'estudiante' }))).resolves.toBe('no-encontrado');
     await calificaciones.publicar(e.tutor, act.id);
     await expect(calificaciones.archivoParaDescargar(a!.estudianteId, c.id, archivoId, { tipo: 'estudiante' }).then((x) => { x.contenido.destroy(); })).resolves.toBeUndefined();
+    // D-313: la persona dueña no audita; la gestión sí; en cuarentena, 404.
+    expect(await auditorias('archivo.descargado', archivoId)).toBe(0);
+    (await calificaciones.archivoParaDescargar(admin.id, c.id, archivoId, { tipo: 'gestion', programas: undefined })).contenido.destroy();
+    expect(await auditorias('archivo.descargado', archivoId)).toBe(1);
+    await prisma.archivo.update({ where: { id: archivoId }, data: { estado: 'en_cuarentena' } });
+    await expect(codigo(calificaciones.archivoParaDescargar(a!.estudianteId, c.id, archivoId, { tipo: 'estudiante' }))).resolves.toBe('no-encontrado');
+    await expect(codigo(calificaciones.archivoParaDescargar(admin.id, c.id, archivoId, { tipo: 'gestion', programas: undefined }))).resolves.toBe('no-encontrado');
+    await prisma.archivo.update({ where: { id: archivoId }, data: { estado: 'activo' } });
     await expect(codigo(calificaciones.archivoParaDescargar(b!.estudianteId, c.id, archivoId, { tipo: 'estudiante' }))).resolves.toBe('no-encontrado');
     await expect(codigo(calificaciones.archivoParaDescargar(e.otroTutor.id, c.id, archivoId, { tipo: 'tutor' }))).resolves.toBe('no-encontrado');
     // Tras publicar: motivo obligatorio para agregar o quitar; quitar no borra (el tutor ve el historial).

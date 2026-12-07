@@ -1,0 +1,65 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AlmacenamientoLocal, AlmacenamientoMemoria, crearAlmacenamiento } from './almacenamiento.js';
+
+async function texto(flujo: NodeJS.ReadableStream): Promise<string> {
+  const partes: Buffer[] = [];
+  for await (const p of flujo) partes.push(Buffer.from(p as Buffer));
+  return Buffer.concat(partes).toString('utf8');
+}
+
+describe('AlmacenamientoLocal', () => {
+  let raiz: string;
+  beforeEach(async () => {
+    raiz = await mkdtemp(join(tmpdir(), 'almacenamiento-'));
+  });
+  afterEach(() => rm(raiz, { recursive: true, force: true }));
+
+  it('guarda, lee y descarta', async () => {
+    const a = new AlmacenamientoLocal(raiz);
+    await a.guardar('2026/12/uno', Buffer.from('hola'));
+    expect(await readFile(join(raiz, '2026/12/uno'), 'utf8')).toBe('hola');
+    expect(await texto(a.leer('2026/12/uno'))).toBe('hola');
+    await a.descartar('2026/12/uno');
+    await expect(readFile(join(raiz, '2026/12/uno'))).rejects.toThrow();
+  });
+
+  it('nunca sobrescribe un archivo existente', async () => {
+    const a = new AlmacenamientoLocal(raiz);
+    await a.guardar('2026/12/uno', Buffer.from('original'));
+    await expect(a.guardar('2026/12/uno', Buffer.from('otro'))).rejects.toThrow();
+    expect(await readFile(join(raiz, '2026/12/uno'), 'utf8')).toBe('original');
+  });
+
+  it('protege la ruta: una clave fuera de la raíz se rechaza', async () => {
+    const a = new AlmacenamientoLocal(raiz);
+    await expect(a.guardar('../fuera', Buffer.from('x'))).rejects.toThrow('Clave de almacenamiento no válida');
+    expect(() => a.leer('../../etc/passwd')).toThrow('Clave de almacenamiento no válida');
+    await expect(a.descartar('/etc/passwd')).rejects.toThrow('Clave de almacenamiento no válida');
+  });
+});
+
+describe('AlmacenamientoMemoria', () => {
+  it('guarda sin sobrescribir y sirve el contenido', async () => {
+    const a = new AlmacenamientoMemoria();
+    await a.guardar('k', Buffer.from('abc'));
+    await expect(a.guardar('k', Buffer.from('x'))).rejects.toThrow();
+    expect(await texto(a.leer('k'))).toBe('abc');
+    await a.descartar('k');
+    expect(a.contenidos.size).toBe(0);
+  });
+});
+
+describe('crearAlmacenamiento (ALMACENAMIENTO_TIPO)', () => {
+  const config = (v: Record<string, string>) => ({ get: (k: string) => v[k] }) as never;
+
+  it('por defecto y con «local» crea el almacenamiento local', () => {
+    expect(crearAlmacenamiento(config({}))).toBeInstanceOf(AlmacenamientoLocal);
+    expect(crearAlmacenamiento(config({ ALMACENAMIENTO_TIPO: 'local' }))).toBeInstanceOf(AlmacenamientoLocal);
+  });
+
+  it('un tipo desconocido impide arrancar, con un mensaje claro', () => {
+    expect(() => crearAlmacenamiento(config({ ALMACENAMIENTO_TIPO: 's3' }))).toThrow(/ALMACENAMIENTO_TIPO «s3» no es válido. Valores admitidos: local/);
+  });
+});

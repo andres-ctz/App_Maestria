@@ -111,6 +111,8 @@ function vistaCompromiso(c: CompromisoLeido, ahora: Date) {
 export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SeguimientoService.name);
   private temporizador?: NodeJS.Timeout;
+  /** Evita solapar pasadas del temporizador si una tarda más que el intervalo. */
+  private enMarcha = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -121,7 +123,17 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     if (process.env.NODE_ENV === 'test') return;
-    const ejecutar = () => this.avisarCompromisosVencidos().catch((e: unknown) => this.logger.error('No se pudieron avisar los compromisos vencidos', e));
+    const ejecutar = async () => {
+      if (this.enMarcha) return;
+      this.enMarcha = true;
+      try {
+        await this.avisarCompromisosVencidos();
+      } catch (e) {
+        this.logger.error('No se pudieron avisar los compromisos vencidos', e);
+      } finally {
+        this.enMarcha = false;
+      }
+    };
     void ejecutar();
     this.temporizador = setInterval(ejecutar, 60_000);
     this.temporizador.unref();
@@ -133,14 +145,16 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Módulo 14 (D-288, D-296): al terminar el día de la fecha límite en America/Guayaquil, un compromiso que sigue pendiente se avisa una sola vez, en
-   * el momento en que vence y sin antelación: al estudiante y a su autor (el tutor). Cada aviso lleva su propia clave; el primero, `compromiso.vencido:<id>`,
-   * es el que impide repetir. Ninguno sale del riesgo (§23). Devuelve cuántos compromisos avisó; `compromisoIds` limita la revisión (pruebas).
+   * el momento en que vence y sin antelación (D-319: solo si venció en los últimos 2 días; no se avisan vencimientos antiguos): al estudiante y a su autor (el tutor). Cada aviso lleva su propia clave; el primero, `compromiso.vencido:<id>`,
+   * es el que impide repetir. Las matrículas retiradas no se avisan (ni al estudiante ni al tutor). Ninguno sale del riesgo (§23). Devuelve cuántos compromisos avisó; `compromisoIds` limita la revisión (pruebas).
    */
   async avisarCompromisosVencidos(ahora: Date = new Date(), compromisoIds: string[] | null = null): Promise<number> {
     const candidatos = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT c.id FROM compromisos c
+      JOIN matriculas m ON m.id = c.matricula_id AND m.estado <> 'retirada'
       WHERE c.estado = 'pendiente'
         AND (c.fecha_limite + 1)::timestamp AT TIME ZONE 'America/Guayaquil' <= ${ahora}::timestamptz
+        AND (c.fecha_limite + 3)::timestamp AT TIME ZONE 'America/Guayaquil' > ${ahora}::timestamptz
         AND (${compromisoIds}::text[] IS NULL OR c.id = ANY(${compromisoIds}::text[]))
         AND NOT EXISTS (SELECT 1 FROM eventos_notificacion e WHERE e.clave_evento = 'compromiso.vencido:' || c.id)
       ORDER BY c.fecha_limite, c.id LIMIT 500`;
@@ -148,8 +162,9 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
     for (const { id } of candidatos) {
       const hecho = await this.prisma.$transaction(async (tx) => {
         // Con la fila bloqueada, un cambio de estado simultáneo (cumplido, cancelado…) espera o ya no vence.
-        const [c] = await tx.$queryRaw<{ matricula_id: string; fecha_limite: Date; estado: EstadoCompromiso }[]>`SELECT matricula_id, fecha_limite, estado FROM compromisos WHERE id = ${id} FOR UPDATE`;
-        if (!c || !estaVencido(c.estado, c.fecha_limite, ahora)) return false;
+        const [c] = await tx.$queryRaw<{ matricula_id: string; fecha_limite: Date; estado: EstadoCompromiso; matricula_estado: string }[]>`
+          SELECT c.matricula_id, c.fecha_limite, c.estado, m.estado::text AS matricula_estado FROM compromisos c JOIN matriculas m ON m.id = c.matricula_id WHERE c.id = ${id} FOR UPDATE OF c`;
+        if (!c || c.matricula_estado === 'retirada' || !estaVencido(c.estado, c.fecha_limite, ahora)) return false;
         const datos = { compromisoId: id, matriculaId: c.matricula_id };
         await this.notificaciones.emitir({ tipo: 'compromiso_vencido', claveEvento: `compromiso.vencido:${id}`, recurso: 'compromiso', recursoId: id, datos: { ...datos, audiencia: 'estudiante' } }, tx);
         await this.notificaciones.emitir({ tipo: 'compromiso_vencido', claveEvento: `compromiso.vencido:${id}:tutor`, recurso: 'compromiso', recursoId: id, datos: { ...datos, audiencia: 'tutor' } }, tx);

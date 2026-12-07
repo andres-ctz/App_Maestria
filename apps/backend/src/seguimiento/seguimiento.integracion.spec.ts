@@ -136,7 +136,7 @@ describeBd('Seguimiento académico (base local)', () => {
   type Escenario = Awaited<ReturnType<typeof escenario>>;
 
   const hace = (ms: number) => localEnZona(new Date(Date.now() - ms));
-  const enDias = (n: number) => new Date(Date.now() + n * DIA).toISOString().slice(0, 10);
+  const enDias = (n: number) => new Date(Date.now() - 5 * 3600_000 + n * DIA).toISOString().slice(0, 10); // fecha en America/Guayaquil (UTC-5, sin horario de verano)
   const contacto = (extra: Record<string, unknown> = {}) => ({ tipo: 'contacto_tutoria' as const, medio: 'llamada' as const, resultado: 'contactado' as const, fechaContacto: hace(3_600_000), descripcion: 'Se conversó sobre el avance.', ...extra });
   const registrar = (e: Escenario, extra: Record<string, unknown> = {}, tutor = e.tutor) => servicio.crearRegistro(tutor, e.estudiantes[0]!.matriculaId, contacto(extra) as never);
   /** Ejecuta SQL de prueba y devuelve el mensaje del error (o null si no falló). */

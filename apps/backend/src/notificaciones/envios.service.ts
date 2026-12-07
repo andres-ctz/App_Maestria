@@ -8,7 +8,11 @@ import { esEnlaceInterno } from './catalogo.js';
 /** Intentos totales de un envío antes de pasar a «fallido» (D-298). */
 export const MAX_INTENTOS_ENVIO = 5;
 const ESPERAS_MINUTOS = [1, 5, 15, 60] as const;
-const LOTE = 50;
+export const LOTE_ENVIOS = 50;
+/** Envíos que se mandan a la vez (M2). */
+const CONCURRENCIA = 5;
+/** Si una pasada llena el lote, se repite enseguida; tope de pasadas seguidas por cada tic del temporizador. */
+const MAX_PASADAS_SEGUIDAS = 10;
 /** Mientras se envía, el envío queda reservado este tiempo: si el proceso muere, se reintenta después. */
 const RESERVA_MS = 5 * 60_000;
 
@@ -30,6 +34,8 @@ export function enlaceAbsoluto(urlFrontend: string, enlace: string | null): stri
 export class EnviosCorreoService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(EnviosCorreoService.name);
   private temporizador?: NodeJS.Timeout;
+  /** Evita solapar pasadas del temporizador si una tarda más que el intervalo. */
+  private enMarcha = false;
   private readonly urlFrontend: string;
 
   constructor(
@@ -42,7 +48,17 @@ export class EnviosCorreoService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     if (process.env.NODE_ENV === 'test') return;
-    const ejecutar = () => this.procesarEnvios().catch((error: unknown) => this.logger.error('No se pudieron procesar los envíos de correo', error));
+    const ejecutar = async () => {
+      if (this.enMarcha) return;
+      this.enMarcha = true;
+      try {
+        await this.procesarVarios();
+      } catch (error) {
+        this.logger.error('No se pudieron procesar los envíos de correo', error);
+      } finally {
+        this.enMarcha = false;
+      }
+    };
     this.temporizador = setInterval(ejecutar, 60_000);
     this.temporizador.unref();
   }
@@ -51,21 +67,44 @@ export class EnviosCorreoService implements OnModuleInit, OnModuleDestroy {
     if (this.temporizador) clearInterval(this.temporizador);
   }
 
-  /** Reserva un envío vencido con `FOR UPDATE SKIP LOCKED` (dos procesadores no toman el mismo) y lo envía. */
-  async procesarEnvios(ahora: Date = new Date()): Promise<{ enviados: number; reintentos: number; fallidos: number; omitidos: number }> {
-    const resumen = { enviados: 0, reintentos: 0, fallidos: 0, omitidos: 0 };
-    for (let i = 0; i < LOTE; i += 1) {
-      const [fila] = await this.prisma.$queryRaw<{ id: string }[]>`
-        UPDATE envios_notificacion SET siguiente_intento_en = ${new Date(ahora.getTime() + RESERVA_MS)}
-        WHERE id = (
-          SELECT id FROM envios_notificacion
-          WHERE canal = 'correo' AND estado = 'pendiente' AND (siguiente_intento_en IS NULL OR siguiente_intento_en <= ${ahora})
-          ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING id`;
-      if (!fila) break;
-      const resultado = await this.enviar(fila.id, ahora);
-      resumen[resultado] += 1;
+  /** Repite la pasada mientras llene el lote (hasta `maxPasadas`): un pico de envíos no espera al siguiente tic del temporizador. */
+  async procesarVarios(lote: number = LOTE_ENVIOS, maxPasadas: number = MAX_PASADAS_SEGUIDAS): Promise<{ enviados: number; reintentos: number; fallidos: number; omitidos: number; pasadas: number }> {
+    const total = { enviados: 0, reintentos: 0, fallidos: 0, omitidos: 0, pasadas: 0 };
+    for (let i = 0; i < maxPasadas; i += 1) {
+      const r = await this.procesarEnvios(new Date(), lote);
+      total.enviados += r.enviados;
+      total.reintentos += r.reintentos;
+      total.fallidos += r.fallidos;
+      total.omitidos += r.omitidos;
+      total.pasadas += 1;
+      if (r.enviados + r.reintentos + r.fallidos + r.omitidos < lote) break;
     }
+    return total;
+  }
+
+  /**
+   * Reserva envíos vencidos con `FOR UPDATE SKIP LOCKED` (dos procesadores no toman el mismo) y los envía, hasta `lote` por pasada y
+   * con `CONCURRENCIA` envíos a la vez.
+   */
+  async procesarEnvios(ahora: Date = new Date(), lote: number = LOTE_ENVIOS): Promise<{ enviados: number; reintentos: number; fallidos: number; omitidos: number }> {
+    const resumen = { enviados: 0, reintentos: 0, fallidos: 0, omitidos: 0 };
+    let reservados = 0;
+    const trabajador = async (): Promise<void> => {
+      while (reservados < lote) {
+        reservados += 1; // se cuenta antes de esperar: los trabajadores no se pasan del lote
+        const [fila] = await this.prisma.$queryRaw<{ id: string }[]>`
+          UPDATE envios_notificacion SET siguiente_intento_en = ${new Date(ahora.getTime() + RESERVA_MS)}
+          WHERE id = (
+            SELECT id FROM envios_notificacion
+            WHERE canal = 'correo' AND estado = 'pendiente' AND (siguiente_intento_en IS NULL OR siguiente_intento_en <= ${ahora})
+            ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+          RETURNING id`;
+        if (!fila) return;
+        const resultado = await this.enviar(fila.id, ahora);
+        resumen[resultado] += 1;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCIA, lote) }, trabajador));
     return resumen;
   }
 

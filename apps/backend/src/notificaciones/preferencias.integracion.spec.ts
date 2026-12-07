@@ -136,7 +136,7 @@ describeBd('Notificaciones, fase D: preferencias y configuración (base local)',
     }
   });
 
-  it('desactivar el correo: se crea la interna y no el envío de correo; desactivar la interna: no se crea nada', async () => {
+  it('desactivar el correo: se crea la interna y no el envío de correo; desactivar la interna con el correo activo: solo se crea el envío de correo, sin aviso visible (D-317)', async () => {
     const a = await persona();
     const b = await persona();
     const v = await servicio.actualizarPreferencias(a.usuarioId, { preferencias: [{ categoria: 'admisiones', canal: 'correo', activo: false }] });
@@ -147,7 +147,12 @@ describeBd('Notificaciones, fase D: preferencias y configuración (base local)',
     const deA = await notificacionesDe(a.usuarioId);
     expect(deA).toHaveLength(1);
     expect(deA[0]!.envios).toHaveLength(0);
-    expect(await notificacionesDe(b.usuarioId)).toHaveLength(0);
+    const deB = await notificacionesDe(b.usuarioId);
+    expect(deB).toHaveLength(1);
+    expect(deB[0]!.soloCorreo).toBe(true);
+    expect(deB[0]!.envios).toHaveLength(1);
+    expect((await notificaciones.listar(b.usuarioId, {})).total).toBe(0);
+    expect(await notificaciones.contador(b.usuarioId)).toEqual({ sinLeer: 0 });
     // Reactivar sigue siendo posible mientras la institución no la haya desactivado.
     const de = await servicio.actualizarPreferencias(a.usuarioId, { preferencias: [{ categoria: 'admisiones', canal: 'correo', activo: true }] });
     expect(fila(de, 'admisiones', 'correo')?.activo).toBe(true);

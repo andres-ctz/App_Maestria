@@ -362,9 +362,9 @@ export class MatriculasService {
     return retiradas;
   }
 
-  async comprobante(id: string, programasCoordinador?: string[]): Promise<ComprobanteDescarga> {
+  async comprobante(id: string, actorId: string, programasCoordinador?: string[]): Promise<ComprobanteDescarga> {
     await this.buscar(id, programasCoordinador);
-    return this.descarga({ id });
+    return this.descarga({ id }, actorId, false);
   }
 
   // =============================================================================== estudiante
@@ -397,7 +397,7 @@ export class MatriculasService {
 
   async miComprobante(usuarioId: string, id: string): Promise<ComprobanteDescarga> {
     // Una matrícula ajena es igual que una inexistente.
-    return this.descarga({ id, estudianteId: usuarioId });
+    return this.descarga({ id, estudianteId: usuarioId }, usuarioId, true);
   }
 
   // =============================================================================== verificación pública
@@ -423,14 +423,20 @@ export class MatriculasService {
 
   // =============================================================================== auxiliares
 
-  private async descarga(where: Prisma.MatriculaWhereInput): Promise<ComprobanteDescarga> {
+  /** D-313: la gestión que descarga el comprobante se audita; el estudiante con el suyo, no. */
+  private async descarga(where: Prisma.MatriculaWhereInput, actorId: string, esDueno: boolean): Promise<ComprobanteDescarga> {
     const m = await this.prisma.matricula.findFirst({
       where,
-      select: { comprobante: { select: { claveAlmacenamiento: true, nombreOriginal: true, tipoMime: true, tamano: true } } },
+      select: { id: true, comprobante: { select: { id: true, claveAlmacenamiento: true, nombreOriginal: true, tipoMime: true, tamano: true, estado: true, subidoPorId: true } } },
     });
     if (!m) throw noEncontrado('La matrícula no existe.');
-    const { claveAlmacenamiento, ...meta } = m.comprobante;
-    return { ...meta, contenido: this.archivos.leer(claveAlmacenamiento) };
+    const { nombreOriginal, tipoMime, tamano } = m.comprobante;
+    const contenido = await this.archivos.abrir(m.comprobante, {
+      actorId,
+      auditar: ArchivosService.auditarDescarga(m.comprobante.subidoPorId, actorId, esDueno),
+      contexto: { matriculaId: m.id, origen: 'comprobante_matricula' },
+    });
+    return { nombreOriginal, tipoMime, tamano, contenido };
   }
 
   private async buscarConvocatoria(id: string, programasCoordinador?: string[]) {

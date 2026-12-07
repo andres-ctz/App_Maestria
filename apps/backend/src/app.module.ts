@@ -40,6 +40,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
         CORREO_REMITENTE: Joi.string().default('App Maestría <no-responder@posgrado.example>'),
         URL_FRONTEND: Joi.string().uri({ scheme: ['http', 'https'] }).default('http://localhost:3000'),
         // Archivos (§15): carpeta local fuera de PostgreSQL (D-007), tamaño máximo (D-049) y ClamAV (D-050).
+        ALMACENAMIENTO_TIPO: Joi.string().valid('local').default('local').messages({ 'any.only': 'ALMACENAMIENTO_TIPO solo admite «local».' }),
         ALMACENAMIENTO_DIR: Joi.string().default('storage'),
         ARCHIVO_TAMANO_MAXIMO_MB: Joi.number().integer().min(1).max(100).default(20),
         CLAMAV_HOST: Joi.string().default('127.0.0.1'),

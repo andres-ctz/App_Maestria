@@ -160,8 +160,9 @@ describeBd('Cálculo provisional de calificaciones (base local)', () => {
   };
   /** Nota de una evaluación: intento finalizado y calificación que cuenta. */
   const calificarEvaluacion = async (e: Escenario, evaluacionId: string, matriculaId: string, estudianteId: string, nota: number) => {
+    const limite = new Date(Date.now() - 3 * DIA); // una sola lectura del reloj: finalizadoEn no puede pasar de limiteEn
     const intento = await prisma.intentoEvaluacion.create({
-      data: { evaluacionId, matriculaId, estudianteId, numero: 1, iniciadoEn: new Date(Date.now() - 4 * DIA), limiteEn: new Date(Date.now() - 3 * DIA), estado: 'finalizado', finalizadoEn: new Date(Date.now() - 3 * DIA), origenFin: 'estudiante', puntosPosibles: 10, puntosObtenidos: 9, notaAutomatica: nota },
+      data: { evaluacionId, matriculaId, estudianteId, numero: 1, iniciadoEn: new Date(Date.now() - 4 * DIA), limiteEn: limite, estado: 'finalizado', finalizadoEn: limite, origenFin: 'estudiante', puntosPosibles: 10, puntosObtenidos: 9, notaAutomatica: nota },
       select: { id: true },
     });
     await prisma.calificacionEvaluacion.create({ data: { evaluacionId, matriculaId, intentoId: intento.id, nota, calificadoPorId: e.tutor.id } });

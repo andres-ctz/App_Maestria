@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { connect } from 'node:net';
-import { dirname, isAbsolute, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
-import { BadRequestException, Injectable, Logger, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { ALMACENAMIENTO, crearAlmacenamiento, type Almacenamiento } from './almacenamiento.js';
 import { FORMATOS_POSTULACION, nombreSeguro, validarContenido, type Formato } from './validacion.js';
 
 /** Archivo recibido por multer: en memoria (`buffer`) o en un archivo temporal (`path`, con `diskStorage`). */
@@ -38,16 +37,14 @@ export type ResultadoAnalisis = { limpio: true } | { limpio: false; amenaza: str
 @Injectable()
 export class ArchivosService {
   private readonly logger = new Logger(ArchivosService.name);
-  private readonly raiz: string;
   readonly tamanoMaximo: number;
   private readonly clamav: { host: string; port: number };
 
   constructor(
     config: ConfigService,
     private readonly auditoria: AuditoriaService,
+    @Inject(ALMACENAMIENTO) private readonly almacenamiento: Almacenamiento = crearAlmacenamiento(config),
   ) {
-    const dir = config.get<string>('ALMACENAMIENTO_DIR') ?? 'storage';
-    this.raiz = isAbsolute(dir) ? dir : resolve(process.cwd(), dir);
     this.tamanoMaximo = Number(config.get('ARCHIVO_TAMANO_MAXIMO_MB') ?? 20) * 1024 * 1024;
     this.clamav = { host: config.get<string>('CLAMAV_HOST') ?? '127.0.0.1', port: Number(config.get('CLAMAV_PORT') ?? 3310) };
   }
@@ -90,10 +87,7 @@ export class ArchivosService {
 
     const ahora = new Date();
     const clave = `${ahora.getUTCFullYear()}/${String(ahora.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}`;
-    const ruta = this.ruta(clave);
-    await mkdir(dirname(ruta), { recursive: true });
-    // flag 'wx': nunca sobrescribe un archivo existente.
-    await writeFile(ruta, contenido, { flag: 'wx', mode: 0o640 });
+    await this.almacenamiento.guardar(clave, contenido);
     return {
       claveAlmacenamiento: clave,
       nombreOriginal: nombre,
@@ -112,9 +106,7 @@ export class ArchivosService {
   async guardarGenerado(contenido: Buffer, nombre: string, tipoMime: string): Promise<ArchivoPreparado> {
     const ahora = new Date();
     const clave = `${ahora.getUTCFullYear()}/${String(ahora.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}`;
-    const ruta = this.ruta(clave);
-    await mkdir(dirname(ruta), { recursive: true });
-    await writeFile(ruta, contenido, { flag: 'wx', mode: 0o640 });
+    await this.almacenamiento.guardar(clave, contenido);
     return {
       claveAlmacenamiento: clave,
       nombreOriginal: nombreSeguro(nombre),
@@ -127,17 +119,27 @@ export class ArchivosService {
 
   /** Solo para deshacer un archivo recién preparado cuya fila no llegó a crearse. */
   async descartar(clave: string): Promise<void> {
-    await rm(this.ruta(clave), { force: true }).catch((e: unknown) => this.logger.warn(`No se pudo descartar ${clave}: ${String(e)}`));
+    await this.almacenamiento.descartar(clave).catch((e: unknown) => this.logger.warn(`No se pudo descartar ${clave}: ${String(e)}`));
   }
 
-  leer(clave: string): Readable {
-    return createReadStream(this.ruta(clave));
+  /**
+   * Abre el contenido para descargarlo (§15.6). Un archivo en cuarentena no se sirve nunca (404). Si `auditar`,
+   * registra `archivo.descargado` con el `contexto`. Los permisos los comprueba antes el módulo que llama.
+   */
+  async abrir(
+    archivo: { id: string; claveAlmacenamiento: string; estado: string },
+    opciones: { actorId: string; auditar: boolean; contexto: Record<string, string> },
+  ): Promise<Readable> {
+    if (archivo.estado === 'en_cuarentena') throw new NotFoundException({ error: 'no-encontrado', mensaje: 'El archivo no existe.' });
+    if (opciones.auditar) {
+      await this.auditoria.registrar({ actorId: opciones.actorId, accion: 'archivo.descargado', recurso: 'archivo', recursoId: archivo.id, valorNuevo: opciones.contexto });
+    }
+    return this.almacenamiento.leer(archivo.claveAlmacenamiento);
   }
 
-  private ruta(clave: string): string {
-    const ruta = resolve(this.raiz, clave);
-    if (!ruta.startsWith(this.raiz + '/')) throw new Error('Clave de almacenamiento no válida');
-    return ruta;
+  /** Regla única de auditoría de descargas (D-313): se audita a quien no subió el archivo, salvo a la persona dueña del recurso. */
+  static auditarDescarga(subidoPorId: string, actorId: string, esDueno: boolean): boolean {
+    return !esDueno && subidoPorId !== actorId;
   }
 
   /** Análisis con clamd por TCP (comando INSTREAM). Si no responde, la carga se rechaza (D-050). */

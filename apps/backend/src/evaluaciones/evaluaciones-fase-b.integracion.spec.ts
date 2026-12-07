@@ -597,6 +597,12 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     const gestion = await calificaciones.adjuntoParaDescargar(admin.id, intentoId, vigente.archivoId, { tipo: 'gestion', programas: [base.programaId!] });
     gestion.contenido.destroy();
     expect(await prisma.auditoria.count({ where: { accion: 'archivo.descargado', recursoId: vigente.archivoId, actorId: admin.id } })).toBe(1);
+    // D-313: la persona dueña no audita; en cuarentena, 404 para todos.
+    expect(await prisma.auditoria.count({ where: { accion: 'archivo.descargado', recursoId: vigente.archivoId, actorId: a.estudianteId } })).toBe(0);
+    await prisma.archivo.update({ where: { id: vigente.archivoId }, data: { estado: 'en_cuarentena' } });
+    expect(await codigo(calificaciones.adjuntoParaDescargar(a.estudianteId, intentoId, vigente.archivoId, { tipo: 'estudiante' }))).toBe('no-encontrado');
+    expect(await codigo(calificaciones.adjuntoParaDescargar(admin.id, intentoId, vigente.archivoId, { tipo: 'gestion', programas: undefined }))).toBe('no-encontrado');
+    await prisma.archivo.update({ where: { id: vigente.archivoId }, data: { estado: 'activo' } });
     expect(await auditorias('evaluacion.adjunto_agregado', intentoId)).toBe(3);
     expect(await auditorias('evaluacion.adjunto_retirado', intentoId)).toBe(2);
 
@@ -960,6 +966,12 @@ describeBd('Evaluaciones en línea, fase B — revisión, calificación y public
     expect(await codigo(calificaciones.archivoDeRetroalimentacion(admin.id, cal.id, archivoRetro.archivoId, { tipo: 'gestion', programas: ['otro'] }))).toBe('no-encontrado');
     (await calificaciones.archivoDeRetroalimentacion(admin.id, cal.id, archivoRetro.archivoId, { tipo: 'gestion', programas: [base.programaId!] })).contenido.destroy();
     expect(await prisma.auditoria.count({ where: { accion: 'archivo.descargado', recursoId: archivoRetro.archivoId, actorId: admin.id } })).toBe(1);
+    // D-313: la persona dueña no audita; en cuarentena, 404 para todos.
+    expect(await prisma.auditoria.count({ where: { accion: 'archivo.descargado', recursoId: archivoRetro.archivoId, actorId: a.estudianteId } })).toBe(0);
+    await prisma.archivo.update({ where: { id: archivoRetro.archivoId }, data: { estado: 'en_cuarentena' } });
+    expect(await codigo(calificaciones.archivoDeRetroalimentacion(a.estudianteId, cal.id, archivoRetro.archivoId, { tipo: 'estudiante' }))).toBe('no-encontrado');
+    expect(await codigo(calificaciones.archivoDeRetroalimentacion(admin.id, cal.id, archivoRetro.archivoId, { tipo: 'gestion', programas: undefined }))).toBe('no-encontrado');
+    await prisma.archivo.update({ where: { id: archivoRetro.archivoId }, data: { estado: 'activo' } });
     // Quitar el archivo tras publicar exige motivo y el estudiante deja de verlo.
     expect(await codigo(calificaciones.quitarArchivo(e.tutor, cal.id, archivoRetro.archivoId, null))).toBe('motivo-obligatorio');
     await calificaciones.quitarArchivo(e.tutor, cal.id, archivoRetro.archivoId, 'Archivo equivocado');

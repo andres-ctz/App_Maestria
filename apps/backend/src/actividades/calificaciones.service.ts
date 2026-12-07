@@ -751,7 +751,7 @@ export class CalificacionesService {
       },
     });
     const noExiste = () => noEncontrado('El archivo no existe.');
-    if (!fila || fila.archivo.estado === 'en_cuarentena') throw noExiste();
+    if (!fila) throw noExiste();
     const a = fila.calificacion.entrega.actividad;
     const conv = a.asignatura.curso.convocatoria;
     if (conv.estado === 'cancelada' && quien.tipo !== 'gestion') throw noExiste();
@@ -764,10 +764,12 @@ export class CalificacionesService {
       const propio = fila.calificacion.integrantes.some((x) => x.matricula.estado === visible);
       if (!propio || !fila.vigente || !a.calificacionesPublicadasEn) throw noExiste();
     }
-    if (fila.archivo.subidoPorId !== usuarioId) {
-      await this.auditoria.registrar({ actorId: usuarioId, accion: 'archivo.descargado', recurso: 'archivo', recursoId: archivoId, valorNuevo: { calificacionId, actividadId: fila.calificacion.entrega.actividadId, origen: 'retroalimentacion' } });
-    }
-    return { ...fila.archivo, contenido: this.archivos.leer(fila.archivo.claveAlmacenamiento) };
+    const contenido = await this.archivos.abrir(fila.archivo, {
+      actorId: usuarioId,
+      auditar: ArchivosService.auditarDescarga(fila.archivo.subidoPorId, usuarioId, quien.tipo === 'estudiante'),
+      contexto: { calificacionId, actividadId: fila.calificacion.entrega.actividadId, origen: 'retroalimentacion' },
+    });
+    return { ...fila.archivo, contenido };
   }
 
   // ================================================================================ auxiliares
