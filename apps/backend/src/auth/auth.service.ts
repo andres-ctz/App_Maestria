@@ -148,11 +148,14 @@ export class AuthService implements OnModuleInit {
     return { sesionId: sesion.id, usuario: await this.conSituacion(aUsuarioSesion(sesion.usuario)) };
   }
 
-  /** Para quien tiene el rol postulante: si tiene una matrícula vigente (D-065). */
+  /**
+   * Para quien tiene el rol postulante: si tiene una matrícula vigente (D-065) o finalizada. Con el curso Finalizado la matrícula
+   * pasa a Finalizada y el estudiante sigue viendo su curso en solo lectura (D-094, D-100) y descargando su reporte final (D-388).
+   */
   private async conSituacion(usuario: UsuarioSesion): Promise<UsuarioSesion> {
     if (!usuario.roles.includes('postulante')) return usuario;
-    const vigentes = await this.prisma.matricula.count({ where: { estudianteId: usuario.id, estado: 'vigente' } });
-    return { ...usuario, situacion: { tieneMatricula: vigentes > 0 } };
+    const visibles = await this.prisma.matricula.count({ where: { estudianteId: usuario.id, estado: { in: ['vigente', 'finalizada'] } } });
+    return { ...usuario, situacion: { tieneMatricula: visibles > 0 } };
   }
 
   /** Cierra la sesión del token indicado. No falla si el token no existe o ya estaba cerrada. */

@@ -122,12 +122,12 @@ describe('AuthService', () => {
   describe('situación del postulante', () => {
     const postulante = { ...usuarioBase, id: 'u9', roles: [{ rol: 'postulante' }] };
 
-    it('al iniciar sesión y al validarla, un postulante recibe si tiene una matrícula vigente', async () => {
+    it('al iniciar sesión y al validarla, un postulante recibe si tiene una matrícula vigente o finalizada (curso Finalizado)', async () => {
       prisma.matricula.count.mockResolvedValue(1);
       prisma.usuario.findUnique.mockResolvedValue({ ...postulante, contrasenaHash: hashValido });
       const { usuario } = await servicio.iniciarSesion(postulante.correo, 'Maestria2026');
       expect(usuario.situacion).toEqual({ tieneMatricula: true });
-      expect(prisma.matricula.count).toHaveBeenCalledWith({ where: { estudianteId: 'u9', estado: 'vigente' } });
+      expect(prisma.matricula.count).toHaveBeenCalledWith({ where: { estudianteId: 'u9', estado: { in: ['vigente', 'finalizada'] } } });
 
       prisma.matricula.count.mockResolvedValue(0);
       prisma.sesion.findUnique.mockResolvedValue({ id: 's1', revocadaEn: null, ultimaActividadEn: new Date(), usuario: postulante });
