@@ -27,7 +27,7 @@ Basado en los criterios de aceptación del v0.3 §22. Estado al 07/12/2026; la e
 - [x] Respaldo y restauración documentados (README, «Respaldo y restauración»; probado el 07/12/2026).
 - [x] Las ofertas de vacante vencen y la lista de espera conserva su orden (QA-24).
 - [x] Las calificaciones respetan la escala de 0 a 100 y la nota mínima de 70 puntos (QA-26).
-- [ ] La postulación solo usa los ocho estados confirmados (QA-27: falta la prueba del backend).
+- [x] La postulación solo usa los ocho estados confirmados (QA-27).
 
 ## Bloqueado por decisiones institucionales
 No se puede marcar hasta que la institución decida (ver [[Decisiones pendientes]]):

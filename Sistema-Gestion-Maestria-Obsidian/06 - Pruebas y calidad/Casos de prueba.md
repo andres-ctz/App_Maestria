@@ -21,7 +21,7 @@ Cubren las áreas que pide el v0.3 §21.5. Las reglas críticas tienen pruebas a
 | QA-10 | Dos procesos asignan el último cupo a la vez | Se asigna un solo cupo | `admisiones/admisiones.integracion.spec.ts` (concurrencia real en PostgreSQL) | Superado |
 | QA-11 | Orden de la lista de espera | Por fecha y hora de validación de requisitos | `admisiones/admisiones.spec.ts` | Superado |
 | QA-12 | Segunda matrícula válida para el mismo proceso de admisión | Rechazada | `matriculas/matriculas.integracion.spec.ts`, `matriculas/matriculas.spec.ts` (misma postulación: 409) | Superado |
-| QA-13 | Entrega antes de la publicación o después del vencimiento | Rechazada | `actividades/reglas.spec.ts` (regla); prueba de extremo a extremo en preparación | En curso |
+| QA-13 | Entrega antes de la publicación o después del vencimiento | Rechazada | `actividades/reglas.spec.ts` (regla), `actividades/actividades.integracion.spec.ts` («QA-13»: sin publicar → 404; vencida sin concesiones → `actividad-cerrada`) | Superado |
 | QA-14 | Evaluación: tiempo efectivo y cierre general | Rige el menor; el intento se cierra con lo registrado | `evaluaciones/reglas.spec.ts`, `evaluaciones/evaluaciones.integracion.spec.ts` | Superado |
 | QA-15 | Modificar el banco de preguntas tras un intento | El intento conserva la versión usada | `evaluaciones/evaluaciones.integracion.spec.ts`, `evaluaciones/evaluaciones-fase-c.integracion.spec.ts` | Superado |
 | QA-16 | Plan de calificación que no suma 100 | No permite cerrar | `calificaciones/reglas.spec.ts`, `calificaciones/plantillas.integracion.spec.ts`, `calificaciones/cierres.integracion.spec.ts` | Superado |
@@ -33,9 +33,9 @@ Cubren las áreas que pide el v0.3 §21.5. Las reglas críticas tienen pruebas a
 | QA-22 | Exportación PDF/Excel | Datos coinciden con la BD y respetan el alcance | `reportes/exportar/exportar.spec.ts`, `reportes/reportes.integracion.spec.ts`, `frontend/tests/reportes-exportar.test.ts` | Superado |
 | QA-23 | Instalación limpia | Arranque según README | Manual: base vacía → `prisma:migrate:deploy` (50 migraciones) → `prisma:seed` (10 cuentas y matrícula de ejemplo), 07/12/2026 | Superado |
 | QA-24 | Una oferta de vacante vence sin respuesta | Pasa a vencida y el coordinador continúa con la siguiente persona sin alterar el orden de la lista | `admisiones/admisiones.spec.ts`, `notificaciones/eventos-admisiones.integracion.spec.ts` | Superado |
-| QA-25 | El postulante acepta o rechaza una oferta vigente | Se registra la respuesta | `admisiones/admisiones.spec.ts` (servicio); prueba del controlador en preparación | Superado |
+| QA-25 | El postulante acepta o rechaza una oferta vigente | Se registra la respuesta | `admisiones/admisiones.spec.ts` (servicio; el backend no tiene pruebas de controladores para esta ruta) | Superado |
 | QA-26 | Calificaciones de 69 y de 70 puntos en la escala de 0 a 100 | 69 no alcanza la nota mínima y 70 sí | `calificaciones/reglas.spec.ts`, `seguimiento/reglas.spec.ts`, `frontend/tests/decisiones.test.ts` | Superado |
-| QA-27 | Estados de una postulación | Solo existen los ocho estados confirmados (no «En nivelación» ni «Retirada») | `frontend/tests/decisiones.test.ts`; prueba del enum del backend en preparación | En curso |
+| QA-27 | Estados de una postulación | Solo existen los ocho estados confirmados (no «En nivelación» ni «Retirada») | `postulaciones/estados.spec.ts` (enum del backend), `frontend/tests/decisiones.test.ts` | Superado |
 
 ## Notas
 - **QA-12:** «mismo proceso de admisión» se interpreta como la misma postulación: una postulación admitida genera como máximo una matrícula vigente.

@@ -478,6 +478,16 @@ describeBd('Actividades y entregas — PostgreSQL, servicios y concurrencia (bas
     await expect(codigo(actividades.publicar(e.tutor, vieja.id))).resolves.toBe('vencimiento-pasado');
   });
 
+  it('QA-13: el estudiante no puede entregar a una actividad no publicada (404) ni a una publicada vencida sin concesiones (cerrada)', async () => {
+    const e = await escenario(1);
+    const est = e.estudiantes[0]!;
+    const borrador = await actividades.crear(e.tutor, e.asignaturaId, dto());
+    await expect(codigo(enviar(est, borrador.id))).resolves.toBe('no-encontrado');
+    const vencida = await publicada(e, { fechaPublicacion: en(-3 * HORA), fechaVencimiento: en(HORA) });
+    await prisma.actividad.update({ where: { id: vencida.id }, data: { fechaPublicacion: new Date(Date.now() - 3 * HORA), fechaVencimiento: new Date(Date.now() - HORA), vencimientoVigente: new Date(Date.now() - HORA) } });
+    await expect(codigo(enviar(est, vencida.id))).resolves.toBe('actividad-cerrada');
+  });
+
   it('alcance: otro tutor, ids cruzados y estados del curso (D-140): todo 404 o 409 sin filtrar datos', async () => {
     const e = await escenario(1);
     const f = await escenario(1, 2, 1);
