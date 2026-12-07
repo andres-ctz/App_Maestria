@@ -2,6 +2,10 @@
  * Carga inicial del riesgo académico (D-422): `pnpm recalcular-riesgo`. Calcula el riesgo de todas las matrículas vigentes y finalizadas con los
  * criterios vigentes, cada curso en su transacción, y NO envía avisos (los de «riesgo alto» solo salen de los cambios de notas). Repetible: si nada
  * cambió, no crea filas. Se ejecuta compilado (`pnpm build` antes), también en producción; solo necesita la base de datos (no arranca la API).
+ *
+ * ORDEN AL DESPLEGAR (D-423): migrar → `pnpm recalcular-riesgo` → levantar la API. Los avisos de riesgo Alto solo se envían cuando la matrícula ya
+ * tenía una evaluación previa; si la API arrancara antes de esta carga, la primera nota publicada de cada matrícula no avisaría y la carga
+ * inicial quedaría desordenada con los cambios en curso.
  */
 import 'reflect-metadata';
 import { ConfigService } from '@nestjs/config';

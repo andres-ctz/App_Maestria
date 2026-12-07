@@ -45,7 +45,9 @@ import { resumenDeIntento, seleccionPuntos, type FilaPuntos } from './revision.j
  * administración consulta (D-204).
  *
  * ORDEN DE BLOQUEOS (subconjunto del de la rendición): convocatoria FOR SHARE → evaluación FOR SHARE (publicar la toma FOR UPDATE, así
- * espera a las revisiones en curso y estas ven la publicación) → cerrojo de asesoría por (evaluación, matrícula) → intento FOR UPDATE.
+ * espera a las revisiones en curso y estas ven la publicación) → cerrojo de asesoría por (evaluación, matrícula) → [con las notas
+ * publicadas, el riesgo se recalcula: matrícula FOR NO KEY UPDATE] → intento FOR UPDATE (el recálculo del riesgo toma sus matrículas
+ * ANTES del intento, igual que la rendición: matrícula → intento).
  * Todo lo que escribe sobre un mismo estudiante se serializa en el cerrojo; el intento finalizado ya no lo toca la rendición.
  */
 

@@ -1,5 +1,5 @@
 import { fechaHoraVista, type FechaHoraVista } from '../comun/zona-horaria.js';
-import { explicacionAsignatura, nivelDeAsignaturas, porcentajeDeProgreso, type IndicadoresAsignatura, type IndicadoresRiesgo, type NivelAsignatura, type NivelRiesgo } from './riesgo.js';
+import { explicacionAsignatura, explicacionGenericaAsignatura, nivelDeAsignaturas, porcentajeDeProgreso, type IndicadoresAsignatura, type IndicadoresRiesgo, type NivelAsignatura, type NivelRiesgo } from './riesgo.js';
 
 /**
  * Quién lee el riesgo (D-415): el estudiante ve su nivel y sus puntos; el tutor, el nivel calculado SOLO con las asignaturas que alcanza (y sus
@@ -57,6 +57,8 @@ export function vistaRiesgo(fila: FilaRiesgo | null, o: OpcionesVistaRiesgo): Ri
   const indicadores = fila.indicadores as IndicadoresRiesgo;
   const visibles = (indicadores.asignaturas ?? []).filter((a) => !o.permitidas || o.permitidas.has(a.asignaturaId));
   const { nivel, pocosDatos, explicacion } = nivelDeAsignaturas(visibles);
+  const todas = indicadores.asignaturas ?? [];
+  const cubreTodo = !o.permitidas || todas.every((a) => o.permitidas!.has(a.asignaturaId));
   const conPuntos = o.audiencia !== 'coordinador';
   const asignaturas = visibles
     .map((a): AsignaturaRiesgoVista => ({
@@ -64,7 +66,7 @@ export function vistaRiesgo(fila: FilaRiesgo | null, o: OpcionesVistaRiesgo): Ri
       nombre: o.nombres.get(a.asignaturaId) ?? '',
       nivel: a.nivel,
       pocosDatos: a.pocosDatos,
-      explicacion: explicacionAsignatura(a),
+      explicacion: conPuntos ? explicacionAsignatura(a) : explicacionGenericaAsignatura(a.nivel),
       ...(conPuntos && { puntos: puntosDe(a) }),
     }))
     .sort((x, y) => x.nombre.localeCompare(y.nombre, 'es') || (x.asignaturaId < y.asignaturaId ? -1 : 1));
@@ -74,8 +76,9 @@ export function vistaRiesgo(fila: FilaRiesgo | null, o: OpcionesVistaRiesgo): Ri
     nivel,
     pocosDatos,
     explicacion,
-    vigenteDesde: fechaHoraVista(fila.calculadoEn),
-    version: fila.versionCriterios,
+    // D-424: el tutor que no alcanza todo el curso no ve la fecha ni la versión de la evaluación del curso (reflejan asignaturas ajenas).
+    vigenteDesde: cubreTodo ? fechaHoraVista(fila.calculadoEn) : null,
+    version: cubreTodo ? fila.versionCriterios : null,
     ...(conProgreso && { progreso: { puntosEvaluados: indicadores.progreso.evaluados, puntosTotales: indicadores.progreso.total, porcentaje: porcentajeDeProgreso(indicadores.progreso) } }),
     asignaturas,
   };

@@ -39,7 +39,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
       <PageHeader title="Estudiantes y seguimiento" description="Consulta la bitácora y los compromisos de los estudiantes matriculados. Los tutores escriben el seguimiento; aquí es de solo lectura. La admisión de postulantes se gestiona en Postulaciones."
         actions={
           <>
-            <Button variant="outline" render={<Link href={hrefReporte("riesgos", { programaId: filtros.programaId, cursoId: filtros.cursoId, estado: filtros.riesgo, incluirRetiradas: filtros.incluirRetiradas ? "true" : "" })} />}>
+            <Button variant="outline" className="min-h-11" render={<Link href={hrefReporte("riesgos", { programaId: filtros.programaId, cursoId: filtros.cursoId, estado: filtros.riesgo, incluirRetiradas: filtros.incluirRetiradas ? "true" : "" })} />}>
               <Download data-icon="inline-start" />
               Reporte de riesgos
             </Button>

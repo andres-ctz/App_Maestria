@@ -450,7 +450,7 @@ export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
     ...declarado(
       'seguimiento_academico',
       'Riesgo académico en una asignatura',
-      'En una de tus asignaturas ya no es posible alcanzar la nota mínima con lo que queda por evaluar. Conversa con tu tutor o tutora sobre tus opciones.',
+      'En una de tus asignaturas ya no es posible alcanzar la nota mínima con lo que queda por evaluar. Conversa con tu tutor o tutora para revisar tu situación.',
     ),
     enlace: () => ENLACES.miCurso(),
     destinatarios: destinatariosDelRiesgoAlto,

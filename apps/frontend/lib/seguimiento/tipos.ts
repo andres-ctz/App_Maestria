@@ -356,7 +356,7 @@ export const tonoRiesgo = (nivel: NivelFiltroRiesgo | null | undefined): "danger
 export function mensajeRiesgoEstudiante(r: Pick<RiesgoApi, "nivel" | "pocosDatos"> | null | undefined): string {
   if (r?.nivel === "bajo") return r.pocosDatos ? "Vas bien hasta ahora, aunque todavía hay pocas calificaciones publicadas para saberlo con certeza." : "Vas bien: tu rendimiento en lo evaluado llega al mínimo para aprobar. Sigue así."
   if (r?.nivel === "medio") return "Todavía puedes alcanzar la nota mínima para aprobar, pero tu rendimiento en lo evaluado está por debajo. Revisa lo que falta y pide apoyo si lo necesitas."
-  if (r?.nivel === "alto") return "En alguna asignatura la nota máxima que aún puedes obtener queda bajo el mínimo para aprobar. Conversa con tu tutor o tutora para revisar tu situación."
+  if (r?.nivel === "alto") return "En alguna asignatura no alcanzas, o ya no puedes alcanzar, el mínimo para aprobar. Conversa con tu tutor o tutora para revisar tu situación."
   return "Todavía no hay información suficiente para calcular tu nivel."
 }
 /** Progreso en porcentaje con coma decimal: «45 %» o «33,5 %»; `null` si no hay base. */

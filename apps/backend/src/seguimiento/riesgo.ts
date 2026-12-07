@@ -117,6 +117,17 @@ export function explicacionAsignatura(a: Pick<IndicadoresAsignatura, 'nivel' | '
   return a.pocosDatos ? 'Todavía hay pocos datos: se ha evaluado una parte pequeña de la asignatura.' : 'El rendimiento en lo evaluado alcanza lo esperado.';
 }
 
+/**
+ * Explicación de una asignatura para la coordinación (D-424, P4 pendiente): una por nivel, sin indicar si el nivel viene del resultado publicado
+ * ni qué asignatura está aprobada.
+ */
+export function explicacionGenericaAsignatura(nivel: NivelAsignatura): string {
+  if (nivel === 'sin-calcular') return 'No se puede calcular el riesgo de la asignatura todavía.';
+  if (nivel === 'alto') return 'En esta asignatura no se alcanza o ya no es posible alcanzar la nota mínima.';
+  if (nivel === 'medio') return 'Todavía es posible alcanzar la nota mínima, pero el rendimiento está por debajo de lo esperado.';
+  return 'Riesgo bajo en esta asignatura.';
+}
+
 /** Texto del curso a partir del peor nivel; no lleva nombres ni notas. */
 function explicacionCurso(nivel: NivelRiesgo | null, hayAsignaturas: boolean, soloPocosDatos: boolean): string {
   if (nivel === 'alto') return 'Riesgo alto: en al menos una asignatura no se alcanza o ya no es posible alcanzar la nota mínima.';

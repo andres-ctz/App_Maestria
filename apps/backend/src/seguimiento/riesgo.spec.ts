@@ -1,5 +1,5 @@
 import { Prisma } from '../generated/prisma/client.js';
-import { canonico, CRITERIOS_RIESGO_VIGENTES, CRITERIOS_V1, evaluarAsignatura, nivelDeAsignaturas, porcentajeDeProgreso, type DatosRiesgoAsignatura } from './riesgo.js';
+import { canonico, CRITERIOS_RIESGO_VIGENTES, CRITERIOS_V1, evaluarAsignatura, explicacionGenericaAsignatura, nivelDeAsignaturas, porcentajeDeProgreso, type DatosRiesgoAsignatura } from './riesgo.js';
 import { vistaRiesgo } from './riesgo-vista.js';
 
 const d = (n: number | string) => new Prisma.Decimal(n);
@@ -167,5 +167,21 @@ describe('Lectura del riesgo según quién lee (D-415)', () => {
     expect(vistaRiesgo(fila, { audiencia: 'administrador', nombres, retirada: true })).toMatchObject({ estado: 'sin-calcular', nivel: null });
     const nula = CRITERIOS_V1.evaluar({ asignaturas: [asig('0', '0', { planCompleto: false })] });
     expect(vistaRiesgo({ ...fila, nivel: null, indicadores: JSON.parse(JSON.stringify(nula.indicadores)) }, { audiencia: 'administrador', nombres })).toMatchObject({ estado: 'sin-calcular', nivel: null });
+  });
+
+  it('D-424: la coordinación recibe una explicación genérica por nivel (sin cierre ni «aprobada») y el tutor parcial no ve vigencia ni versión', () => {
+    const conCierre = CRITERIOS_V1.evaluar({ asignaturas: [asig('50', '50', { asignaturaId: 'a1', cierrePublicado: { aprobado: true } }), asig('40', '0', { asignaturaId: 'a2', cierrePublicado: { aprobado: false } })] });
+    const f = { nivel: conCierre.nivel, indicadores: JSON.parse(JSON.stringify(conCierre.indicadores)) as unknown, versionCriterios: CRITERIOS_V1.version, calculadoEn: new Date('2026-12-07T15:00:00Z') };
+    const coord = vistaRiesgo(f, { audiencia: 'coordinador', nombres });
+    expect(coord.asignaturas.map((a) => [a.nivel, a.explicacion])).toEqual([
+      ['bajo', explicacionGenericaAsignatura('bajo')],
+      ['alto', explicacionGenericaAsignatura('alto')],
+    ]);
+    expect(JSON.stringify(coord)).not.toMatch(/resultado publicado|aprobada/i);
+    // El estudiante y la administración sí ven el motivo.
+    expect(vistaRiesgo(f, { audiencia: 'administrador', nombres }).asignaturas.map((a) => a.explicacion).join(' ')).toMatch(/resultado publicado/);
+    // Tutor con todo el curso: vigencia y versión; con una parte: nulos (D-424).
+    expect(vistaRiesgo(f, { audiencia: 'tutor', nombres, permitidas: new Set(['a1', 'a2']) })).toMatchObject({ version: CRITERIOS_V1.version, vigenteDesde: expect.any(Object) });
+    expect(vistaRiesgo(f, { audiencia: 'tutor', nombres, permitidas: new Set(['a1']) })).toMatchObject({ version: null, vigenteDesde: null });
   });
 });

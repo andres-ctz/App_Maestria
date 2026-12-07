@@ -256,8 +256,10 @@ interface ContextoEntrega {
  * o Finalizado; la administración consulta. Toda escritura deja una versión en `versiones_calificacion` y su auditoría.
  *
  * ORDEN DE BLOQUEOS (el mismo que el envío de intentos, del que es un subconjunto): convocatoria FOR SHARE → actividad FOR SHARE
- * (publicar las calificaciones la toma FOR UPDATE) → [grupal, «Sin entrega»: conjunto FOR SHARE → grupo FOR SHARE] → entrega FOR
- * UPDATE. Así un intento que llega mientras se califica o se registra «Sin entrega» se serializa en la entrega, y publicar espera a
+ * (publicar las calificaciones la toma FOR UPDATE) → [con las notas publicadas, que recalculan el riesgo: matrículas candidatas FOR NO
+ * KEY UPDATE, por id; las de la entrega en calificar/ajustar/penalizar…, las integrantes de los grupos en «Sin entrega» grupal; así el
+ * retiro (matrícula → grupos) y el envío (matrícula → conjunto → grupo → entrega) no se cruzan] → [grupal, «Sin entrega»: conjunto
+ * FOR SHARE → grupo FOR SHARE] → entrega FOR UPDATE. Así un intento que llega mientras se califica o se registra «Sin entrega» se serializa en la entrega, y publicar espera a
  * las calificaciones en curso (y estas ven la publicación al seguir, para exigir el motivo).
  */
 @Injectable()
@@ -398,6 +400,9 @@ export class CalificacionesService {
       if (actividad.estado !== 'publicada' || disponibilidad(actividad, ahora) !== 'cerrada') {
         throw conflicto('actividad-abierta', '«Sin entrega» se registra cuando la actividad ya venció.');
       }
+      // Con las notas publicadas el riesgo se recalcula: las matrículas candidatas se bloquean (por id) ANTES de conjunto, grupo y entrega
+      // (orden del envío y del retiro: matrícula → conjunto → grupo → entrega); los integrantes se vuelven a leer ya con el bloqueo.
+      if (actividad.calificacionesPublicadasEn) await bloquearMatriculasDeRiesgo(tx, await this.candidatasDeSinEntrega(tx, actividad, dto));
       // Fase C: quien tiene una concesión todavía abierta conserva su plazo (se omite; con un solo sujeto pedido es un conflicto).
       // Las concesiones solo cambian con la actividad FOR UPDATE: con ella FOR SHARE esta lectura es estable.
       const concesiones = (await concesionesDeActividades(tx, [actividadId])).get(actividadId);
@@ -853,17 +858,46 @@ export class CalificacionesService {
     return { estado: actividad.estadoConvocatoria, actividad, entrega };
   }
 
-  /** Matrículas a las que alcanza una nota de la entrega: la propia (individual) o los integrantes actuales del grupo (grupal). */
+  /**
+   * Matrículas a las que alcanza una nota de la entrega: la propia (individual) o, en la grupal, la unión de los integrantes actuales del
+   * grupo, los de la calificación (`integranteCalificacion`) y los de todos sus intentos. Se bloquean todas juntas, por id, antes de la entrega.
+   */
   private async matriculasDeLaEntrega(tx: Tx, entregaId: string): Promise<string[]> {
-    const e = await tx.entrega.findUnique({ where: { id: entregaId }, select: { matriculaId: true, grupoId: true } });
+    const e = await tx.entrega.findUnique({
+      where: { id: entregaId },
+      select: {
+        matriculaId: true,
+        grupoId: true,
+        calificacion: { select: { integrantes: { select: { matriculaId: true } } } },
+        intentos: { select: { integrantes: { select: { matriculaId: true } } } },
+      },
+    });
     if (e?.matriculaId) return [e.matriculaId];
     if (!e?.grupoId) return [];
-    return (await tx.pertenenciaGrupo.findMany({ where: { grupoId: e.grupoId, fechaFin: null }, select: { matriculaId: true } })).map((p) => p.matriculaId);
+    const actuales = await tx.pertenenciaGrupo.findMany({ where: { grupoId: e.grupoId, fechaFin: null }, select: { matriculaId: true } });
+    return [...new Set([...actuales.map((p) => p.matriculaId), ...(e.calificacion?.integrantes ?? []).map((i) => i.matriculaId), ...e.intentos.flatMap((i) => i.integrantes.map((x) => x.matriculaId))])];
   }
 
   /** D-398: con las notas de la actividad publicadas, el riesgo de las matrículas afectadas se recalcula en la misma transacción. */
   private async riesgoTrasCambio(tx: Tx, actividad: { asignaturaId: string; calificacionesPublicadasEn: Date | null }, matriculaIds: string[]): Promise<void> {
     if (actividad.calificacionesPublicadasEn) await recalcularRiesgo(tx, { asignaturaId: actividad.asignaturaId, matriculaIds });
+  }
+
+  /** Matrículas que «Sin entrega» podría tocar: las del curso (individual) o los integrantes actuales de los grupos pedidos (grupal). */
+  private async candidatasDeSinEntrega(
+    tx: Tx,
+    actividad: { modalidad: string; convocatoriaId: string; conjuntoId: string | null; estadoConvocatoria: Parameters<typeof estadoDeCurso>[0] },
+    dto: SinEntregaDto,
+  ): Promise<string[]> {
+    if (actividad.modalidad === 'individual') {
+      const ms = await tx.matricula.findMany({
+        where: { convocatoriaId: actividad.convocatoriaId, estado: matriculasVisibles(estadoDeCurso(actividad.estadoConvocatoria)), ...(dto.matriculaId ? { id: dto.matriculaId } : {}) },
+        select: { id: true },
+      });
+      return ms.map((m) => m.id);
+    }
+    const ps = await tx.pertenenciaGrupo.findMany({ where: { conjuntoId: actividad.conjuntoId!, fechaFin: null, grupo: { archivadoEn: null, ...(dto.grupoId ? { id: dto.grupoId } : {}) } }, select: { matriculaId: true } });
+    return ps.map((p) => p.matriculaId);
   }
 
   private async estadoDeEntrega(tx: Tx, entregaId: string): Promise<{ intentos: number; calificada: boolean }> {

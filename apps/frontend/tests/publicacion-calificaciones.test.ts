@@ -67,6 +67,7 @@ describe("adaptador de la vista del estudiante", () => {
     expect(c.asignaturas[1]).toMatchObject({ aprobado: false, notaMinima: "70.00", publicadoEn: null, detalle: [] })
     expect(c.pendientes[0].estado).toBe("Pendiente de publicación")
     expect(textoPromedioPendiente(2, 3)).toBe("Disponible cuando se publiquen todas las asignaturas (2 de 3)")
+    expect(textoPromedioPendiente(0, 0)).not.toMatch(/0 de 0/)
   })
   it("con todos los cierres publicados trae promedio, resultado en texto y reporte disponible", () => {
     const c = aMisCalificaciones({ cursos: [{ id: ID, matriculaId: ID2, promedioCurso: "82.50", aprobadoCurso: false, motivo: null, asignaturasPublicadas: 2, asignaturasTotal: 2, reporteFinalDisponible: true }] }).cursos[0]

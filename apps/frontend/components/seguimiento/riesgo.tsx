@@ -1,3 +1,4 @@
+import { useId } from "react"
 import { ToneBadge } from "@/components/status/status-badge"
 import { ETIQUETA_NIVEL_RIESGO, mensajeRiesgoEstudiante, textoProgreso, textoPuntos, textoRiesgo, tonoRiesgo, type AsignaturaRiesgoApi, type NivelFiltroRiesgo, type RiesgoApi } from "@/lib/seguimiento/tipos"
 
@@ -49,10 +50,11 @@ function Punto({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 /** Sección de riesgo para la ficha de gestión y el detalle del tutor: nivel, explicación, vigencia y detalle por asignatura. */
 export function SeccionRiesgo({ riesgo, titulo = "Riesgo académico", nivel = 3 }: { riesgo: RiesgoApi | null; titulo?: string; nivel?: 2 | 3 }) {
   const H = nivel === 2 ? "h2" : "h3"
+  const idTitulo = useId()
   return (
-    <section className="flex flex-col gap-3" aria-label={titulo}>
+    <section className="flex flex-col gap-3" aria-labelledby={idTitulo}>
       <div className="flex flex-wrap items-center gap-2">
-        <H className="text-sm font-medium">{titulo}</H>
+        <H id={idTitulo} className="text-sm font-medium">{titulo}</H>
         <NivelRiesgo riesgo={riesgo} />
       </div>
       {!riesgo ? (

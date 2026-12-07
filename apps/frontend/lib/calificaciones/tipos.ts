@@ -907,7 +907,7 @@ export interface MisCalificacionesApi {
 }
 const ESTADOS_CURSO: EstadoCursoApi[] = ["en_preparacion", "en_curso", "finalizado", "suspendido", "cancelado"]
 /** D-418: sin todos los cierres publicados no hay promedio. */
-export const textoPromedioPendiente = (publicadas: number, total: number) => `Disponible cuando se publiquen todas las asignaturas (${publicadas} de ${total})`
+export const textoPromedioPendiente = (publicadas: number, total: number) => total === 0 ? "Disponible cuando el curso tenga asignaturas con resultados publicados" : `Disponible cuando se publiquen todas las asignaturas (${publicadas} de ${total})`
 /** D-418: en pantalla y PDF se dice «Aprobado / No aprobado». */
 export const textoResultadoCurso = (aprobado: boolean) => (aprobado ? "Aprobado" : "No aprobado")
 /** Descarga del reporte final (D-420); la ruta del servidor reenvía la sesión al backend. */

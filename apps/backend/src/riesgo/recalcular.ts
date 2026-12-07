@@ -72,7 +72,7 @@ export async function recalcularRiesgo(tx: Tx, opciones: OpcionesRecalculo, crit
   ]);
   const previaDe = new Map(previas.map((p) => [p.id, p.riesgoActual]));
 
-  const nuevas: Array<{ matriculaId: string; nivel: NivelRiesgo | null; explicacion: string; indicadores: IndicadoresRiesgo; altosAntes: Set<string> }> = [];
+  const nuevas: Array<{ matriculaId: string; nivel: NivelRiesgo | null; explicacion: string; indicadores: IndicadoresRiesgo; tuvoPrevia: boolean; previaIndicadores: unknown }> = [];
   for (const matriculaId of ids) {
     const r = criterios.evaluar(datos.get(matriculaId)!);
     const previa = previaDe.get(matriculaId) ?? null;
@@ -80,7 +80,7 @@ export async function recalcularRiesgo(tx: Tx, opciones: OpcionesRecalculo, crit
     if (previa) {
       if (previa.nivel === r.nivel && previa.versionCriterios === criterios.version && JSON.stringify(canonico(previa.indicadores)) === JSON.stringify(indicadores)) continue;
     } else if (r.nivel === null) continue;
-    nuevas.push({ matriculaId, nivel: r.nivel, explicacion: r.explicacion, indicadores, altosAntes: asignaturasAltas(previa?.indicadores) });
+    nuevas.push({ matriculaId, nivel: r.nivel, explicacion: r.explicacion, indicadores, tuvoPrevia: previa !== null, previaIndicadores: previa?.indicadores });
   }
   if (!nuevas.length) return { evaluadas: ids.length, sinCambios: ids.length, creadas: [] };
 
@@ -95,11 +95,26 @@ export async function recalcularRiesgo(tx: Tx, opciones: OpcionesRecalculo, crit
     WHERE m.id = v.matricula_id`;
 
   if (opciones.notificar !== false) {
+    // D-423: sin evaluación previa no se avisa; y la subida se compara con el último nivel CALCULABLE de cada asignatura (se saltan los
+    // periodos «Sin calcular»: Alto → Sin calcular → Alto no vuelve a avisar). El historial solo se lee si alguna asignatura sube a Alto
+    // desde «Sin calcular» o sin dato en la evaluación anterior.
+    const necesitanHistorial = nuevas.filter((n) => n.tuvoPrevia && n.indicadores.asignaturas.some((a) => a.nivel === 'alto' && nivelEnIndicadores(n.previaIndicadores, a.asignaturaId) !== 'calculable'));
+    const historial = new Map<string, unknown[]>();
+    if (necesitanHistorial.length) {
+      const ids = necesitanHistorial.map((n) => n.matriculaId);
+      const viejas = await tx.evaluacionRiesgo.findMany({
+        where: { matriculaId: { in: ids }, id: { notIn: filas.map((f) => f.id) } },
+        select: { matriculaId: true, indicadores: true },
+        orderBy: [{ calculadoEn: 'desc' }, { id: 'desc' }],
+      });
+      for (const v of viejas) historial.set(v.matriculaId, [...(historial.get(v.matriculaId) ?? []), v.indicadores]);
+    }
     for (const n of nuevas) {
+      if (!n.tuvoPrevia) continue;
       const evaluacionRiesgoId = idDe.get(n.matriculaId)!;
       // D-393: una vez por cada subida a Alto de una asignatura (no por cada recálculo): solo las que no eran Alto en la evaluación anterior.
       for (const a of n.indicadores.asignaturas) {
-        if (a.nivel !== 'alto' || n.altosAntes.has(a.asignaturaId)) continue;
+        if (a.nivel !== 'alto' || ultimoNivelCalculable([n.previaIndicadores, ...(historial.get(n.matriculaId) ?? [])], a.asignaturaId) === 'alto') continue;
         const datosEvento = { matriculaId: n.matriculaId, asignaturaId: a.asignaturaId, evaluacionRiesgoId };
         const clave = `riesgo.alto:${evaluacionRiesgoId}:${a.asignaturaId}`;
         await escribirEvento(tx, { tipo: 'riesgo_alto_estudiante', claveEvento: clave, recurso: 'evaluacion_riesgo', recursoId: evaluacionRiesgoId, datos: datosEvento });
@@ -116,9 +131,23 @@ export async function recalcularRiesgo(tx: Tx, opciones: OpcionesRecalculo, crit
   };
 }
 
-function asignaturasAltas(indicadores: unknown): Set<string> {
-  const lista = (indicadores as { asignaturas?: Array<{ asignaturaId: string; nivel: string }> } | null | undefined)?.asignaturas ?? [];
-  return new Set(lista.filter((a) => a.nivel === 'alto').map((a) => a.asignaturaId));
+type AsignaturaGuardada = { asignaturaId: string; nivel: string };
+function asignaturasDe(indicadores: unknown): AsignaturaGuardada[] {
+  return (indicadores as { asignaturas?: AsignaturaGuardada[] } | null | undefined)?.asignaturas ?? [];
+}
+
+function nivelEnIndicadores(indicadores: unknown, asignaturaId: string): 'calculable' | 'sin-calcular' {
+  const a = asignaturasDe(indicadores).find((x) => x.asignaturaId === asignaturaId);
+  return a && a.nivel !== 'sin-calcular' ? 'calculable' : 'sin-calcular';
+}
+
+/** Nivel de la asignatura en la evaluación más reciente donde se pudo calcular (las listas vienen de la más nueva a la más antigua). */
+function ultimoNivelCalculable(evaluaciones: unknown[], asignaturaId: string): string | null {
+  for (const ind of evaluaciones) {
+    const a = asignaturasDe(ind).find((x) => x.asignaturaId === asignaturaId);
+    if (a && a.nivel !== 'sin-calcular') return a.nivel;
+  }
+  return null;
 }
 
 export interface ResumenCarga {

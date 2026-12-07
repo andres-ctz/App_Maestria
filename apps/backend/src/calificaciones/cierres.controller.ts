@@ -1,8 +1,9 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Post, Req, StreamableFile, UseGuards } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import type { SolicitudAutenticada } from '../auth/auth.types.js';
 import { RequiereRoles, RolesGuard } from '../auth/roles.guard.js';
 import { SesionGuard } from '../auth/sesion.guard.js';
+import { ExportacionThrottlerGuard } from '../reportes/reportes.controller.js';
 import { CierresCalificacionService } from './cierres.service.js';
 import { ReabrirCierreDto } from './dto.js';
 import { MisCalificacionesService } from './mis-calificaciones.service.js';
@@ -82,7 +83,8 @@ export class MisCalificacionesController {
   /** Reporte final en PDF (D-388, D-420): generado al momento, sin guardarse; la descarga del dueño no se audita (D-313). */
   @Get(':matriculaId/reporte-final')
   @Header('Cache-Control', 'no-store')
-  @UseGuards(ThrottlerGuard)
+  // Por usuario de sesión y no por IP (varias personas pueden compartir una), como las exportaciones.
+  @UseGuards(ExportacionThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async reporteFinal(@Req() s: SolicitudAutenticada, @Param('matriculaId') matriculaId: string) {
     const r = await this.mis.reporteFinal(s.usuario.id, matriculaId);
