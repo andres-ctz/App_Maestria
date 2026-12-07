@@ -1,5 +1,6 @@
 import { llamarApi, type ResultadoApi } from "@/lib/api/servidor"
 import type { Role } from "@/lib/types"
+import { aDiagnostico, type DiagnosticoAnonimizacion } from "@/lib/usuarios/anonimizacion"
 
 /**
  * Cliente de `/usuarios` del backend (solo servidor). Envía el token de la sesión del usuario:
@@ -36,6 +37,8 @@ export interface CuentaAdmin {
   /** Cuenta institucional que todavía no creó su contraseña. */
   activacionPendiente: boolean
   ultimoAccesoEn: string | null
+  /** Cuándo se anonimizó la cuenta (D-411); nulo si no lo está. Una cuenta anonimizada no se reactiva. */
+  anonimizadaEn: string | null
 }
 
 export interface FiltrosUsuarios {
@@ -69,6 +72,7 @@ interface UsuarioApi {
   correoVerificado: boolean
   activacionPendiente: boolean
   ultimoAccesoEn: string | null
+  anonimizadoEn?: string | null
 }
 
 function aCuenta(u: UsuarioApi): CuentaAdmin {
@@ -85,6 +89,7 @@ function aCuenta(u: UsuarioApi): CuentaAdmin {
     correoVerificado: u.correoVerificado,
     activacionPendiente: u.activacionPendiente,
     ultimoAccesoEn: u.ultimoAccesoEn,
+    anonimizadaEn: u.anonimizadoEn ?? null,
   }
 }
 
@@ -142,4 +147,17 @@ export function reenviarActivacion(id: string) {
 /** Cuántas asignaciones de tutor vigentes tiene la cuenta (D-092): para avisar antes de desactivarla. */
 export function contarAsignacionesTutorVigentes(id: string) {
   return llamar<{ total: number }>(`/usuarios/${encodeURIComponent(id)}/asignaciones-tutor-vigentes`)
+}
+
+/** Qué se haría al anonimizar la cuenta y qué lo impide (D-411). No modifica nada. */
+export async function diagnosticarAnonimizacion(id: string): Promise<ResultadoApi<DiagnosticoAnonimizacion>> {
+  const r = await llamar<unknown>(`/usuarios/${encodeURIComponent(id)}/anonimizacion`)
+  if (!r.ok) return r
+  const d = aDiagnostico(r.datos)
+  return d ? { ok: true, datos: d } : { ok: false, estado: 502, error: "respuesta-invalida", mensaje: "La respuesta del servidor no es válida." }
+}
+
+/** Pedido de eliminación: motivo y confirmación escribiendo la identificación. Irreversible. */
+export function anonimizarUsuario(id: string, motivo: string, confirmacion: string) {
+  return llamar<unknown>(`/usuarios/${encodeURIComponent(id)}/anonimizar`, { method: "POST", body: JSON.stringify({ motivo: motivo.trim(), confirmacion: confirmacion.trim() }) })
 }

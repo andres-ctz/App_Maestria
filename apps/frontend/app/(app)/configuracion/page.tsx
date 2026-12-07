@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Bell, ClipboardList } from "lucide-react"
+import { Archive, Bell, ClipboardList } from "lucide-react"
 import { AvisoConfiguracionInicial } from "@/components/institucion/aviso-configuracion-inicial"
 import { FormularioDatosInstitucion, ID_TITULO_DATOS } from "@/components/institucion/formulario-datos"
 import { ID_TITULO_COLORES, SeccionColores } from "@/components/institucion/seccion-colores"
@@ -30,6 +30,10 @@ export default async function ConfiguracionPage() {
             <Button variant="outline" className="min-h-11" render={<Link href="/configuracion/inicial" />}>
               <ClipboardList data-icon="inline-start" />
               Configuración inicial
+            </Button>
+            <Button variant="outline" className="min-h-11" render={<Link href="/configuracion/retencion" />}>
+              <Archive data-icon="inline-start" />
+              Retención de datos
             </Button>
             <Button variant="outline" className="min-h-11" render={<Link href="/notificaciones?vista=configuracion" />}>
               <Bell data-icon="inline-start" />

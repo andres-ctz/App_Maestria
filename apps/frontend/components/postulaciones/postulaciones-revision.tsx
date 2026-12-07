@@ -20,6 +20,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import { ArchivoEliminado } from "@/components/postulaciones/archivo-eliminado"
 import { ToneBadge } from "@/components/status/status-badge"
 import { coincide } from "@/components/institucional/comun"
 import { formatDate } from "@/lib/format"
@@ -31,7 +32,9 @@ import {
   validarPostulacionAction,
   type ResultadoPostulacion,
 } from "@/lib/postulaciones/actions"
+import { datosEnviadosAnonimizados, TEXTO_DATOS_ANONIMIZADOS, TEXTO_PERSONA_ANONIMIZADA } from "@/lib/retencion/tipos"
 import {
+  datosPersonalesEnviados,
   etiquetaEstadoDocumento,
   etiquetaEstadoPostulacion,
   tamanoLegible,
@@ -254,6 +257,8 @@ function Panel({ id }: { id: string }) {
   // Las validadas se deciden en Admisiones (D-056): el backend rechaza «No admitir» con `usar-admisiones`.
   const decidible = revisable || p.estado === "pendiente_correccion"
   const listosParaValidar = p.documentos.every((d) => !d.requisito.obligatorio || d.estado === "aprobado")
+  const datos = datosPersonalesEnviados(p.datosEnviados)
+  const anonimizada = datosEnviadosAnonimizados(p.datosEnviados)
   const conArchivos = p.documentos.filter((d) => d.documentoId && d.archivos.length > 0)
 
   return (
@@ -273,11 +278,16 @@ function Panel({ id }: { id: string }) {
 
       <div className="flex flex-col gap-6 p-4">
         <dl className="grid grid-cols-2 gap-3 text-sm">
-          <Dato etiqueta="Identificación">{p.datosEnviados?.numeroIdentificacion ?? p.postulante.identificacion}</Dato>
-          <Dato etiqueta="Correo">{p.datosEnviados?.correo ?? p.postulante.correo}</Dato>
-          <Dato etiqueta="Teléfono">{p.datosEnviados?.telefono ?? p.postulante.telefono}</Dato>
-          {p.datosEnviados?.fechaNacimiento && <Dato etiqueta="Fecha de nacimiento">{formatDate(p.datosEnviados.fechaNacimiento)}</Dato>}
+          <Dato etiqueta="Identificación">{datos?.numeroIdentificacion ?? p.postulante.identificacion}</Dato>
+          <Dato etiqueta="Correo">{datos?.correo ?? p.postulante.correo}</Dato>
+          <Dato etiqueta="Teléfono">{datos?.telefono ?? p.postulante.telefono}</Dato>
+          {datos?.fechaNacimiento && <Dato etiqueta="Fecha de nacimiento">{formatDate(datos.fechaNacimiento)}</Dato>}
         </dl>
+        {anonimizada && (
+          <p role="note" className="rounded-lg bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+            {TEXTO_DATOS_ANONIMIZADOS}. {TEXTO_PERSONA_ANONIMIZADA}.
+          </p>
+        )}
 
         {p.estado === "pendiente_correccion" && p.motivoCorreccion && (
           <Alert>
@@ -487,7 +497,10 @@ function DocumentoRevision({
         )}
       </div>
 
-      {d.archivos.map((a) => (
+      {d.archivos.map((a) =>
+        a.eliminadoEn ? (
+          <ArchivoEliminado key={a.id} eliminadoEn={a.eliminadoEn} className="rounded-lg bg-muted/40 px-3 py-2" />
+        ) : (
         <a
           key={a.id}
           href={urlDescarga(postulacionId, a.id)}
@@ -497,7 +510,8 @@ function DocumentoRevision({
           <span className="truncate">{a.nombre}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{tamanoLegible(a.tamano)}</span>
         </a>
-      ))}
+        ),
+      )}
 
       {d.ultimaRevision && (
         <p className="text-xs text-muted-foreground">

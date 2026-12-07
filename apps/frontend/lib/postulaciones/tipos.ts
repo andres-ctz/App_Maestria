@@ -54,6 +54,8 @@ export interface ArchivoPostulacion {
   tamano: number
   formato: string
   subidoEn: string
+  /** Fecha (ISO) en que la política de retención borró el contenido (D-404); nulo mientras exista. */
+  eliminadoEn?: string | null
 }
 
 export interface DocumentoPostulacionApi {
@@ -80,7 +82,8 @@ export interface PostulacionApi {
     programa: { id: string; codigo: string; nombre: string }
   }
   postulante: { id: string; nombres: string; apellidos: string; correo: string; telefono: string; identificacion: string }
-  datosEnviados: Record<string, string | null> | null
+  /** Una postulación anonimizada por retención trae `{"anonimizado": true}` (D-405): usa `datosPersonalesEnviados`. */
+  datosEnviados: Record<string, string | boolean | null> | null
   documentos: DocumentoPostulacionApi[]
   historial: { estadoAnterior: EstadoPostulacionApi | null; estadoNuevo: EstadoPostulacionApi; motivo: string | null; creadoEn: string; actor: string | null }[]
 }
@@ -107,3 +110,11 @@ export function tamanoLegible(bytes: number): string {
 /** Enlace de descarga (pasa por el servidor de Next, que reenvía la sesión al backend). */
 export const urlDescarga = (postulacionId: string, archivoId: string) =>
   `/descargas/postulaciones/${encodeURIComponent(postulacionId)}/${encodeURIComponent(archivoId)}`
+
+/** Datos personales de lo enviado; nulo si no hay o si la postulación fue anonimizada. */
+export function datosPersonalesEnviados(datos: PostulacionApi["datosEnviados"]): Record<string, string | null> | null {
+  if (!datos || datos.anonimizado === true) return null
+  const limpios: Record<string, string | null> = {}
+  for (const [k, v] of Object.entries(datos)) if (typeof v === "string" || v === null) limpios[k] = v
+  return limpios
+}

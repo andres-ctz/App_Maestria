@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   UserCheck,
   UserCog,
+  Eraser,
   UserPlus,
   UserRoundX,
   UserX,
@@ -63,6 +64,7 @@ import {
   reactivarUsuarioAction,
   reenviarActivacionAction,
 } from "@/lib/usuarios/actions"
+import { AnonimizarDialog } from "@/components/usuarios/anonimizar-dialog"
 import { NuevaCuentaDialog } from "@/components/usuarios/nueva-cuenta-dialog"
 
 const ROLES: Role[] = ["admin", "coordinador", "tutor", "postulante"]
@@ -124,6 +126,7 @@ export function UsuariosTabla({
   const [editando, setEditando] = useState<CuentaAdmin | null>(null)
   const [desactivando, setDesactivando] = useState<CuentaAdmin | null>(null)
   const [reactivando, setReactivando] = useState<CuentaAdmin | null>(null)
+  const [anonimizando, setAnonimizando] = useState<CuentaAdmin | null>(null)
   const [nuevaAbierta, setNuevaAbierta] = useState(false)
   const [, startReenvio] = useTransition()
 
@@ -285,9 +288,13 @@ export function UsuariosTabla({
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1.5">
-                        <ToneBadge tone={c.estado === "activo" ? "success" : "danger"}>
-                          {c.estado === "activo" ? "Activa" : "Desactivada"}
-                        </ToneBadge>
+                        {c.anonimizadaEn ? (
+                          <ToneBadge tone="neutral">Anonimizada</ToneBadge>
+                        ) : (
+                          <ToneBadge tone={c.estado === "activo" ? "success" : "danger"}>
+                            {c.estado === "activo" ? "Activa" : "Desactivada"}
+                          </ToneBadge>
+                        )}
                         {c.activacionPendiente && <ToneBadge tone="warning">Activación pendiente</ToneBadge>}
                         {c.protegida && (
                           <ToneBadge tone="info">
@@ -330,9 +337,17 @@ export function UsuariosTabla({
                                   Desactivar cuenta
                                 </DropdownMenuItem>
                               ) : (
-                                <DropdownMenuItem onClick={() => setReactivando(c)}>
-                                  <UserCheck />
-                                  Reactivar cuenta
+                                !c.anonimizadaEn && (
+                                  <DropdownMenuItem onClick={() => setReactivando(c)}>
+                                    <UserCheck />
+                                    Reactivar cuenta
+                                  </DropdownMenuItem>
+                                )
+                              )}
+                              {!c.anonimizadaEn && (
+                                <DropdownMenuItem variant="destructive" onClick={() => setAnonimizando(c)}>
+                                  <Eraser />
+                                  Anonimizar por pedido
                                 </DropdownMenuItem>
                               )}
                             </DropdownMenuGroup>
@@ -383,6 +398,7 @@ export function UsuariosTabla({
       <RolesDialog cuenta={editando} propia={editando?.correo === correoPropio} onClose={() => setEditando(null)} />
       <DesactivarDialog cuenta={desactivando} onClose={() => setDesactivando(null)} />
       <ReactivarDialog cuenta={reactivando} onClose={() => setReactivando(null)} />
+      {!soloLectura && <AnonimizarDialog cuenta={anonimizando} onClose={() => setAnonimizando(null)} />}
     </div>
   )
 }

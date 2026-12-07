@@ -36,6 +36,7 @@ function cuentasDemo(): CuentaAdmin[] {
       correoVerificado: true,
       activacionPendiente: false,
       ultimoAccesoEn: null,
+      anonimizadaEn: null,
     }
   })
 }

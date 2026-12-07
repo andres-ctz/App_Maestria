@@ -166,8 +166,8 @@ describe("lectura pública con valores predeterminados", () => {
 })
 
 describe("rutas de la configuración institucional", () => {
-  it("/configuracion y /configuracion/inicial están registradas, implementadas y son solo del administrador", () => {
-    for (const ruta of ["/configuracion", "/configuracion/inicial"]) {
+  it("/configuracion, /configuracion/inicial y /configuracion/retencion están registradas, implementadas y son solo del administrador", () => {
+    for (const ruta of ["/configuracion", "/configuracion/inicial", "/configuracion/retencion"]) {
       const r = buscarRuta(ruta)
       expect(r?.estado, ruta).toBe("implementada")
       expect(r?.roles, ruta).toEqual(["admin"])
@@ -176,7 +176,7 @@ describe("rutas de la configuración institucional", () => {
       expect(puedeAcceder(ruta, "admin"), ruta).toBe(true)
       expect(existsSync(join(process.cwd(), "app", "(app)", ...ruta.split("/").filter(Boolean), "page.tsx")), ruta).toBe(true)
     }
-    expect(RUTAS.filter((r) => r.ruta.startsWith("/configuracion"))).toHaveLength(2)
+    expect(RUTAS.filter((r) => r.ruta.startsWith("/configuracion"))).toHaveLength(3)
   })
 
   it("el logotipo es público solo en su ruta exacta y no abre nada más", () => {

@@ -3,11 +3,14 @@
 import { revalidatePath } from "next/cache"
 import { leerSesion } from "@/lib/auth/session"
 import type { Role } from "@/lib/types"
+import { MOTIVO_MAX, type DiagnosticoAnonimizacion } from "@/lib/usuarios/anonimizacion"
 import {
   actualizarRoles,
   contarAsignacionesTutorVigentes,
+  anonimizarUsuario,
   crearUsuario,
   desactivarUsuario,
+  diagnosticarAnonimizacion,
   reactivarUsuario,
   reenviarActivacion,
   type ResultadoApi,
@@ -86,4 +89,22 @@ export async function crearUsuarioAction(_previo: EstadoCuentaNueva, datos: Form
     >[0]),
   )
   return r.ok ? { ok: true, correo: valores.correo } : { error: r.mensaje, valores, roles }
+}
+
+/** Consulta previa del pedido de eliminación (D-411): solo el administrador; el backend vuelve a exigirlo. */
+export async function diagnosticarAnonimizacionAction(id: string): Promise<{ ok: true; datos: DiagnosticoAnonimizacion } | { ok: false; mensaje: string }> {
+  const sesion = await leerSesion()
+  if (sesion?.rolActivo !== "admin") return { ok: false, mensaje: "Tu sesión no tiene permiso para esta operación." }
+  const r = await diagnosticarAnonimizacion(id)
+  return r.ok ? { ok: true, datos: r.datos } : { ok: false, mensaje: r.mensaje }
+}
+
+/** Anonimiza la cuenta a pedido de la persona. La coincidencia de la identificación la comprueba el backend (400 `confirmacion-incorrecta`). */
+export async function anonimizarUsuarioAction(id: string, motivo: unknown, confirmacion: unknown): Promise<ResultadoAccion> {
+  if (typeof motivo !== "string" || motivo.trim() === "") return { ok: false, mensaje: "Escribe el motivo del pedido." }
+  if (motivo.trim().length > MOTIVO_MAX) return { ok: false, mensaje: `El motivo admite hasta ${MOTIVO_MAX} caracteres.` }
+  if (typeof confirmacion !== "string" || confirmacion.trim() === "") return { ok: false, mensaje: "Escribe la identificación de la persona para confirmar." }
+  const r = await ejecutar(() => anonimizarUsuario(id, motivo, confirmacion))
+  if (r.ok) revalidatePath("/postulaciones")
+  return r
 }
