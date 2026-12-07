@@ -79,8 +79,9 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "auditoria", ruta: "/auditoria", titulo: "Auditoría y trazabilidad", descripcion: "Registro de las operaciones importantes del sistema.", roles: GESTION, estado: "implementada", modulo: "16. Auditoría",
     incluira: ["Consulta de eventos con filtros por fecha, categoría, acción, recurso, programa y usuario", "Detalle con los valores anterior y nuevo", "Alcance global para el administrador y por programa para el coordinador"],
     pendientes: ["Retención de los registros (v0.3 §23)", "Papel del coordinador en calificaciones"] },
-  { id: "reportes", ruta: "/reportes", titulo: "Reportes", descripcion: "Exportaciones en PDF y Excel según tu alcance.", roles: TODOS, requiere: "matricula", estado: "provisional", modulo: "17. Reportes y exportaciones",
-    incluira: ["Reportes y exportaciones en PDF y Excel según el alcance de cada rol", "Reporte final del estudiante"] },
+  { id: "reportes", ruta: "/reportes", titulo: "Reportes", descripcion: "Reportes de admisión, académicos y de seguimiento según tu alcance.", roles: TODOS, requiere: "matricula", estado: "implementada", modulo: "17. Reportes y exportaciones",
+    incluira: ["Quince reportes agrupados por tema, con filtros, paginación y alcance según el rol (administración, coordinación y tutor)", "El estudiante ve enlaces a su comprobante y a sus calificaciones publicadas"],
+    pendientes: ["Exportación a PDF y Excel (fase D)", "Riesgo académico (v0.3 §23)", "Promedio final del curso y reporte final en PDF (§12.8, D-270)", "Papel de la coordinación en calificaciones"] },
 
   // ---------------------------------------------------------------- tutor
   { id: "tutor-cursos", ruta: "/tutor/cursos", titulo: "Mis cursos y asignaturas", descripcion: "Cursos y asignaturas que tienes asignados.", roles: ["tutor"], estado: "implementada", modulo: "8. Cursos, módulos y asignaturas",
@@ -133,6 +134,11 @@ export const RUTAS: DefinicionRuta[] = [
  * el formato de un identificador. La ruta base (`/cursos`) sigue en `RUTAS`; el acceso es el de la base.
  */
 const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit<DefinicionRuta, "ruta"> }[] = [
+  {
+    prefijo: "/reportes/",
+    segmento: /^[a-z][a-z-]{0,40}$/,
+    definicion: { id: "reportes-detalle", titulo: "Reporte", descripcion: "Un reporte con sus filtros, alcance y paginación.", roles: ["admin", "coordinador", "tutor"], estado: "implementada", modulo: "17. Reportes y exportaciones" },
+  },
   {
     prefijo: "/auditoria/",
     segmento: /^[A-Za-z0-9_-]{1,40}$/,
