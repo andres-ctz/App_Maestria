@@ -76,8 +76,9 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "calificaciones", ruta: "/calificaciones", titulo: "Calificaciones", descripcion: "Plantillas institucionales de calificación y cierre y publicación de calificaciones por curso.", roles: ["admin"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones",
     incluira: [TEXTO_ESCALA, "Plantillas institucionales con categorías cuya suma es de cien puntos", "Activación y desactivación de plantillas", "Cierre y publicación de las calificaciones de todas las asignaturas de un curso"],
     pendientes: ["Si la nota mínima puede variar por programa o asignatura", "Detalle de la redistribución de ponderaciones (v0.3 §23)", "Papel del coordinador en el cierre y la publicación (la matriz de permisos dice «Por definir»)"] },
-  { id: "auditoria", ruta: "/auditoria", titulo: "Auditoría y trazabilidad", descripcion: "Registro de las operaciones importantes del sistema.", roles: GESTION, estado: "provisional", modulo: "16. Auditoría",
-    incluira: ["Usuario, acción, fecha y valores anterior y nuevo", "Alcance global para el administrador y por programa para el coordinador"] },
+  { id: "auditoria", ruta: "/auditoria", titulo: "Auditoría y trazabilidad", descripcion: "Registro de las operaciones importantes del sistema.", roles: GESTION, estado: "implementada", modulo: "16. Auditoría",
+    incluira: ["Consulta de eventos con filtros por fecha, categoría, acción, recurso, programa y usuario", "Detalle con los valores anterior y nuevo", "Alcance global para el administrador y por programa para el coordinador"],
+    pendientes: ["Retención de los registros (v0.3 §23)", "Papel del coordinador en calificaciones"] },
   { id: "reportes", ruta: "/reportes", titulo: "Reportes", descripcion: "Exportaciones en PDF y Excel según tu alcance.", roles: TODOS, requiere: "matricula", estado: "provisional", modulo: "17. Reportes y exportaciones",
     incluira: ["Reportes y exportaciones en PDF y Excel según el alcance de cada rol", "Reporte final del estudiante"] },
 
@@ -132,6 +133,11 @@ export const RUTAS: DefinicionRuta[] = [
  * el formato de un identificador. La ruta base (`/cursos`) sigue en `RUTAS`; el acceso es el de la base.
  */
 const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit<DefinicionRuta, "ruta"> }[] = [
+  {
+    prefijo: "/auditoria/",
+    segmento: /^[A-Za-z0-9_-]{1,40}$/,
+    definicion: { id: "auditoria-detalle", titulo: "Evento de auditoría", descripcion: "Detalle de un evento con sus valores anterior y nuevo.", roles: GESTION, estado: "implementada", modulo: "16. Auditoría" },
+  },
   {
     prefijo: "/cursos/",
     segmento: /^[A-Za-z0-9_-]{1,40}$/,

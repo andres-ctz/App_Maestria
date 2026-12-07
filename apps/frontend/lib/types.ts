@@ -230,18 +230,6 @@ export interface Alerta {
   destinatarios: number
 }
 
-export interface EventoAuditoria {
-  id: string
-  fecha: string
-  actor: string
-  rol: Role
-  accion: string
-  entidad: string
-  entidadId: string
-  estado: "exito" | "advertencia" | "error"
-  ip: string
-}
-
 /** Regla de riesgo de EJEMPLO: los criterios definitivos siguen pendientes (v0.3 §23). */
 export interface ReglaRiesgo {
   id: string
