@@ -1,4 +1,5 @@
 import type { FechaHoraVista } from '../../comun/zona-horaria.js';
+import type { IdentidadDocumentos } from '../../institucion/identidad.js';
 import type { Columna } from '../definiciones.js';
 import type { FilaReporte } from '../tipos.js';
 
@@ -32,6 +33,8 @@ export interface DatosExportacion {
   meta: MetadatosExportacion;
   columnas: Columna[];
   filas: FilaReporte[];
+  /** Identidad vigente al exportar (D-370). Sin ella el archivo sale sin cabecera institucional. */
+  institucion?: IdentidadDocumentos;
 }
 
 /** Nombre de archivo (D-350): `reporte-<tipo>-<AAAAMMDD>-<HHmm>.<ext>`, hora de Guayaquil, solo ASCII y sin datos personales. */

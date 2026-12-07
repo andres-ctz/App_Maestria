@@ -91,6 +91,7 @@ async function main(): Promise<void> {
 
 
   await sembrarEstructuraInstitucional();
+  await sembrarConfiguracionInstitucional();
   await sembrarConvocatorias();
   await sembrarMatricula();
   await sembrarGrupos();
@@ -99,6 +100,17 @@ async function main(): Promise<void> {
   console.log(
     `Seed completado: ${total} usuarios ficticios ${contrasenaHash ? 'con' : 'sin'} contraseña de demostración.`,
   );
+}
+
+/**
+ * Configuración institucional (§3, D-373): la demostración parte confirmada y con contacto ficticio. Solo se completa una fila aún sin
+ * confirmar: volver a sembrar no pisa lo que un administrador ya guardó.
+ */
+async function sembrarConfiguracionInstitucional(): Promise<void> {
+  await prisma.configuracionInstitucional.updateMany({
+    where: { id: 'institucion', confirmadaEn: null },
+    data: { correoContacto: 'contacto@posgrado.example', telefonoContacto: '+593 2 000 0000', confirmadaEn: new Date() },
+  });
 }
 
 /**

@@ -236,6 +236,9 @@ export const ACCIONES_AUDITORIA = {
   'seguimiento.compromiso_estado': a('seguimiento', 'Estado del compromiso cambiado'),
   'seguimiento.registro_anulado': a('seguimiento', 'Registro de seguimiento anulado'),
   // Configuración y archivos
+  'institucion.datos_actualizados': a('configuracion', 'Datos institucionales actualizados'),
+  'institucion.logotipo_actualizado': a('configuracion', 'Logotipo institucional actualizado'),
+  'institucion.logotipo_retirado': a('configuracion', 'Logotipo institucional retirado'),
   'notificacion.configuracion_actualizada': a('configuracion', 'Configuración de notificaciones actualizada'),
   'archivo.descargado': a('archivos', 'Archivo descargado'),
   'archivo.amenaza_detectada': a('archivos', 'Amenaza detectada en un archivo'),
@@ -276,6 +279,7 @@ export const RECURSOS_AUDITORIA = {
   tipo_documento: r('global', 'Tipo de documento'),
   plantilla_calificacion: r('global', 'Plantilla de calificación'),
   configuracion_notificacion: r('global', 'Configuración de notificaciones'),
+  configuracion_institucional: r('global', 'Configuración institucional'),
   archivo: r('explicito', 'Archivo'),
   reporte: r('explicito', 'Reporte'),
   programa: r('programa', 'Programa'),

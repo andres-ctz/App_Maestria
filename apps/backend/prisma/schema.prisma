@@ -81,6 +81,7 @@ model Usuario {
   notificaciones                Notificacion[]                       @relation("notificacionUsuario")
   preferenciasNotificacion      PreferenciaNotificacion[]            @relation("preferenciaUsuario")
   configuracionesNotificacion   ConfiguracionTipoNotificacion[]      @relation("configuracionNotificacionUsuario")
+  configuracionInstitucional    ConfiguracionInstitucional[]         @relation("configuracionInstitucionalUsuario")
   asignacionesCoordinador       AsignacionCoordinador[]              @relation("coordinadorAsignado")
   asignacionesHechas            AsignacionCoordinador[]              @relation("asignacionHechaPor")
   asignacionesTutor             AsignacionTutor[]                    @relation("tutorAsignado")
@@ -572,15 +573,17 @@ model Archivo {
   subidoEn            DateTime      @default(now()) @map("subido_en") @db.Timestamptz(3)
   estado              EstadoArchivo @default(activo)
 
-  subidoPor         Usuario                             @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
-  usos              ArchivoDocumento[]
-  matricula         Matricula?
-  adjuntoActividad  ArchivoActividad?
-  archivoIntento    ArchivoIntento?
-  retroalimentacion ArchivoRetroalimentacion?
-  archivoRespuesta  ArchivoRespuesta?
-  retroEvaluacion   ArchivoRetroalimentacionEvaluacion?
-  versionDocConv    VersionDocumentoConvocatoria?
+  subidoPor          Usuario                             @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
+  usos               ArchivoDocumento[]
+  matricula          Matricula?
+  adjuntoActividad   ArchivoActividad?
+  archivoIntento     ArchivoIntento?
+  retroalimentacion  ArchivoRetroalimentacion?
+  archivoRespuesta   ArchivoRespuesta?
+  retroEvaluacion    ArchivoRetroalimentacionEvaluacion?
+  versionDocConv     VersionDocumentoConvocatoria?
+  logotipoDe         ConfiguracionInstitucional?         @relation("logotipoInstitucional")
+  logotipoOriginalDe ConfiguracionInstitucional?         @relation("logotipoOriginalInstitucional")
 
   @@index([subidoPorId])
   @@map("archivos")
@@ -2598,4 +2601,40 @@ model PreferenciaNotificacion {
 
   @@id([usuarioId, categoria, canal])
   @@map("preferencias_notificacion")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Configuración institucional (módulo 18, §3, §18; D-360…D-377). La personalización de colores (§3.3, D-368) está aplazada.
+// ---------------------------------------------------------------------------------------------
+
+/// Fila única (id = 'institucion', CHECK en la migración). `version` sube con cada cambio y las escrituras la exigen (D-375);
+/// `logotipoVersion` solo sube al cambiar o retirar el logotipo y es la `?v=` de la URL pública inmutable (D-365).
+model ConfiguracionInstitucional {
+  id                 String    @id @default("institucion")
+  version            Int       @default(1)
+  nombre             String
+  unidad             String?
+  correoContacto     String?   @map("correo_contacto")
+  telefonoContacto   String?   @map("telefono_contacto")
+  direccion          String?
+  sitioWeb           String?   @map("sitio_web")
+  textoDocumentos    String?   @map("texto_documentos")
+  /// PNG derivado (máx. 512×512) que se sirve y se usa en los PDF.
+  logotipoId         String?   @unique @map("logotipo_id")
+  /// Archivo subido, solo para trazabilidad: no se sirve.
+  logotipoOriginalId String?   @unique @map("logotipo_original_id")
+  logotipoAncho      Int?      @map("logotipo_ancho")
+  logotipoAlto       Int?      @map("logotipo_alto")
+  logotipoVersion    Int       @default(0) @map("logotipo_version")
+  /// Primera vez que un administrador guardó los datos (§18, D-373). Nulo = solo hay valores predeterminados.
+  confirmadaEn       DateTime? @map("confirmada_en") @db.Timestamptz(3)
+  actualizadoPorId   String?   @map("actualizado_por_id")
+  actualizadoEn      DateTime  @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  logotipo         Archivo? @relation("logotipoInstitucional", fields: [logotipoId], references: [id], onDelete: Restrict)
+  logotipoOriginal Archivo? @relation("logotipoOriginalInstitucional", fields: [logotipoOriginalId], references: [id], onDelete: Restrict)
+  actualizadoPor   Usuario? @relation("configuracionInstitucionalUsuario", fields: [actualizadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([actualizadoPorId])
+  @@map("configuracion_institucional")
 }

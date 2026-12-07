@@ -1,9 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { fechaHoraVista } from '../comun/zona-horaria.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { CalculoCalificacionesService } from '../calificaciones/calculo.service.js';
 import { cursosDeTutor, type AlcanceDeCurso } from '../cursos/alcance-tutor.js';
 import { EstadisticasEvaluacionService } from '../evaluaciones/estadisticas.service.js';
+import { InstitucionService } from '../institucion/institucion.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IndicadoresService } from '../seguimiento/indicadores.service.js';
 import { admisiones, convocatorias, documentosPendientes, listasEspera, matriculas, postulaciones, programas } from './consultas/admision.js';
@@ -81,6 +82,8 @@ export class ReportesService {
     private readonly indicadores: IndicadoresService,
     private readonly estadisticas: EstadisticasEvaluacionService,
     private readonly auditoria: AuditoriaService,
+    /** Identidad institucional de los archivos exportados (D-370). Opcional para no cambiar las construcciones de las pruebas anteriores. */
+    @Optional() private readonly institucion?: InstitucionService,
   ) {}
 
   /** ¿Existe el reporte para este ámbito? `null` = no es del ámbito; texto = pendiente que lo impide. */
@@ -216,7 +219,7 @@ export class ReportesService {
       filas: filas.length,
       pendientes: d.pendientes,
     };
-    const datos = { meta, columnas, filas };
+    const datos = { meta, columnas, filas, institucion: await this.institucion?.identidadParaDocumentos() };
     return {
       contenido: formato === 'xlsx' ? await generarXlsx(datos) : await generarPdf(datos),
       nombre: nombreArchivo(tipo, generadoEn, formato),

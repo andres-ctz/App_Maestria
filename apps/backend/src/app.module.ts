@@ -12,6 +12,7 @@ import { CursosModule } from './cursos/cursos.module.js';
 import { EvaluacionesModule } from './evaluaciones/evaluaciones.module.js';
 import { GruposModule } from './grupos/grupos.module.js';
 import { HealthModule } from './health/health.module.js';
+import { InstitucionModule } from './institucion/institucion.module.js';
 import { InstitucionalModule } from './institucional/institucional.module.js';
 import { MatriculasModule } from './matriculas/matriculas.module.js';
 import { NotificacionesModule } from './notificaciones/notificaciones.module.js';
@@ -54,6 +55,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     AuthModule,
     UsuariosModule,
     InstitucionalModule,
+    InstitucionModule,
     ConvocatoriasModule,
     PostulacionesModule,
     AdmisionesModule,

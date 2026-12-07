@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
+import { dibujarCabeceraInstitucional, type IdentidadDocumentos } from '../institucion/identidad.js';
 
 /** Alfabeto Crockford en mayúsculas: sin I, L, O ni U (se confunden con 1, 0 y V). */
 const ALFABETO = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -53,6 +54,8 @@ export interface DatosComprobante {
   matriculadaEn: Date;
   urlVerificacion: string;
   zona: string;
+  /** Identidad vigente al generarse (D-370). Sin ella el comprobante sale sin cabecera institucional. */
+  institucion?: IdentidadDocumentos;
 }
 
 /** Comprobante de matrícula en PDF (A4, Helvetica) con QR hacia la verificación pública (D-066, D-022). */
@@ -61,7 +64,7 @@ export async function generarComprobante(datos: DatosComprobante): Promise<Buffe
   const doc = new PDFDocument({
     size: 'A4',
     margin: 56,
-    info: { Title: 'Comprobante de matrícula', Author: 'App Maestría', Subject: `Matrícula ${formatearCodigo(datos.codigo)}` },
+    info: { Title: 'Comprobante de matrícula', Author: datos.institucion?.nombre ?? 'App Maestría', Subject: `Matrícula ${formatearCodigo(datos.codigo)}` },
   });
   const partes: Buffer[] = [];
   const fin = new Promise<Buffer>((resolver, rechazar) => {
@@ -70,7 +73,8 @@ export async function generarComprobante(datos: DatosComprobante): Promise<Buffe
     doc.on('error', rechazar);
   });
 
-  doc.font('Helvetica-Bold').fontSize(20).text('Comprobante de matrícula', { align: 'center' });
+  if (datos.institucion) doc.y = dibujarCabeceraInstitucional(doc, datos.institucion, 56, 56, doc.page.width - 112);
+  doc.font('Helvetica-Bold').fontSize(20).fillColor('#000000').text('Comprobante de matrícula', 56, doc.y, { align: 'center', width: doc.page.width - 112 });
   doc.moveDown(0.3).font('Helvetica').fontSize(11).fillColor('#555555').text('Curso preparatorio para maestría', { align: 'center' });
   doc.moveDown(2).fillColor('#000000');
 
@@ -98,6 +102,14 @@ export async function generarComprobante(datos: DatosComprobante): Promise<Buffe
     .fontSize(9)
     .fillColor('#555555')
     .text(datos.urlVerificacion, { width: 360 });
+
+  if (datos.institucion?.textoDocumentos) {
+    // Pie: se escribe sobre el margen inferior sin provocar otra página.
+    const inferior = doc.page.margins.bottom;
+    doc.page.margins.bottom = 0;
+    doc.font('Helvetica').fontSize(8).fillColor('#4b5563').text(datos.institucion.textoDocumentos, 56, doc.page.height - 56 - 12, { width: doc.page.width - 112, align: 'center', height: 24, ellipsis: true });
+    doc.page.margins.bottom = inferior;
+  }
 
   doc.end();
   return fin;

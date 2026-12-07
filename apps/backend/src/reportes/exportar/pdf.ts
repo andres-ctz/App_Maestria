@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { dibujarCabeceraInstitucional } from '../../institucion/identidad.js';
 import type { Columna } from '../definiciones.js';
 import { textoCelda, type DatosExportacion } from './comun.js';
 
@@ -25,13 +26,13 @@ function pesos(columnas: Columna[], filas: DatosExportacion['filas']): number[] 
  * pie «<título> · <identificador> · Página n de m». Horizontal si hay muchas columnas.
  */
 export async function generarPdf(datos: DatosExportacion): Promise<Buffer> {
-  const { meta, columnas, filas } = datos;
+  const { meta, columnas, filas, institucion } = datos;
   const doc = new PDFDocument({
     size: 'A4',
     layout: columnas.length > COLUMNAS_PARA_HORIZONTAL ? 'landscape' : 'portrait',
     margin: MARGEN,
     bufferPages: true,
-    info: { Title: meta.titulo, Author: 'App Maestría', Subject: `Exportación ${meta.identificador}` },
+    info: { Title: meta.titulo, Author: institucion?.nombre ?? 'App Maestría', Subject: `Exportación ${meta.identificador}` },
   });
   const trozos: Buffer[] = [];
   doc.on('data', (t: Buffer) => trozos.push(t));
@@ -43,8 +44,9 @@ export async function generarPdf(datos: DatosExportacion): Promise<Buffer> {
   const ancho = doc.page.width - MARGEN * 2;
   const limiteInferior = () => doc.page.height - MARGEN - 18;
 
-  // Identificación del reporte (D-348).
-  doc.font('Helvetica-Bold').fontSize(15).text(meta.titulo, MARGEN, MARGEN, { width: ancho });
+  // Cabecera institucional (D-370) e identificación del reporte (D-348).
+  const yTitulo = institucion ? dibujarCabeceraInstitucional(doc, institucion, MARGEN, MARGEN, ancho) : MARGEN;
+  doc.font('Helvetica-Bold').fontSize(15).text(meta.titulo, MARGEN, yTitulo, { width: ancho });
   doc.moveDown(0.3).font('Helvetica').fontSize(8.5);
   const datosMeta: [string, string][] = [
     ['Identificador de exportación', meta.identificador],
@@ -110,11 +112,15 @@ export async function generarPdf(datos: DatosExportacion): Promise<Buffer> {
     doc.switchToPage(i);
     const inferior = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
-    doc.font('Helvetica').fontSize(7.5).fillColor('#4b5563').text(`${meta.titulo} · ${meta.identificador} · Página ${i - start + 1} de ${count}`, MARGEN, doc.page.height - MARGEN + 6, {
+    const prefijo = institucion ? `${institucion.nombre} · ` : '';
+    doc.font('Helvetica').fontSize(7.5).fillColor('#4b5563').text(`${prefijo}${meta.titulo} · ${meta.identificador} · Página ${i - start + 1} de ${count}`, MARGEN, doc.page.height - MARGEN + 6, {
       width: ancho,
       align: 'center',
       lineBreak: false,
     });
+    if (institucion?.textoDocumentos) {
+      doc.text(institucion.textoDocumentos, MARGEN, doc.page.height - MARGEN + 16, { width: ancho, height: 9, align: 'center', ellipsis: true });
+    }
     doc.page.margins.bottom = inferior;
   }
   doc.end();

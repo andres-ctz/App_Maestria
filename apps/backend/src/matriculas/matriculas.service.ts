@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Readable } from 'node:stream';
 import { bloquearConvocatoria } from '../admisiones/cupos.js';
@@ -7,6 +7,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { cerrarPertenenciasDeMatricula } from '../grupos/pertenencias.js';
 import { Prisma, type EstadoConvocatoria, type EstadoMatricula } from '../generated/prisma/client.js';
 import { conflicto, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
+import { InstitucionService } from '../institucion/institucion.service.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
@@ -139,6 +140,8 @@ export class MatriculasService {
     private readonly archivos: ArchivosService,
     private readonly notificaciones: NotificacionesService,
     config: ConfigService,
+    /** Identidad institucional del comprobante (D-370). Opcional para no cambiar las construcciones de las pruebas ajenas al módulo 18. */
+    @Optional() private readonly institucion?: InstitucionService,
   ) {
     this.zona = config.get<string>('TIME_ZONE') ?? 'America/Guayaquil';
     this.urlFrontend = (config.get<string>('URL_FRONTEND') ?? 'http://localhost:3000').replace(/\/+$/, '');
@@ -223,6 +226,7 @@ export class MatriculasService {
       matriculadaEn,
       urlVerificacion: `${this.urlFrontend}/verificar/${formatearCodigo(codigo)}`,
       zona: this.zona,
+      institucion: await this.institucion?.identidadParaDocumentos(),
     });
     const archivo = await this.archivos.guardarGenerado(pdf, `comprobante-matricula-${codigo}.pdf`, 'application/pdf');
 

@@ -3,13 +3,16 @@
  * contenido. El tamaño (D-049) y el antivirus (D-050) se comprueban en ArchivosService.
  */
 
-export const FORMATOS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'zip'] as const;
+export const FORMATOS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'zip', 'svg'] as const;
 export type Formato = (typeof FORMATOS)[number];
 
 /** Postulaciones (§6): lista original, con ZIP y sin PowerPoint. */
 export const FORMATOS_POSTULACION: readonly Formato[] = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'zip'];
 /** Actividades y entregas (D-137): PDF, Word, Excel, PowerPoint, JPG y PNG; sin ZIP. */
 export const FORMATOS_ENTREGA: readonly Formato[] = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png'];
+
+/** Logotipo institucional (§3.2, D-364): PNG, JPG y SVG. `svg` solo existe aquí: no entra en ninguna otra lista. */
+export const FORMATOS_LOGOTIPO: readonly Formato[] = ['png', 'jpg', 'jpeg', 'svg'];
 
 /** Tipo MIME que se guarda para cada formato, y los que el navegador puede declarar. */
 const MIME: Record<Formato, { canonico: string; aceptados: string[] }> = {
@@ -33,6 +36,7 @@ const MIME: Record<Formato, { canonico: string; aceptados: string[] }> = {
   },
   png: { canonico: 'image/png', aceptados: ['image/png'] },
   zip: { canonico: 'application/zip', aceptados: ['application/zip', 'application/x-zip-compressed'] },
+  svg: { canonico: 'image/svg+xml', aceptados: ['image/svg+xml'] },
 };
 
 /** Algunos navegadores declaran un tipo genérico; en ese caso decide la firma del contenido. */
@@ -46,6 +50,14 @@ const JPEG = [0xff, 0xd8, 0xff];
 const ZIP = [0x50, 0x4b, 0x03, 0x04];
 const ZIP_VACIO = [0x50, 0x4b, 0x05, 0x06];
 const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]; // Office 97-2003 (doc, xls)
+
+/** SVG: texto UTF-8 que, tras BOM, espacios, un `<?xml …?>` opcional y comentarios, empieza por `<svg`. */
+const CABECERA_SVG = /^\uFEFF?\s*(?:<\?xml\b[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/;
+
+export function esSvg(b: Buffer): boolean {
+  const inicio = b.subarray(0, 4096);
+  return !inicio.includes(0) && CABECERA_SVG.test(inicio.toString('utf8'));
+}
 
 function esZip(b: Buffer): boolean {
   return empiezaCon(b, ZIP) || empiezaCon(b, ZIP_VACIO);
@@ -77,6 +89,8 @@ function firmaCoincide(formato: Formato, b: Buffer): boolean {
       return esZip(b) && contiene(b, '[Content_Types].xml') && contiene(b, 'ppt/');
     case 'zip':
       return esZip(b);
+    case 'svg':
+      return esSvg(b);
   }
 }
 
@@ -100,7 +114,9 @@ export function validarContenido(
     return {
       ok: false,
       error: 'formato-no-permitido',
-      mensaje: permitidos.includes('zip') ? 'Formato no permitido. Usa PDF, Word, Excel, JPG, PNG o ZIP.' : 'Formato no permitido. Usa PDF, Word, Excel, PowerPoint, JPG o PNG.',
+      mensaje: permitidos.includes('svg')
+        ? 'Formato no permitido. Usa PNG, JPG o SVG.'
+        : permitidos.includes('zip') ? 'Formato no permitido. Usa PDF, Word, Excel, JPG, PNG o ZIP.' : 'Formato no permitido. Usa PDF, Word, Excel, PowerPoint, JPG o PNG.',
     };
   }
   const formato = ext as Formato;

@@ -35,14 +35,15 @@ function valorCelda(columna: Columna, valor: FilaReporte[string]): { valor: Exce
 
 /** XLSX con la hoja «Información» (D-348) y la hoja «Datos». Texto siempre como texto: nunca se escribe una fórmula. */
 export async function generarXlsx(datos: DatosExportacion): Promise<Buffer> {
-  const { meta, columnas, filas } = datos;
+  const { meta, columnas, filas, institucion } = datos;
   const libro = new ExcelJS.Workbook();
-  libro.creator = 'App Maestría';
+  libro.creator = institucion?.nombre ?? 'App Maestría';
   libro.created = new Date(meta.generadoEn.iso);
 
   const info = libro.addWorksheet('Información');
   info.columns = [{ width: 28 }, { width: 80 }];
   const lineas: [string, string | number][] = [
+    ...(institucion ? ([['Institución', institucion.nombre], ...(institucion.unidad ? [['Unidad', institucion.unidad]] : [])] as [string, string][]) : []),
     ['Reporte', meta.titulo],
     ['Identificador de exportación', meta.identificador],
     ['Generado por', meta.generadoPor],
