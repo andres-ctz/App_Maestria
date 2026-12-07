@@ -383,7 +383,7 @@ Decisiones D-233…D-261 (provisionales de Claude). Con esto §11 queda completo
 - **Sin verificar en el navegador:** «Más tiempo» con un intento en curso, reapertura para todos, estadísticas de gestión y 320 px de las pantallas de plazos; cubiertos por pruebas y revisión.
 
 ## Calificaciones y ponderaciones (módulo 12) — 05/12/2026
-Decisiones D-262…D-277 (provisionales). Pendientes del Documento sin resolver: redistribución de puntos liberados (P1), promedio final del curso (P2), nota mínima por programa (P3, una sola función `notaMinimaPara`), papel del coordinador (P4: sin acceso) y recuperaciones (P5). El reporte PDF se aplaza (D-270).
+Decisiones D-262…D-277 (confirmadas por el usuario el 07/12/2026). Pendientes del Documento sin resolver: redistribución de puntos liberados (P1), promedio final del curso (P2), nota mínima por programa (P3, una sola función `notaMinimaPara`), papel del coordinador (P4: sin acceso) y recuperaciones (P5). El reporte PDF se aplaza (D-270).
 - **Administración (/calificaciones):** «Plantillas» (editor con suma en vivo; activar solo si suman 100), «Planes por asignatura» (desde /cursos/[id], «Plan de calificación») y «Cierres por curso» (cerrar y publicar en lote). En el plan de cada asignatura: calificaciones provisionales, condiciones para cerrar, cerrar, reabrir con motivo, publicar (irreversible) e historial de versiones.
 - **Tutor (/tutor/calificaciones):** plan por asignatura (plantilla, categorías con medidor, ponderar, editar y retirar, propuesta para la sustituta, aviso de puntos liberados), calificaciones provisionales e historial; solo lectura con la asignatura cerrada o publicada (D-166, D-274).
 - **Estudiante (/estudiante/calificaciones):** notas finales publicadas con detalle por elemento; asignaturas pendientes de publicación; promedio del curso «pendiente de definición institucional».
@@ -392,7 +392,7 @@ Decisiones D-262…D-277 (provisionales). Pendientes del Documento sin resolver:
 - **Sin verificar en el navegador:** cerrar, reabrir y publicar de punta a punta (bloqueados por las condiciones de los datos locales) y el lote por curso; cubiertos por 50+ pruebas de integración (41 puntos del bloqueo D-166, carrera cerrar/calificar).
 
 ## Seguimiento académico y riesgos (módulo 13) — 06/12/2026
-Decisiones D-278…D-289, D-306, D-307 (provisionales). Pendientes del Documento sin resolver: riesgo académico (§23: umbrales, criterios y frecuencia; la estructura existe pero está inactiva y se muestra «Pendiente de definición institucional»), si el estudiante ve su riesgo (Pendientes C), indicadores del panel ejecutivo (Pendientes D) y P2–P5.
+Decisiones D-278…D-289, D-306, D-307 (confirmadas por el usuario el 07/12/2026). Pendientes del Documento sin resolver: riesgo académico (§23: umbrales, criterios y frecuencia; la estructura existe pero está inactiva y se muestra «Pendiente de definición institucional»), si el estudiante ve su riesgo (Pendientes C), indicadores del panel ejecutivo (Pendientes D) y P2–P5.
 - **Tutor (/tutor, «Mis estudiantes»):** lista real con filtros de curso y asignatura, indicadores factuales y «Solo con alertas»; detalle /tutor/estudiantes/[matriculaId] con indicadores, notas provisionales por asignatura, bitácora (contacto, seguimiento, observación; se anula con motivo, opcionalmente con reemplazo) y compromisos con historial y «Vencido».
 - **Gestión (/estudiantes):** lista paginada con datos reales e indicadores; ficha de solo lectura; riesgo «Pendiente de definición institucional».
 - **Estudiante (/estudiante):** «Mi seguimiento» con sus compromisos, contactos e indicadores; sin observaciones ni riesgo.
@@ -401,32 +401,32 @@ Decisiones D-278…D-289, D-306, D-307 (provisionales). Pendientes del Documento
 - **Verificado en el navegador** (06/12/2026): lista y detalle del tutor; contacto de tutoría (validación del medio, foco a «Bitácora») y compromiso creados; «Anular» solo en lo propio; «Mi seguimiento» de la estudiante sin autoría ni riesgo; panel con conteos reales. Corregidos dos fallos: los botones-enlace se anunciaban como botón (arreglo general en components/ui/button.tsx, 67 usos) y las notas del seguimiento salían con punto decimal.
 
 ## Notificaciones (módulo 14) — 06/12/2026
-Decisiones D-290…D-305 (provisionales). Pendientes sin resolver: prioridad y «marcar todas» (B), recordatorios previos (C, tipo declarado e inactivo), proveedor de correo (Mailpit en local).
+Decisiones D-290…D-305 (confirmadas por el usuario el 07/12/2026). Pendientes sin resolver: prioridad y «marcar todas» (B), recordatorios previos (C, tipo declarado e inactivo), proveedor de correo (Mailpit en local).
 - **Hecho:** núcleo con outbox en la transacción, procesador y canal interno (a291a02); campana con contador por sondeo y bandeja /notificaciones (979ed0c); correo con reintentos e historial para administración, y admisiones migradas al catálogo (467281a).
 - **Verificado en el navegador** (06/12/2026): invalidar una evaluación genera la notificación de la estudiante («Notificaciones, 1 sin leer»); al abrirla se marca leída, lleva a la evaluación y el contador vuelve a cero.
 
 - **Hecho después:** configuración institucional y preferencias (fase D), avisos de §14.2 por bloques E1–E4 y revisión completa con sus arreglos (26bfc7e, dad6231; D-308, D-317…D-319).
 
 ## Archivos y documentos de convocatoria (módulo 15) — 06/12/2026
-Decisiones D-309…D-316 y D-320…D-325 (provisionales). Sin resolver y fuera del módulo: retención y purga (no se borra nada), proveedor de almacenamiento en producción (solo `ALMACENAMIENTO_TIPO=local`).
+Decisiones D-309…D-316 y D-320…D-325 (confirmadas por el usuario el 07/12/2026). Sin resolver y fuera del módulo: retención y purga (no se borra nada), proveedor de almacenamiento en producción (solo `ALMACENAMIENTO_TIPO=local`).
 - **Backend:** capa `Almacenamiento` sustituible y descarga central `ArchivosService.abrir` (cuarentena 404, auditoría única D-313) en las 7 descargas (dad6231); documentos de convocatoria con versiones, archivo lógico, restauración y tope de 20 activos; catálogo público con los documentos dentro de la lista (9e80492, 26b45f4).
 - **Frontend:** sección «Documentos de la convocatoria» en la ficha de gestión y bloque «Documentos» en el catálogo con descarga pública sin sesión (26b45f4).
 - **Verificado en el navegador** (06/12/2026): subir, reemplazar (v2 con motivo, historial con v1), pasar a público con confirmación, archivar con motivo, ver archivados y restaurar; solo lectura en una convocatoria cancelada; catálogo sin sesión a 320 px con descarga de la versión vigente (adjunto, nosniff, no-store). Corregido de paso: la página del catálogo hacía una petición por convocatoria y agotaba el límite de 60/min.
 
 ## Auditoría (módulo 16) — 06/12/2026
-Decisiones D-326…D-344 (provisionales). Pendientes sin resolver: retención (no se purga nada), rendimiento (sin cifras), fiabilidad de la IP según el despliegue, coordinación y calificaciones (D-335), configuración §3 que aún no existe.
+Decisiones D-326…D-344 (confirmadas por el usuario el 07/12/2026). Pendientes sin resolver: retención (no se purga nada), rendimiento (sin cifras), fiabilidad de la IP según el despliegue, coordinación y calificaciones (D-335), configuración §3 que aún no existe.
 - **Backend:** cada evento guarda programa (sin FK) y agente de usuario; IP y agente desde el contexto de la petición (solo con actor); catálogo tipado de acciones; saneamiento de claves sensibles; TRUNCATE bloqueado; `admision.cupo_asignado` (4d66b0b). Consulta `GET /auditoria` con filtros y cursor, detalle y catálogo; coordinación limitada a sus programas, sin calificaciones ni IP (1731a24).
 - **Frontend:** /auditoria con filtros por GET, tabla que pasa a tarjetas y «Más antiguos»; detalle /auditoria/<id> con tabla Campo | Anterior | Nuevo (b35b66f).
 - **Verificado en el navegador** (06/12/2026): administración (todos los eventos, «IP informada», filtro por correo en mayúsculas, detalle con «Cambió»); coordinación (solo su programa, sin IP); `volver` externo ignorado; id inexistente → «No encontramos esta página»; 320 px sin desborde.
 
 ## Reportes y exportaciones (módulo 17) — 07/12/2026
-Decisiones D-345…D-359 (provisionales). Pendientes: promedio final (P2), riesgo (§23), coordinación en calificaciones (P4), nota mínima por programa (P3), logotipo en los PDF (módulo 18), límites de exportación (§23).
+Decisiones D-345…D-359 (confirmadas por el usuario el 07/12/2026). Pendientes: promedio final (P2), riesgo (§23), coordinación en calificaciones (P4), nota mínima por programa (P3), logotipo en los PDF (módulo 18), límites de exportación (§23).
 - **Backend:** 15 reportes con alcance por rol (703010a, d3dffcd); exportación a Excel y PDF con identificación, auditoría `reporte.exportado`, límites y 10 por minuto por usuario (3fb651e).
 - **Frontend:** /reportes por grupos y /reportes/<tipo> con filtros, tabla, paginación y botones de exportar (1a25083, 3fb651e); el estudiante ve enlaces a su comprobante y calificaciones.
 - **Verificado en el navegador** (07/12/2026): administración (reportes con datos y descargas XLSX y PDF), coordinación (solo MES y MGP; calificaciones «No disponible»), tutora (sus estudiantes sin identificación; reportes de gestión 404/403), estudiante (enlaces; reportes de gestión sin acceso).
 
 ## Configuración institucional (módulo 18) — 07/12/2026
-Decisiones D-360…D-377 (provisionales). D-374 = solo aviso. **D-368 (colores institucionales, §3.3) aplazada** hasta que el usuario la confirme (CLAUDE.md). El reporte final de §12.8 sigue bloqueado por el promedio final (P2).
+Decisiones D-360…D-377 (confirmadas por el usuario el 07/12/2026). D-374 = solo aviso. **D-368 (colores institucionales, §3.3) aplazada** hasta que el usuario la confirme (CLAUDE.md). El reporte final de §12.8 sigue bloqueado por el promedio final (P2).
 - **Backend:** fila única con versión (409), lectura pública limitada, logotipo PNG/JPG/SVG (ClamAV, firma de bytes, SVG con lista blanca estricta, sharp 0.35.6 con solo los cargadores PNG/JPEG/SVG, PNG ≤512 px), identidad en comprobante y reportes, lista de configuración inicial (808eb73).
 - **Frontend:** marca configurable en login, catálogo, menú y título; /configuracion con vista previa del logotipo; /configuracion/inicial y avisos (dac8f8c).
 - **Verificado en el navegador** (07/12/2026): validación accesible, guardado con «Última modificación», SVG con script rechazado, SVG válido convertido a PNG 512×512 y visible sin sesión en el login, retirar logotipo (URL vieja 404), configuración inicial completa, coordinación sin acceso. Datos locales restaurados a «Precursus».
