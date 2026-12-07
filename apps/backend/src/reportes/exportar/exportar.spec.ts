@@ -149,4 +149,11 @@ describe('PDF', () => {
     expect((texto.match(/Nombre/g) ?? []).length).toBe(paginas);
     expect(texto).toContain('Persona 149');
   });
+
+  it('el pie con un nombre institucional de 150 caracteres no genera páginas extra ni se sale del ancho', async () => {
+    const d = { ...datos([{ nombre: 'Ana Paredes', fecha: null, cuando: null, nota: 7, cantidad: 1 }]), institucion: { nombre: 'N'.repeat(150), unidad: null, textoDocumentos: null, logotipoPng: null } };
+    const pdf = await generarPdf(d);
+    expect((pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
+    expect(textoDePdf(pdf)).not.toContain(' · Reporte de prueba · evento-abc123');
+  });
 });

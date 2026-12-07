@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import { Ban, CalendarClock, CirclePause, CirclePlay, FilePlus2, Flag, Pencil, PlayCircle, X } from "lucide-react"
+import Link from "next/link"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -14,6 +15,7 @@ import { ConfirmarCambio, useAccion, type Confirmacion } from "@/components/inst
 import {
   agregarRequisitoAction,
   cambiarEstadoConvocatoriaAction,
+  informacionInstitucionPendienteAction,
   editarRequisitoAction,
   quitarRequisitoAction,
 } from "@/lib/convocatorias/actions"
@@ -157,6 +159,30 @@ function Contenido({
       destructiva: a.destructiva,
       alConfirmar: (motivo) => cambiarEstadoConvocatoriaAction(c.id, a.transicion, motivo),
     })
+    // D-374: aviso no bloqueante si la información institucional aún no está confirmada.
+    if (a.transicion === "programar") {
+      void informacionInstitucionPendienteAction()
+        .then((pendiente) => {
+          if (!pendiente) return
+          const aviso = (
+            <Alert role="status">
+              <AlertDescription>
+                La información institucional aún no se ha confirmado; los documentos usarán los valores predeterminados.
+                {esAdmin && (
+                  <>
+                    {" "}
+                    <Link href="/configuracion" className="font-medium underline underline-offset-2">
+                      Ir a la configuración
+                    </Link>
+                  </>
+                )}
+              </AlertDescription>
+            </Alert>
+          )
+          setConfirmacion((prev) => (prev && prev.accion === "Programar" ? { ...prev, aviso } : prev))
+        })
+        .catch(() => {})
+    }
   }
 
   return (

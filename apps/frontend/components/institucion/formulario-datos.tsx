@@ -41,6 +41,9 @@ const CAMPOS: Definicion[] = [
   { campo: "textoDocumentos", etiqueta: "Texto para documentos", ayuda: "Opcional, hasta 300 caracteres. Se imprime al pie de los documentos y reportes PDF que se generen desde ahora; los ya emitidos no cambian.", largo: true },
 ]
 
+/** Título de la tarjeta (en la página): recibe el foco tras guardar. */
+export const ID_TITULO_DATOS = "titulo-datos-institucion"
+
 const idCampo = (c: CampoFormulario) => `institucion-${c}`
 
 /**
@@ -83,6 +86,8 @@ export function FormularioDatosInstitucion({ configuracion }: { configuracion: C
       if (r.ok) {
         toast.success("Datos institucionales guardados.")
         router.refresh()
+        // El formulario se vuelve a montar con los datos nuevos: el foco pasa al título de la tarjeta, que no se remonta.
+        document.getElementById(ID_TITULO_DATOS)?.focus()
       } else if (esVersionObsoleta(r.error)) {
         setObsoleta(true)
       } else {

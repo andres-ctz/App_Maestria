@@ -49,6 +49,19 @@ describe('logotipo institucional: PNG, JPG y SVG por firma de bytes (D-364, D-37
     expect(validarContenido('logo.svg', 'image/svg+xml', Buffer.concat([SVG, Buffer.from([0])]).subarray(0, 0), FORMATOS_LOGOTIPO).ok).toBe(false);
   });
 
+  it('el SVG solo admite la declaración XML estricta y su detección es lineal', () => {
+    const cuerpo = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+    const es = (t: string) => validarContenido('logo.svg', 'image/svg+xml', Buffer.from(t), FORMATOS_LOGOTIPO).ok;
+    expect(es(`<?xml version="1.0" encoding="UTF-8"?>${cuerpo}`)).toBe(true);
+    for (const mala of ['<?xml-stylesheet href="x"?>', '<?xml-model href="x"?>', '<?xml version="1.0" encoding="UTF-7"?>', '<?xml version="1.0" encoding="ISO-2022-JP"?>']) {
+      expect([mala, es(mala + cuerpo)]).toEqual([mala, false]);
+    }
+    const t0 = Date.now();
+    expect(es('<!---->'.repeat(50) + 'x' + cuerpo)).toBe(false);
+    expect(es('<!--'.repeat(1000))).toBe(false);
+    expect(Date.now() - t0).toBeLessThan(200);
+  });
+
   it('no acepta TIFF, GIF ni WebP por extensión, y un PNG renombrado a .svg o un SVG llamado .png no pasan', () => {
     for (const nombre of ['logo.tiff', 'logo.tif', 'logo.gif', 'logo.webp', 'logo.pdf']) {
       expect(validarContenido(nombre, 'image/gif', PNG, FORMATOS_LOGOTIPO)).toMatchObject({ ok: false, error: 'formato-no-permitido', mensaje: 'Formato no permitido. Usa PNG, JPG o SVG.' });

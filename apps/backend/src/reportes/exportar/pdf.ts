@@ -115,8 +115,9 @@ export async function generarPdf(datos: DatosExportacion): Promise<Buffer> {
     const prefijo = institucion ? `${institucion.nombre} · ` : '';
     doc.font('Helvetica').fontSize(7.5).fillColor('#4b5563').text(`${prefijo}${meta.titulo} · ${meta.identificador} · Página ${i - start + 1} de ${count}`, MARGEN, doc.page.height - MARGEN + 6, {
       width: ancho,
+      height: 9,
       align: 'center',
-      lineBreak: false,
+      ellipsis: true,
     });
     if (institucion?.textoDocumentos) {
       doc.text(institucion.textoDocumentos, MARGEN, doc.page.height - MARGEN + 16, { width: ancho, height: 9, align: 'center', ellipsis: true });

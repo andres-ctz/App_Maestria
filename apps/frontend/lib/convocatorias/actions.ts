@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import type { ResultadoApi } from "@/lib/api/servidor"
+import { llamarApi } from "@/lib/api/servidor"
 import { leerSesion } from "@/lib/auth/session"
 import {
   agregarRequisito,
@@ -140,4 +141,12 @@ export async function archivarDocumentoAction(convocatoriaId: string, documentoI
 
 export async function restaurarDocumentoAction(convocatoriaId: string, documentoId: string): Promise<ResultadoAccion> {
   return ejecutarDocumento(() => restaurarDocumentoConvocatoria(convocatoriaId, documentoId))
+}
+
+/** Aviso de D-374: `true` si la información institucional aún no se confirmó. Si la consulta falla, devuelve `false` (no se muestra nada). */
+export async function informacionInstitucionPendienteAction(): Promise<boolean> {
+  const sesion = await leerSesion()
+  if (!sesion) return false
+  const r = await llamarApi<{ informacionConfirmada?: unknown }>("/institucion/estado")
+  return r.ok && r.datos?.informacionConfirmada === false
 }

@@ -7,7 +7,7 @@ export type Marca = Pick<ConfiguracionPublica, "nombre" | "unidad" | "logotipo">
 /**
  * Logotipo de la institución, o el icono predeterminado si no hay (§3.1). Es decorativo (alt vacío) porque el nombre siempre aparece a su lado. `className` fija el cuadro del logotipo (el menú lateral usa uno más pequeño que el login).
  */
-export function MarcaLogotipo({ marca, className }: { marca: Marca; className: string }) {
+export function MarcaLogotipo({ marca, className, alt = "" }: { marca: Marca; className: string; alt?: string }) {
   if (!marca.logotipo) {
     return (
       <div className={cn("flex items-center justify-center rounded-lg bg-primary text-primary-foreground", className)}>
@@ -17,7 +17,7 @@ export function MarcaLogotipo({ marca, className }: { marca: Marca; className: s
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element -- PNG ya redimensionado por el backend y servido por /descargas/institucion/logotipo
-    <img src={urlLogotipo(marca.logotipo.version)} alt="" width={marca.logotipo.ancho} height={marca.logotipo.alto} className={cn("object-contain", className)} />
+    <img src={urlLogotipo(marca.logotipo.version)} alt={alt} width={marca.logotipo.ancho} height={marca.logotipo.alto} className={cn("object-contain", className)} />
   )
 }
 

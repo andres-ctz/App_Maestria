@@ -47,9 +47,10 @@ export async function procesarLogotipo(contenido: Buffer): Promise<LogotipoProce
     let densidad: number | undefined;
     if (svg) {
       // Se rasteriza con densidad suficiente para que el lado mayor llegue a 512 px y el vector no salga borroso.
-      const m = await sharp(contenido, { ...opciones, density: 72 }).metadata();
+      // Solo se leen las dimensiones declaradas (no se rasteriza): un SVG vectorial grande no se rechaza por el límite de píxeles.
+      const m = await sharp(contenido, { failOn: 'warning', limitInputPixels: false, density: 72 }).metadata();
       const lado = Math.max(m.width ?? 1, m.height ?? 1);
-      densidad = Math.min(2400, Math.max(72, Math.ceil((72 * LOGOTIPO_LADO_MAXIMO) / lado)));
+      densidad = Math.min(2400, Math.max(1, Math.ceil((72 * LOGOTIPO_LADO_MAXIMO) / lado)));
     }
     const { data, info } = await sharp(contenido, { ...opciones, ...(densidad ? { density: densidad } : {}) })
       .rotate()

@@ -54,6 +54,8 @@ export interface Confirmacion {
   motivo: "no" | "opcional" | "obligatorio"
   alConfirmar: (motivo: string) => Promise<ResultadoAccion>
   exito: string
+  /** Aviso no bloqueante que se muestra dentro del diálogo. */
+  aviso?: React.ReactNode
 }
 
 /** Confirmación de un cambio de estado, con motivo que queda en la auditoría. */
@@ -74,6 +76,7 @@ export function ConfirmarCambio({ confirmacion, onClose, finalFocus }: { confirm
           <AlertDialogTitle>{confirmacion?.titulo}</AlertDialogTitle>
           <AlertDialogDescription>{confirmacion?.descripcion}</AlertDialogDescription>
         </AlertDialogHeader>
+        {confirmacion?.aviso}
         {confirmacion && confirmacion.motivo !== "no" && (
           <Field>
             <FieldLabel htmlFor="motivo-cambio">Motivo{confirmacion.motivo === "opcional" ? " (opcional)" : ""}</FieldLabel>

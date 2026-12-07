@@ -8,6 +8,11 @@ const recortarOVacio = ({ value }: { value: unknown }) => {
   const t = value.trim();
   return t === '' ? null : t;
 };
+/** El esquema de una URL no distingue mayúsculas: «HTTPS://» se guarda como «https://» (el CHECK de la base exige minúsculas). */
+const sitioWebNormalizado = ({ value }: { value: unknown }) => {
+  const v = recortarOVacio({ value });
+  return typeof v === 'string' ? v.replace(/^https:\/\//i, 'https://') : v;
+};
 
 /** Versión que la persona leyó: toda escritura la exige (D-375). */
 export class VersionDto {
@@ -49,7 +54,8 @@ export class ActualizarDatosDto extends VersionDto {
   direccion?: string | null;
 
   @IsOptional()
-  @Transform(recortarOVacio)
+  @Transform(sitioWebNormalizado)
+  @Matches(/^https:\/\//, { message: 'El sitio web debe ser una dirección que empiece por https://.' })
   @IsUrl({ protocols: ['https'], require_protocol: true, require_tld: true, disallow_auth: true }, { message: 'El sitio web debe ser una dirección que empiece por https://.' })
   @MaxLength(300, { message: 'El sitio web admite hasta 300 caracteres.' })
   sitioWeb?: string | null;

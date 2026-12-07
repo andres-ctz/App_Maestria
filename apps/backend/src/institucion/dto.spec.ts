@@ -18,6 +18,12 @@ describe('datos institucionales: validación (D-362)', () => {
     expect(dto).toMatchObject({ nombre: 'Universidad', unidad: null, correo: null, telefono: null, direccion: null, sitioWeb: null, textoDocumentos: 'Pie' });
   });
 
+  it('el esquema HTTPS en mayúsculas se normaliza a minúsculas antes de validar', async () => {
+    const dto = plainToInstance(ActualizarDatosDto, { ...base, sitioWeb: ' HTTPS://posgrado.example ' });
+    expect(await validate(dto)).toEqual([]);
+    expect(dto.sitioWeb).toBe('https://posgrado.example');
+  });
+
   it('nombre: obligatorio, 2 a 150 caracteres', async () => {
     expect(await campos({ nombre: '' })).toEqual(['nombre']);
     expect(await campos({ nombre: ' a ' })).toEqual(['nombre']);

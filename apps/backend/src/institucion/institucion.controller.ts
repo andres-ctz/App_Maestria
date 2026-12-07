@@ -20,7 +20,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { catchError, throwError, type Observable } from 'rxjs';
 import type { ArchivoRecibido } from '../archivos/archivos.service.js';
 import type { SolicitudAutenticada } from '../auth/auth.types.js';
@@ -66,6 +66,7 @@ export class InstitucionPublicaController {
 
   /** PNG derivado vigente; la `v` cambia con cada logotipo, así que cada URL es inmutable. Una `v` vieja es 404. */
   @Get('logotipo')
+  @SkipThrottle()
   async logotipo(@Query() q: ConsultaLogotipoDto, @Res({ passthrough: true }) res: Response): Promise<StreamableFile> {
     const { contenido, tamano } = await this.institucion.abrirLogotipo(q.v);
     // Las cabeceras se fijan solo si hay logotipo: un 404 (versión vieja) no debe quedar en caché como inmutable.

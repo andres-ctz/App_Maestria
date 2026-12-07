@@ -65,4 +65,31 @@ describe('lista blanca del SVG del logotipo (D-364, D-377)', () => {
     expect(rechazado(svg('<rect width="1" width="2" height="1"/>'))).toMatch(/repite/);
     expect(rechazado(svg('<g>'.repeat(40) + '</g>'.repeat(40)))).toMatch(/niveles/);
   });
+
+  it('solo admite la declaración <?xml version encoding=UTF-8 standalone?>: otras instrucciones de procesamiento se rechazan', () => {
+    const cuerpo = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
+    for (const ok of ['<?xml version="1.0"?>', '<?xml version="1.1" encoding="utf-8" standalone="yes"?>', "<?xml version='1.0' encoding='UTF-8'?>"]) {
+      expect([ok, rechazado(Buffer.from(ok + cuerpo))]).toEqual([ok, null]);
+    }
+    for (const mala of [
+      '<?xml-stylesheet href="x.css"?>',
+      '<?xml-model href="x.rng"?>',
+      '<?xml version="1.0" encoding="UTF-7"?>',
+      '<?xml version="1.0" encoding="ISO-2022-JP"?>',
+      '<?xml version="2.0"?>',
+      '<?php echo 1 ?>',
+    ]) {
+      expect([mala, rechazado(Buffer.from(mala + cuerpo))]).toEqual([mala, expect.any(String)]);
+    }
+    expect(rechazado(Buffer.from(`<?xml version="1.0"?><?xml-stylesheet href="x"?>${cuerpo}`))).not.toBeNull();
+    expect(rechazado(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><?pi x?></svg>`))).not.toBeNull();
+  });
+
+  it('es lineal: 2 MB de «<!--» sin cerrar o comentarios vacíos seguidos terminan en menos de 200 ms', () => {
+    const t0 = Date.now();
+    expect(rechazado(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg">' + '<!--'.repeat(512 * 1024)))).not.toBeNull();
+    expect(rechazado(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg">' + '<!---->'.repeat(280_000) + '</svg>'))).toBeNull();
+    expect(rechazado(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg">' + ' '.repeat(2 * 1024 * 1024)))).not.toBeNull();
+    expect(Date.now() - t0).toBeLessThan(200);
+  });
 });

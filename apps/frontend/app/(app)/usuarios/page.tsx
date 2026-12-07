@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { AlertTriangle, FlaskConical } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { PageHeader } from "@/components/page-header"
+import { AvisoConfiguracionInicial } from "@/components/institucion/aviso-configuracion-inicial"
 import { UsuariosTabla } from "@/components/usuarios/usuarios-tabla"
 import { puedeAcceder } from "@/lib/access"
 import { modoAuth } from "@/lib/auth/constants"
@@ -62,6 +63,7 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
         title="Usuarios y roles"
         description="Crea cuentas institucionales, asigna roles y desactiva o reactiva cuentas sin perder su historial. Cada cambio queda en la auditoría."
       />
+      {backend && sesion.rolActivo === "admin" && <AvisoConfiguracionInicial />}
       {!backend && (
         <Alert>
           <FlaskConical />

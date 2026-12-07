@@ -14,6 +14,9 @@ import { logotipoSubidoAction, retirarLogotipoAction } from "@/lib/institucion/a
 import { subirLogotipo } from "@/lib/institucion/subida-cliente"
 import { esVersionObsoleta, LOGOTIPO_ACCEPT, LOGOTIPO_MAX_MB, MENSAJE_VERSION_OBSOLETA, validarArchivoLogotipo, type ConfiguracionAdministracion } from "@/lib/institucion/tipos"
 
+/** Título de la tarjeta (en la página): recibe el foco tras guardar. */
+export const ID_TITULO_LOGOTIPO = "titulo-logotipo"
+
 /** Un marco de la vista previa (D-366): el logotipo elegido, en el tamaño en que aparecerá. */
 function Marco({ titulo, nota, children, papel }: { titulo: string; nota: string; children: React.ReactNode; papel?: boolean }) {
   return (
@@ -41,6 +44,8 @@ export function SeccionLogotipo({ configuracion }: { configuracion: Configuracio
   const [subiendo, iniciarSubida] = useTransition()
   const [retirando, iniciarRetiro] = useTransition()
   const entrada = useRef<HTMLInputElement>(null)
+  const botonRetirar = useRef<HTMLButtonElement>(null)
+  const retiroExitoso = useRef(false)
   const { logotipo, nombre, unidad, version } = configuracion
 
   // La URL de la vista previa se libera al cambiar de archivo y al salir.
@@ -84,6 +89,8 @@ export function SeccionLogotipo({ configuracion }: { configuracion: Configuracio
         toast.success("Logotipo guardado.")
         limpiar()
         router.refresh()
+        // limpiar() desactiva el botón enfocado: el foco pasa al título de la tarjeta.
+        document.getElementById(ID_TITULO_LOGOTIPO)?.focus()
       } else if (esVersionObsoleta(r.error)) setObsoleta(true)
       else setErrorEnvio(r.mensaje)
     })
@@ -94,6 +101,7 @@ export function SeccionLogotipo({ configuracion }: { configuracion: Configuracio
       const r = await retirarLogotipoAction(version)
       setRetirar(false)
       if (r.ok) {
+        retiroExitoso.current = true
         toast.success("Logotipo retirado: se usa el icono predeterminado.")
         router.refresh()
       } else if (esVersionObsoleta(r.error)) setObsoleta(true)
@@ -110,7 +118,7 @@ export function SeccionLogotipo({ configuracion }: { configuracion: Configuracio
         <h3 className="text-sm font-medium">Logotipo actual</h3>
         {logotipo ? (
           <div className="flex w-fit max-w-full items-center rounded-lg border bg-muted/30 p-3">
-            <MarcaLogotipo marca={{ nombre, unidad, logotipo }} className="max-h-16 w-auto max-w-full" />
+            <MarcaLogotipo marca={{ nombre, unidad, logotipo }} className="max-h-16 w-auto max-w-full" alt={`Logotipo actual de ${nombre}`} />
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">Todavía no hay logotipo: se muestra el icono predeterminado.</p>
@@ -205,14 +213,24 @@ export function SeccionLogotipo({ configuracion }: { configuracion: Configuracio
           </Button>
         )}
         {logotipo && (
-          <Button type="button" variant="outline" className="min-h-11 sm:ml-auto" disabled={subiendo || retirando} onClick={() => setRetirar(true)}>
+          <Button
+            ref={botonRetirar}
+            type="button"
+            variant="outline"
+            className="min-h-11 sm:ml-auto"
+            disabled={subiendo || retirando}
+            onClick={() => {
+              retiroExitoso.current = false
+              setRetirar(true)
+            }}
+          >
             Retirar logotipo
           </Button>
         )}
       </div>
 
       <AlertDialog open={retirar} onOpenChange={(o) => !o && !retirando && setRetirar(false)}>
-        <AlertDialogContent finalFocus={entrada}>
+        <AlertDialogContent finalFocus={() => (retiroExitoso.current ? entrada.current : botonRetirar.current)}>
           <AlertDialogHeader>
             <AlertDialogTitle>¿Retirar el logotipo?</AlertDialogTitle>
             <AlertDialogDescription>

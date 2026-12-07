@@ -53,9 +53,9 @@ describe('procesamiento del logotipo (D-364, D-365, D-377)', () => {
     expect(e.error).toBe('imagen-demasiado-grande');
   });
 
-  it('un SVG con dimensiones enormes se rechaza', async () => {
-    const e = await error(procesarLogotipo(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100000" height="100000"><rect width="1" height="1"/></svg>')));
-    expect(['imagen-demasiado-grande', 'imagen-no-valida']).toContain(e.error);
+  it('un SVG con dimensiones enormes (vectorial) se rasteriza a 512 px en vez de rechazarse', async () => {
+    const r = await procesarLogotipo(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100000" height="100000"><rect width="1" height="1"/></svg>'));
+    expect([r.ancho, r.alto]).toEqual([512, 512]);
   });
 
   it('TIFF y GIF no se cargan: solo PNG, JPEG y SVG están habilitados', async () => {
@@ -72,5 +72,13 @@ describe('procesamiento del logotipo (D-364, D-365, D-377)', () => {
     const buena = await png(50, 50);
     expect((await error(procesarLogotipo(buena.subarray(0, 40)))).error).toBe('imagen-no-valida');
     expect((await error(procesarLogotipo(Buffer.from('no es una imagen')))).error).toBe('imagen-no-valida');
+  });
+});
+
+describe('SVG vectorial grande (D-364)', () => {
+  it('un SVG con width/height de 5000 no se rechaza por el límite de 4096 px: sale de 512 px', async () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="5000" height="2500" viewBox="0 0 100 50"><rect width="100" height="50" fill="#0a3d62"/></svg>');
+    const r = await procesarLogotipo(svg);
+    expect([r.ancho, r.alto]).toEqual([512, 256]);
   });
 });

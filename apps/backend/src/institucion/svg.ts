@@ -20,6 +20,30 @@ const MAX_PROFUNDIDAD = 32;
 const ETIQUETA = /<(\/?)([A-Za-z][A-Za-z0-9:_.-]*)((?:\s+[^\s=/>"'<]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/y;
 const ATRIBUTO = /([^\s=/>"'<]+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/g;
 
+/** Única declaración XML admitida: versión 1.0/1.1, codificación UTF-8 (sin distinguir mayúsculas) y `standalone` opcional. */
+export const DECLARACION_XML = /^\s*<\?xml\s+version=(?:"1\.[01]"|'1\.[01]')(?:\s+encoding=(?:"[Uu][Tt][Ff]-8"|'[Uu][Tt][Ff]-8'))?(?:\s+standalone=(?:"(?:yes|no)"|'(?:yes|no)'))?\s*\?>/;
+
+/**
+ * Quita los comentarios XML en una sola pasada lineal (indexOf, sin expresiones con retroceso).
+ * Devuelve `null` si hay un comentario sin cerrar o mal formado (`<!-->`, `<!--->`).
+ */
+export function quitarComentarios(texto: string): string | null {
+  const partes: string[] = [];
+  let i = 0;
+  for (;;) {
+    const ini = texto.indexOf('<!--', i);
+    if (ini === -1) {
+      partes.push(texto.slice(i));
+      return partes.join('');
+    }
+    if (texto.startsWith('>', ini + 4) || texto.startsWith('->', ini + 4)) return null;
+    const fin = texto.indexOf('-->', ini + 4);
+    if (fin === -1) return null;
+    partes.push(texto.slice(i, ini));
+    i = fin + 3;
+  }
+}
+
 export type ResultadoSvg = { ok: true } | { ok: false; motivo: string };
 
 const no = (motivo: string): ResultadoSvg => ({ ok: false, motivo });
@@ -47,7 +71,10 @@ export function validarSvg(contenido: Buffer): ResultadoSvg {
   if (texto.includes('�') || texto.includes('\0')) return no('no es texto UTF-8 válido');
   texto = texto.replace(/^﻿/, '');
   // Declaración XML inicial y comentarios: lo único que puede haber fuera de las etiquetas permitidas.
-  texto = texto.replace(/^\s*<\?xml\b[^>]*\?>/, '').replace(/<!--(?!-?>)[\s\S]*?-->/g, '');
+  const sinDeclaracion = texto.replace(DECLARACION_XML, '');
+  const sinComentarios = quitarComentarios(sinDeclaracion);
+  if (sinComentarios === null) return no('tiene un comentario sin cerrar o mal formado');
+  texto = sinComentarios;
   if (/<!/.test(texto)) return no('contiene DOCTYPE, entidades o CDATA');
   if (/<\?/.test(texto)) return no('contiene instrucciones de procesamiento');
   if (/xi:include/i.test(texto)) return no('contiene inclusiones externas');

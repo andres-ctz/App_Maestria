@@ -300,17 +300,23 @@ export class InstitucionService {
   }
 
   /** Identidad para el comprobante y los reportes (D-370): una lectura por documento. El logotipo ausente o ilegible no impide el documento. */
-  async identidadParaDocumentos(): Promise<IdentidadDocumentos> {
-    const f = await this.fila();
-    let logotipoPng: Buffer | null = null;
-    if (f.logotipo) {
-      try {
-        logotipoPng = await aBuffer(await this.archivos.abrir(f.logotipo, { actorId: '', auditar: false, contexto: {} }));
-      } catch (e) {
-        this.logger.warn(`No se pudo leer el logotipo para el documento: ${String(e)}`);
+  async identidadParaDocumentos(): Promise<IdentidadDocumentos | undefined> {
+    try {
+      const f = await this.fila();
+      let logotipoPng: Buffer | null = null;
+      if (f.logotipo) {
+        try {
+          logotipoPng = await aBuffer(await this.archivos.abrir(f.logotipo, { actorId: '', auditar: false, contexto: {} }));
+        } catch (e) {
+          this.logger.warn(`No se pudo leer el logotipo para el documento: ${String(e)}`);
+        }
       }
+      return { nombre: f.nombre, unidad: f.unidad, textoDocumentos: f.textoDocumentos, logotipoPng };
+    } catch (e) {
+      // Un fallo de la identidad nunca debe impedir el comprobante ni la exportación (D-370): se generan sin ella.
+      this.logger.warn(`No se pudo leer la identidad institucional; el documento se genera sin ella: ${String(e)}`);
+      return undefined;
     }
-    return { nombre: f.nombre, unidad: f.unidad, textoDocumentos: f.textoDocumentos, logotipoPng };
   }
 
   /** Lista de comprobación de §18 (D-373): el estado se calcula, no se guarda. No bloquea nada. */

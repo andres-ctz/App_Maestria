@@ -3,6 +3,8 @@
  * contenido. El tamaño (D-049) y el antivirus (D-050) se comprueban en ArchivosService.
  */
 
+import { DECLARACION_XML } from '../institucion/svg.js';
+
 export const FORMATOS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'zip', 'svg'] as const;
 export type Formato = (typeof FORMATOS)[number];
 
@@ -51,12 +53,19 @@ const ZIP = [0x50, 0x4b, 0x03, 0x04];
 const ZIP_VACIO = [0x50, 0x4b, 0x05, 0x06];
 const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]; // Office 97-2003 (doc, xls)
 
-/** SVG: texto UTF-8 que, tras BOM, espacios, un `<?xml …?>` opcional y comentarios, empieza por `<svg`. */
-const CABECERA_SVG = /^\uFEFF?\s*(?:<\?xml\b[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/;
-
+/** SVG: texto UTF-8 que, tras BOM, espacios, una declaración `<?xml …?>` estricta opcional y comentarios, empieza por `<svg`. Lineal. */
 export function esSvg(b: Buffer): boolean {
   const inicio = b.subarray(0, 4096);
-  return !inicio.includes(0) && CABECERA_SVG.test(inicio.toString('utf8'));
+  if (inicio.includes(0)) return false;
+  let t = inicio.toString('utf8').replace(/^\uFEFF/, '').replace(DECLARACION_XML, '');
+  for (;;) {
+    t = t.trimStart();
+    if (!t.startsWith('<!--')) break;
+    const fin = t.indexOf('-->', 4);
+    if (fin === -1 || t.startsWith('>', 4) || t.startsWith('->', 4)) return false;
+    t = t.slice(fin + 3);
+  }
+  return /^<svg[\s>]/.test(t);
 }
 
 function esZip(b: Buffer): boolean {

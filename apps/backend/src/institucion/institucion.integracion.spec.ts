@@ -9,7 +9,8 @@ import sharp from 'sharp';
 import { ArchivosService } from '../archivos/archivos.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { ActualizarDatosDto } from './dto.js';
+import { plainToInstance } from 'class-transformer';
+import { ActualizarDatosDto } from './dto.js';
 import { InstitucionService } from './institucion.service.js';
 
 const jest = import.meta.jest;
@@ -267,16 +268,33 @@ describeBd('Configuración institucional (PostgreSQL local)', () => {
 
   it('la identidad para documentos trae el nombre, la unidad, el texto y el PNG vigentes', async () => {
     const f = await servicio.administracion();
-    const identidad = await servicio.identidadParaDocumentos();
+    const identidad = (await servicio.identidadParaDocumentos())!;
     expect(identidad).toMatchObject({ nombre: f.nombre, unidad: f.unidad, textoDocumentos: f.textoDocumentos });
     expect(await sharp(identidad.logotipoPng!).metadata()).toMatchObject({ format: 'png' });
     await servicio.actualizarDatos(admin, datos({ version: f.version, nombre: 'Instituto Nuevo de Prueba', correo: 'contacto@posgrado.example', sitioWeb: 'https://posgrado.example', textoDocumentos: 'Pie de prueba' }));
-    expect((await servicio.identidadParaDocumentos()).nombre).toBe('Instituto Nuevo de Prueba');
+    expect((await servicio.identidadParaDocumentos())?.nombre).toBe('Instituto Nuevo de Prueba');
+  });
+
+  it('si la lectura de la identidad falla, devuelve undefined y avisa (el documento sale sin identidad)', async () => {
+    const aviso = jest.spyOn(servicio['logger'] as { warn: (m: string) => void }, 'warn').mockImplementation(() => undefined);
+    const fila = jest.spyOn(prisma.configuracionInstitucional, 'findUniqueOrThrow').mockRejectedValueOnce(new Error('base caída'));
+    expect(await servicio.identidadParaDocumentos()).toBeUndefined();
+    expect(aviso).toHaveBeenCalledTimes(1);
+    fila.mockRestore();
+    aviso.mockRestore();
+  });
+
+  it('un sitio web con HTTPS en mayúsculas ya normalizado se guarda como https://', async () => {
+    const f = await servicio.administracion();
+    const dto = plainToInstance(ActualizarDatosDto, { version: f.version, nombre: 'Universidad de Prueba', sitioWeb: 'HTTPS://posgrado.example' });
+    await servicio.actualizarDatos(admin, dto);
+    expect((await servicio.administracion()).contacto.sitioWeb).toBe('https://posgrado.example');
   });
 
   it('un comprobante ya emitido conserva su checksum al cambiar el nombre y el logotipo (§3.1)', async () => {
     const m = await prisma.matricula.findFirst({ select: { comprobante: { select: { id: true, checksum: true, claveAlmacenamiento: true } } } });
-    if (!m?.comprobante) return; // sin matrículas de demostración no hay nada que comparar
+    // Debe haber al menos una matrícula de demostración: si no, la prueba falla en vez de pasar sin comprobar nada.
+    if (!m?.comprobante) throw new Error('No hay matrículas con comprobante en la base de datos de demostración.');
     const antes = { ...m.comprobante };
     const f = await servicio.administracion();
     await servicio.actualizarDatos(admin, datos({ version: f.version, nombre: 'Otro Nombre Más', correo: 'contacto@posgrado.example', sitioWeb: 'https://posgrado.example', textoDocumentos: 'Pie de prueba' }));
@@ -292,7 +310,7 @@ describeBd('Configuración institucional (PostgreSQL local)', () => {
     expect(r.logotipo).toBeNull();
     expect((await servicio.publica()).logotipo).toBeNull();
     expect((await error(servicio.abrirLogotipo(vigente))).estado).toBe(404);
-    expect((await servicio.identidadParaDocumentos()).logotipoPng).toBeNull();
+    expect((await servicio.identidadParaDocumentos())?.logotipoPng).toBeNull();
     expect(await prisma.archivo.count({ where: { id: { in: [f.logotipoId!, f.logotipoOriginalId!] } } })).toBe(2);
     const ev = (await eventos('institucion.logotipo_retirado')).at(-1)!;
     expect(ev.valorAnterior).toMatchObject({ archivoId: f.logotipoId, originalId: f.logotipoOriginalId });

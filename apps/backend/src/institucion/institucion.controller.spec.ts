@@ -147,4 +147,13 @@ describe('controladores de la configuración institucional (HTTP real, sin base 
     expect((await http().post('/administracion/institucion/logotipo').set(como('admin')).attach('archivo', PNG, { filename: 'a.png', contentType: 'image/png' })).status).toBe(400);
     expect((await http().delete('/administracion/institucion/logotipo').set(como('admin'))).status).toBe(400);
   });
+
+  it('el logotipo (URL inmutable) no cuenta para el límite de 120 por minuto; el resto de lecturas públicas sí (D-376)', async () => {
+    const logotipo: number[] = [];
+    for (let i = 0; i < 125; i += 1) logotipo.push((await http().get('/institucion/logotipo?v=2')).status);
+    expect(logotipo.every((e) => e === 200)).toBe(true);
+    const lectura: number[] = [];
+    for (let i = 0; i < 125; i += 1) lectura.push((await http().get('/institucion')).status);
+    expect(lectura).toContain(429);
+  });
 });
