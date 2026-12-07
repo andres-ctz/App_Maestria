@@ -69,6 +69,22 @@ pnpm crear-administrador --correo admin@institucion.example --nombres "Nombres" 
 - Valida con las mismas reglas que el alta de cuentas (cédula de 10 dígitos o pasaporte, correo en minúsculas, correo e identificación únicos). Se ejecuta compilado (`node dist/cli/crear-administrador.js`), también en producción, y lee `DATABASE_URL`, `SMTP_*` y `URL_FRONTEND` del `.env`.
 - Se niega con código de salida 1 si ya existe un administrador activo; `--otro` lo permite. Queda en la auditoría como acción del sistema (sin actor).
 
+## Escenario de demostración
+
+```bash
+pnpm build
+pnpm escenario-demo [--recrear]
+```
+
+- Prepara en la base local un escenario **reproducible** para mostrar el promedio final (D-387), el reporte final en PDF (D-388, D-420) y el riesgo académico (D-389…D-399), en el programa de Gestión Pública del seed (`pnpm prisma:seed` antes) con la tutora `lquishpe@posgrado.example`.
+- Crea los datos a través de los servicios de la aplicación (convocatorias, cursos, admisiones, matrículas, tutores, planes de calificación, publicación y cierres), así que quedan auditados y el riesgo se recalcula. Solo escribe directo con Prisma las cuentas ficticias, las postulaciones ya validadas, el paso de la convocatoria a «En preparación» y las actividades ya vencidas con sus entregas y calificaciones (los servicios exigen fechas futuras o el flujo completo del estudiante).
+- **Curso A «Demostración · curso finalizado»** (3 asignaturas, cierres publicados, curso finalizado): `camila.andrade@correo.example` (90, 85, 78: promedio 84,33, Aprobado) y `sebastian.loor@correo.example` (90, 80, 62: promedio 77,33, No aprobado). Ambas pueden descargar el reporte final.
+- **Curso B «Demostración · riesgo en curso»** (2 asignaturas, notas publicadas parcialmente): `gabriela.tipan@` Bajo, `mateo.zambrano@` Medio, `paola.cedeno@` Alto (perdió el proyecto de 40 puntos) y `luis.arevalo@` Bajo con pocos datos (todas `@correo.example`).
+- Las cuentas usan la contraseña `SEED_CONTRASENA_DEMO` del `.env`; sin ella se crean sin contraseña. Al terminar imprime la tabla de cuentas con lo esperado y lo que la base muestra, y sale con código 1 si no coinciden.
+- **Idempotente**: se identifica por el nombre de las dos convocatorias; si ya existen no crea nada. `--recrear` **no borra**: la base impide eliminar la auditoría y el historial, así que solo avisa de que el escenario ya existe. Si una ejecución anterior se interrumpió, avisa de que el escenario quedó incompleto (no se puede reparar).
+- Se niega con `NODE_ENV=production`. Genera los avisos normales de las publicaciones y los de riesgo Alto de Paola (son parte de la demo); no envía nada más.
+- Prueba de integración: `PRUEBAS_BD=true pnpm test -- escenario-demo.integracion` (usa su propio programa y cuentas y los borra al terminar).
+
 ## Comandos
 
 ```bash

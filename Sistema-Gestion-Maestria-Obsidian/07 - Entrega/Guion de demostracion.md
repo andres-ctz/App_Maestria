@@ -7,15 +7,15 @@
 2. Un postulante de prueba se registra, verifica su correo y envía su postulación con documentos.
 3. El coordinador revisa, solicita una corrección, valida los requisitos, registra la admisión y asigna el cupo; se genera la matrícula.
 4. El tutor crea una actividad y una evaluación en línea; el estudiante entrega y rinde la evaluación.
-5. El tutor califica; el administrador cierra y publica las calificaciones; el estudiante consulta sus notas publicadas. (El reporte final en PDF espera la decisión del promedio final, P2.)
-6. Se muestran las notificaciones en la aplicación y los correos simulados en Mailpit (http://localhost:8025). (El riesgo académico aparece como «Pendiente de definición institucional» hasta que se decidan sus criterios, §23.)
+5. El tutor califica; el administrador cierra y publica las calificaciones; el estudiante consulta sus notas publicadas. Con `camila.andrade@correo.example` (promedio 84,33, Aprobado) y `sebastian.loor@correo.example` (promedio 77,33, No aprobado: una asignatura bajo 70) se muestra el promedio final (D-387) y se descarga el reporte final en PDF (D-388, D-420); ambas están en el curso «Demostración · curso finalizado».
+6. Se muestran las notificaciones en la aplicación y los correos simulados en Mailpit (http://localhost:8025). El riesgo académico se muestra en el curso «Demostración · riesgo en curso»: `gabriela.tipan@` Bajo, `mateo.zambrano@` Medio, `paola.cedeno@` Alto (perdió el proyecto de 40 puntos; genera avisos de riesgo alto al tutor y a la coordinación) y `luis.arevalo@` Bajo con pocos datos (criterios D-389…D-399).
 7. El coordinador consulta la auditoría y exporta reportes en PDF y Excel.
 
 ## Preparación
 - [x] Cuentas demo (README, «Cuentas del seed»).
 - [x] Datos seed (`pnpm prisma:seed`).
 - [ ] Archivos ficticios.
-- [ ] Escenario de riesgo reproducible (bloqueado por §23).
+- [x] Escenario reproducible de promedio final, reporte final y riesgo: `cd apps/backend && pnpm build && pnpm escenario-demo` (idempotente; tutora `lquishpe@posgrado.example`, cuentas `@correo.example` con la contraseña `SEED_CONTRASENA_DEMO`; ver README del backend).
 - [ ] Reportes probados.
 - [x] Aplicación local funcionando (instalación limpia probada el 07/12/2026).
 

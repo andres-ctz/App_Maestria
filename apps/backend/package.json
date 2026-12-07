@@ -20,7 +20,8 @@
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:seed": "prisma db seed",
     "crear-administrador": "node dist/cli/crear-administrador.js",
-    "recalcular-riesgo": "node dist/cli/recalcular-riesgo.js"
+    "recalcular-riesgo": "node dist/cli/recalcular-riesgo.js",
+    "escenario-demo": "node dist/cli/escenario-demo.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
