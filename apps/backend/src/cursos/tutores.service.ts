@@ -146,7 +146,7 @@ export class TutoresService {
   /** D-093: suspender (activa → suspendida), reactivar (suspendida → activa) o finalizar (vigente → finalizada, definitivo). */
   async cambiar(actor: Actor, id: string, cambio: CambioAsignacionTutor, motivoEntrada: string): Promise<AsignacionTutorVista[]> {
     const motivo = motivoObligatorio(motivoEntrada);
-    const regla: Record<CambioAsignacionTutor, { desde: EstadoAsignacion[]; hasta: EstadoAsignacion; accion: string }> = {
+    const regla: Record<CambioAsignacionTutor, { desde: EstadoAsignacion[]; hasta: EstadoAsignacion; accion: 'suspendida' | 'reactivada' | 'finalizada' }> = {
       suspender: { desde: ['activa'], hasta: 'suspendida', accion: 'suspendida' },
       reactivar: { desde: ['suspendida'], hasta: 'activa', accion: 'reactivada' },
       finalizar: { desde: VIGENTES, hasta: 'finalizada', accion: 'finalizada' },

@@ -1,8 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import Joi from 'joi';
 import { ActividadesModule } from './actividades/actividades.module.js';
 import { AdmisionesModule } from './admisiones/admisiones.module.js';
+import { middlewareContextoPeticion } from './comun/contexto-peticion.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CalificacionesModule } from './calificaciones/calificaciones.module.js';
 import { ConvocatoriasModule } from './convocatorias/convocatorias.module.js';
@@ -64,4 +65,12 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     NotificacionesModule,
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  /**
+   * El contexto de la petición (IP y agente de usuario) se abre después de los analizadores del cuerpo,
+   * para que no se pierda al leer el cuerpo (D-329). Express 5: el comodín lleva nombre.
+   */
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(middlewareContextoPeticion).forRoutes('{*ruta}');
+  }
+}

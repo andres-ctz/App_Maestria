@@ -252,7 +252,12 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
       }
       if (actual === 'lista_espera') await this.anularPendientesDe(tx, p.id, actor, `La postulación pasó a No admitida: ${observaciones}`);
       if (destino === 'admitida') {
-        await tx.asignacionCupo.create({ data: { convocatoriaId: p.convocatoriaId, postulacionId: p.id, asignadoPorId: actor.id } });
+        const cupo = await tx.asignacionCupo.create({ data: { convocatoriaId: p.convocatoriaId, postulacionId: p.id, asignadoPorId: actor.id }, select: { id: true } });
+        // D-333: la asignación de cupo se audita aparte de la decisión (§16.2).
+        await this.auditoria.registrar(
+          { actorId: actor.id, accion: 'admision.cupo_asignado', recurso: 'postulacion', recursoId: p.id, valorNuevo: { asignacionCupoId: cupo.id, origen: 'decision' }, direccionIp: actor.direccionIp },
+          tx,
+        );
       }
       const decision = await tx.decisionAdmision.create({ data: { postulacionId: p.id, resultado: destino, responsableId: actor.id, observaciones }, select: { id: true } });
       // D-293: el aviso al postulante (interna y correo) sale de la bandeja de notificaciones, en esta misma transacción.
@@ -439,7 +444,11 @@ export class AdmisionesService implements OnModuleInit, OnModuleDestroy {
       const motivo = aceptar ? 'Aceptó la oferta de vacante.' : 'Rechazó la oferta de vacante.';
       await transicionPostulacion(tx, this.auditoria, { id: o.postulacionId, estado: 'lista_espera' }, destino, actor, motivo, {}, aceptar ? 'admision.oferta_aceptada' : 'admision.oferta_rechazada');
       if (aceptar) {
-        await tx.asignacionCupo.create({ data: { convocatoriaId: o.convocatoriaId, postulacionId: o.postulacionId, ofertaId: o.id } });
+        const cupo = await tx.asignacionCupo.create({ data: { convocatoriaId: o.convocatoriaId, postulacionId: o.postulacionId, ofertaId: o.id }, select: { id: true } });
+        await this.auditoria.registrar(
+          { actorId: actor.id, accion: 'admision.cupo_asignado', recurso: 'postulacion', recursoId: o.postulacionId, valorNuevo: { asignacionCupoId: cupo.id, origen: 'oferta', ofertaId: o.id }, direccionIp: actor.direccionIp },
+          tx,
+        );
       }
       await tx.decisionAdmision.create({ data: { postulacionId: o.postulacionId, resultado: destino as ResultadoAdmision, responsableId: actor.id, observaciones: motivo } });
       await this.auditoria.registrar(

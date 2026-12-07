@@ -368,7 +368,7 @@ describe('MatriculasService — estudiante', () => {
 
   it('el comprobante propio se entrega', async () => {
     const { s, prisma, archivos } = servicio();
-    prisma.matricula.findFirst.mockResolvedValue({ id: 'm1', comprobante: { id: 'a1', claveAlmacenamiento: 'k', nombreOriginal: 'c.pdf', tipoMime: 'application/pdf', tamano: 10, estado: 'activo', subidoPorId: 'u-admin' } });
+    prisma.matricula.findFirst.mockResolvedValue({ id: 'm1', convocatoria: { programaId: 'pg1' }, comprobante: { id: 'a1', claveAlmacenamiento: 'k', nombreOriginal: 'c.pdf', tipoMime: 'application/pdf', tamano: 10, estado: 'activo', subidoPorId: 'u-admin' } });
     const d = await s.miComprobante('u-est', 'm1');
     expect(archivos.abrir).toHaveBeenCalledWith(expect.objectContaining({ claveAlmacenamiento: 'k' }), expect.objectContaining({ actorId: 'u-est', auditar: false }));
     expect(d).toMatchObject({ nombreOriginal: 'c.pdf', tipoMime: 'application/pdf', tamano: 10 });

@@ -829,6 +829,7 @@ export class CalificacionesEvaluacionService {
       actorId: usuarioId,
       auditar: ArchivosService.auditarDescarga(fila.archivo.subidoPorId, usuarioId, quien.tipo === 'estudiante'),
       contexto: { intentoId, origen: 'respuesta_evaluacion' },
+      programaId: conv.programaId,
     });
     return { ...fila.archivo, contenido };
   }
@@ -875,6 +876,7 @@ export class CalificacionesEvaluacionService {
       actorId: usuarioId,
       auditar: ArchivosService.auditarDescarga(fila.archivo.subidoPorId, usuarioId, quien.tipo === 'estudiante'),
       contexto: { calificacionId, evaluacionId: fila.calificacion.evaluacionId, origen: 'retroalimentacion_evaluacion' },
+      programaId: conv.programaId,
     });
     return { ...fila.archivo, contenido };
   }

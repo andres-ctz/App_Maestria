@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { urlBackend } from "@/lib/auth/constants"
-import { cabeceraIpVisitante } from "@/lib/api/servidor"
+import { cabecerasContextoVisitante } from "@/lib/api/servidor"
 import { idValido } from "@/lib/actividades/tipos"
 
 /**
@@ -12,7 +12,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!base) return new NextResponse("El servicio no responde.", { status: 503, headers: { "cache-control": "no-store" } })
   const { id, docId } = await params
   if (!idValido(id) || !idValido(docId)) return new NextResponse("El documento no existe.", { status: 404, headers: { "cache-control": "no-store" } })
-  const respuesta = await fetch(`${base}/catalogo/convocatorias/${encodeURIComponent(id)}/documentos/${encodeURIComponent(docId)}/archivo`, { cache: "no-store", headers: await cabeceraIpVisitante() }).catch(() => null)
+  const respuesta = await fetch(`${base}/catalogo/convocatorias/${encodeURIComponent(id)}/documentos/${encodeURIComponent(docId)}/archivo`, { cache: "no-store", headers: await cabecerasContextoVisitante() }).catch(() => null)
   if (!respuesta) return new NextResponse("El servicio no responde.", { status: 503, headers: { "cache-control": "no-store" } })
   if (!respuesta.ok || !respuesta.body) return new NextResponse("El documento no existe o ya no está publicado.", { status: respuesta.status === 404 ? 404 : 502, headers: { "cache-control": "no-store" } })
 

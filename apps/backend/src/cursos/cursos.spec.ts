@@ -61,7 +61,7 @@ function servicio() {
     }),
     $transaction: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(db)),
   };
-  const auditoria = { registrar: jest.fn() };
+  const auditoria = { registrar: jest.fn(), resolverPrograma: jest.fn(async () => 'pg1') };
   const s = new CursosService(db as unknown as PrismaService, auditoria as unknown as AuditoriaService);
   // Tras escribir, el servicio vuelve a leer el curso: aquí no interesa su forma.
   const buscar = jest.spyOn(s, 'buscar').mockResolvedValue({ id: 'k1' } as never);
@@ -437,6 +437,12 @@ describe('auditoría de cada cambio, dentro de la transacción', () => {
     // Quitar guarda los datos borrados.
     const quitada = auditoria.registrar.mock.calls.find((c) => (c[0] as { accion: string }).accion === 'asignatura.quitada')![0] as { valorAnterior: unknown };
     expect(quitada.valorAnterior).toMatchObject({ id: 'a1', cursoId: 'k1', moduloId: 'm1', nombre: 'Redacción' });
+    // D-327: el recurso se borra en la operación, así que el programa se resuelve antes y se pasa explícito.
+    expect(auditoria.resolverPrograma).toHaveBeenCalledWith('asignatura', 'a1', db);
+    expect(auditoria.resolverPrograma).toHaveBeenCalledWith('modulo', 'm1', db);
+    for (const accion of ['asignatura.quitada', 'modulo.quitado']) {
+      expect(auditoria.registrar.mock.calls.find((c) => (c[0] as { accion: string }).accion === accion)![0]).toMatchObject({ programaId: 'pg1' });
+    }
   });
 
   it('si la auditoría falla, la transacción falla (el cambio no queda sin registro)', async () => {

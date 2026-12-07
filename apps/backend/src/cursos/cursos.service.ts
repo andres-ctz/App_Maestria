@@ -310,6 +310,8 @@ export class CursosService {
       this.exigir(estado, 'quitar');
       const hijas = await tx.asignatura.count({ where: { moduloId: id } });
       if (hijas > 0) throw this.moduloConAsignaturas(hijas);
+      // Se borra el recurso: el programa se guarda antes para la auditoría (D-327).
+      const programaId = await this.auditoria.resolverPrograma('modulo', id, tx);
       try {
         await tx.moduloCurso.delete({ where: { id } });
       } catch (error) {
@@ -317,7 +319,7 @@ export class CursosService {
         throw error;
       }
       await this.auditoria.registrar(
-        { actorId: actor.id, accion: 'modulo.quitado', recurso: 'modulo', recursoId: id, valorAnterior: modulo, direccionIp: actor.direccionIp },
+        { actorId: actor.id, accion: 'modulo.quitado', recurso: 'modulo', recursoId: id, programaId, valorAnterior: modulo, direccionIp: actor.direccionIp },
         tx,
       );
       return modulo.cursoId;
@@ -389,6 +391,8 @@ export class CursosService {
       if ((await tx.conjuntoGrupos.count({ where: { asignaturaId: id } })) > 0) throw this.asignaturaConGrupos();
       // D-152: con actividades tampoco.
       if ((await tx.actividad.count({ where: { asignaturaId: id } })) > 0) throw this.asignaturaConActividades();
+      // Se borra el recurso: el programa se guarda antes para la auditoría (D-327).
+      const programaId = await this.auditoria.resolverPrograma('asignatura', id, tx);
       try {
         await tx.asignatura.delete({ where: { id } });
       } catch (error) {
@@ -404,7 +408,7 @@ export class CursosService {
         throw error;
       }
       await this.auditoria.registrar(
-        { actorId: actor.id, accion: 'asignatura.quitada', recurso: 'asignatura', recursoId: id, valorAnterior: asignatura, direccionIp: actor.direccionIp },
+        { actorId: actor.id, accion: 'asignatura.quitada', recurso: 'asignatura', recursoId: id, programaId, valorAnterior: asignatura, direccionIp: actor.direccionIp },
         tx,
       );
       return asignatura.cursoId;

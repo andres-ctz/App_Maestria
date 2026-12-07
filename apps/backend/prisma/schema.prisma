@@ -239,12 +239,20 @@ model Auditoria {
   valorNuevo    Json?    @map("valor_nuevo")
   motivo        String?
   direccionIp   String?  @map("direccion_ip")
+  /// Agente de usuario del navegador (hasta 512 caracteres). Nulo en procesos del sistema (D-329).
+  agenteUsuario String?  @map("agente_usuario")
+  /// Programa al que pertenece el evento, guardado al escribir. Sin clave foránea: el historial sobrevive
+  /// al borrado del recurso y del programa. Nulo en recursos globales y en eventos anteriores (D-327, D-328).
+  programaId    String?  @map("programa_id")
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
 
   actor Usuario? @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([recurso, recursoId, creadoEn])
   @@index([actorId, creadoEn])
+  @@index([creadoEn(sort: Desc), id(sort: Desc)])
+  @@index([programaId, creadoEn(sort: Desc)])
+  @@index([accion, creadoEn(sort: Desc)])
   @@map("auditorias")
 }
 

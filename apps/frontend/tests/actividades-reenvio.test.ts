@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const sesion = vi.hoisted(() => ({ actual: null as null | { rolActivo: string } }))
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: (n: string) => (n === "am_sesion" ? { value: "tok-demo" } : undefined) }) }))
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: (n: string) => (n === "am_sesion" ? { value: "tok-demo" } : undefined) }),
+  headers: async () => ({ get: (n: string) => (n === "user-agent" ? "Navegador/1.0" : null) }),
+}))
 vi.mock("@/lib/auth/session", () => ({ leerSesion: async () => sesion.actual }))
 
 import { origenPermitido, limitarBytes, rutaBackendAdjunto, rutaBackendArchivoIntento, SUBIDAS } from "@/lib/actividades/rutas-api"
@@ -113,6 +116,9 @@ describe("reenvío de subidas", () => {
     const cab = recibido.headers as Record<string, string>
     expect(cab["content-type"]).toBe("multipart/form-data; boundary=----abc")
     expect(cab.cookie).toBe("am_sesion=tok-demo")
+    // D-330: el agente del navegador llega al backend para la auditoría (sin proxies de confianza no se reenvía IP).
+    expect(cab["user-agent"]).toBe("Navegador/1.0")
+    expect(cab["x-forwarded-for"]).toBeUndefined()
   })
 
   it("el adjunto del tutor va a su ruta y devuelve los errores del backend tal cual", async () => {
@@ -240,6 +246,7 @@ describe("rutas de descarga por rol", () => {
     expect(r.headers.get("x-content-type-options")).toBe("nosniff")
     expect(r.headers.get("cache-control")).toBe("private, no-store")
     expect(f.mock.calls[0][0]).toBe(`${API}/tutor/actividades/a1/adjuntos/f1`)
+    expect((f.mock.calls[0][1] as { headers: Record<string, string> }).headers["user-agent"]).toBe("Navegador/1.0")
   })
 
   it("servirDescarga propaga el 401 del backend como 401", async () => {

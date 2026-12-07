@@ -766,6 +766,7 @@ export class EntregasService {
       actorId: usuarioId,
       auditar: ArchivosService.auditarDescarga(fila.archivo.subidoPorId, usuarioId, quien.tipo === 'estudiante'),
       contexto: { intentoId, actividadId: e.actividadId },
+      programaId: conv.programaId,
     });
     return { ...fila.archivo, contenido };
   }

@@ -535,6 +535,8 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       // D-277: una actividad con ponderación (vigente o retirada) no se borra.
       if ((await tx.ponderacion.count({ where: { actividadId } })) > 0) throw conflicto('elemento-ponderado', 'La actividad tiene ponderación en el plan de calificación: no se borra.');
       const adjuntos = await tx.archivoActividad.findMany({ where: { actividadId }, select: { archivoId: true } });
+      // Se borra el recurso: el programa se guarda antes para la auditoría (D-327).
+      const programaId = await this.auditoria.resolverPrograma('actividad', actividadId, tx);
       try {
         await tx.archivoActividad.deleteMany({ where: { actividadId } });
         await tx.versionActividad.deleteMany({ where: { actividadId } });
@@ -550,6 +552,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
           accion: 'actividad.borrada',
           recurso: 'actividad',
           recursoId: actividadId,
+          programaId,
           valorAnterior: foto(actividad, adjuntos.map((x) => x.archivoId)),
           direccionIp: actor.direccionIp,
         },
@@ -653,6 +656,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       actorId: usuarioId,
       auditar: ArchivosService.auditarDescarga(fila.archivo.subidoPorId, usuarioId, false),
       contexto: { actividadId, origen: 'adjunto' },
+      programaId: conv.programaId,
     });
     return { ...fila.archivo, contenido };
   }

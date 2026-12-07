@@ -25,6 +25,8 @@ export async function llamarApi<T>(ruta: string, init: RequestInit = {}): Promis
         // Con FormData (subida de archivos) fetch pone el multipart con su delimitador.
         ...(typeof init.body === "string" ? { "content-type": "application/json" } : {}),
         ...(token ? { cookie: `${COOKIE_SESION_BACKEND}=${encodeURIComponent(token)}` } : {}),
+        // IP y agente del navegador para la auditoría (§16.3, D-330): el backend los guarda con cada evento.
+        ...(await cabecerasContextoVisitante()),
       },
     })
     const cuerpo = (await respuesta.json().catch(() => null)) as Record<string, unknown> | null
@@ -62,6 +64,25 @@ export async function ipVisitante(): Promise<string | undefined> {
   const partes = ((await headers()).get("x-forwarded-for") ?? "").split(",").map((p) => p.trim())
   const ip = partes.at(-proxies)
   return ip && isIP(ip) ? ip : undefined
+}
+
+/** Largo máximo del agente de usuario que se reenvía (el backend guarda hasta 512 caracteres). */
+const MAX_AGENTE_USUARIO = 512
+
+/** Agente de usuario del navegador, recortado a 512 caracteres; undefined si no viene. */
+export async function agenteUsuarioVisitante(): Promise<string | undefined> {
+  const agente = (await headers()).get("user-agent")?.trim()
+  return agente ? agente.slice(0, MAX_AGENTE_USUARIO) : undefined
+}
+
+/**
+ * Cabeceras con el contexto del visitante para el backend (§16.3, D-330): su IP (solo vía ipVisitante, nunca
+ * leyendo x-forwarded-for ni x-real-ip aquí) y su agente de usuario. La IP queda como «IP informada»: su
+ * fiabilidad depende del proxy de despliegue (pendiente §23).
+ */
+export async function cabecerasContextoVisitante(): Promise<Record<string, string>> {
+  const agente = await agenteUsuarioVisitante()
+  return { ...(await cabeceraIpVisitante()), ...(agente ? { "user-agent": agente } : {}) }
 }
 
 /** Cabecera con la IP del visitante (ver ipVisitante). */

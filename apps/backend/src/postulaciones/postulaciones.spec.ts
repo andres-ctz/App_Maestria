@@ -103,7 +103,7 @@ function servicio() {
     archivoDocumento: { findFirst: jest.fn() },
     $transaction: jest.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
   };
-  const auditoria = { registrar: jest.fn() };
+  const auditoria = { registrar: jest.fn(), resolverPrograma: jest.fn(async () => 'pg1') };
   const archivos = {
     preparar: jest.fn(async () => ({ claveAlmacenamiento: '2026/11/x', nombreOriginal: 'nuevo.pdf', tamano: 5, formato: 'pdf', tipoMime: 'application/pdf', checksum: 'a'.repeat(64) })),
     descartar: jest.fn(),
@@ -280,8 +280,8 @@ describe('PostulacionesService — descarga de documentos (D-313)', () => {
     const archivosReal = new ArchivosService({ get: () => undefined } as unknown as ConfigService, auditoria as unknown as AuditoriaService, almacenamiento);
     const prisma = { archivoDocumento: { findFirst: jest.fn(async () => ({ archivo: { id: 'a1', claveAlmacenamiento: 'k', nombreOriginal: 'd.pdf', tipoMime: 'application/pdf', tamano: 1, estado, subidoPorId: 'u-post' } })) } };
     const s = new PostulacionesService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, archivosReal, { emitir: jest.fn() } as unknown as NotificacionesService, { get: () => 'America/Guayaquil' } as unknown as ConfigService);
-    jest.spyOn(s as never, 'miPostulacion').mockResolvedValue({ id: 'p1' } as never);
-    jest.spyOn(s as never, 'buscar').mockResolvedValue({ id: 'p1' } as never);
+    jest.spyOn(s as never, 'miPostulacion').mockResolvedValue({ id: 'p1', convocatoria: { programa: { id: 'pg1' } } } as never);
+    jest.spyOn(s as never, 'buscar').mockResolvedValue({ id: 'p1', convocatoria: { programa: { id: 'pg1' } } } as never);
     return { s, auditoria };
   }
 

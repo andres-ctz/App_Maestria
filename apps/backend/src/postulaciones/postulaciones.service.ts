@@ -4,6 +4,7 @@ import { Prisma, type EstadoConvocatoria, type EstadoDocumento, type EstadoPostu
 import { ArchivosService, type ArchivoRecibido } from '../archivos/archivos.service.js';
 import { bloquearConvocatoria } from '../admisiones/cupos.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { AccionAuditoria } from '../auditoria/catalogo.js';
 import { hoyEnZona } from '../convocatorias/convocatorias.service.js';
 import { conflicto, deFecha, noEncontrado, solicitudIncorrecta } from '../institucional/comun.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
@@ -373,6 +374,8 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.$transaction(async (tx) => {
       if (archivos.length) await tx.archivo.updateMany({ where: { id: { in: archivos }, estado: 'activo' }, data: { estado: 'archivado' } });
       // Los vínculos de archivos se eliminan con la postulación; los archivos y la auditoría quedan.
+      // Se borra el recurso: el programa se guarda antes para la auditoría (D-327).
+      const programaId = await this.auditoria.resolverPrograma('postulacion', id, tx);
       await tx.postulacion.delete({ where: { id } });
       await this.auditoria.registrar(
         {
@@ -380,6 +383,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
           accion: 'postulacion.borrador_descartado',
           recurso: 'postulacion',
           recursoId: id,
+          programaId,
           valorAnterior: { convocatoriaId: p.convocatoria.id, archivos },
           direccionIp: actor.direccionIp,
         },
@@ -665,6 +669,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
       actorId: usuarioId,
       auditar: ArchivosService.auditarDescarga(vinculo.archivo.subidoPorId, usuarioId, alcance.postulante),
       contexto: { postulacionId },
+      programaId: vista.convocatoria.programa.id,
     });
     return { ...vinculo.archivo, contenido };
   }
@@ -694,7 +699,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     actor: Actor,
     motivo: string | null,
     extra: Prisma.PostulacionUpdateManyMutationInput,
-    accion: string,
+    accion: AccionAuditoria,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const historialId = await transicionPostulacion(tx, this.auditoria, p, destino, actor, motivo, extra, accion);

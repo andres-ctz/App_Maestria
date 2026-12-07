@@ -128,7 +128,7 @@ export class ArchivosService {
    */
   async abrir(
     archivo: { id: string; claveAlmacenamiento: string; estado: string },
-    opciones: { actorId: string; auditar: boolean; contexto: Record<string, string>; direccionIp?: string | null },
+    opciones: { actorId: string; auditar: boolean; contexto: Record<string, string>; direccionIp?: string | null; programaId?: string | null },
   ): Promise<Readable> {
     if (archivo.estado === 'en_cuarentena') throw new NotFoundException({ error: 'no-encontrado', mensaje: 'El archivo no existe.' });
     // Primero se comprueba que el contenido existe: sin él es un 404 y no se audita una descarga que no ocurre.
@@ -145,6 +145,7 @@ export class ArchivosService {
           recursoId: archivo.id,
           valorNuevo: opciones.contexto,
           direccionIp: opciones.direccionIp,
+          programaId: opciones.programaId,
         });
       } catch (e) {
         flujo.destroy();

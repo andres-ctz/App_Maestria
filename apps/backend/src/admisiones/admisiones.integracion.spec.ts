@@ -164,6 +164,19 @@ describeBd('Admisiones — concurrencia de cupos (PostgreSQL local)', () => {
     expect(asignados + reservados).toBe(1);
   });
 
+  it('la asignación de cupo se audita aparte (D-333), en la decisión directa, con el programa', async () => {
+    const directa = await escenario(2, ['validada']);
+    await admisiones.decidir(actor, directa.ids[0]!, { resultado: 'admitida' });
+    const cupoDirecto = await prisma.asignacionCupo.findFirstOrThrow({ where: { postulacionId: directa.ids[0]! }, select: { id: true } });
+    const evDirecto = await prisma.auditoria.findFirstOrThrow({ where: { accion: 'admision.cupo_asignado', recursoId: directa.ids[0]! } });
+    expect(evDirecto.valorNuevo).toEqual({ asignacionCupoId: cupoDirecto.id, origen: 'decision' });
+    expect(evDirecto.programaId).toBe(base.programaId);
+    expect(evDirecto.actorId).toBe(actor.id);
+
+    // La aceptación de una oferta la hace la persona postulante: su evento se prueba en admisiones.spec.ts (con un actor
+    // temporal no se podría borrar el usuario, porque la auditoría es inalterable y lo referencia).
+  });
+
   it('PostgreSQL impide cambiar la fecha de validación y repetir una oferta pendiente', async () => {
     const { convocatoriaId, ids } = await escenario(3, ['lista_espera']);
     await expect(prisma.postulacion.update({ where: { id: ids[0]! }, data: { validadaEn: new Date() } })).rejects.toThrow(/fecha de validación/);

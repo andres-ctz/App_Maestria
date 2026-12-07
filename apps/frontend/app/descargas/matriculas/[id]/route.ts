@@ -2,6 +2,7 @@ import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import { COOKIE_SESION_BACKEND, urlBackend } from "@/lib/auth/constants"
 import { leerSesion } from "@/lib/auth/session"
+import { cabecerasContextoVisitante } from "@/lib/api/servidor"
 
 /**
  * Descarga del comprobante de una matrícula (§8, D-033) para el administrador y el coordinador.
@@ -17,7 +18,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const token = (await cookies()).get(COOKIE_SESION_BACKEND)?.value
   const respuesta = await fetch(`${base}/matriculas/${encodeURIComponent(id)}/comprobante`, {
     cache: "no-store",
-    headers: token ? { cookie: `${COOKIE_SESION_BACKEND}=${encodeURIComponent(token)}` } : {},
+    headers: { ...(token ? { cookie: `${COOKIE_SESION_BACKEND}=${encodeURIComponent(token)}` } : {}), ...(await cabecerasContextoVisitante()) },
   }).catch(() => null)
   if (!respuesta) return new NextResponse("El servicio no responde.", { status: 503, headers: { "cache-control": "no-store" } })
   if (!respuesta.ok || !respuesta.body) {

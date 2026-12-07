@@ -2,6 +2,7 @@ import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import { COOKIE_SESION_BACKEND, urlBackend } from "@/lib/auth/constants"
 import { leerSesion } from "@/lib/auth/session"
+import { cabecerasContextoVisitante } from "@/lib/api/servidor"
 import { idValido, mensajeErrorActividad } from "@/lib/actividades/tipos"
 import { limitarBytes, origenPermitido, SUBIDAS, type TipoSubida } from "@/lib/actividades/rutas-api"
 import type { Role } from "@/lib/types"
@@ -24,7 +25,7 @@ export async function servirDescarga(ruta: (rol: Role) => string | null): Promis
   const token = (await cookies()).get(COOKIE_SESION_BACKEND)?.value
   const respuesta = await fetch(`${base}${destino}`, {
     cache: "no-store",
-    headers: token ? { cookie: `${COOKIE_SESION_BACKEND}=${encodeURIComponent(token)}` } : {},
+    headers: { ...(token ? { cookie: `${COOKIE_SESION_BACKEND}=${encodeURIComponent(token)}` } : {}), ...(await cabecerasContextoVisitante()) },
   }).catch(() => null)
   if (!respuesta) return new NextResponse("El servicio no responde.", { status: 503 })
   // 401 (sesión vencida) se propaga como 401; 404 como 404; el resto, como 403.
@@ -78,6 +79,7 @@ export async function reenviarSubida(req: Request, tipo: TipoSubida, ...ids: unk
         "content-type": tipoContenido,
         ...(largo !== null ? { "content-length": largo } : {}),
         ...(token ? { cookie: `${COOKIE_SESION_BACKEND}=${encodeURIComponent(token)}` } : {}),
+        ...(await cabecerasContextoVisitante()),
       },
     }
     const respuesta = await fetch(`${base}${destino.ruta(ids as string[])}`, init)

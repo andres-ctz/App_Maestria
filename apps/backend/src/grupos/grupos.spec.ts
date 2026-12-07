@@ -73,7 +73,7 @@ function servicio(o: Opciones = {}) {
     }),
     $transaction: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(db)),
   };
-  const auditoria = { registrar: jest.fn() };
+  const auditoria = { registrar: jest.fn(), resolverPrograma: jest.fn(async () => 'pg1') };
   const s = new GruposService(db as unknown as PrismaService, auditoria as unknown as AuditoriaService, SIN_AVISOS);
   jest.spyOn(s as never as { conjunto: () => Promise<unknown> }, 'conjunto').mockResolvedValue({ id: 'cj1' });
   jest.spyOn(s, 'misGrupos').mockResolvedValue({ cursos: [] });

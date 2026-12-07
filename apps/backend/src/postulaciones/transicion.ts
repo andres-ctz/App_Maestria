@@ -1,5 +1,6 @@
 import type { Prisma, EstadoPostulacion } from '../generated/prisma/client.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { AccionAuditoria } from '../auditoria/catalogo.js';
 import { conflicto } from '../institucional/comun.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
 
@@ -17,7 +18,7 @@ export async function transicionPostulacion(
   actor: Actor,
   motivo: string | null,
   extra: Prisma.PostulacionUpdateManyMutationInput,
-  accion: string,
+  accion: AccionAuditoria,
 ): Promise<string> {
   const { count } = await tx.postulacion.updateMany({
     where: { id: p.id, estado: p.estado },

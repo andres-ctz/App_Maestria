@@ -427,7 +427,7 @@ export class MatriculasService {
   private async descarga(where: Prisma.MatriculaWhereInput, actorId: string, esDueno: boolean): Promise<ComprobanteDescarga> {
     const m = await this.prisma.matricula.findFirst({
       where,
-      select: { id: true, comprobante: { select: { id: true, claveAlmacenamiento: true, nombreOriginal: true, tipoMime: true, tamano: true, estado: true, subidoPorId: true } } },
+      select: { id: true, convocatoria: { select: { programaId: true } }, comprobante: { select: { id: true, claveAlmacenamiento: true, nombreOriginal: true, tipoMime: true, tamano: true, estado: true, subidoPorId: true } } },
     });
     if (!m) throw noEncontrado('La matrícula no existe.');
     const { nombreOriginal, tipoMime, tamano } = m.comprobante;
@@ -435,6 +435,7 @@ export class MatriculasService {
       actorId,
       auditar: !esDueno,
       contexto: { matriculaId: m.id, origen: 'comprobante_matricula' },
+      programaId: m.convocatoria.programaId,
     });
     return { nombreOriginal, tipoMime, tamano, contenido };
   }

@@ -934,6 +934,8 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
       }
       // D-277: una evaluación con ponderación (vigente o retirada) no se borra.
       if ((await tx.ponderacion.count({ where: { evaluacionId } })) > 0) throw conflicto('elemento-ponderado', 'La evaluación tiene ponderación en el plan de calificación: no se borra.');
+      // Se borra el recurso: el programa se guarda antes para la auditoría (D-327).
+      const programaId = await this.auditoria.resolverPrograma('evaluacion', evaluacionId, tx);
       try {
         await tx.preguntaEvaluacion.deleteMany({ where: { evaluacionId } });
         await tx.grupoAzarEvaluacion.deleteMany({ where: { evaluacionId } });
@@ -943,7 +945,7 @@ export class EvaluacionesService implements OnModuleInit, OnModuleDestroy {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw conflicto('elemento-ponderado', 'La evaluación tiene ponderación en el plan de calificación: no se borra.');
         throw error;
       }
-      await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.borrada', recurso: 'evaluacion', recursoId: evaluacionId, valorAnterior: foto(evaluacion, preguntas), direccionIp: actor.direccionIp }, tx);
+      await this.auditoria.registrar({ actorId: actor.id, accion: 'evaluacion.borrada', recurso: 'evaluacion', recursoId: evaluacionId, programaId, valorAnterior: foto(evaluacion, preguntas), direccionIp: actor.direccionIp }, tx);
       return evaluacion.asignaturaId;
     }, OPCIONES_TX);
     return this.deAsignaturaParaTutor(actor.id, asignaturaId);

@@ -405,7 +405,7 @@ export class DocumentosConvocatoriaService {
 
   /** Descarga de gestión de cualquier versión, también de documentos archivados y de convocatorias cerradas (D-313: se audita). */
   async archivoDeVersion(actorId: string, convocatoriaId: string, documentoId: string, versionId: string, programas?: string[], direccionIp?: string | null) {
-    await this.convocatoria(convocatoriaId, programas);
+    const { programaId } = await this.convocatoria(convocatoriaId, programas);
     const v = await this.prisma.versionDocumentoConvocatoria.findFirst({
       where: { id: versionId, documentoId, documento: { convocatoriaId } },
       select: { archivo: { select: { id: true, claveAlmacenamiento: true, nombreOriginal: true, tipoMime: true, tamano: true, estado: true, subidoPorId: true } } },
@@ -416,6 +416,7 @@ export class DocumentosConvocatoriaService {
       auditar: ArchivosService.auditarDescarga(v.archivo.subidoPorId, actorId, false),
       contexto: { convocatoriaId, documentoId, versionId },
       direccionIp,
+      programaId,
     });
     return { ...v.archivo, contenido };
   }

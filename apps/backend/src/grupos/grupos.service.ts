@@ -541,6 +541,8 @@ export class GruposService {
       if ((await tx.grupo.count({ where: { conjuntoId: grupo.conjuntoId, archivadoEn: null, id: { not: grupoId } } })) < 1) {
         throw conflicto('ultimo-grupo', 'Un conjunto necesita al menos un grupo. Borra el conjunto si ya no hace falta.');
       }
+      // Se borra el recurso: el programa se guarda antes para la auditoría (D-327).
+      const programaId = await this.auditoria.resolverPrograma('grupo', grupoId, tx);
       try {
         await tx.grupo.delete({ where: { id: grupoId } });
       } catch (error) {
@@ -548,7 +550,7 @@ export class GruposService {
         throw error;
       }
       await this.auditoria.registrar(
-        { actorId: actor.id, accion: 'grupo.borrado', recurso: 'grupo', recursoId: grupoId, valorAnterior: { conjuntoId: grupo.conjuntoId, nombre: grupo.nombre }, direccionIp: actor.direccionIp },
+        { actorId: actor.id, accion: 'grupo.borrado', recurso: 'grupo', recursoId: grupoId, programaId, valorAnterior: { conjuntoId: grupo.conjuntoId, nombre: grupo.nombre }, direccionIp: actor.direccionIp },
         tx,
       );
       return grupo.conjuntoId;
@@ -563,6 +565,8 @@ export class GruposService {
       if ((await tx.pertenenciaGrupo.count({ where: { conjuntoId } })) > 0) {
         throw this.conHistorial('conjunto-con-historial', 'El conjunto tiene o tuvo integrantes: no se borra para conservar el historial.');
       }
+      // Se borra el recurso: el programa se guarda antes para la auditoría (D-327).
+      const programaId = await this.auditoria.resolverPrograma('conjunto_grupos', conjuntoId, tx);
       try {
         await tx.grupo.deleteMany({ where: { conjuntoId } });
         await tx.conjuntoGrupos.delete({ where: { id: conjuntoId } });
@@ -572,7 +576,7 @@ export class GruposService {
         throw error;
       }
       await this.auditoria.registrar(
-        { actorId: actor.id, accion: 'conjunto_grupos.borrado', recurso: 'conjunto_grupos', recursoId: conjuntoId, valorAnterior: { asignaturaId: conjunto.asignaturaId, nombre: conjunto.nombre, modo: conjunto.modo }, direccionIp: actor.direccionIp },
+        { actorId: actor.id, accion: 'conjunto_grupos.borrado', recurso: 'conjunto_grupos', recursoId: conjuntoId, programaId, valorAnterior: { asignaturaId: conjunto.asignaturaId, nombre: conjunto.nombre, modo: conjunto.modo }, direccionIp: actor.direccionIp },
         tx,
       );
       return conjunto.asignaturaId;

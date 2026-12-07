@@ -62,7 +62,7 @@ function servicio(cupos = 2) {
     historialPostulacion: { create: jest.fn(async () => ({ id: 'h1' })) },
     matricula: { findUnique: jest.fn(async () => null as { id: string; estado: string } | null) },
     decisionAdmision: { create: jest.fn(async () => ({ id: 'd1' })) },
-    asignacionCupo: { count: marca('asignacion.count', 0), create: jest.fn(), updateMany: jest.fn(async () => ({ count: 1 })) },
+    asignacionCupo: { count: marca('asignacion.count', 0), create: jest.fn(async () => ({ id: 'cupo1' })), updateMany: jest.fn(async () => ({ count: 1 })) },
     ofertaVacante: {
       count: marca('oferta.count', 0),
       findMany: jest.fn(async () => [] as unknown[]),
@@ -125,13 +125,18 @@ describe('AdmisionesService — decisiones', () => {
   });
 
   it('las ofertas pendientes descuentan cupos (D-032)', async () => {
-    const { s, tx } = servicio(2);
+    const { s, tx, auditoria } = servicio(2);
     tx.asignacionCupo.count.mockResolvedValue(1);
     tx.ofertaVacante.count.mockResolvedValue(1);
     await expect(codigo(s.decidir(coord, 'p1', { resultado: 'admitida' }))).resolves.toBe('sin-cupos');
     tx.ofertaVacante.count.mockResolvedValue(0);
     await expect(s.decidir(coord, 'p1', { resultado: 'admitida' })).resolves.toMatchObject({ estado: 'admitida' });
-    expect(tx.asignacionCupo.create).toHaveBeenCalledWith({ data: { convocatoriaId: 'c1', postulacionId: 'p1', asignadoPorId: 'u-coord' } });
+    expect(tx.asignacionCupo.create).toHaveBeenCalledWith({ data: { convocatoriaId: 'c1', postulacionId: 'p1', asignadoPorId: 'u-coord' }, select: { id: true } });
+    // D-333: la asignación de cupo se audita aparte, con el id de la asignación y su origen.
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: 'u-coord', accion: 'admision.cupo_asignado', recurso: 'postulacion', recursoId: 'p1', valorNuevo: { asignacionCupoId: 'cupo1', origen: 'decision' } }),
+      tx,
+    );
     expect(tx.decisionAdmision.create).toHaveBeenCalledWith({ data: { postulacionId: 'p1', resultado: 'admitida', responsableId: 'u-coord', observaciones: null }, select: { id: true } });
   });
 
@@ -396,7 +401,7 @@ describe('AdmisionesService — postulante', () => {
   });
 
   it('aceptar: la postulación pasa a Admitida y la asignación queda ligada a la oferta', async () => {
-    const { s, tx } = conOferta();
+    const { s, tx, auditoria } = conOferta();
     await s.aceptar(postulante, 'o1');
     expect(tx.ofertaVacante.updateMany).toHaveBeenCalledWith({
       where: { id: 'o1', estado: 'pendiente', fechaLimite: { gt: expect.any(Date) } },
@@ -406,7 +411,11 @@ describe('AdmisionesService — postulante', () => {
       where: { id: 'p1', estado: 'lista_espera' },
       data: expect.objectContaining({ estado: 'admitida' }),
     });
-    expect(tx.asignacionCupo.create).toHaveBeenCalledWith({ data: { convocatoriaId: 'c1', postulacionId: 'p1', ofertaId: 'o1' } });
+    expect(tx.asignacionCupo.create).toHaveBeenCalledWith({ data: { convocatoriaId: 'c1', postulacionId: 'p1', ofertaId: 'o1' }, select: { id: true } });
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ accion: 'admision.cupo_asignado', recurso: 'postulacion', recursoId: 'p1', valorNuevo: { asignacionCupoId: 'cupo1', origen: 'oferta', ofertaId: 'o1' } }),
+      tx,
+    );
   });
 
   it('D-064: solo se acepta con la convocatoria Abierta o en Preparación; rechazar sigue permitido', async () => {
