@@ -355,11 +355,11 @@ describe('AdmisionesService — ofertas', () => {
 
   it('una oferta vencida no cambia a la postulación: sigue en la lista con su posición (D-054)', async () => {
     const { s, tx, auditoria } = servicio();
-    tx.ofertaVacante.findMany.mockResolvedValue([{ id: 'o1' }]);
+    tx.ofertaVacante.findMany.mockResolvedValue([{ id: 'o1', postulacion: { convocatoria: { programaId: 'prog1' } } }]);
     await expect(s.vencerCaducadas()).resolves.toBe(1);
     expect(tx.ofertaVacante.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', estado: 'pendiente' }, data: { estado: 'vencida' } });
     expect(tx.postulacion.updateMany).not.toHaveBeenCalled();
-    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ actorId: null, accion: 'oferta.vencida' }), tx);
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ actorId: null, accion: 'oferta.vencida', programaId: 'prog1' }), tx);
   });
 });
 
@@ -367,8 +367,8 @@ describe('AdmisionesService — vencimiento', () => {
   it('vence en orden fijo y bloquea antes cada convocatoria afectada (evita interbloqueos)', async () => {
     const { s, tx, llamadas } = servicio();
     tx.ofertaVacante.findMany.mockResolvedValue([
-      { id: 'o1', convocatoriaId: 'c1' },
-      { id: 'o2', convocatoriaId: 'c1' },
+      { id: 'o1', convocatoriaId: 'c1', postulacion: { convocatoria: { programaId: 'prog1' } } },
+      { id: 'o2', convocatoriaId: 'c1', postulacion: { convocatoria: { programaId: 'prog1' } } },
     ]);
     await expect(s.vencerCaducadas()).resolves.toBe(2);
     expect(tx.ofertaVacante.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ convocatoriaId: 'asc' }, { id: 'asc' }] }));
@@ -434,7 +434,7 @@ describe('AdmisionesService — postulante', () => {
   it('aceptar una oferta vencida es 409, pero el vencimiento se guarda (se confirma la transacción)', async () => {
     const { s, tx, cierres } = conOferta();
     // El primer updateMany es el vencimiento (encuentra la oferta caducada); el de la respuesta ya no la encuentra.
-    tx.ofertaVacante.findMany.mockResolvedValueOnce([{ id: 'o1' }]);
+    tx.ofertaVacante.findMany.mockResolvedValueOnce([{ id: 'o1', postulacion: { convocatoria: { programaId: 'prog1' } } }]);
     tx.ofertaVacante.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
     tx.ofertaVacante.findUnique.mockResolvedValue({ estado: 'vencida' });
     await expect(codigo(s.aceptar(postulante, 'o1'))).resolves.toBe('oferta-vencida');

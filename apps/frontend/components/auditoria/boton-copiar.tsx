@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button"
 /** Copia un texto al portapapeles y lo anuncia (aria-live) sin depender del color. */
 export function BotonCopiar({ texto, etiqueta }: { texto: string; etiqueta: string }) {
   const [estado, setEstado] = React.useState<"" | "copiado" | "error">("")
+  const temporizador = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  React.useEffect(() => () => clearTimeout(temporizador.current), [])
   async function copiar() {
     try {
       await navigator.clipboard.writeText(texto)
@@ -14,7 +16,8 @@ export function BotonCopiar({ texto, etiqueta }: { texto: string; etiqueta: stri
     } catch {
       setEstado("error")
     }
-    setTimeout(() => setEstado(""), 2500)
+    clearTimeout(temporizador.current)
+    temporizador.current = setTimeout(() => setEstado(""), 2500)
   }
   return (
     <>

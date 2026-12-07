@@ -4,18 +4,24 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { ProgramaEvento } from "@/components/auditoria/auditoria-detalle"
 import { hayFiltros, hrefAuditoria, isoAFechaVista, type CatalogoAuditoriaApi, type ErroresFiltro, type EventoAuditoriaApi, type FiltroAuditoria, type PaginaAuditoriaApi } from "@/lib/auditoria/tipos"
 
 const claseSelect =
   "h-11 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
 
-function Campo({ id, etiqueta, error, children }: { id: string; etiqueta: string; error?: string; children: React.ReactNode }) {
+function Campo({ id, etiqueta, error, ayudaTexto, children }: { id: string; etiqueta: string; error?: string; ayudaTexto?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium">
         {etiqueta}
       </label>
       {children}
+      {ayudaTexto && (
+        <p id={`${id}-ayuda`} className="text-xs text-muted-foreground">
+          {ayudaTexto}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} className="text-sm text-destructive">
           {error}
@@ -25,7 +31,10 @@ function Campo({ id, etiqueta, error, children }: { id: string; etiqueta: string
   )
 }
 
-const ayuda = (id: string, error?: string) => (error ? { "aria-invalid": true as const, "aria-describedby": `${id}-error` } : {})
+const ayuda = (id: string, error?: string, conAyuda = false) => {
+  const ids = [conAyuda ? `${id}-ayuda` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ")
+  return { ...(error ? { "aria-invalid": true as const } : {}), ...(ids ? { "aria-describedby": ids } : {}) }
+}
 
 interface Programa { id: string; codigo: string; nombre: string }
 
@@ -34,11 +43,11 @@ export function FormularioAuditoria({ filtro, errores, catalogo, programas }: { 
   const porCategoria = catalogo.categorias.map((c) => ({ c, items: acciones.filter((a) => a.categoria === c.clave) })).filter((g) => g.items.length > 0)
   return (
     <form method="get" action="/auditoria" role="search" aria-label="Filtros de la auditoría" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <Campo id="a-desde" etiqueta="Desde" error={errores.desde}>
-        <Input id="a-desde" name="desde" type="date" defaultValue={filtro.desde ?? ""} className="h-11" {...ayuda("a-desde", errores.desde)} />
+      <Campo id="a-desde" etiqueta="Desde" error={errores.desde} ayudaTexto="Hora de Ecuador. El rango aplicado se muestra abajo en DD/MM/AAAA.">
+        <Input id="a-desde" name="desde" type="date" defaultValue={filtro.desde ?? ""} className="h-11" {...ayuda("a-desde", errores.desde, true)} />
       </Campo>
-      <Campo id="a-hasta" etiqueta="Hasta" error={errores.hasta}>
-        <Input id="a-hasta" name="hasta" type="date" defaultValue={filtro.hasta ?? ""} className="h-11" {...ayuda("a-hasta", errores.hasta)} />
+      <Campo id="a-hasta" etiqueta="Hasta" error={errores.hasta} ayudaTexto="Hora de Ecuador. El rango aplicado se muestra abajo en DD/MM/AAAA.">
+        <Input id="a-hasta" name="hasta" type="date" defaultValue={filtro.hasta ?? ""} className="h-11" {...ayuda("a-hasta", errores.hasta, true)} />
       </Campo>
       <Campo id="a-categoria" etiqueta="Categoría" error={errores.categoria}>
         <select id="a-categoria" name="categoria" defaultValue={filtro.categoria ?? ""} className={claseSelect} {...ayuda("a-categoria", errores.categoria)}>
@@ -50,8 +59,8 @@ export function FormularioAuditoria({ filtro, errores, catalogo, programas }: { 
           ))}
         </select>
       </Campo>
-      <Campo id="a-accion" etiqueta="Acción" error={errores.accion}>
-        <select id="a-accion" name="accion" defaultValue={filtro.accion ?? ""} className={claseSelect} {...ayuda("a-accion", errores.accion)}>
+      <Campo id="a-accion" etiqueta="Acción" error={errores.accion} ayudaTexto="Las acciones se filtran por categoría al aplicar">
+        <select id="a-accion" name="accion" defaultValue={filtro.accion ?? ""} className={claseSelect} {...ayuda("a-accion", errores.accion, true)}>
           <option value="">Todas{filtro.categoria ? " de la categoría" : ""}</option>
           {porCategoria.map(({ c, items }) => (
             <optgroup key={c.clave} label={c.etiqueta}>
@@ -111,7 +120,6 @@ export function FormularioAuditoria({ filtro, errores, catalogo, programas }: { 
   )
 }
 
-const programaTexto = (e: EventoAuditoriaApi) => (e.programa ? [e.programa.codigo, e.programa.nombre].filter(Boolean).join(" · ") || e.programa.id : "—")
 const usuarioTexto = (e: EventoAuditoriaApi) => e.actor?.nombre || e.actor?.correo || "Sistema"
 
 export function ResultadoAuditoria({ pagina, filtro, actual }: { pagina: PaginaAuditoriaApi; filtro: FiltroAuditoria; actual: string }) {
@@ -167,7 +175,7 @@ export function ResultadoAuditoria({ pagina, filtro, actual }: { pagina: PaginaA
                       <span className="block text-xs text-muted-foreground">{e.categoriaEtiqueta}</span>
                     </TableCell>
                     <TableCell className="whitespace-normal">{e.recursoEtiqueta}</TableCell>
-                    <TableCell className="max-w-56 whitespace-normal">{programaTexto(e)}</TableCell>
+                    <TableCell className="max-w-56 whitespace-normal"><ProgramaEvento p={e.programa} /></TableCell>
                     {conIp && <TableCell className="tabular-nums">{e.direccionIp ?? "—"}</TableCell>}
                     <TableCell>
                       <Button variant="outline" size="sm" render={<Link href={detalle(e)} aria-label={nombreEnlace(e)} />}>
@@ -187,7 +195,7 @@ export function ResultadoAuditoria({ pagina, filtro, actual }: { pagina: PaginaA
                 <span className="tabular-nums">{e.fecha.texto}</span>
                 <span className="break-words">Usuario: {usuarioTexto(e)}</span>
                 <span className="break-words">Recurso: {e.recursoEtiqueta}</span>
-                <span className="break-words">Programa: {programaTexto(e)}</span>
+                <span className="break-words">Programa: <ProgramaEvento p={e.programa} /></span>
                 {conIp && <span className="tabular-nums">IP informada: {e.direccionIp ?? "—"}</span>}
                 <Button variant="outline" className="mt-2 min-h-11" render={<Link href={detalle(e)} aria-label={nombreEnlace(e)} />}>
                   Ver detalle
@@ -219,12 +227,12 @@ export function ResultadoAuditoria({ pagina, filtro, actual }: { pagina: PaginaA
   )
 }
 
-export function NotaAuditoria({ esAdmin }: { esAdmin: boolean }) {
+export function NotaAuditoria({ alcance }: { alcance?: "global" | "programas" }) {
   return (
     <p className="flex items-start gap-2 text-sm text-muted-foreground">
       <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
-        La auditoría no se puede modificar ni borrar. {esAdmin ? "Ves los eventos de todo el sistema. Horas de Ecuador." : "Ves solo los eventos de los programas que coordinas. Horas de Ecuador."}
+        La auditoría no se puede modificar ni borrar. {alcance === "global" ? "Ves los eventos de todo el sistema. Horas de Ecuador." : "Ves solo los eventos de los programas que coordinas. Horas de Ecuador."}
       </span>
     </p>
   )

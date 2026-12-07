@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { BadRequestException, ForbiddenException, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { plainToInstance } from 'class-transformer';
@@ -43,6 +44,13 @@ describe('catálogo para el coordinador (D-335)', () => {
     expect(c.acciones).toHaveLength(Object.keys(ACCIONES_AUDITORIA).length);
     expect(c.recursos.map((r) => r.clave)).toEqual(expect.arrayContaining([...RECURSOS_SOLO_ADMINISTRACION]));
   });
+  it('indica el alcance real y no ofrece «otras» porque ninguna acción la usa', () => {
+    expect(servicio.catalogo(undefined).alcance).toBe('global');
+    expect(servicio.catalogo(['p1']).alcance).toBe('programas');
+    expect(Object.values(ACCIONES_AUDITORIA).some((i) => i.categoria === 'otras')).toBe(false);
+    expect(servicio.catalogo(undefined).categorias.map((x) => x.clave)).not.toContain('otras');
+    expect(servicio.catalogo(['p1']).categorias.map((x) => x.clave)).not.toContain('otras');
+  });
   it('el coordinador no recibe cierres, plantillas, planes ni ponderaciones', () => {
     const c = servicio.catalogo(['p1']);
     const claves = c.acciones.map((a) => a.clave);
@@ -54,6 +62,21 @@ describe('catálogo para el coordinador (D-335)', () => {
     expect(c.recursos.map((r) => r.clave)).not.toContain('ponderacion');
     expect(c.categorias.map((x) => x.clave)).not.toContain('cierres');
     expect(ACCIONES_SOLO_ADMINISTRACION.length).toBeGreaterThan(5);
+  });
+});
+
+describe('filtro por categoría «otras»', () => {
+  async function filtroDe(categoria: string) {
+    const findMany = jest.fn(async (..._a: unknown[]) => []);
+    await new AuditoriaConsultaService({ auditoria: { findMany } } as never).listar(undefined, { categoria } as never);
+    return (findMany.mock.calls[0]![0] as { where: { AND: unknown[] } }).where.AND;
+  }
+  it('«otras» = acciones fuera del catálogo', async () => {
+    expect(await filtroDe('otras')).toContainEqual({ accion: { notIn: Object.keys(ACCIONES_AUDITORIA) } });
+  });
+  it('una categoría del catálogo = sus acciones', async () => {
+    const c = (await filtroDe('cuentas')) as { accion?: { in: string[] } }[];
+    expect(c.find((x) => x.accion?.in)?.accion?.in).toContain('usuario.creado');
   });
 });
 

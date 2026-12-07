@@ -8,6 +8,7 @@ import { RolesGuard } from '../auth/roles.guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificacionesController } from './notificaciones.controller.js';
 import { NotificacionesService } from './notificaciones.service.js';
+import { procesarTodo } from './prueba-utiles.js';
 import { PreferenciasNotificacionService } from './preferencias.service.js';
 
 /**
@@ -65,7 +66,7 @@ describeBd('Notificaciones, fase D: preferencias y configuración (base local)',
       await notificaciones.emitir({ tipo: 'admision_resuelta', claveEvento: clave, recurso: 'postulacion', recursoId: p.postulacionId, datos: { postulacionId: p.postulacionId } });
       ids.push(clave);
     }
-    await notificaciones.procesarPendientes();
+    await procesarTodo(notificaciones);
     return ids;
   }
 

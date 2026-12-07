@@ -34,6 +34,18 @@ describe('AuditoriaService.registrar', () => {
     expect(datosDe(create)).toMatchObject({ actorId: null, direccionIp: null, agenteUsuario: null });
   });
 
+  it('un evento del sistema (sin actor) no toma IP ni agente del contexto (D-329)', async () => {
+    const { s, tx, create } = servicio();
+    await conContextoPeticion({ direccionIp: '203.0.113.9', agenteUsuario: 'Navegador/1.0' }, () => s.registrar({ actorId: null, accion: 'convocatoria.preparacion_automatica', recurso: 'convocatoria', recursoId: 'c1' }, tx));
+    expect(datosDe(create)).toMatchObject({ actorId: null, direccionIp: null, agenteUsuario: null });
+  });
+
+  it('una IP nula explícita se respeta y no se sustituye por la del contexto', async () => {
+    const { s, tx, create } = servicio();
+    await conContextoPeticion({ direccionIp: '203.0.113.9', agenteUsuario: 'Navegador/1.0' }, () => s.registrar({ actorId: 'u1', accion: 'usuario.creado', recurso: 'usuario', direccionIp: null }, tx));
+    expect(datosDe(create)).toMatchObject({ direccionIp: null, agenteUsuario: 'Navegador/1.0' });
+  });
+
   it('el agente se recorta a 512 caracteres', async () => {
     const { s, tx, create } = servicio();
     await conContextoPeticion({ direccionIp: null, agenteUsuario: 'x'.repeat(900) }, () => s.registrar({ actorId: 'u1', accion: 'usuario.creado', recurso: 'usuario' }, tx));

@@ -317,16 +317,16 @@ export class MatriculasService {
    * misma transacción del cierre. Devuelve cuántas se finalizaron.
    */
   async finalizarVigentes(tx: Cliente, convocatoriaId: string, actorId: string | null, direccionIp?: string | null): Promise<number> {
-    const vigentes = await tx.matricula.findMany({ where: { convocatoriaId, estado: 'vigente' }, select: { id: true }, orderBy: { id: 'asc' } });
+    const vigentes = await tx.matricula.findMany({ where: { convocatoriaId, estado: 'vigente' }, select: { id: true, convocatoria: { select: { programaId: true } } }, orderBy: { id: 'asc' } });
     let finalizadas = 0;
-    for (const { id } of vigentes) {
+    for (const { id, convocatoria } of vigentes) {
       const { count } = await tx.matricula.updateMany({ where: { id, estado: 'vigente' }, data: { estado: 'finalizada', finalizadaEn: new Date() } });
       if (count !== 1) continue;
       finalizadas += 1;
       const motivo = 'La convocatoria se cerró.';
       await tx.historialMatricula.create({ data: { matriculaId: id, estadoAnterior: 'vigente', estadoNuevo: 'finalizada', actorId, motivo } });
       await this.auditoria.registrar(
-        { actorId, accion: 'matricula.finalizada', recurso: 'matricula', recursoId: id, valorAnterior: { estado: 'vigente' }, valorNuevo: { estado: 'finalizada' }, motivo, direccionIp },
+        { actorId, accion: 'matricula.finalizada', recurso: 'matricula', recursoId: id, programaId: convocatoria.programaId, valorAnterior: { estado: 'vigente' }, valorNuevo: { estado: 'finalizada' }, motivo, direccionIp },
         tx,
       );
     }
@@ -341,10 +341,10 @@ export class MatriculasService {
     // Todas las matrículas vigentes se bloquean antes de tocar ningún grupo: así un retiro individual simultáneo (que bloquea
     // su matrícula y luego sus grupos) nunca se cruza con este bucle (sin 40P01).
     await tx.$queryRaw`SELECT id FROM matriculas WHERE convocatoria_id = ${convocatoriaId} AND estado = 'vigente' ORDER BY id FOR UPDATE`;
-    const vigentes = await tx.matricula.findMany({ where: { convocatoriaId, estado: 'vigente' }, select: { id: true }, orderBy: { id: 'asc' } });
+    const vigentes = await tx.matricula.findMany({ where: { convocatoriaId, estado: 'vigente' }, select: { id: true, convocatoria: { select: { programaId: true } } }, orderBy: { id: 'asc' } });
     let retiradas = 0;
     const motivo = 'Convocatoria cancelada';
-    for (const { id } of vigentes) {
+    for (const { id, convocatoria } of vigentes) {
       const { count } = await tx.matricula.updateMany({
         where: { id, estado: 'vigente' },
         data: { estado: 'retirada', retiradaEn: new Date(), motivoRetiro: motivo, retiradaPorId: actorId },
@@ -353,7 +353,7 @@ export class MatriculasService {
       retiradas += 1;
       await tx.historialMatricula.create({ data: { matriculaId: id, estadoAnterior: 'vigente', estadoNuevo: 'retirada', actorId, motivo } });
       await this.auditoria.registrar(
-        { actorId, accion: 'matricula.retirada', recurso: 'matricula', recursoId: id, valorAnterior: { estado: 'vigente' }, valorNuevo: { estado: 'retirada', origen: 'cancelacion-convocatoria' }, motivo, direccionIp },
+        { actorId, accion: 'matricula.retirada', recurso: 'matricula', recursoId: id, programaId: convocatoria.programaId, valorAnterior: { estado: 'vigente' }, valorNuevo: { estado: 'retirada', origen: 'cancelacion-convocatoria' }, motivo, direccionIp },
         tx,
       );
       // D-108: también salen de sus grupos, con el motivo de la cancelación.

@@ -1,7 +1,8 @@
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { BotonCopiar } from "@/components/auditoria/boton-copiar"
-import { diferencias, type EventoDetalleApi, type FilaDiferencia, type ValorVista } from "@/lib/auditoria/tipos"
+import { etiquetaCampo } from "@/lib/auditoria/campos"
+import { diferencias, programaVista, type EventoDetalleApi, type FilaDiferencia, type ValorVista } from "@/lib/auditoria/tipos"
 
 function Valor({ v, campo, lado }: { v: ValorVista; campo: string; lado: string }) {
   if (v.tipo === "texto") return <span className="break-words whitespace-pre-wrap">{v.texto}</span>
@@ -33,7 +34,8 @@ export function TablaDiferencias({ anterior, nuevo }: { anterior: unknown; nuevo
           {items.map((f) => (
             <TableRow key={f.campo}>
               <TableCell className="align-top font-medium whitespace-normal break-words">
-                {f.campo}
+                {etiquetaCampo(f.campo)}
+                <code className="block text-xs font-normal text-muted-foreground">{f.campo}</code>
                 {f.cambio && (
                   <Badge variant="outline" className="ml-2">
                     Cambió
@@ -67,6 +69,17 @@ export function TablaDiferencias({ anterior, nuevo }: { anterior: unknown; nuevo
   )
 }
 
+export function ProgramaEvento({ p }: { p: EventoDetalleApi["programa"] }) {
+  const v = programaVista(p)
+  if (v.tipo === "ninguno") return <>—</>
+  if (v.tipo === "texto") return <>{v.texto}</>
+  return (
+    <>
+      Programa eliminado <code className="text-xs text-muted-foreground">{v.id}</code>
+    </>
+  )
+}
+
 function Dato({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
@@ -97,7 +110,9 @@ export function CabeceraEvento({ evento: e }: { evento: EventoDetalleApi }) {
           "—"
         )}
       </Dato>
-      <Dato titulo="Programa">{e.programa ? [e.programa.codigo, e.programa.nombre].filter(Boolean).join(" · ") || e.programa.id : "—"}</Dato>
+      <Dato titulo="Programa">
+        <ProgramaEvento p={e.programa} />
+      </Dato>
       <Dato titulo="Motivo">{e.motivo ?? "—"}</Dato>
       {"direccionIp" in e && <Dato titulo="IP informada">{e.direccionIp ?? "—"}</Dato>}
       {"agenteUsuario" in e && <Dato titulo="Agente de usuario">{e.agenteUsuario ?? "—"}</Dato>}

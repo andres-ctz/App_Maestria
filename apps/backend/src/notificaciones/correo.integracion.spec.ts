@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificacionesController } from './notificaciones.controller.js';
 import { EnviosCorreoService } from './envios.service.js';
 import { NotificacionesService } from './notificaciones.service.js';
+import { procesarTodo } from './prueba-utiles.js';
 
 /**
  * Notificaciones, fase C (correo e historial; D-293, D-297, D-298), contra la base local. Solo con PRUEBAS_BD=true:
@@ -126,7 +127,7 @@ describeBd('Notificaciones, fase C: correo e historial (base local)', () => {
     expect(JSON.stringify(evento.datos)).not.toContain('Motivo reservado');
     expect(sendMail).not.toHaveBeenCalled(); // nada sale antes de procesar
 
-    await notificaciones.procesarPendientes();
+    await procesarTodo(notificaciones);
     const [n] = await prisma.notificacion.findMany({ where: { usuarioId: a!.usuarioId } });
     expect(n).toMatchObject({ tipo: 'admision_resuelta', enlace: '/postulante/postulaciones' });
     expect(await enviosDe(a!.usuarioId)).toMatchObject([{ canal: 'correo', estado: 'pendiente', intentos: 0 }]);
@@ -144,7 +145,7 @@ describeBd('Notificaciones, fase C: correo e historial (base local)', () => {
 
     // Procesar otra vez, o reprocesar el evento, no duplica notificación, envío ni correo.
     await prisma.eventoNotificacion.update({ where: { id: evento.id }, data: { procesadoEn: null } });
-    await notificaciones.procesarPendientes();
+    await procesarTodo(notificaciones);
     await envios.procesarEnvios();
     expect(await prisma.notificacion.count({ where: { usuarioId: a!.usuarioId } })).toBe(1);
     expect(await enviosDe(a!.usuarioId)).toHaveLength(1);
@@ -155,7 +156,7 @@ describeBd('Notificaciones, fase C: correo e historial (base local)', () => {
     const [a] = await escenario(['lista_espera']);
     const limite = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
     await admisiones.ofrecer(actor, a!.postulacionId, { fechaLimite: limite });
-    await notificaciones.procesarPendientes();
+    await procesarTodo(notificaciones);
     await envios.procesarEnvios();
     const [n] = await prisma.notificacion.findMany({ where: { usuarioId: a!.usuarioId } });
     expect(n).toMatchObject({ tipo: 'oferta_vacante_enviada', titulo: 'Oferta de vacante' });
@@ -167,7 +168,7 @@ describeBd('Notificaciones, fase C: correo e historial (base local)', () => {
   it('un fallo reintenta con 1, 5, 15 y 60 minutos y termina «fallido» al 5.º intento con el error guardado sin destinatario', async () => {
     const [a] = await escenario(['validada']);
     await admisiones.decidir(actor, a!.postulacionId, { resultado: 'lista_espera' });
-    await notificaciones.procesarPendientes();
+    await procesarTodo(notificaciones);
     sendMail.mockImplementation(async (m) => {
       if (m.to === a!.correo) throw new Error(`Conexión rechazada al enviar a ${m.to}`);
       return {};
@@ -201,7 +202,7 @@ describeBd('Notificaciones, fase C: correo e historial (base local)', () => {
   it('usuario desactivado o sin correo: el envío queda omitido y no sale correo', async () => {
     const [a] = await escenario(['validada']);
     await admisiones.decidir(actor, a!.postulacionId, { resultado: 'lista_espera' });
-    await notificaciones.procesarPendientes();
+    await procesarTodo(notificaciones);
     await prisma.usuario.update({ where: { id: a!.usuarioId }, data: { estado: 'inactivo' } });
     await envios.procesarEnvios();
     expect(await enviosDe(a!.usuarioId)).toMatchObject([{ estado: 'omitido', intentos: 0 }]);
@@ -213,7 +214,7 @@ describeBd('Notificaciones, fase C: correo e historial (base local)', () => {
     await prisma.preferenciaNotificacion.create({ data: { usuarioId: a!.usuarioId, categoria: 'admisiones', canal: 'correo', activo: false } });
     await admisiones.decidir(actor, a!.postulacionId, { resultado: 'lista_espera' });
     await admisiones.decidir(actor, b!.postulacionId, { resultado: 'lista_espera' });
-    await notificaciones.procesarPendientes();
+    await procesarTodo(notificaciones);
     expect(await prisma.notificacion.count({ where: { usuarioId: a!.usuarioId } })).toBe(1);
     expect(await enviosDe(a!.usuarioId)).toHaveLength(0);
     expect(await enviosDe(b!.usuarioId)).toHaveLength(1);
@@ -222,7 +223,7 @@ describeBd('Notificaciones, fase C: correo e historial (base local)', () => {
     await prisma.configuracionTipoNotificacion.upsert({ where: { categoria: 'admisiones' }, create: { categoria: 'admisiones', activo: false }, update: { activo: false } });
     try {
       await admisiones.decidir(actor, c!.postulacionId, { resultado: 'lista_espera' });
-      await notificaciones.procesarPendientes();
+      await procesarTodo(notificaciones);
       expect(await prisma.notificacion.count({ where: { usuarioId: c!.usuarioId } })).toBe(0);
       expect(await enviosDe(c!.usuarioId)).toHaveLength(0);
     } finally {
@@ -234,7 +235,7 @@ describeBd('Notificaciones, fase C: correo e historial (base local)', () => {
     const [a, b] = await escenario(['validada', 'lista_espera'], 'historial');
     await admisiones.decidir(actor, a!.postulacionId, { resultado: 'lista_espera' });
     await admisiones.ofrecer(actor, b!.postulacionId, { fechaLimite: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10), motivoSalto: 'Prueba de historial' });
-    await notificaciones.procesarPendientes();
+    await procesarTodo(notificaciones);
     await prisma.envioNotificacion.updateMany({ where: { notificacion: { usuarioId: b!.usuarioId } }, data: { estado: 'fallido', intentos: 5, error: 'x'.repeat(300) } });
     await envios.procesarEnvios(); // envía el de A
 

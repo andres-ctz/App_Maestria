@@ -71,10 +71,15 @@ export class AuditoriaConsultaService {
     const acciones = Object.entries(ACCIONES_AUDITORIA as Record<string, InfoAccion>)
       .filter(([clave]) => !restringido || !ACCIONES_SOLO_ADMINISTRACION.includes(clave))
       .map(([clave, info]) => ({ clave, etiqueta: info.etiqueta, categoria: info.categoria }));
-    const categoriasUsadas = new Set(acciones.map((x) => x.categoria));
+    const categoriasUsadas = new Set(Object.values(ACCIONES_AUDITORIA as Record<string, InfoAccion>).map((x) => x.categoria));
+    // Para el coordinador, además, solo las categorías de las acciones que puede ver.
+    if (restringido) for (const c of [...categoriasUsadas]) if (!acciones.some((x) => x.categoria === c)) categoriasUsadas.delete(c);
     return {
+      // «alcance» explica al frontend qué ve la persona: administración es global aunque su rol activo sea otro.
+      alcance: (restringido ? 'programas' : 'global') as 'global' | 'programas',
+      // Solo se ofrecen categorías con alguna acción en el catálogo (hoy «otras» no tiene ninguna).
       categorias: Object.entries(CATEGORIAS_AUDITORIA)
-        .filter(([clave]) => !restringido || categoriasUsadas.has(clave as keyof typeof CATEGORIAS_AUDITORIA))
+        .filter(([clave]) => categoriasUsadas.has(clave as keyof typeof CATEGORIAS_AUDITORIA))
         .map(([clave, etiqueta]) => ({ clave, etiqueta })),
       acciones,
       recursos: Object.entries(RECURSOS_AUDITORIA)
@@ -136,10 +141,17 @@ export class AuditoriaConsultaService {
     if (hasta) c.push({ creadoEn: { lt: finDelDiaEnZona(new Date(`${f.hasta}T00:00:00Z`)) } });
 
     if (f.categoria || f.accion) {
-      let acciones = Object.keys(ACCIONES_AUDITORIA);
-      if (f.categoria) acciones = acciones.filter((k) => categoriaDeAccion(k) === f.categoria);
-      if (f.accion) acciones = acciones.filter((k) => k === f.accion);
-      c.push({ accion: { in: acciones } });
+      const catalogadas = Object.keys(ACCIONES_AUDITORIA);
+      if (f.categoria === 'otras') {
+        // Acciones antiguas que ya no están en el catálogo (D-331): se agrupan en «otras».
+        c.push({ accion: { notIn: catalogadas } });
+        if (f.accion) c.push({ accion: f.accion });
+      } else {
+        let acciones = catalogadas;
+        if (f.categoria) acciones = acciones.filter((k) => categoriaDeAccion(k) === f.categoria);
+        if (f.accion) acciones = acciones.filter((k) => k === f.accion);
+        c.push({ accion: { in: acciones } });
+      }
     }
     if (f.recurso) c.push({ recurso: f.recurso });
     if (f.recursoId) c.push({ recursoId: f.recursoId });

@@ -12,6 +12,7 @@ import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PostulacionesService } from '../postulaciones/postulaciones.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificacionesService } from './notificaciones.service.js';
+import { procesarHasta } from './prueba-utiles.js';
 
 /**
  * Notificaciones, fase E1 (módulo 14; D-290…D-305): postulaciones, admisiones y matrículas, contra la base local.
@@ -205,7 +206,7 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
 
     // D-305: el destinatario se resuelve al procesar; una asignación posterior al envío cuenta, una anterior finalizada no.
     await prisma.asignacionCoordinador.create({ data: { coordinadorId: usuarios.coordTarde, programaId: base.programaA!, asignadoPorId: admin.id } });
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, evento!.id);
     expect(await deUsuario(usuarios.coordA, evento!.id)).toHaveLength(1);
     expect((await deUsuario(usuarios.coordA, evento!.id))[0]).toMatchObject({ tipo: 'postulacion_recibida', enlace: '/postulaciones', leidaEn: null });
     expect(await deUsuario(usuarios.coordA2, evento!.id)).toHaveLength(1);
@@ -220,7 +221,7 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
     await expect(postulaciones.enviar(postulante, vista.id)).rejects.toThrow();
     expect(await eventoDe(`postulacion.enviada:${vista.id}`)).toHaveLength(1);
     await prisma.eventoNotificacion.update({ where: { id: evento!.id }, data: { procesadoEn: null } });
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, evento!.id);
     expect(await prisma.notificacion.count({ where: { eventoId: evento!.id } })).toBe(3);
     await prisma.asignacionCoordinador.deleteMany({ where: { coordinadorId: usuarios.coordTarde } });
   });
@@ -247,7 +248,7 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
     // La corrección no genera además un «cambio de estado»: un solo aviso por hecho.
     expect(await eventoDe(`postulacion.estado:${postulacionId}:`)).toHaveLength(0);
 
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, eventos[0]!.id);
     const recibida = await deUsuario(postulanteId, eventos[0]!.id);
     expect(recibida).toHaveLength(1);
     expect(recibida[0]).toMatchObject({ tipo: 'correccion_solicitada', enlace: '/postulante/postulaciones' });
@@ -280,7 +281,7 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
     expect(eAna).toMatchObject({ tipo: 'estado_postulacion_cambiado', datos: { postulacionId: validar } });
     expect(JSON.stringify(eLuis!.datos)).not.toContain(motivo);
 
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, eAna!.id, eLuis!.id);
     expect(await deUsuario(ana, eAna!.id)).toHaveLength(1);
     expect((await deUsuario(ana, eAna!.id))[0]).toMatchObject({ enlace: '/postulante/postulaciones' });
     expect(await deUsuario(luis, eAna!.id)).toHaveLength(0);
@@ -294,7 +295,7 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
     await expect(postulaciones.validar(admin, validar)).rejects.toThrow();
     expect(await eventoDe(`postulacion.estado:${validar}:`)).toHaveLength(1);
     await prisma.eventoNotificacion.update({ where: { id: eAna!.id }, data: { procesadoEn: null } });
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, eAna!.id);
     expect(await prisma.notificacion.count({ where: { eventoId: eAna!.id } })).toBe(1);
   });
 
@@ -313,7 +314,7 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
     expect(await eventoDe(`postulacion.estado:${pendiente}:`)).toHaveLength(1);
     expect(JSON.stringify([eAna!.datos, eLuis!.datos])).not.toMatch(/Revisión no completada|Sin decisión/);
 
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, eAna!.id, eLuis!.id);
     expect(await deUsuario(ana, eAna!.id)).toHaveLength(1);
     expect(await deUsuario(luis, eLuis!.id)).toHaveLength(1);
     expect(await deUsuario(ana, eLuis!.id)).toHaveLength(0);
@@ -341,7 +342,7 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
     expect(eventos[0]).toMatchObject({ tipo: 'matricula_registrada', recurso: 'matricula', recursoId: vista.id, datos: { matriculaId: vista.id } });
     expect(JSON.stringify(eventos[0]!.datos)).not.toContain((await prisma.matricula.findUniqueOrThrow({ where: { id: vista.id } })).codigo); // D-297: sin código del comprobante
 
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, eventos[0]!.id);
     const recibida = await deUsuario(estudiante, eventos[0]!.id);
     expect(recibida).toHaveLength(1);
     expect(recibida[0]).toMatchObject({ tipo: 'matricula_registrada', enlace: '/estudiante' });
@@ -353,7 +354,7 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
     await expect(matriculas.registrar(admin, postulacionId)).rejects.toThrow();
     expect(await eventoDe(`matricula.registrada:${vista.id}`)).toHaveLength(1);
     await prisma.eventoNotificacion.update({ where: { id: eventos[0]!.id }, data: { procesadoEn: null } });
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, eventos[0]!.id);
     expect(await prisma.notificacion.count({ where: { eventoId: eventos[0]!.id } })).toBe(1);
   });
 
@@ -365,7 +366,8 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
     const vista = await matriculas.registrar(admin, postulacionId);
     const [evento] = await eventoDe(`matricula.registrada:${vista.id}`);
     await matriculas.retirar(admin, vista.id, 'Retiro de prueba');
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, evento!.id);
+    expect((await prisma.eventoNotificacion.findUniqueOrThrow({ where: { id: evento!.id } })).procesadoEn).not.toBeNull();
     expect(await deUsuario(estudiante, evento!.id)).toHaveLength(0);
   });
 
@@ -396,14 +398,14 @@ describeBd('Notificaciones, fase E1: postulaciones, admisiones y matrículas (ba
     expect(eventos[0]).toMatchObject({ tipo: 'oferta_vacante_vencida', recurso: 'oferta_vacante', recursoId: oferta.id, datos: { postulacionId } });
     expect(await eventoDe(`oferta.vencida:${vigente.id}`)).toHaveLength(0); // la que aún no vence no avisa
 
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, eventos[0]!.id);
     const recibida = await deUsuario(ana, eventos[0]!.id);
     expect(recibida).toHaveLength(1);
     expect(recibida[0]).toMatchObject({ tipo: 'oferta_vacante_vencida', enlace: '/postulante/postulaciones' });
     expect(await deUsuario(luis, eventos[0]!.id)).toHaveLength(0);
     expect(await deUsuario(usuarios.coordA, eventos[0]!.id)).toHaveLength(0);
     await prisma.eventoNotificacion.update({ where: { id: eventos[0]!.id }, data: { procesadoEn: null } });
-    await notificaciones.procesarPendientes();
+    await procesarHasta(notificaciones, prisma, eventos[0]!.id);
     expect(await prisma.notificacion.count({ where: { eventoId: eventos[0]!.id } })).toBe(1);
   });
 });

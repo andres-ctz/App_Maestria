@@ -7,6 +7,8 @@ export interface CatalogoAuditoriaApi {
   categorias: CategoriaAuditoriaApi[]
   acciones: AccionAuditoriaApi[]
   recursos: RecursoAuditoriaApi[]
+  /** Qué eventos ve quien consulta; si falta se asume el alcance restrictivo. */
+  alcance?: "global" | "programas"
 }
 
 export interface EventoAuditoriaApi {
@@ -164,6 +166,20 @@ export function fechaHoraGuayaquil(iso: string): string {
   if (Number.isNaN(f.getTime())) return iso
   const p = Object.fromEntries(fmtFechaHora.formatToParts(f).map((x) => [x.type, x.value]))
   return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`
+}
+
+/** Programa de un evento: «código · nombre» o, si fue eliminado (código y nombre null), «Programa eliminado» y su id. */
+export function programaVista(p: EventoAuditoriaApi["programa"]): { tipo: "ninguno" } | { tipo: "texto"; texto: string } | { tipo: "eliminado"; id: string } {
+  if (!p) return { tipo: "ninguno" }
+  const texto = [p.codigo, p.nombre].filter(Boolean).join(" · ")
+  return texto ? { tipo: "texto", texto } : { tipo: "eliminado", id: p.id }
+}
+
+/** Valida que la acción pertenezca a la categoría elegida (según el catálogo). Devuelve el mensaje de error o null. */
+export function errorAccionCategoria(filtro: FiltroAuditoria, catalogo: CatalogoAuditoriaApi): string | null {
+  if (!filtro.accion || !filtro.categoria) return null
+  const a = catalogo.acciones.find((x) => x.clave === filtro.accion)
+  return a && a.categoria !== filtro.categoria ? "La acción elegida no pertenece a la categoría elegida." : null
 }
 
 export type ValorVista = { tipo: "texto"; texto: string } | { tipo: "json"; texto: string }

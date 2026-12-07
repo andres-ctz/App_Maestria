@@ -21,6 +21,7 @@ import { GruposService } from '../grupos/grupos.service.js';
 import { MatriculasService } from '../matriculas/matriculas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificacionesService } from './notificaciones.service.js';
+import { procesarTodo } from './prueba-utiles.js';
 
 /**
  * Notificaciones, fase E2 (módulo 14; D-295, D-297, D-299): actividades, evaluaciones, entregas por revisar y calificaciones, contra la
@@ -241,7 +242,7 @@ describeBd('Notificaciones, fase E2: actividades, evaluaciones y calificaciones 
    * limpian: se repite hasta vaciar la bandeja, porque cada pasada toma como mucho un lote y los nuestros son los más recientes.
    */
   const procesar = async () => {
-    for (let i = 0; i < 50; i += 1) if ((await notificaciones.procesarPendientes()).eventos === 0) return;
+    await procesarTodo(notificaciones);
   };
 
   /** Procesa todo lo pendiente, vuelve a marcar el evento como pendiente y reprocesa: no puede haber duplicados. */

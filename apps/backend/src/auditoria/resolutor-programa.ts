@@ -21,10 +21,7 @@ export const RESOLUTORES_PROGRAMA: Record<RecursoConPrograma, Resolutor> = {
   asignacion_coordinador: async (c, id) => (await c.asignacionCoordinador.findUnique({ where: { id }, select: { programaId: true } }))?.programaId ?? null,
   convocatoria: async (c, id) => (await c.convocatoria.findUnique({ where: { id }, select: { programaId: true } }))?.programaId ?? null,
   postulacion: async (c, id) => (await c.postulacion.findUnique({ where: { id }, select: { convocatoria: conv } }))?.convocatoria.programaId ?? null,
-  oferta_vacante: async (c, id) => {
-    const o = await c.ofertaVacante.findUnique({ where: { id }, select: { convocatoriaId: true } });
-    return o ? ((await c.convocatoria.findUnique({ where: { id: o.convocatoriaId }, select: { programaId: true } }))?.programaId ?? null) : null;
-  },
+  oferta_vacante: async (c, id) => (await c.ofertaVacante.findUnique({ where: { id }, select: { postulacion: { select: { convocatoria: conv } } } }))?.postulacion.convocatoria.programaId ?? null,
   matricula: async (c, id) => (await c.matricula.findUnique({ where: { id }, select: { convocatoria: conv } }))?.convocatoria.programaId ?? null,
   curso: async (c, id) => (await c.curso.findUnique({ where: { id }, select: { convocatoria: conv } }))?.convocatoria.programaId ?? null,
   modulo: async (c, id) => (await c.moduloCurso.findUnique({ where: { id }, select: { curso } }))?.curso.convocatoria.programaId ?? null,

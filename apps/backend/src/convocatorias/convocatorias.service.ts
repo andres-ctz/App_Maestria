@@ -619,8 +619,8 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
       { desde: 'abierta', hasta: 'preparacion', where: { cierrePostulaciones: { lt: hoy } }, motivo: 'Cambio automático: terminó el plazo de postulaciones.' },
     ];
     for (const paso of pasos) {
-      const pendientes = await this.prisma.convocatoria.findMany({ where: { estado: paso.desde, ...paso.where }, select: { id: true } });
-      for (const { id } of pendientes) {
+      const pendientes = await this.prisma.convocatoria.findMany({ where: { estado: paso.desde, ...paso.where }, select: { id: true, programaId: true } });
+      for (const { id, programaId } of pendientes) {
         await this.prisma.$transaction(async (tx) => {
           const { count } = await tx.convocatoria.updateMany({ where: { id, estado: paso.desde }, data: { estado: paso.hasta } });
           if (count !== 1) return;
@@ -631,6 +631,7 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
               accion: paso.hasta === 'abierta' ? 'convocatoria.abierta_automaticamente' : 'convocatoria.preparacion_automatica',
               recurso: 'convocatoria',
               recursoId: id,
+              programaId,
               valorAnterior: { estado: paso.desde },
               valorNuevo: { estado: paso.hasta },
               motivo: paso.motivo,

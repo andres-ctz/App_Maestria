@@ -60,14 +60,14 @@ describeBd('Consulta de auditoría (PostgreSQL local)', () => {
     ids.b = await crear(`ZCB${sufijo}`);
     ids.asignacion = (await prisma.asignacionCoordinador.create({ data: { coordinadorId: coordId, programaId: ids.a, asignadoPorId: adminId }, select: { id: true } })).id;
 
-    const T0 = new Date('2031-03-10T15:00:00.000Z');
+    const T0 = new Date('2001-03-10T15:00:00.000Z');
     // Cinco eventos con la misma fecha exacta y dos con fechas distintas, todos del programa A.
     for (let i = 0; i < 5; i += 1) await insertar(`igual${i}`, { programaId: ids.a, creadoEn: T0 });
-    await insertar('antes', { programaId: ids.a, creadoEn: new Date('2031-03-09T15:00:00.000Z') });
-    await insertar('despues', { programaId: ids.a, creadoEn: new Date('2031-03-11T15:00:00.000Z') });
+    await insertar('antes', { programaId: ids.a, creadoEn: new Date('2001-03-09T15:00:00.000Z') });
+    await insertar('despues', { programaId: ids.a, creadoEn: new Date('2001-03-11T15:00:00.000Z') });
     // Borde del día de Guayaquil (UTC-5): 05/03 23:59:59.999 local y 06/03 00:00 local.
-    await insertar('fin05', { programaId: ids.a, creadoEn: new Date('2031-03-06T04:59:59.999Z') });
-    await insertar('ini06', { programaId: ids.a, creadoEn: new Date('2031-03-06T05:00:00.000Z') });
+    await insertar('fin05', { programaId: ids.a, creadoEn: new Date('2001-03-06T04:59:59.999Z') });
+    await insertar('ini06', { programaId: ids.a, creadoEn: new Date('2001-03-06T05:00:00.000Z') });
     await insertar('otroPrograma', { programaId: ids.b, creadoEn: T0 });
     await insertar('sinPrograma', { programaId: null, creadoEn: T0, actorId: null, recurso: 'usuario', accion: 'usuario.creado' });
     await insertar('plan', { programaId: ids.a, creadoEn: T0, recurso: 'plan_calificacion', accion: 'plan.plantilla_asignada' });
@@ -108,7 +108,7 @@ describeBd('Consulta de auditoría (PostgreSQL local)', () => {
       agenteUsuario: 'Navegador-de-prueba/1.0',
       actor: { id: adminId, correo: 'rsalazar@posgrado.example' },
       programa: { id: ids.a, codigo: `ZCA${sufijo}` },
-      fecha: { iso: '2031-03-10T15:00:00.000Z', texto: '10/03/2031 10:00' },
+      fecha: { iso: '2001-03-10T15:00:00.000Z', texto: '10/03/2001 10:00' },
     });
     expect(ev.actor?.nombre).toContain('Salazar');
     const sistema = (await consulta.listar(undefined, { recursoId: R, origen: 'sistema' } as never)).eventos;
@@ -169,18 +169,18 @@ describeBd('Consulta de auditoría (PostgreSQL local)', () => {
   it('cursor inválido o fechas incoherentes dan 400', async () => {
     await expect(consulta.listar(undefined, { cursor: 'basura' } as never)).rejects.toBeInstanceOf(BadRequestException);
     await expect(consulta.listar(undefined, { desde: '2031-02-31' } as never)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(consulta.listar(undefined, { desde: '2031-03-10', hasta: '2031-03-09' } as never)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(consulta.listar(undefined, { desde: '2001-03-10', hasta: '2001-03-09' } as never)).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('desde y hasta respetan el día de Guayaquil, con hasta inclusivo', async () => {
     const base = { recursoId: R, programaId: ids.a, tamano: 100 };
-    const hasta05 = claves((await consulta.listar(undefined, { ...base, hasta: '2031-03-05' } as never)).eventos.map((x) => x.id));
+    const hasta05 = claves((await consulta.listar(undefined, { ...base, hasta: '2001-03-05' } as never)).eventos.map((x) => x.id));
     expect(hasta05).toContain('fin05');
     expect(hasta05).not.toContain('ini06');
-    const desde06 = claves((await consulta.listar(undefined, { ...base, desde: '2031-03-06' } as never)).eventos.map((x) => x.id));
+    const desde06 = claves((await consulta.listar(undefined, { ...base, desde: '2001-03-06' } as never)).eventos.map((x) => x.id));
     expect(desde06).toContain('ini06');
     expect(desde06).not.toContain('fin05');
-    const dia06 = claves((await consulta.listar(undefined, { ...base, desde: '2031-03-06', hasta: '2031-03-06' } as never)).eventos.map((x) => x.id));
+    const dia06 = claves((await consulta.listar(undefined, { ...base, desde: '2001-03-06', hasta: '2001-03-06' } as never)).eventos.map((x) => x.id));
     expect(dia06).toEqual(['ini06']);
   });
 

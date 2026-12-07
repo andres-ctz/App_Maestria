@@ -34,8 +34,9 @@ export class AuditoriaService {
   constructor(private readonly prisma: PrismaService) {}
 
   async registrar(entrada: EntradaAuditoria, cliente: ClienteEscritura = this.prisma): Promise<void> {
-    const contexto = contextoPeticion();
-    const direccionIp = entrada.direccionIp ?? contexto?.direccionIp ?? null;
+    // Los eventos del sistema (sin actor) no toman IP ni agente de la petición en curso (D-329).
+    const contexto = entrada.actorId === null ? undefined : contextoPeticion();
+    const direccionIp = entrada.direccionIp !== undefined ? entrada.direccionIp : (contexto?.direccionIp ?? null);
     const programaId = entrada.programaId !== undefined ? entrada.programaId : await this.resolverPrograma(entrada.recurso, entrada.recursoId, cliente);
     await cliente.auditoria.create({
       data: {

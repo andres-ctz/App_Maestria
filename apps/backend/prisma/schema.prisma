@@ -253,6 +253,7 @@ model Auditoria {
   @@index([creadoEn(sort: Desc), id(sort: Desc)])
   @@index([programaId, creadoEn(sort: Desc)])
   @@index([accion, creadoEn(sort: Desc)])
+  @@index([recursoId, creadoEn(sort: Desc)])
   @@map("auditorias")
 }
 

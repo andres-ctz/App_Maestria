@@ -15,6 +15,7 @@ import { IndicadoresService } from '../seguimiento/indicadores.service.js';
 import { hoyEnZona } from '../seguimiento/reglas.js';
 import { SeguimientoService } from '../seguimiento/seguimiento.service.js';
 import { NotificacionesService } from './notificaciones.service.js';
+import { procesarTodo } from './prueba-utiles.js';
 
 /**
  * Notificaciones, fases E3 y E4 (módulo 14; D-283, D-288, D-296, D-297, D-300): seguimiento, compromisos, vencimientos y eventos del curso,
@@ -142,7 +143,7 @@ describeBd('Notificaciones, fases E3 y E4: seguimiento y eventos del curso (base
   };
 
   const procesar = async () => {
-    for (let i = 0; i < 50; i += 1) if ((await notificaciones.procesarPendientes()).eventos === 0) return;
+    await procesarTodo(notificaciones);
   };
 
   /** Procesa, vuelve a marcar el evento como pendiente y reprocesa: no puede haber duplicados. */

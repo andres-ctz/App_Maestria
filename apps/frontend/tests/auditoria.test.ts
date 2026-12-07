@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { puedeAcceder } from "@/lib/access"
 import { buscarRuta } from "@/lib/modules"
-import { diferencias, fechaAIso, fechaHoraGuayaquil, filtroDeConsulta, hrefAuditoria, isoAFechaVista, parametrosAuditoria, valorVista, volverSeguro } from "@/lib/auditoria/tipos"
+import { etiquetaCampo } from "@/lib/auditoria/campos"
+import { diferencias, errorAccionCategoria, programaVista, fechaAIso, fechaHoraGuayaquil, filtroDeConsulta, hrefAuditoria, isoAFechaVista, parametrosAuditoria, valorVista, volverSeguro } from "@/lib/auditoria/tipos"
 
 describe("volverSeguro", () => {
   it("acepta la lista con o sin filtros", () => {
@@ -94,5 +95,32 @@ describe("registro de rutas de auditoría", () => {
     expect(puedeAcceder("/auditoria/abc123", "coordinador")).toBe(true)
     expect(puedeAcceder("/auditoria", "tutor")).toBe(false)
     expect(puedeAcceder("/auditoria/abc123", "postulante")).toBe(false)
+  })
+})
+
+describe("etiquetaCampo", () => {
+  it("usa el diccionario y convierte el resto a texto legible", () => {
+    expect(etiquetaCampo("fechaInicio")).toBe("Fecha de inicio")
+    expect(etiquetaCampo("titulo")).toBe("Título")
+    expect(etiquetaCampo("toString")).toBe("To string")
+    expect(etiquetaCampo("monto_total")).toBe("Monto total")
+    expect(etiquetaCampo("campoNuevoRaro")).toBe("Campo nuevo raro")
+  })
+})
+
+describe("programaVista", () => {
+  it("distingue programa, eliminado y ninguno", () => {
+    expect(programaVista(null)).toEqual({ tipo: "ninguno" })
+    expect(programaVista({ id: "p1", codigo: "MAE", nombre: "Maestría" })).toEqual({ tipo: "texto", texto: "MAE · Maestría" })
+    expect(programaVista({ id: "p1", codigo: null, nombre: null })).toEqual({ tipo: "eliminado", id: "p1" })
+  })
+})
+
+describe("errorAccionCategoria", () => {
+  const cat = { categorias: [], recursos: [], acciones: [{ clave: "a.x", etiqueta: "X", categoria: "c1" }] }
+  it("detecta una acción de otra categoría", () => {
+    expect(errorAccionCategoria({ accion: "a.x", categoria: "c2" }, cat)).toMatch(/no pertenece/)
+    expect(errorAccionCategoria({ accion: "a.x", categoria: "c1" }, cat)).toBeNull()
+    expect(errorAccionCategoria({ accion: "a.x" }, cat)).toBeNull()
   })
 })

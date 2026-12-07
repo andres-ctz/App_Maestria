@@ -85,7 +85,7 @@ export async function cancelarPendientesPorSistema(
   ahora: Date,
   contexto: { actorId: string | null; direccionIp?: string | null; razon: string },
 ): Promise<number> {
-  const pendientes = await tx.solicitudPlazo.findMany({ where: { AND: [filtro, { estado: 'pendiente' }] }, select: { id: true, actividadId: true, evaluacionId: true }, orderBy: { id: 'asc' } });
+  const pendientes = await tx.solicitudPlazo.findMany({ where: { AND: [filtro, { estado: 'pendiente' }] }, select: { id: true, actividadId: true, evaluacionId: true, actividad: { select: { asignatura: { select: { curso: { select: { convocatoria: { select: { programaId: true } } } } } } } }, evaluacion: { select: { asignatura: { select: { curso: { select: { convocatoria: { select: { programaId: true } } } } } } } } }, orderBy: { id: 'asc' } });
   let canceladas = 0;
   for (const s of pendientes) {
     // Solo si sigue pendiente: una resolución concurrente gana y esta no se toca.
@@ -98,6 +98,7 @@ export async function cancelarPendientesPorSistema(
         accion: 'plazo.cancelado',
         recurso: 'solicitud_plazo',
         recursoId: s.id,
+        programaId: (s.actividad?.asignatura ?? s.evaluacion?.asignatura)?.curso.convocatoria.programaId ?? null,
         valorAnterior: { estado: 'pendiente' },
         valorNuevo: { estado: 'cancelada', origenCancelacion: 'sistema', ...(s.actividadId ? { actividadId: s.actividadId } : { evaluacionId: s.evaluacionId }) },
         motivo: contexto.razon,
