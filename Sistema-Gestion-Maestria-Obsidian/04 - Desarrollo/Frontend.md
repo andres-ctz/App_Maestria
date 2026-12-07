@@ -408,13 +408,19 @@ Decisiones D-290…D-305 (provisionales). Pendientes sin resolver: prioridad y �
 - **Hecho después:** configuración institucional y preferencias (fase D), avisos de §14.2 por bloques E1–E4 y revisión completa con sus arreglos (26bfc7e, dad6231; D-308, D-317…D-319).
 
 ## Archivos y documentos de convocatoria (módulo 15) — 06/12/2026
-Decisiones D-309…D-316 y D-320…D-325 (provisionales). Sin resolver y fuera del módulo: retención y purga (no se borra nada), proveedor de almacenamiento en producción (solo `ALMACENAMIENTO_TIPO=local`), consulta de auditoría (módulo 16).
+Decisiones D-309…D-316 y D-320…D-325 (provisionales). Sin resolver y fuera del módulo: retención y purga (no se borra nada), proveedor de almacenamiento en producción (solo `ALMACENAMIENTO_TIPO=local`).
 - **Backend:** capa `Almacenamiento` sustituible y descarga central `ArchivosService.abrir` (cuarentena 404, auditoría única D-313) en las 7 descargas (dad6231); documentos de convocatoria con versiones, archivo lógico, restauración y tope de 20 activos; catálogo público con los documentos dentro de la lista (9e80492, 26b45f4).
 - **Frontend:** sección «Documentos de la convocatoria» en la ficha de gestión y bloque «Documentos» en el catálogo con descarga pública sin sesión (26b45f4).
 - **Verificado en el navegador** (06/12/2026): subir, reemplazar (v2 con motivo, historial con v1), pasar a público con confirmación, archivar con motivo, ver archivados y restaurar; solo lectura en una convocatoria cancelada; catálogo sin sesión a 320 px con descarga de la versión vigente (adjunto, nosniff, no-store). Corregido de paso: la página del catálogo hacía una petición por convocatoria y agotaba el límite de 60/min.
 
+## Auditoría (módulo 16) — 06/12/2026
+Decisiones D-326…D-344 (provisionales). Pendientes sin resolver: retención (no se purga nada), rendimiento (sin cifras), fiabilidad de la IP según el despliegue, coordinación y calificaciones (D-335), configuración §3 que aún no existe.
+- **Backend:** cada evento guarda programa (sin FK) y agente de usuario; IP y agente desde el contexto de la petición (solo con actor); catálogo tipado de acciones; saneamiento de claves sensibles; TRUNCATE bloqueado; `admision.cupo_asignado` (4d66b0b). Consulta `GET /auditoria` con filtros y cursor, detalle y catálogo; coordinación limitada a sus programas, sin calificaciones ni IP (1731a24).
+- **Frontend:** /auditoria con filtros por GET, tabla que pasa a tarjetas y «Más antiguos»; detalle /auditoria/<id> con tabla Campo | Anterior | Nuevo (b35b66f).
+- **Verificado en el navegador** (06/12/2026): administración (todos los eventos, «IP informada», filtro por correo en mayúsculas, detalle con «Cambió»); coordinación (solo su programa, sin IP); `volver` externo ignorado; id inexistente → «No encontramos esta página»; 320 px sin desborde.
+
 ## Siguiente paso
-Revisión completa del módulo 15 y sus arreglos; luego módulo 16 (auditoría) según el Documento Maestro.
+Arreglos de la revisión completa del módulo 16; luego módulo 17 (reportes y exportaciones).
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
