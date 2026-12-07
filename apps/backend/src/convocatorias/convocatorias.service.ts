@@ -545,7 +545,7 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
       case 'cancelar':
         if (estado === 'cerrada' || estado === 'cancelada') throw no('Una convocatoria cerrada o cancelada no se puede cancelar.');
         exigirMotivo();
-        return { destino: 'cancelada', extra: { estadoAnterior: null, motivoEstado: motivo } };
+        return { destino: 'cancelada', extra: { estadoAnterior: null, motivoEstado: motivo, canceladaEn: new Date() } };
     }
   }
 

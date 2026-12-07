@@ -74,6 +74,8 @@ model Usuario {
   /// Cuenta administrativa protegida (§2.9): no se elimina, no se desactiva y no cambia de correo.
   protegida          Boolean       @default(false)
   ultimoAccesoEn     DateTime?     @map("ultimo_acceso_en") @db.Timestamptz(3)
+  /// Cuándo se anonimizó la cuenta (retención, D-405, D-411). Una cuenta anonimizada no vuelve a activarse.
+  anonimizadoEn      DateTime?     @map("anonimizado_en") @db.Timestamptz(3)
   creadoEn           DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
@@ -82,6 +84,7 @@ model Usuario {
   preferenciasNotificacion      PreferenciaNotificacion[]            @relation("preferenciaUsuario")
   configuracionesNotificacion   ConfiguracionTipoNotificacion[]      @relation("configuracionNotificacionUsuario")
   configuracionInstitucional    ConfiguracionInstitucional[]         @relation("configuracionInstitucionalUsuario")
+  configuracionRetencion        ConfiguracionRetencion[]             @relation("configuracionRetencionUsuario")
   asignacionesCoordinador       AsignacionCoordinador[]              @relation("coordinadorAsignado")
   asignacionesHechas            AsignacionCoordinador[]              @relation("asignacionHechaPor")
   asignacionesTutor             AsignacionTutor[]                    @relation("tutorAsignado")
@@ -451,6 +454,8 @@ model Convocatoria {
   /// Motivo de la suspensión o la cancelación vigente.
   motivoEstado          String?             @map("motivo_estado")
   cerradaEn             DateTime?           @map("cerrada_en") @db.Timestamptz(3)
+  /// Cuándo se canceló (D-403): el plazo de retención cuenta desde aquí. En las anteriores se rellenó desde la auditoría.
+  canceladaEn           DateTime?           @map("cancelada_en") @db.Timestamptz(3)
   /// Convocatoria de la que se duplicó (D-027).
   origenId              String?             @map("origen_id")
   creadoEn              DateTime            @default(now()) @map("creado_en") @db.Timestamptz(3)
@@ -556,6 +561,8 @@ enum EstadoArchivo {
   activo
   archivado
   en_cuarentena
+  /// Contenido borrado por la política de retención (D-404): la fila se conserva y la descarga responde 404.
+  eliminado
 }
 
 /// Entidad central de archivos: solo metadatos. El contenido vive en el almacenamiento (§15.1).
@@ -572,6 +579,8 @@ model Archivo {
   subidoPorId         String        @map("subido_por_id")
   subidoEn            DateTime      @default(now()) @map("subido_en") @db.Timestamptz(3)
   estado              EstadoArchivo @default(activo)
+  /// Cuándo se borró el contenido por retención (D-404). Nulo mientras el estado no sea `eliminado`.
+  eliminadoEn         DateTime?     @map("eliminado_en") @db.Timestamptz(3)
 
   subidoPor          Usuario                             @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
   usos               ArchivoDocumento[]
@@ -2647,4 +2656,37 @@ model ConfiguracionInstitucional {
 
   @@index([actualizadoPorId])
   @@map("configuracion_institucional")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Retención de datos (§15.6, §23; D-394, D-400…D-414)
+// ---------------------------------------------------------------------------------------------
+
+/// Fila única (id = 'retencion', CHECK en la migración). Plazo nulo = conservar siempre. `aplicar` está apagado por defecto (D-401):
+/// mientras lo esté, la tarea diaria no borra nada. `version` sube con cada cambio y las escrituras la exigen (como D-375).
+model ConfiguracionRetencion {
+  id                  String    @id @default("retencion")
+  version             Int       @default(1)
+  aplicar             Boolean   @default(false)
+  /// Documentos de postulaciones no admitidas o desistidas (D-402), en años (1–20).
+  documentosAnios     Int?      @map("documentos_anios")
+  /// Anonimización de los datos personales de esas personas (D-405), en años (1–20, nunca antes que los documentos).
+  anonimizacionAnios  Int?      @map("anonimizacion_anios")
+  /// Auditoría, en años (5–50). Solo se guarda y se muestra: la auditoría no se purga en esta versión (D-409).
+  auditoriaAnios      Int?      @map("auditoria_anios")
+  /// Sesiones y tokens de cuenta, en días (30–3650).
+  sesionesDias        Int?      @map("sesiones_dias")
+  /// Notificaciones, en meses (1–120).
+  notificacionesMeses Int?      @map("notificaciones_meses")
+  /// Día local (zona institucional) en que ya se reclamó la tarea: evita que dos instancias la ejecuten el mismo día (D-406).
+  ultimoDiaEjecutado  DateTime? @map("ultimo_dia_ejecutado") @db.Date
+  /// Resumen de la última ejecución (inicio, fin, resultado y conteos).
+  ultimaEjecucion     Json?     @map("ultima_ejecucion")
+  actualizadoPorId    String?   @map("actualizado_por_id")
+  actualizadoEn       DateTime  @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  actualizadoPor Usuario? @relation("configuracionRetencionUsuario", fields: [actualizadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([actualizadoPorId])
+  @@map("configuracion_retencion")
 }

@@ -136,6 +136,26 @@ describe('PostulacionesService — postulante', () => {
     await expect(codigo(s.crear(postulante, 'c1'))).resolves.toBe('convocatoria-no-abierta');
   });
 
+  it('una cuenta inactiva o anonimizada no crea postulaciones (D-405, D-411)', async () => {
+    for (const fila of [{ estado: 'inactivo', anonimizado_en: null }, { estado: 'activo', anonimizado_en: new Date() }, undefined]) {
+      const { s, prisma, tx } = servicio();
+      prisma.postulacion.findUnique.mockResolvedValueOnce(null);
+      prisma.convocatoria.findUnique.mockResolvedValueOnce({ estado: 'abierta', nombre: 'X' });
+      tx.$queryRaw.mockResolvedValueOnce(fila ? [fila] : []);
+      await expect(codigo(s.crear(postulante, 'c1'))).resolves.toBe('cuenta-no-disponible');
+      expect(tx.postulacion.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('una cuenta activa y sin anonimizar crea la postulación', async () => {
+    const { s, prisma, tx } = servicio();
+    prisma.postulacion.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(vista());
+    prisma.convocatoria.findUnique.mockResolvedValueOnce({ estado: 'abierta', nombre: 'X' });
+    tx.$queryRaw.mockResolvedValueOnce([{ estado: 'activo', anonimizado_en: null }]);
+    await expect(s.crear(postulante, 'c1')).resolves.toMatchObject({ id: 'p1' });
+    expect(tx.postulacion.create).toHaveBeenCalled();
+  });
+
   it('una postulación ajena es «no encontrada»', async () => {
     const { s, prisma } = servicio();
     prisma.postulacion.findUnique.mockResolvedValue(vista());

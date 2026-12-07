@@ -10,7 +10,7 @@ export const ALMACENAMIENTO = Symbol('ALMACENAMIENTO');
 /** Tipos de almacenamiento admitidos. Hoy solo `local`; otro valor impide arrancar (despliegue pendiente). */
 export const TIPOS_ALMACENAMIENTO = ['local'] as const;
 
-/** Capa sustituible de almacenamiento (§15.7). Nunca sobrescribe y no hay borrado de archivos registrados (retención pendiente). */
+/** Capa sustituible de almacenamiento (§15.7). Nunca sobrescribe; el contenido solo se borra por la política de retención (D-404). */
 export interface Almacenamiento {
   /** Guarda el contenido en la clave; falla si ya existe. */
   guardar(clave: string, contenido: Buffer): Promise<void>;
@@ -19,6 +19,8 @@ export interface Almacenamiento {
   existe(clave: string): Promise<boolean>;
   /** Solo para deshacer un guardado cuya fila no llegó a crearse. */
   descartar(clave: string): Promise<void>;
+  /** Borra el contenido por la política de retención (D-404). Idempotente: si ya no existe no falla. */
+  eliminar(clave: string): Promise<void>;
 }
 
 /** Disco local: carpeta raíz, sin sobrescribir (flag 'wx') y con la ruta protegida contra salidas de la raíz. */
@@ -45,6 +47,10 @@ export class AlmacenamientoLocal implements Almacenamiento {
   }
 
   async descartar(clave: string): Promise<void> {
+    await rm(this.ruta(clave), { force: true });
+  }
+
+  async eliminar(clave: string): Promise<void> {
     await rm(this.ruta(clave), { force: true });
   }
 
@@ -81,6 +87,10 @@ export class AlmacenamientoMemoria implements Almacenamiento {
   }
 
   async descartar(clave: string): Promise<void> {
+    this.contenidos.delete(clave);
+  }
+
+  async eliminar(clave: string): Promise<void> {
     this.contenidos.delete(clave);
   }
 }

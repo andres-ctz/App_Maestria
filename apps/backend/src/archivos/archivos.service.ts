@@ -32,7 +32,7 @@ export type ResultadoAnalisis = { limpio: true } | { limpio: false; amenaza: str
 /**
  * Entidad central de archivos (§15, D-007). El contenido se guarda fuera de PostgreSQL, en una
  * carpeta local que más adelante puede cambiar por un servicio de objetos (§15.7). Nunca se
- * sobrescribe ni se elimina un archivo ya registrado (§15.5, §15.6).
+ * sobrescribe ni se elimina un archivo ya registrado, salvo por la política de retención (§15.5, §15.6, D-404).
  */
 @Injectable()
 export class ArchivosService {
@@ -122,15 +122,25 @@ export class ArchivosService {
     await this.almacenamiento.descartar(clave).catch((e: unknown) => this.logger.warn(`No se pudo descartar ${clave}: ${String(e)}`));
   }
 
+  /** Borra el contenido de un archivo por la política de retención (D-404). La fila y su estado los cambia el módulo de retención. */
+  async eliminarContenido(clave: string): Promise<void> {
+    await this.almacenamiento.eliminar(clave);
+  }
+
+  /** Indica si el contenido sigue en el almacenamiento (los reintentos de retención). */
+  existeContenido(clave: string): Promise<boolean> {
+    return this.almacenamiento.existe(clave);
+  }
+
   /**
-   * Abre el contenido para descargarlo (§15.6). Un archivo en cuarentena no se sirve nunca (404). Si `auditar`,
+   * Abre el contenido para descargarlo (§15.6). Un archivo en cuarentena o eliminado por retención no se sirve nunca (404). Si `auditar`,
    * registra `archivo.descargado` con el `contexto`. Los permisos los comprueba antes el módulo que llama.
    */
   async abrir(
     archivo: { id: string; claveAlmacenamiento: string; estado: string },
     opciones: { actorId: string; auditar: boolean; contexto: Record<string, string>; direccionIp?: string | null; programaId?: string | null },
   ): Promise<Readable> {
-    if (archivo.estado === 'en_cuarentena') throw new NotFoundException({ error: 'no-encontrado', mensaje: 'El archivo no existe.' });
+    if (archivo.estado === 'en_cuarentena' || archivo.estado === 'eliminado') throw new NotFoundException({ error: 'no-encontrado', mensaje: 'El archivo no existe.' });
     // Primero se comprueba que el contenido existe: sin él es un 404 y no se audita una descarga que no ocurre.
     if (!(await this.almacenamiento.existe(archivo.claveAlmacenamiento))) {
       throw new NotFoundException({ error: 'no-encontrado', mensaje: 'El archivo no existe.' });

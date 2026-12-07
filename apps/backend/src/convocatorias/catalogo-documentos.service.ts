@@ -50,7 +50,7 @@ export class CatalogoDocumentosService {
     });
     for (const d of filas) {
       const v = d.versiones[0];
-      if (!v || v.archivo.estado === 'en_cuarentena') continue;
+      if (!v || v.archivo.estado === 'en_cuarentena' || v.archivo.estado === 'eliminado') continue;
       porConvocatoria.get(d.convocatoriaId)?.push({
         id: d.id,
         titulo: d.titulo,

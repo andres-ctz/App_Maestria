@@ -28,6 +28,8 @@ export interface UsuarioAdmin {
   /** Cuenta creada por el administrador que todavía no creó su contraseña. */
   activacionPendiente: boolean;
   ultimoAccesoEn: string | null;
+  /** Cuándo se anonimizó la cuenta (retención, D-405, D-411); nulo si no lo está. */
+  anonimizadoEn: string | null;
   creadoEn: string;
 }
 
@@ -52,6 +54,7 @@ const seleccion = {
   // Solo para saber si la activación está pendiente: el hash nunca sale del servicio.
   contrasenaHash: true,
   ultimoAccesoEn: true,
+  anonimizadoEn: true,
   creadoEn: true,
   roles: { select: { rol: true } },
 } as const;
@@ -77,6 +80,7 @@ function aUsuarioAdmin(u: Fila): UsuarioAdmin {
     correoVerificado: u.correoVerificadoEn !== null,
     activacionPendiente: u.contrasenaHash === null,
     ultimoAccesoEn: u.ultimoAccesoEn?.toISOString() ?? null,
+    anonimizadoEn: u.anonimizadoEn?.toISOString() ?? null,
     creadoEn: u.creadoEn.toISOString(),
   };
 }
@@ -356,6 +360,7 @@ export class UsuariosService {
   /** Reactivar no restaura asignaciones suspendidas o finalizadas (§2.10); solo devuelve el acceso. */
   async reactivar(actor: Actor, usuarioId: string, motivo?: string): Promise<UsuarioAdmin> {
     const actual = await this.buscar(usuarioId);
+    if (actual.anonimizadoEn) throw conflicto('cuenta-anonimizada', 'Una cuenta anonimizada no se puede reactivar.');
     if (actual.estado === 'activo') return actual;
 
     await this.prisma.$transaction(async (tx) => {

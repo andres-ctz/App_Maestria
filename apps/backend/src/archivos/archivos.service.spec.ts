@@ -18,6 +18,20 @@ describe('ArchivosService.abrir', () => {
     expect(auditoria.registrar).not.toHaveBeenCalled();
   });
 
+  it('un archivo eliminado por retención es un 404 aunque su clave exista, y no audita (D-404)', async () => {
+    const { s, auditoria, almacenamiento } = servicio();
+    await almacenamiento.guardar('k', Buffer.from('contenido'));
+    await expect(s.abrir({ id: 'a1', claveAlmacenamiento: 'k', estado: 'eliminado' }, { actorId: 'u1', auditar: true, contexto: {} })).rejects.toMatchObject({ status: 404 });
+    expect(auditoria.registrar).not.toHaveBeenCalled();
+  });
+
+  it('eliminarContenido borra el contenido del almacenamiento', async () => {
+    const { s, almacenamiento } = servicio();
+    await almacenamiento.guardar('k', Buffer.from('contenido'));
+    await s.eliminarContenido('k');
+    expect(await s.existeContenido('k')).toBe(false);
+  });
+
   it('con auditar registra archivo.descargado y devuelve el flujo', async () => {
     const { s, auditoria, almacenamiento } = servicio();
     await almacenamiento.guardar('k', Buffer.from('contenido'));

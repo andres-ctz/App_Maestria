@@ -25,6 +25,15 @@ describe('AlmacenamientoLocal', () => {
     await expect(readFile(join(raiz, '2026/12/uno'))).rejects.toThrow();
   });
 
+  it('elimina el contenido por retención y es idempotente', async () => {
+    const a = new AlmacenamientoLocal(raiz);
+    await a.guardar('2026/12/uno', Buffer.from('hola'));
+    await a.eliminar('2026/12/uno');
+    expect(await a.existe('2026/12/uno')).toBe(false);
+    await expect(a.eliminar('2026/12/uno')).resolves.toBeUndefined();
+    await expect(a.eliminar('../fuera')).rejects.toThrow('Clave de almacenamiento no válida');
+  });
+
   it('nunca sobrescribe un archivo existente', async () => {
     const a = new AlmacenamientoLocal(raiz);
     await a.guardar('2026/12/uno', Buffer.from('original'));
@@ -48,6 +57,9 @@ describe('AlmacenamientoMemoria', () => {
     expect(await texto(a.leer('k'))).toBe('abc');
     await a.descartar('k');
     expect(a.contenidos.size).toBe(0);
+    await a.guardar('k2', Buffer.from('x'));
+    await a.eliminar('k2');
+    expect(await a.existe('k2')).toBe(false);
   });
 });
 

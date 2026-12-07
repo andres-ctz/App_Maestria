@@ -199,6 +199,13 @@ describe('UsuariosService', () => {
       expect(auditoria.registrar).not.toHaveBeenCalled();
     });
 
+    it('una cuenta anonimizada no se reactiva (D-405, D-411)', async () => {
+      const { prisma, tx, servicio } = crear();
+      prisma.usuario.findUnique.mockResolvedValue(fila({ estado: 'inactivo', anonimizadoEn: new Date('2026-12-07T10:00:00Z') }));
+      await expect(error(servicio.reactivar(admin, 'u2'))).resolves.toBe('cuenta-anonimizada');
+      expect(tx.usuario.update).not.toHaveBeenCalled();
+    });
+
     it('reactiva y lo audita', async () => {
       const { prisma, tx, auditoria, servicio } = crear();
       prisma.usuario.findUnique.mockResolvedValue(fila({ estado: 'inactivo' }));

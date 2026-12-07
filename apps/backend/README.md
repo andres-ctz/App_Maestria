@@ -85,6 +85,27 @@ pnpm escenario-demo [--recrear]
 - Se niega con `NODE_ENV=production`. Genera los avisos normales de las publicaciones y los de riesgo Alto de Paola (son parte de la demo); no envía nada más.
 - Prueba de integración: `PRUEBAS_BD=true pnpm test -- escenario-demo.integracion` (usa su propio programa y cuentas y los borra al terminar).
 
+## Retención de datos
+
+La retención (§15.6, §23; D-394, D-400…D-414) **viene apagada y sin plazos**: instalar la migración no borra nada. Solo un administrador la activa desde la configuración (`/retencion`), con un plazo por tipo de dato; un plazo vacío significa conservar siempre.
+
+| Dato | Rango | Qué hace al vencer |
+|---|---|---|
+| Documentos de postulaciones no admitidas o desistidas | 1–20 años | Borra el contenido del archivo y conserva su fila (`eliminado`, fecha y nombre `documento-eliminado.ext`); la descarga responde 404 |
+| Anonimización de esas personas | 1–20 años, nunca antes que los documentos | Sustituye nombre, correo, identificación, teléfono… (`Persona anonimizada`, `anonimizado-<id>@anonimizado.invalid`, `ANON-<id>`) y desactiva la cuenta |
+| Sesiones y tokens de cuenta | 30–3650 días (tokens: usados o vencidos hace más de 90 días) | Borra las filas |
+| Notificaciones | 1–120 meses | Borra envíos, notificaciones y eventos ya procesados sin notificaciones, en ese orden |
+| Auditoría | 5–50 años | Solo se guarda y se muestra: la auditoría **no se purga** en esta versión (D-409) |
+
+- **Siempre se conservan** las matrículas, notas, entregas, intentos, comprobantes y los documentos de las postulaciones con matrícula. La auditoría y las tablas protegidas por disparadores no se tocan.
+- **Qué cuenta como «no admitida o desistida» (D-402):** las `no_admitida` de convocatorias cerradas o canceladas, cualquier postulación de una convocatoria cancelada, las admitidas que nunca llegaron a matrícula y los borradores nunca enviados de convocatorias cerradas. El plazo corre desde la fecha más tardía entre el último cambio de estado y el cierre o la cancelación de la convocatoria (D-403, columna `convocatorias.cancelada_en`). Los archivos sueltos de borradores descartados se borran con el mismo plazo de documentos, contado desde el descarte (se localizan por la auditoría `postulacion.borrador_descartado`).
+- **Tarea diaria:** `RetencionTareaService` mira cada hora si toca; corre desde las 03:00 de la zona institucional (`TIME_ZONE`) y una sola vez por día local: una instancia reclama el día con una actualización atómica (`ultimo_dia_ejecutado`). Trabaja en lotes de 200 por transacción, con un tope de 5000 filas por tipo y ejecución (lo que falte sigue al día siguiente), vuelve a leer la configuración antes de cada lote y se detiene si se apaga. No hay temporizador con `NODE_ENV=test`. Cada ejecución guarda su resumen (`ultima_ejecucion`) y queda en la auditoría (`retencion.ejecutada`, con conteos); lo borrado de cada postulación, en `postulacion.documentos_eliminados_retencion`.
+- **Vista previa (D-413):** `GET /api/v1/retencion/previsualizacion` cuenta lo que se borraría hoy con los plazos guardados, sin tocar nada y aunque la retención esté apagada. Usa las mismas consultas que la tarea.
+- **Pedido de eliminación (D-411):** `GET /api/v1/usuarios/:id/anonimizacion` y `POST /api/v1/usuarios/:id/anonimizar` (administrador; motivo de 1 a 500 caracteres y confirmación escribiendo la identificación). Se niega con cuenta protegida, roles institucionales, matrícula vigente o postulación en curso.
+- **Límites (D-412):** anonimizar no alcanza a la auditoría (hasta su purga), a los textos libres inalterables del historial, a las entregas, a los PDF/XLSX ya descargados, a los correos enviados ni a las copias de seguridad. Una cuenta anonimizada no se reactiva y no puede crear postulaciones.
+- **Superusuario de PostgreSQL:** un superusuario puede saltarse los disparadores de protección; la retención no cambia eso. Úsalo solo para mantenimiento y no como usuario de la aplicación.
+- **Pruebas:** `PRUEBAS_BD=true pnpm test -- retencion.integracion` crea sus propios datos y acota la tarea a ellos (`alcance`), así que no toca el escenario de demostración ni el seed. Guarda y restaura la fila de configuración.
+
 ## Comandos
 
 ```bash

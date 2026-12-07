@@ -19,6 +19,8 @@ export interface ArchivoVista {
   tamano: number;
   formato: string;
   subidoEn: string;
+  /** Fecha en que la política de retención borró el contenido (D-404); nulo mientras exista. */
+  eliminadoEn: string | null;
 }
 
 export interface DocumentoVista {
@@ -108,7 +110,7 @@ const seleccion = {
       enCorreccion: true,
       archivos: {
         where: { vigente: true },
-        select: { archivo: { select: { id: true, nombreOriginal: true, tamano: true, formato: true, subidoEn: true } } },
+        select: { archivo: { select: { id: true, nombreOriginal: true, tamano: true, formato: true, subidoEn: true, eliminadoEn: true } } },
         orderBy: { creadoEn: 'asc' },
       },
       revisiones: {
@@ -171,6 +173,7 @@ function aVista(p: Fila): PostulacionVista {
           tamano: a.tamano,
           formato: a.formato,
           subidoEn: a.subidoEn.toISOString(),
+          eliminadoEn: a.eliminadoEn?.toISOString() ?? null,
         })),
         ultimaRevision: rev
           ? { resultado: rev.resultado, observacion: rev.observacion, creadoEn: rev.creadoEn.toISOString(), revisor: nombre(rev.revisor) }
@@ -285,6 +288,9 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     let id: string;
     try {
       id = await this.prisma.$transaction(async (tx) => {
+        // Una cuenta inactiva o anonimizada no crea postulaciones. FOR SHARE choca con el FOR UPDATE de la anonimización: o se anonimiza antes y esto falla, o se crea antes y la anonimización lo ve.
+        const cuenta = await tx.$queryRaw<{ estado: string; anonimizado_en: Date | null }[]>`SELECT estado::text AS estado, anonimizado_en FROM usuarios WHERE id = ${actor.id} FOR SHARE`;
+        if (cuenta[0]?.estado !== 'activo' || cuenta[0].anonimizado_en) throw conflicto('cuenta-no-disponible', 'Tu cuenta no puede crear postulaciones.');
         const p = await tx.postulacion.create({ data: { convocatoriaId, postulanteId: actor.id }, select: { id: true } });
         await tx.historialPostulacion.create({ data: { postulacionId: p.id, estadoNuevo: 'borrador', actorId: actor.id } });
         await this.auditoria.registrar(

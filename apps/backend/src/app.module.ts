@@ -19,6 +19,7 @@ import { MatriculasModule } from './matriculas/matriculas.module.js';
 import { NotificacionesModule } from './notificaciones/notificaciones.module.js';
 import { PostulacionesModule } from './postulaciones/postulaciones.module.js';
 import { ReportesModule } from './reportes/reportes.module.js';
+import { RetencionModule } from './retencion/retencion.module.js';
 import { SeguimientoModule } from './seguimiento/seguimiento.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
 
@@ -72,6 +73,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     NotificacionesModule,
     AuditoriaConsultaModule,
     ReportesModule,
+    RetencionModule,
   ],
 })
 export class AppModule implements NestModule {
