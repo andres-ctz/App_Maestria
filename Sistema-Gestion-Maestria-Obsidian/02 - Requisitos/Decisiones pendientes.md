@@ -53,6 +53,8 @@ Los tres pendientes del curso (Suspendida, ediciones En curso y nombre según el
 | Cambios de configuración institucional (§3, §16.2) | La configuración general de §3 aún no existe en el backend | No se audita porque no hay qué auditar; la de notificaciones sí se audita | Auditar cuando se construya | Módulo 18 |
 | Coordinación y auditoría de calificaciones (§16, §12) | Depende del pendiente «Coordinador en calificaciones» | D-335: la coordinación no ve esos eventos (opción restrictiva, no resuelve el pendiente) | Resolver junto con el pendiente de calificaciones | Módulo 12 |
 | Base de datos aparte para las pruebas | Las pruebas de integración escriben en la base local y la auditoría inalterable conserva sus filas | Las pruebas usan fechas pasadas para no ensuciar la consulta | Valorar una base de pruebas separada (`.env.test`) | Infraestructura |
+| Identidad institucional en los reportes PDF (§17.3, §3) | Los PDF no llevan logotipo ni nombre de la institución | Se generan con título e identificación del reporte, sin logotipo | Añadirlo cuando exista la configuración institucional | Módulo 18 |
+| Límites de exportación (D-349) | 10 000 filas en Excel y 2 000 en PDF son límites técnicos provisionales | Por encima se pide acotar los filtros | Revisarlos con los objetivos de rendimiento (§23) | Rendimiento |
 
 ## D. Detectadas durante la Fase 1 (frontend)
 Surgieron al construir la navegación y las pantallas. No se resolvieron: el frontend las dejó pendientes o marcadas como ejemplo.

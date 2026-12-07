@@ -419,8 +419,14 @@ Decisiones D-326…D-344 (provisionales). Pendientes sin resolver: retención (n
 - **Frontend:** /auditoria con filtros por GET, tabla que pasa a tarjetas y «Más antiguos»; detalle /auditoria/<id> con tabla Campo | Anterior | Nuevo (b35b66f).
 - **Verificado en el navegador** (06/12/2026): administración (todos los eventos, «IP informada», filtro por correo en mayúsculas, detalle con «Cambió»); coordinación (solo su programa, sin IP); `volver` externo ignorado; id inexistente → «No encontramos esta página»; 320 px sin desborde.
 
+## Reportes y exportaciones (módulo 17) — 07/12/2026
+Decisiones D-345…D-359 (provisionales). Pendientes: promedio final (P2), riesgo (§23), coordinación en calificaciones (P4), nota mínima por programa (P3), logotipo en los PDF (módulo 18), límites de exportación (§23).
+- **Backend:** 15 reportes con alcance por rol (703010a, d3dffcd); exportación a Excel y PDF con identificación, auditoría `reporte.exportado`, límites y 10 por minuto por usuario (3fb651e).
+- **Frontend:** /reportes por grupos y /reportes/<tipo> con filtros, tabla, paginación y botones de exportar (1a25083, 3fb651e); el estudiante ve enlaces a su comprobante y calificaciones.
+- **Verificado en el navegador** (07/12/2026): administración (reportes con datos y descargas XLSX y PDF), coordinación (solo MES y MGP; calificaciones «No disponible»), tutora (sus estudiantes sin identificación; reportes de gestión 404/403), estudiante (enlaces; reportes de gestión sin acceso).
+
 ## Siguiente paso
-Arreglos de la revisión completa del módulo 16; luego módulo 17 (reportes y exportaciones).
+Arreglos de la revisión completa del módulo 17; luego módulo 18 (configuración institucional).
 
 ## Pantallas por módulo
 Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
