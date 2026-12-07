@@ -1,4 +1,5 @@
 /** Tipos y utilidades de la pantalla de auditoría (§16, D-326…D-341). El catálogo de acciones y recursos viene del backend. */
+import { ZONA_HORARIA } from "@/lib/config/region"
 
 export interface CategoriaAuditoriaApi { clave: string; etiqueta: string }
 export interface AccionAuditoriaApi { clave: string; etiqueta: string; categoria: string }
@@ -157,10 +158,10 @@ export function volverSeguro(valor: unknown): string {
   }
 }
 
-const ZONA = "America/Guayaquil"
+const ZONA = ZONA_HORARIA
 const fmtFechaHora = new Intl.DateTimeFormat("en-GB", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 
-/** Fecha ISO con hora a «DD/MM/AAAA HH:mm» en America/Guayaquil. */
+/** Fecha ISO con hora a «DD/MM/AAAA HH:mm» en la zona horaria configurada. */
 export function fechaHoraGuayaquil(iso: string): string {
   const f = new Date(iso)
   if (Number.isNaN(f.getTime())) return iso

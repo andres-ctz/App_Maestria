@@ -1,5 +1,6 @@
 "use server"
 
+import { LOCALE } from "@/lib/config/region"
 import { revalidatePath } from "next/cache"
 import type { ResultadoApi } from "@/lib/api/servidor"
 import { leerSesion } from "@/lib/auth/session"
@@ -149,7 +150,7 @@ export async function calificarAction(entregaId: string, datos: { intentoId: str
   if (!idValido(entregaId) || !datos || !idValido(datos.intentoId)) return ID_INVALIDO
   if (!notaValida(datos.nota)) return { ok: false, mensaje: mensajeErrorActividad("nota-invalida", "") }
   const retro = textoLimpio(datos.retroalimentacion)
-  if (retro.length > MAX_RETROALIMENTACION) return { ok: false, mensaje: `La retroalimentación admite hasta ${MAX_RETROALIMENTACION.toLocaleString("es-EC")} caracteres.` }
+  if (retro.length > MAX_RETROALIMENTACION) return { ok: false, mensaje: `La retroalimentación admite hasta ${MAX_RETROALIMENTACION.toLocaleString(LOCALE)} caracteres.` }
   const motivo = textoLimpio(datos.motivo)
   if (motivo && !motivoValido(motivo)) return { ok: false, mensaje: mensajeErrorActividad("motivo-obligatorio", "") }
   return escribirEnEntrega(entregaId, () => calificarEntrega(entregaId, { intentoId: datos.intentoId, nota: datos.nota, retroalimentacion: retro || null, ...(motivo ? { motivo } : {}) }))

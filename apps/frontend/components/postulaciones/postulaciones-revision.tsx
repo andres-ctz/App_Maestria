@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, LOCALE } from "@/lib/config/region"
 import { useEffect, useMemo, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -43,8 +44,8 @@ import {
   type PostulacionResumenApi,
 } from "@/lib/postulaciones/tipos"
 
-const fechaHora = new Intl.DateTimeFormat("es-EC", {
-  timeZone: "America/Guayaquil",
+const fechaHora = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: ZONA_HORARIA,
   day: "2-digit",
   month: "2-digit",
   year: "numeric",

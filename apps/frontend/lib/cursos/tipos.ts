@@ -1,4 +1,5 @@
 /** Tipos, etiquetas y utilidades de cursos, módulos y asignaturas (§9) para componentes de cliente. Sin dependencias de servidor. */
+import { LOCALE, ZONA_HORARIA } from "@/lib/config/region"
 export { fechaDiaLegible } from "@/lib/admisiones/tipos"
 
 export type EstadoCursoApi = "en_preparacion" | "en_curso" | "finalizado" | "suspendido" | "cancelado"
@@ -220,8 +221,8 @@ export function rangoFechasCurso(inicio: string | null, fin: string | null): str
   return inicio && fin ? `${f(inicio)} – ${f(fin)}` : "Sin definir"
 }
 
-/** Fecha de un instante ISO en DD/MM/AAAA, zona America/Guayaquil. */
-const formatoInstante = new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "2-digit", month: "2-digit", year: "numeric" })
+/** Fecha de un instante ISO en DD/MM/AAAA, zona la zona horaria configurada. */
+const formatoInstante = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONA_HORARIA, day: "2-digit", month: "2-digit", year: "numeric" })
 export function fechaInstante(iso: string): string {
   return formatoInstante.format(new Date(iso))
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, ETIQUETA_ZONA } from "@/lib/config/region"
 import { useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ToneBadge } from "@/components/status/status-badge"
@@ -69,7 +70,7 @@ export function IntentoDetalleTutor({ intento: inicial }: { intento: IntentoDeta
               v={c ? (c.noRendida ? "No rendida (0 de 100)" : `${textoNota(c.nota)} de 100${c.intentoNumero !== null ? `, con el intento ${c.intentoNumero}` : ""}`) : "Todavía sin calificar"}
             />
           </dl>
-          <p className="mt-3 text-xs text-muted-foreground">Las horas son de Ecuador (America/Guayaquil).</p>
+          <p className="mt-3 text-xs text-muted-foreground">Las horas se muestran en {ETIQUETA_ZONA} ({ZONA_HORARIA}).</p>
           {!puede && <p className="mt-1 text-xs text-muted-foreground">Solo lectura: no puedes cambiar la puntuación de este intento.</p>}
         </CardContent>
       </Card>

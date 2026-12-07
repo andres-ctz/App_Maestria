@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, ETIQUETA_ZONA } from "@/lib/config/region"
 import { useState } from "react"
 import { Archive, Ban, CalendarClock, Download, History, Info, Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -155,7 +156,7 @@ export function ActividadDetalle({
             <Dato t="Creada por" v={a.creadoPor} />
             <Dato t="Última actualización" v={a.actualizadaEn.texto} />
           </dl>
-          <p className="text-xs text-muted-foreground">Las horas son de Ecuador (America/Guayaquil).</p>
+          <p className="text-xs text-muted-foreground">Las horas se muestran en {ETIQUETA_ZONA} ({ZONA_HORARIA}).</p>
           <Bloque titulo="Descripción" texto={a.descripcion} />
           <Bloque titulo="Instrucciones" texto={a.instrucciones} />
         </CardContent>

@@ -1,4 +1,5 @@
 /** Tipos, adaptadores, validaciones, mensajes y reloj de las evaluaciones en línea (§11, fases A y B, D-181…D-232). Sin dependencias de servidor. */
+import { ZONA_HORARIA, LOCALE } from "@/lib/config/region"
 import { NOTA_MINIMA_APROBACION } from "@/lib/config/calificaciones"
 import {
   MAX_ARCHIVOS_RETROALIMENTACION,
@@ -871,8 +872,8 @@ export function textoDuracion(minutos: number): string {
 }
 
 export const textoIntentos = (usados: number, maximos: number) => `${usados} de ${maximos} ${maximos === 1 ? "intento" : "intentos"}`
-export const textoPuntos = (n: number) => n.toLocaleString("es-EC", { maximumFractionDigits: 2 })
-export const textoNota = (n: number) => n.toLocaleString("es-EC", { maximumFractionDigits: 2 })
+export const textoPuntos = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 2 })
+export const textoNota = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 2 })
 
 // ------------------------------------------------------------------ enlaces de descarga (fase B)
 export const urlDescargaRespuesta = (intentoId: string, archivoId: string) => `/descargas/evaluaciones/intentos/${encodeURIComponent(intentoId)}/${encodeURIComponent(archivoId)}`
@@ -935,13 +936,13 @@ export function revisarPregunta(d: unknown): Problema | null {
   const x = d as Partial<DatosPregunta>
   if (!x.tipo || !TIPOS_PREGUNTA.includes(x.tipo)) return p("tipo", "Elige el tipo de pregunta.")
   if (typeof x.enunciado !== "string" || x.enunciado.trim().length === 0) return p("enunciado", "Escribe el enunciado.")
-  if (x.enunciado.trim().length > MAX_ENUNCIADO) return p("enunciado", `El enunciado admite hasta ${MAX_ENUNCIADO.toLocaleString("es-EC")} caracteres.`)
+  if (x.enunciado.trim().length > MAX_ENUNCIADO) return p("enunciado", `El enunciado admite hasta ${MAX_ENUNCIADO.toLocaleString(LOCALE)} caracteres.`)
   if (x.motivo != null && x.motivo !== "" && !motivoValido(x.motivo)) return p("motivo", "El motivo debe tener de 3 a 500 caracteres.")
   const opciones = Array.isArray(x.opciones) ? x.opciones : []
   if (esAbierta(x.tipo)) {
     if (opciones.length > 0) return p("opciones", "Una pregunta abierta no lleva opciones.")
     if (typeof x.verdadera === "boolean") return p("verdadera", "Solo las preguntas de verdadero o falso usan «verdadera».")
-    if (x.respuestaModelo != null && (typeof x.respuestaModelo !== "string" || longitudTexto(x.respuestaModelo) > MAX_RESPUESTA_MODELO)) return p("respuestaModelo", `La respuesta modelo admite hasta ${MAX_RESPUESTA_MODELO.toLocaleString("es-EC")} caracteres.`)
+    if (x.respuestaModelo != null && (typeof x.respuestaModelo !== "string" || longitudTexto(x.respuestaModelo) > MAX_RESPUESTA_MODELO)) return p("respuestaModelo", `La respuesta modelo admite hasta ${MAX_RESPUESTA_MODELO.toLocaleString(LOCALE)} caracteres.`)
     return x.adjuntos == null ? null : revisarAdjuntos(x.adjuntos)
   }
   if (x.adjuntos != null || x.respuestaModelo != null) return p("adjuntos", "Solo las preguntas abiertas admiten adjuntos y respuesta modelo.")
@@ -954,7 +955,7 @@ export function revisarPregunta(d: unknown): Problema | null {
   if (opciones.length < MIN_OPCIONES) return p("opciones", `Una pregunta de selección necesita al menos ${MIN_OPCIONES} opciones.`)
   if (opciones.length > MAX_OPCIONES) return p("opciones", `Una pregunta admite como mucho ${MAX_OPCIONES} opciones.`)
   if (opciones.some((o) => typeof o?.texto !== "string" || o.texto.trim().length === 0)) return p("opciones", "Cada opción necesita texto.")
-  if (opciones.some((o) => o.texto.trim().length > MAX_TEXTO_OPCION)) return p("opciones", `Cada opción admite hasta ${MAX_TEXTO_OPCION.toLocaleString("es-EC")} caracteres.`)
+  if (opciones.some((o) => o.texto.trim().length > MAX_TEXTO_OPCION)) return p("opciones", `Cada opción admite hasta ${MAX_TEXTO_OPCION.toLocaleString(LOCALE)} caracteres.`)
   if (new Set(opciones.map((o) => o.texto.trim().toLowerCase())).size !== opciones.length) return p("opciones", "Las opciones no pueden repetirse.")
   const correctas = opciones.filter((o) => o.correcta === true).length
   if (x.tipo === "seleccion_unica" && correctas !== 1) return p("opciones", "Marca exactamente una opción como correcta.")
@@ -1037,7 +1038,7 @@ export function revisarDatosEvaluacion(d: unknown, exigirMotivo: boolean): Probl
   const x = d as Record<string, unknown>
   if (typeof x.titulo !== "string" || x.titulo.trim().length === 0) return p("titulo", "Escribe el título.")
   if (x.titulo.trim().length > MAX_TITULO) return p("titulo", `El título admite hasta ${MAX_TITULO} caracteres.`)
-  if (x.instrucciones != null && (typeof x.instrucciones !== "string" || x.instrucciones.length > MAX_INSTRUCCIONES)) return p("instrucciones", `Las instrucciones admiten hasta ${MAX_INSTRUCCIONES.toLocaleString("es-EC")} caracteres.`)
+  if (x.instrucciones != null && (typeof x.instrucciones !== "string" || x.instrucciones.length > MAX_INSTRUCCIONES)) return p("instrucciones", `Las instrucciones admiten hasta ${MAX_INSTRUCCIONES.toLocaleString(LOCALE)} caracteres.`)
   if (!esFechaHoraLocal(x.fechaPublicacion)) return p("fechaPublicacion", "Elige la fecha y la hora de publicación.")
   if (!esFechaHoraLocal(x.fechaApertura)) return p("fechaApertura", "Elige la fecha y la hora de apertura.")
   if (!esFechaHoraLocal(x.fechaCierre)) return p("fechaCierre", "Elige la fecha y la hora de cierre.")
@@ -1184,7 +1185,7 @@ export function textoTiempoRestante(segundos: number): string {
   return partes.join(" y ")
 }
 
-const horaEc = new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+const horaEc = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONA_HORARIA, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
 
 /** «HH:mm:ss» de un instante, en hora de Ecuador (para «Guardado a las…»). */
 export const horaLegible = (iso: string) => horaEc.format(new Date(iso))
@@ -1232,7 +1233,7 @@ export function faseTrasGuardar(locales: Respuestas, guardadas: Respuestas, text
 export const MS_GUARDADO_TEXTO = 2000
 
 /** «10 MB» (tamaños de los límites, en MB enteros). */
-export const tamanoLegibleMb = (mb: number): string => `${mb.toLocaleString("es-EC")} MB`
+export const tamanoLegibleMb = (mb: number): string => `${mb.toLocaleString(LOCALE)} MB`
 
 /** ¿Cumple el archivo los límites de la pregunta? Devuelve el mensaje del problema o `null`; el servidor vuelve a comprobarlo. */
 export function problemaDeAdjunto(a: { name: string; size: number }, config: ConfigAdjuntosApi, vigentes: number): string | null {
@@ -1410,7 +1411,7 @@ export function validarPuntuacion(d: unknown, maximo: number, exigirMotivo: bool
   const x = d as Record<string, unknown>
   if (typeof x.puntos !== "number" || !Number.isFinite(x.puntos) || x.puntos < 0 || Math.round(x.puntos * 100) > Math.round(maximo * 100) || Math.abs(Math.round(x.puntos * 100) - x.puntos * 100) > 1e-6)
     return `Los puntos van de 0 a ${textoPuntos(maximo)}, con hasta 2 decimales.`
-  if (x.comentario != null && (typeof x.comentario !== "string" || x.comentario.length > MAX_COMENTARIO_PREGUNTA)) return `El comentario admite hasta ${MAX_COMENTARIO_PREGUNTA.toLocaleString("es-EC")} caracteres.`
+  if (x.comentario != null && (typeof x.comentario !== "string" || x.comentario.length > MAX_COMENTARIO_PREGUNTA)) return `El comentario admite hasta ${MAX_COMENTARIO_PREGUNTA.toLocaleString(LOCALE)} caracteres.`
   if (exigirMotivo && !motivoValido(x.motivo)) return "Escribe el motivo del cambio (de 3 a 500 caracteres)."
   if (!exigirMotivo && x.motivo != null && x.motivo !== "" && !motivoValido(x.motivo)) return "El motivo debe tener de 3 a 500 caracteres."
   return null
@@ -1427,7 +1428,7 @@ export function validarCalificacionEvaluacion(d: unknown, exigirMotivo: boolean)
   if (!d || typeof d !== "object") return "Los datos de la calificación no son válidos."
   const x = d as Record<string, unknown>
   if (!idValido(x.intentoId)) return "Elige el intento que cuenta."
-  if (x.retroalimentacion != null && (typeof x.retroalimentacion !== "string" || x.retroalimentacion.length > MAX_RETROALIMENTACION_EVALUACION)) return `La retroalimentación admite hasta ${MAX_RETROALIMENTACION_EVALUACION.toLocaleString("es-EC")} caracteres.`
+  if (x.retroalimentacion != null && (typeof x.retroalimentacion !== "string" || x.retroalimentacion.length > MAX_RETROALIMENTACION_EVALUACION)) return `La retroalimentación admite hasta ${MAX_RETROALIMENTACION_EVALUACION.toLocaleString(LOCALE)} caracteres.`
   if (exigirMotivo && !motivoValido(x.motivo)) return "Escribe el motivo del cambio (de 3 a 500 caracteres)."
   if (!exigirMotivo && x.motivo != null && x.motivo !== "" && !motivoValido(x.motivo)) return "El motivo debe tener de 3 a 500 caracteres."
   return null

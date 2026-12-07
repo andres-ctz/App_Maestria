@@ -1,5 +1,6 @@
 "use client"
 
+import { LOCALE } from "@/lib/config/region"
 import { useEffect, useId, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -348,7 +349,7 @@ function DialogoPregunta({ asignaturaId, pregunta, temas, onCerrar }: { asignatu
               onChange={(e) => setRespuestaModelo(e.target.value)}
             />
             <FieldDescription id={`${idBase}-modelo-ayuda`}>
-              Guía para quien revisa; el estudiante la ve solo cuando la evaluación muestra las respuestas correctas. {longitudTexto(respuestaModelo).toLocaleString("es-EC")} de {MAX_RESPUESTA_MODELO.toLocaleString("es-EC")} caracteres.
+              Guía para quien revisa; el estudiante la ve solo cuando la evaluación muestra las respuestas correctas. {longitudTexto(respuestaModelo).toLocaleString(LOCALE)} de {MAX_RESPUESTA_MODELO.toLocaleString(LOCALE)} caracteres.
             </FieldDescription>
           </Field>
           <FieldSet aria-describedby={descrito("adjuntos") ?? descrito("tamanoMaximoMb") ?? descrito("maxArchivos")}>

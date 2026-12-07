@@ -1,5 +1,6 @@
 "use client"
 
+import { LOCALE, ETIQUETA_ZONA } from "@/lib/config/region"
 import { useEffect, useId, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Check } from "lucide-react"
@@ -373,7 +374,7 @@ export function DialogoPlazo({
             onChange={(e) => setFecha(e.target.value)}
           />
           <FieldDescription id={`${id}-fecha-ayuda`}>
-            {fechaLocalLegible(fecha) ? `Fecha elegida: ${fechaLocalLegible(fecha)} (hora de Ecuador).` : "Elige la fecha y la hora (hora de Ecuador)."}{" "}
+            {fechaLocalLegible(fecha) ? `Fecha elegida: ${fechaLocalLegible(fecha)} (${ETIQUETA_ZONA}).` : `Elige la fecha y la hora (${ETIQUETA_ZONA}).`}{" "}
             {plazoMinimo ? `Debe ser posterior al ${evaluacion ? "cierre" : "plazo"} vigente (${fechaLocalLegible(plazoMinimo)}).` : `Debe ser posterior al ${evaluacion ? "cierre" : "plazo"} vigente.`}
           </FieldDescription>
         </Field>
@@ -385,7 +386,7 @@ export function DialogoPlazo({
         valor={motivo}
         setValor={setMotivo}
         obligatorio
-        ayuda={`De ${MOTIVO_PLAZO_MIN} a ${MOTIVO_PLAZO_MAX.toLocaleString("es-EC")} caracteres. Lo ve la administración; el estudiante no.`}
+        ayuda={`De ${MOTIVO_PLAZO_MIN} a ${MOTIVO_PLAZO_MAX.toLocaleString(LOCALE)} caracteres. Lo ve la administración; el estudiante no.`}
         error={campo === "motivo" ? mensaje : null}
       />
 
@@ -436,8 +437,8 @@ export function DialogoResolverPlazo({ solicitud, accion, onCerrar }: { solicitu
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        if (rechazar && !motivoPlazoValido(motivo)) return setErrorLocal(`Escribe el motivo del rechazo (de ${MOTIVO_PLAZO_MIN} a ${MOTIVO_PLAZO_MAX.toLocaleString("es-EC")} caracteres).`)
-        if (!rechazar && motivo.trim() && !motivoPlazoValido(motivo)) return setErrorLocal(`El motivo debe tener de ${MOTIVO_PLAZO_MIN} a ${MOTIVO_PLAZO_MAX.toLocaleString("es-EC")} caracteres.`)
+        if (rechazar && !motivoPlazoValido(motivo)) return setErrorLocal(`Escribe el motivo del rechazo (de ${MOTIVO_PLAZO_MIN} a ${MOTIVO_PLAZO_MAX.toLocaleString(LOCALE)} caracteres).`)
+        if (!rechazar && motivo.trim() && !motivoPlazoValido(motivo)) return setErrorLocal(`El motivo debe tener de ${MOTIVO_PLAZO_MIN} a ${MOTIVO_PLAZO_MAX.toLocaleString(LOCALE)} caracteres.`)
         setErrorLocal(null)
         ejecutar(() => (rechazar ? rechazarSolicitudPlazoAction(solicitud.id, motivo) : aprobarSolicitudPlazoAction(solicitud.id, motivo || null)), rechazar ? "Solicitud rechazada" : "Solicitud aprobada")
       }}
@@ -447,7 +448,7 @@ export function DialogoResolverPlazo({ solicitud, accion, onCerrar }: { solicitu
         <DialogDescription>
           {rechazar
             ? `Se rechazará la solicitud de ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()} de ${tituloDeSolicitud(solicitud)}. El tutor verá tu motivo.`
-            : `Se aprobará tal como se pidió: ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()}, ${textoPlazoSolicitud(solicitud).toLowerCase()}${solicitud.tipo === "tiempo" ? "" : " (hora de Ecuador)"}, para ${solicitud.alcance === "todos" ? resumenDestinatarios(solicitud).toLowerCase() : resumenDestinatarios(solicitud)}. ${solicitud.tipo === "tiempo" ? "«Más tiempo» no alarga el cierre: el intento termina al cumplirse la duración o la hora de cierre de la persona, lo que ocurra antes. " : ""}Solo cambia el plazo; no se suman intentos y no se puede acortar después.`}
+            : `Se aprobará tal como se pidió: ${etiquetaTipoPlazo[solicitud.tipo].toLowerCase()}, ${textoPlazoSolicitud(solicitud).toLowerCase()}${solicitud.tipo === "tiempo" ? "" : ` (${ETIQUETA_ZONA})`}, para ${solicitud.alcance === "todos" ? resumenDestinatarios(solicitud).toLowerCase() : resumenDestinatarios(solicitud)}. ${solicitud.tipo === "tiempo" ? "«Más tiempo» no alarga el cierre: el intento termina al cumplirse la duración o la hora de cierre de la persona, lo que ocurra antes. " : ""}Solo cambia el plazo; no se suman intentos y no se puede acortar después.`}
         </DialogDescription>
       </DialogHeader>
       <CampoMotivoPlazo
@@ -456,7 +457,7 @@ export function DialogoResolverPlazo({ solicitud, accion, onCerrar }: { solicitu
         valor={motivo}
         setValor={setMotivo}
         obligatorio={rechazar}
-        ayuda={rechazar ? `De ${MOTIVO_PLAZO_MIN} a ${MOTIVO_PLAZO_MAX.toLocaleString("es-EC")} caracteres. Queda en la auditoría.` : `Hasta ${MOTIVO_PLAZO_MAX.toLocaleString("es-EC")} caracteres. Queda en la auditoría.`}
+        ayuda={rechazar ? `De ${MOTIVO_PLAZO_MIN} a ${MOTIVO_PLAZO_MAX.toLocaleString(LOCALE)} caracteres. Queda en la auditoría.` : `Hasta ${MOTIVO_PLAZO_MAX.toLocaleString(LOCALE)} caracteres. Queda en la auditoría.`}
         error={campoDelError(mensaje) === "motivo" ? mensaje : null}
       />
       <ErrorPlazo id={`${id}-error`} mensaje={mensaje} />

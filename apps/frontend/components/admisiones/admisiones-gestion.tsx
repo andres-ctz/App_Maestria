@@ -1,5 +1,6 @@
 "use client"
 
+import { ETIQUETA_ZONA } from "@/lib/config/region"
 import { useEffect, useState, useTransition } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -227,7 +228,7 @@ export function AdmisionesGestion({
               ),
             }))}
           />
-          {pendientes.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Las ofertas vencidas se marcan solas cuando termina su plazo (hora de Ecuador).</p>}
+          {pendientes.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Las ofertas vencidas se marcan solas cuando termina su plazo ({ETIQUETA_ZONA}).</p>}
         </TabsContent>
 
         <TabsContent value="admitidas" className="mt-4">
@@ -538,7 +539,7 @@ function DialogoOfrecer({
         <FieldLabel htmlFor="fecha-limite">Fecha límite para responder</FieldLabel>
         <Input id="fecha-limite" type="date" min={minima} max={maxima ?? undefined} value={fecha} required onChange={(e) => setFecha(e.target.value)} />
         <FieldDescription>
-          Puede responder hasta el final de ese día (hora de Ecuador){fecha ? `: ${fechaDiaLegible(fecha)}` : ""}.
+          Puede responder hasta el final de ese día ({ETIQUETA_ZONA}){fecha ? `: ${fechaDiaLegible(fecha)}` : ""}.
           {maxima && !fueraDePlazo && ` Como máximo, el ${fechaDiaLegible(maxima)} (día anterior al inicio del curso).`}
         </FieldDescription>
         {fueraDePlazo && (

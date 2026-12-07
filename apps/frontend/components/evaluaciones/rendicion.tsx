@@ -1,5 +1,6 @@
 "use client"
 
+import { LOCALE } from "@/lib/config/region"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -504,7 +505,7 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
               <legend className="mb-2 text-base font-medium break-words whitespace-pre-wrap">{pregunta.enunciado}</legend>
               <p id={`${idBase}-ayuda`} className="text-xs text-muted-foreground">
                 {esAbierta(pregunta.tipo)
-                  ? `Escribe tu respuesta (hasta ${maximoDeTexto(pregunta.tipo).toLocaleString("es-EC")} caracteres). Tu tutor la revisa a mano.`
+                  ? `Escribe tu respuesta (hasta ${maximoDeTexto(pregunta.tipo).toLocaleString(LOCALE)} caracteres). Tu tutor la revisa a mano.`
                   : pregunta.tipo === "seleccion_multiple"
                     ? "Marca todas las opciones correctas. Solo cuenta si marcas exactamente las correctas."
                     : "Elige una sola opción."}
@@ -779,8 +780,8 @@ function RespuestaAbierta({
           onBlur={() => void guardarAhora()}
         />
         <p id={idContador} className={`text-xs tabular-nums ${excedido ? "font-medium text-destructive" : "text-muted-foreground"}`}>
-          {largo.toLocaleString("es-EC")} de {maximo.toLocaleString("es-EC")} caracteres
-          {excedido ? `: te pasas por ${(largo - maximo).toLocaleString("es-EC")}. Acórtala para que se guarde.` : ""}
+          {largo.toLocaleString(LOCALE)} de {maximo.toLocaleString(LOCALE)} caracteres
+          {excedido ? `: te pasas por ${(largo - maximo).toLocaleString(LOCALE)}. Acórtala para que se guarde.` : ""}
         </p>
       </div>
 

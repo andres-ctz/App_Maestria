@@ -1,5 +1,6 @@
 "use client"
 
+import { LOCALE } from "@/lib/config/region"
 import { useRef, useState, useTransition } from "react"
 import { History, Loader2, Paperclip, Pencil, Scale, Trash2, UserCog } from "lucide-react"
 import { toast } from "sonner"
@@ -207,7 +208,7 @@ function FormularioCalificacion({ entrega, publicadas, onListo, onCancelar }: { 
         <FieldLabel htmlFor={`${id}-retro`}>Retroalimentación (opcional)</FieldLabel>
         <Textarea id={`${id}-retro`} value={retro} maxLength={MAX_RETROALIMENTACION} disabled={pendiente} rows={4} aria-describedby={`${id}-retro-ayuda`} onChange={(e) => setRetro(e.target.value)} />
         <FieldDescription id={`${id}-retro-ayuda`}>
-          Hasta {MAX_RETROALIMENTACION.toLocaleString("es-EC")} caracteres. {publicadas ? "Las calificaciones ya están publicadas: el estudiante la verá al guardar." : "El estudiante la verá cuando publiques las calificaciones."}
+          Hasta {MAX_RETROALIMENTACION.toLocaleString(LOCALE)} caracteres. {publicadas ? "Las calificaciones ya están publicadas: el estudiante la verá al guardar." : "El estudiante la verá cuando publiques las calificaciones."}
         </FieldDescription>
       </Field>
       {(exigirMotivo || motivo) && <CampoMotivo id={id} valor={motivo} setValor={setMotivo} obligatorio={exigirMotivo} />}

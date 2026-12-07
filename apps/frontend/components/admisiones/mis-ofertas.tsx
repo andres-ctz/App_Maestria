@@ -1,5 +1,6 @@
 "use client"
 
+import { ETIQUETA_ZONA } from "@/lib/config/region"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -60,7 +61,7 @@ export function MisOfertas({ ofertas }: { ofertas: MiOfertaApi[] }) {
           <AlertDescription className="flex flex-col gap-3">
             <span>
               {o.convocatoria.programa.nombre}. {o.puedeResponder ? "Puedes responder hasta el" : "El plazo terminó el"}{" "}
-              <strong className="tabular-nums">{fechaDiaLegible(o.fechaLimite)}</strong> (hora de Ecuador).
+              <strong className="tabular-nums">{fechaDiaLegible(o.fechaLimite)}</strong> ({ETIQUETA_ZONA}).
             </span>
             {o.puedeResponder && (
               <div className="flex flex-wrap items-center gap-2">

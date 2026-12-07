@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, LOCALE, ETIQUETA_ZONA } from "@/lib/config/region"
 import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowDown, ArrowUp, Ban, History, Info, Loader2, OctagonX, Pencil, Plus, RefreshCw, Send, Shuffle, Trash2, Undo2 } from "lucide-react"
@@ -255,7 +256,7 @@ export function EvaluacionDetalle({
             <Dato t="Creada por" v={e.creadoPor} />
             <Dato t="Última actualización" v={`${e.actualizadaEn.texto} (versión ${e.version})`} />
           </dl>
-          <p className="text-xs text-muted-foreground">Las horas son de Ecuador (America/Guayaquil).</p>
+          <p className="text-xs text-muted-foreground">Las horas se muestran en {ETIQUETA_ZONA} ({ZONA_HORARIA}).</p>
           {e.instrucciones && (
             <div className="flex flex-col gap-1">
               <h3 className="text-sm font-medium">Instrucciones</h3>
@@ -480,7 +481,7 @@ function DialogoEstadoEvaluacion({ accion, evaluacion, onCerrar }: { accion: Acc
   const textos = {
     publicar: {
       titulo: "Publicar la evaluación",
-      texto: `«${evaluacion.titulo}» se verá a los estudiantes desde el ${evaluacion.fechaPublicacion.texto} (hora de Ecuador), abrirá el ${evaluacion.fechaApertura.texto} y cerrará el ${evaluacion.fechaCierre.texto}. Desde que se publica, cada cambio exige motivo y queda en el historial. Cuando sea visible, las fechas ya no se editan; con intentos hechos tampoco se cambian las preguntas, los puntos, la duración, la navegación ni se bajan los intentos permitidos.`,
+      texto: `«${evaluacion.titulo}» se verá a los estudiantes desde el ${evaluacion.fechaPublicacion.texto} (${ETIQUETA_ZONA}), abrirá el ${evaluacion.fechaApertura.texto} y cerrará el ${evaluacion.fechaCierre.texto}. Desde que se publica, cada cambio exige motivo y queda en el historial. Cuando sea visible, las fechas ya no se editan; con intentos hechos tampoco se cambian las preguntas, los puntos, la duración, la navegación ni se bajan los intentos permitidos.`,
       boton: "Publicar",
       exito: "Evaluación publicada",
     },
@@ -563,7 +564,7 @@ function DialogoInvalidar({ evaluacion, onCerrar }: { evaluacion: EvaluacionTuto
           onChange={(ev) => setMotivo(ev.target.value)}
         />
         <FieldDescription id={`${id}-motivo-ayuda`}>
-          Obligatorio, de {MOTIVO_INVALIDACION_MIN} a {MOTIVO_INVALIDACION_MAX.toLocaleString("es-EC")} caracteres. Lo ven el tutor, la administración y los estudiantes, y queda en la auditoría.
+          Obligatorio, de {MOTIVO_INVALIDACION_MIN} a {MOTIVO_INVALIDACION_MAX.toLocaleString(LOCALE)} caracteres. Lo ven el tutor, la administración y los estudiantes, y queda en la auditoría.
         </FieldDescription>
       </Field>
       <ErrorFormulario id={`${id}-motivo-error`} mensaje={mostrar} />

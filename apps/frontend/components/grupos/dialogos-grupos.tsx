@@ -1,5 +1,6 @@
 "use client"
 
+import { ETIQUETA_ZONA } from "@/lib/config/region"
 import { useState } from "react"
 import { Info } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -51,7 +52,7 @@ function CampoFecha({ id, valor, setValor, venció, original }: { id: string; va
       <Input id={id} type="date" min={minimoFecha(valor, original, hoyEcuador())} value={valor} aria-describedby={`${id}-ayuda`} onChange={(e) => setValor(e.target.value)} />
       <FieldDescription id={`${id}-ayuda`}>
         {valor ? `Fecha elegida: ${fechaDiaLegible(valor)}. ` : "Sin fecha límite. "}
-        La inscripción vence al terminar ese día (hora de Ecuador). Vacía: sin fecha límite.
+        La inscripción vence al terminar ese día ({ETIQUETA_ZONA}). Vacía: sin fecha límite.
         {venció && " La fecha límite ya venció; si no la cambias, se conserva vencida."}
       </FieldDescription>
     </Field>

@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, ETIQUETA_ZONA } from "@/lib/config/region"
 import { useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -212,7 +213,7 @@ export function MiEvaluacionDetalle({ evaluacion: e, ahoraIso }: { evaluacion: E
             <Dato t="Intentos" v={textoIntentos(e.intentosUsados, e.intentosMaximos)} />
             <Dato t="Navegación" v={e.navegacion === "libre" ? `${etiquetaNavegacion.libre}: puedes ir y volver entre preguntas` : `${etiquetaNavegacion.secuencial}: no puedes volver a una pregunta anterior`} />
           </dl>
-          <p className="text-xs text-muted-foreground">Las horas son de Ecuador (America/Guayaquil). El tiempo corre desde que inicias y no se detiene si sales; nunca pasa de la hora de cierre.</p>
+          <p className="text-xs text-muted-foreground">Las horas se muestran en {ETIQUETA_ZONA} ({ZONA_HORARIA}). El tiempo corre desde que inicias y no se detiene si sales; nunca pasa de la hora de cierre.</p>
           {e.instrucciones && (
             <div className="flex flex-col gap-1">
               <h3 className="text-sm font-medium">Instrucciones</h3>

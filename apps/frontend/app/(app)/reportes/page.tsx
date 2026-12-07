@@ -1,3 +1,4 @@
+import { ETIQUETA_ZONA } from "@/lib/config/region"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -45,7 +46,7 @@ export default async function ReportesPage() {
   const catalogo = await catalogoReportes(rol === "tutor")
   return (
     <>
-      <PageHeader title="Reportes" description="Consulta de datos según tu alcance. Fechas en DD/MM/AAAA, hora de Ecuador." />
+      <PageHeader title="Reportes" description={`Consulta de datos según tu alcance. Fechas en DD/MM/AAAA, ${ETIQUETA_ZONA}.`} />
       {catalogo.ok ? <IndiceReportes reportes={catalogo.datos.reportes} /> : <ErrorCarga mensaje={catalogo.mensaje} />}
     </>
   )

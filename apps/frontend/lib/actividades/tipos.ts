@@ -1,4 +1,5 @@
 /** Tipos, adaptadores, mensajes y fechas de las actividades, entregas y calificaciones (§10, D-131…D-167). Sin dependencias de servidor. */
+import { ZONA_HORARIA, LOCALE } from "@/lib/config/region"
 import { fechaDiaLegible, fechaHoraLegible } from "@/lib/admisiones/tipos"
 import type { EstadoCursoApi } from "@/lib/cursos/tipos"
 import { TAMANO_MAXIMO_MB } from "@/lib/postulaciones/tipos"
@@ -474,7 +475,7 @@ const MOTIVOS_SIN_ENTREGA: Record<MotivoSinEntregaApi, string> = {
 export const textoMotivoSinEntrega = (m: MotivoSinEntregaApi | null): string | null => (m ? (MOTIVOS_SIN_ENTREGA[m] ?? null) : null)
 
 // ------------------------------------------------------------------ fechas (hora de Ecuador)
-const ZONA = "America/Guayaquil"
+const ZONA = ZONA_HORARIA
 const partesEc = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 const diaEc = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit" })
 
@@ -555,7 +556,7 @@ export function validarDatosActividad(d: unknown, exigirMotivo: boolean): string
   if (typeof x.titulo !== "string" || x.titulo.trim().length === 0) return "Escribe el título."
   if (x.titulo.trim().length > MAX_TITULO) return `El título admite hasta ${MAX_TITULO} caracteres.`
   if (x.descripcion != null && (typeof x.descripcion !== "string" || x.descripcion.length > MAX_DESCRIPCION)) return `La descripción admite hasta ${MAX_DESCRIPCION} caracteres.`
-  if (x.instrucciones != null && (typeof x.instrucciones !== "string" || x.instrucciones.length > MAX_INSTRUCCIONES)) return `Las instrucciones admiten hasta ${MAX_INSTRUCCIONES.toLocaleString("es-EC")} caracteres.`
+  if (x.instrucciones != null && (typeof x.instrucciones !== "string" || x.instrucciones.length > MAX_INSTRUCCIONES)) return `Las instrucciones admiten hasta ${MAX_INSTRUCCIONES.toLocaleString(LOCALE)} caracteres.`
   if (!esFechaHoraLocal(x.fechaPublicacion) || !esFechaHoraLocal(x.fechaVencimiento)) return "Elige la fecha y la hora de publicación y de vencimiento."
   if (x.fechaVencimiento <= x.fechaPublicacion) return "El vencimiento debe ser posterior a la publicación."
   if (typeof x.intentosMaximos !== "number" || !Number.isInteger(x.intentosMaximos) || x.intentosMaximos < 1 || x.intentosMaximos > MAX_INTENTOS) return `Los intentos van de 1 a ${MAX_INTENTOS}.`
@@ -581,8 +582,8 @@ export function extensionPermitida(nombre: string): boolean {
 
 export function tamanoLegible(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString("es-EC", { maximumFractionDigits: 1 })} KB`
-  return `${(bytes / 1024 / 1024).toLocaleString("es-EC", { maximumFractionDigits: 1 })} MB`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} KB`
+  return `${(bytes / 1024 / 1024).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} MB`
 }
 
 /** Problema de un archivo suelto (adjuntos del tutor y archivos del intento). */
@@ -628,7 +629,7 @@ export function leerNota(texto: string): number | null {
 }
 
 /** «85,5» en formato de Ecuador, sin ceros de relleno. */
-export const notaLegible = (n: number) => n.toLocaleString("es-EC", { maximumFractionDigits: 2 })
+export const notaLegible = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 2 })
 
 /** Escala de 0 a 100 y nota mínima de 70 (D-014, D-015). */
 export const aprueba = (n: number) => n >= NOTA_MINIMA

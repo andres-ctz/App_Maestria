@@ -1,5 +1,4 @@
 import { COOKIE_SESION_BACKEND, urlBackend } from "@/lib/auth/constants"
-import { usuarios as usuariosDemo } from "@/lib/mock-data"
 import type { Role, Usuario } from "@/lib/types"
 
 /**
@@ -46,23 +45,15 @@ function iniciales(nombres: string, apellidos: string): string {
   return `${nombres.trim().charAt(0)}${apellidos.trim().charAt(0)}`.toUpperCase()
 }
 
-/**
- * Convierte la cuenta del backend al tipo `Usuario` del frontend.
- *
- * PUENTE TEMPORAL: los módulos de negocio (cursos, estudiantes, postulaciones) siguen con datos de
- * ejemplo que se buscan por el id de las cuentas demo. Si el correo coincide con una cuenta demo,
- * se reutilizan su id y su situación para que esas pantallas sigan mostrando datos. La identidad,
- * los roles y el estado vienen siempre del backend. Se retira cuando cada módulo lea del backend.
- */
+/** Convierte la cuenta del backend al tipo `Usuario` del frontend. Identidad, roles y estado vienen siempre del backend. */
 export function aUsuarioFrontend(u: UsuarioBackend): Usuario {
-  const demo = usuariosDemo.find((d) => d.email === u.correo)
   return {
-    id: demo?.id ?? u.id,
+    id: u.id,
     nombre: `${u.nombres} ${u.apellidos}`.trim(),
     email: u.correo,
     roles: u.roles.map((r) => ROL_FRONTEND[r]),
     estado: u.estado,
-    ultimoAcceso: demo?.ultimoAcceso ?? "",
+    ultimoAcceso: "",
     iniciales: iniciales(u.nombres, u.apellidos),
     protegida: u.protegida,
     // Con el backend, «Mis postulaciones» está siempre disponible (puede estar vacía) y la matrícula

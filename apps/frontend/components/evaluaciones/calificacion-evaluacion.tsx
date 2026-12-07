@@ -1,5 +1,6 @@
 "use client"
 
+import { LOCALE, ETIQUETA_ZONA } from "@/lib/config/region"
 import { useEffect, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -120,7 +121,7 @@ export function SeccionCalificaciones({
             )}
             <div className="flex flex-wrap items-center gap-2">
               <ToneBadge tone={publicadas ? "success" : "neutral"}>{publicadas ? `Publicadas el ${datos.publicadasEn!.texto}` : "Sin publicar"}</ToneBadge>
-              <span className="text-xs text-muted-foreground">Cierre vigente: {datos.evaluacion.cierreVigente.texto} (hora de Ecuador)</span>
+              <span className="text-xs text-muted-foreground">Cierre vigente: {datos.evaluacion.cierreVigente.texto} ({ETIQUETA_ZONA})</span>
             </div>
             <ResumenEstados resumen={datos.resumen} />
 
@@ -443,7 +444,7 @@ function FormularioCalificar({ evaluacionId, e, c, publicadas, onGuardada }: { e
         <FieldLabel htmlFor={`${id}-retro`}>Retroalimentación general (opcional)</FieldLabel>
         <Textarea id={`${id}-retro`} value={retro} maxLength={MAX_RETROALIMENTACION_EVALUACION} rows={4} disabled={pendiente} aria-describedby={`${id}-retro-ayuda`} onChange={(ev) => setRetro(ev.target.value)} />
         <FieldDescription id={`${id}-retro-ayuda`}>
-          {retro.length.toLocaleString("es-EC")} de {MAX_RETROALIMENTACION_EVALUACION.toLocaleString("es-EC")} caracteres.
+          {retro.length.toLocaleString(LOCALE)} de {MAX_RETROALIMENTACION_EVALUACION.toLocaleString(LOCALE)} caracteres.
         </FieldDescription>
       </Field>
 

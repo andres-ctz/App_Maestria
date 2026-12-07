@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, ETIQUETA_ZONA } from "@/lib/config/region"
 import { useState } from "react"
 import { Ban, CalendarDays, Check, Download, FileUp, Info, Users, X } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -70,7 +71,7 @@ export function MiActividadDetalle({ actividad: a, ahoraIso }: { actividad: Acti
             <Check />
             <AlertTitle>Intento {enviado.numero} enviado</AlertTitle>
             <AlertDescription className="flex flex-col gap-2">
-              <span className="tabular-nums">Se recibió el {enviado.enviadoEn.texto} (hora de Ecuador) con {enviado.archivos.length} {enviado.archivos.length === 1 ? "archivo" : "archivos"}.</span>
+              <span className="tabular-nums">Se recibió el {enviado.enviadoEn.texto} ({ETIQUETA_ZONA}) con {enviado.archivos.length} {enviado.archivos.length === 1 ? "archivo" : "archivos"}.</span>
               <Button size="sm" variant="ghost" className="self-start" onClick={() => setEnviado(null)}>
                 <X data-icon="inline-start" />
                 Cerrar aviso
@@ -106,7 +107,7 @@ export function MiActividadDetalle({ actividad: a, ahoraIso }: { actividad: Acti
           <CardTitle>
             <h2>Tu entrega</h2>
           </CardTitle>
-          <CardDescription>Las horas son de Ecuador (America/Guayaquil).</CardDescription>
+          <CardDescription>Las horas se muestran en {ETIQUETA_ZONA} ({ZONA_HORARIA}).</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <dl className="grid gap-3 sm:grid-cols-2">

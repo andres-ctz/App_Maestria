@@ -1,3 +1,4 @@
+import { ZONA_HORARIA, ETIQUETA_ZONA } from "@/lib/config/region"
 import { CalendarClock, Info } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -134,7 +135,7 @@ export function SeccionPlazos({
           <h2>{evaluacion ? "Plazos" : "Plazos y extensiones"}</h2>
         </CardTitle>
         <CardDescription>
-          {modo === "tutor" ? "Pide más plazo para quien lo necesite; un coordinador o administrador lo aprueba." : "Aprueba, rechaza o concede más plazo."} Las horas son de Ecuador (America/Guayaquil).
+          {modo === "tutor" ? "Pide más plazo para quien lo necesite; un coordinador o administrador lo aprueba." : "Aprueba, rechaza o concede más plazo."} Las horas se muestran en {ETIQUETA_ZONA} ({ZONA_HORARIA}).
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">

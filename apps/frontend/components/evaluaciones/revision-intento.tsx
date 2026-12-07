@@ -1,5 +1,6 @@
 "use client"
 
+import { LOCALE } from "@/lib/config/region"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { History, Loader2, Pencil } from "lucide-react"
 import { toast } from "sonner"
@@ -230,7 +231,7 @@ function FormularioPuntuacion({ idBase, intento, q, onListo, onCancelar }: { idB
         <FieldLabel htmlFor={`${idBase}-comentario`}>Comentario para el estudiante (opcional)</FieldLabel>
         <Textarea id={`${idBase}-comentario`} value={comentario} maxLength={MAX_COMENTARIO_PREGUNTA} rows={3} disabled={pendiente} aria-describedby={`${idBase}-comentario-ayuda`} onChange={(e) => setComentario(e.target.value)} />
         <FieldDescription id={`${idBase}-comentario-ayuda`}>
-          {comentario.length.toLocaleString("es-EC")} de {MAX_COMENTARIO_PREGUNTA.toLocaleString("es-EC")} caracteres. Lo verá al publicarse las calificaciones.
+          {comentario.length.toLocaleString(LOCALE)} de {MAX_COMENTARIO_PREGUNTA.toLocaleString(LOCALE)} caracteres. Lo verá al publicarse las calificaciones.
         </FieldDescription>
       </Field>
       {(exigirMotivo || motivo) && <CampoMotivo id={idBase} valor={motivo} setValor={setMotivo} obligatorio={exigirMotivo} />}

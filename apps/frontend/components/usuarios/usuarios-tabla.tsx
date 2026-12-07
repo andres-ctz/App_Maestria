@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, LOCALE } from "@/lib/config/region"
 import { useEffect, useState, useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
@@ -76,8 +77,8 @@ const descripcionRol: Record<Role, string> = {
 const rolItems = [{ label: "Todos los roles", value: "todos" }, ...ROLES.map((r) => ({ label: etiquetaRol[r], value: r }))]
 
 /** Fecha y hora en la zona horaria institucional (D-009), formato DD/MM/AAAA HH:mm. */
-const formatoInstante = new Intl.DateTimeFormat("es-EC", {
-  timeZone: "America/Guayaquil",
+const formatoInstante = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: ZONA_HORARIA,
   day: "2-digit",
   month: "2-digit",
   year: "numeric",

@@ -1,5 +1,6 @@
 "use client"
 
+import { LOCALE } from "@/lib/config/region"
 import { useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { FileUp, Loader2, X } from "lucide-react"
@@ -134,7 +135,7 @@ export function DialogoEntregaIntento({ actividad, onCerrar, onOcupado, onEnviad
       <Field>
         <FieldLabel htmlFor="intento-comentario">Comentario (opcional)</FieldLabel>
         <Textarea id="intento-comentario" value={comentario} maxLength={MAX_COMENTARIO} disabled={pendiente} onChange={(e) => setComentario(e.target.value)} />
-        <FieldDescription>Hasta {MAX_COMENTARIO.toLocaleString("es-EC")} caracteres. Texto plano.</FieldDescription>
+        <FieldDescription>Hasta {MAX_COMENTARIO.toLocaleString(LOCALE)} caracteres. Texto plano.</FieldDescription>
       </Field>
 
       <div role="status" aria-live="polite">

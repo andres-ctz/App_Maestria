@@ -21,7 +21,7 @@ export interface ConfiguracionPublica {
 
 export interface FechaHoraApi {
   iso: string
-  /** DD/MM/AAAA HH:mm en America/Guayaquil. */
+  /** DD/MM/AAAA HH:mm en la zona horaria configurada. */
   texto: string
 }
 

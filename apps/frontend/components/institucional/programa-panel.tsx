@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, LOCALE } from "@/lib/config/region"
 import { useState } from "react"
 import { CalendarPlus, UserPlus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -23,7 +24,7 @@ export interface CoordinadorDisponible {
   correo: string
 }
 
-const fechaInstante = new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "2-digit", month: "2-digit", year: "numeric" })
+const fechaInstante = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONA_HORARIA, day: "2-digit", month: "2-digit", year: "numeric" })
 
 const tonoAsignacion = { activa: "success", suspendida: "warning", finalizada: "neutral" } as const
 const etiquetaAsignacion = { activa: "Activa", suspendida: "Suspendida", finalizada: "Finalizada" } as const

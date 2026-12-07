@@ -1,5 +1,6 @@
 "use client"
 
+import { ETIQUETA_ZONA } from "@/lib/config/region"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -34,7 +35,7 @@ export function CampoFechaHora({ id, etiqueta, valor, setValor, min, disabled, a
       <FieldLabel htmlFor={id}>{etiqueta}</FieldLabel>
       <Input id={id} type="datetime-local" value={valor} min={min} required disabled={disabled} aria-invalid={invalido || undefined} aria-describedby={invalido && errorId ? `${id}-ayuda ${errorId}` : `${id}-ayuda`} onChange={(e) => setValor(e.target.value)} />
       <FieldDescription id={`${id}-ayuda`}>
-        {legible ? `Fecha elegida: ${legible} (hora de Ecuador).` : "Elige la fecha y la hora (hora de Ecuador)."}
+        {legible ? `Fecha elegida: ${legible} (${ETIQUETA_ZONA}).` : `Elige la fecha y la hora (${ETIQUETA_ZONA}).`}
         {ayuda ? ` ${ayuda}` : ""}
       </FieldDescription>
     </Field>

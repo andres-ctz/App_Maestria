@@ -1,4 +1,5 @@
 /** Tipos, etiquetas y utilidades de admisiones y lista de espera (§7) para componentes de cliente. Sin dependencias de servidor. */
+import { ZONA_HORARIA, LOCALE } from "@/lib/config/region"
 import type { EstadoConvocatoriaApi } from "@/lib/convocatorias/tipos"
 
 export type EstadoOfertaApi = "pendiente" | "aceptada" | "rechazada" | "vencida" | "anulada"
@@ -115,8 +116,8 @@ export function mensajeErrorAdmision(codigo: string, mensajeBackend: string): st
 
 // ------------------------------------------------------------------ fechas
 
-const ZONA = "America/Guayaquil"
-const fechaHoraEc = new Intl.DateTimeFormat("es-EC", { timeZone: ZONA, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+const ZONA = ZONA_HORARIA
+const fechaHoraEc = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONA, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 const fechaEc = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit" })
 
 /** AAAA-MM-DD → DD/MM/AAAA. */

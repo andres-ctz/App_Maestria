@@ -1,5 +1,6 @@
 /** Tipos, adaptadores, aritmética en centésimas, validación y mensajes de las plantillas institucionales de calificación (§12.1, D-262…D-263). Sin dependencias de servidor. */
 
+import { ZONA_HORARIA, LOCALE } from "@/lib/config/region"
 import type { EstadoCursoApi } from "@/lib/cursos/tipos"
 export const MAX_NOMBRE = 100
 export const MAX_CATEGORIAS = 20
@@ -52,7 +53,7 @@ export function sumarCentesimas(valores: Array<number | null>): number {
   return valores.reduce<number>((t, v) => t + (v ?? 0), 0)
 }
 
-/** 3333 → «33,33»; 2000 → «20»; 2050 → «20,50». Coma decimal es-EC. */
+/** 3333 → «33,33»; 2000 → «20»; 2050 → «20,50». Coma decimal la región configurada. */
 export function textoCentesimas(c: number): string {
   const entero = Math.trunc(c / 100)
   const dec = Math.abs(c % 100)
@@ -407,7 +408,7 @@ export function cuerpoEditarPonderacion(d: { puntos: string; categoriaPlanId?: s
 }
 
 // ------------------------------------------------------------------ mensajes de error del plan
-/** Los decimales con punto del backend («12.50») se muestran con coma es-EC. */
+/** Los decimales con punto del backend («12.50») se muestran con coma la región configurada. */
 export const conComaDecimal = (t: string) => t.replace(/(\d)\.(\d{1,2})(?!\d)/g, "$1,$2")
 
 const MENSAJES_PLAN: Record<string, string> = {
@@ -495,7 +496,7 @@ const registro = (x: unknown) => (x && typeof x === "object" ? x : {}) as Record
 const tipoElemento = (v: unknown): "actividad" | "evaluacion" => (v === "evaluacion" ? "evaluacion" : "actividad")
 const decimalONulo = (v: unknown): string | null => (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim()) ? v.trim() : typeof v === "number" && Number.isFinite(v) ? String(v) : null)
 
-/** «84.40» → «84,40»; «80.5» → «80,50». Siempre 2 decimales y coma es-EC; sin valor, «—». */
+/** «84.40» → «84,40»; «80.5» → «80,50». Siempre 2 decimales y coma la región configurada; sin valor, «—». */
 export function textoNota(valor: string | null | undefined): string {
   const d = decimalONulo(valor)
   if (d === null) return "—"
@@ -805,16 +806,16 @@ export function mensajeErrorCierre(codigo: string, mensajeBackend: string): stri
   return MENSAJES_CIERRE[codigo] ?? conComaDecimal(mensajeBackend)
 }
 
-/** Fecha DD/MM/AAAA de un instante ISO, zona America/Guayaquil. */
-const formatoFechaEc = new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "2-digit", month: "2-digit", year: "numeric" })
+/** Fecha DD/MM/AAAA de un instante ISO, zona la zona horaria configurada. */
+const formatoFechaEc = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONA_HORARIA, day: "2-digit", month: "2-digit", year: "numeric" })
 export function fechaCierre(iso: string | null): string {
   if (!iso) return "—"
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? "—" : formatoFechaEc.format(d)
 }
 
-/** Fecha y hora «DD/MM/AAAA HH:mm», zona America/Guayaquil. */
-const formatoFechaHoraEc = new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+/** Fecha y hora «DD/MM/AAAA HH:mm», zona la zona horaria configurada. */
+const formatoFechaHoraEc = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONA_HORARIA, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 export function fechaHoraCierre(iso: string | null): string {
   if (!iso) return "—"
   const d = new Date(iso)

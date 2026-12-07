@@ -1,5 +1,6 @@
 "use client"
 
+import { ETIQUETA_ZONA } from "@/lib/config/region"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
@@ -58,7 +59,7 @@ export function DialogoEstadoActividad({ accion, actividad, onCerrar }: { accion
   const textos = {
     publicar: {
       titulo: "Publicar la actividad",
-      texto: `«${actividad.titulo}» se verá a los estudiantes desde el ${actividad.fechaPublicacion.texto} (hora de Ecuador) y vencerá el ${actividad.fechaVencimiento.texto}. Desde que se publica, cada cambio exige motivo y queda en el historial. Cuando sea visible, las fechas ya no se editan; el título, la descripción, las instrucciones y los adjuntos sí, y la modalidad, el conjunto de grupos y bajar los intentos solo mientras no haya entregas. Si la fecha de publicación ya pasó, queda abierta enseguida.`,
+      texto: `«${actividad.titulo}» se verá a los estudiantes desde el ${actividad.fechaPublicacion.texto} (${ETIQUETA_ZONA}) y vencerá el ${actividad.fechaVencimiento.texto}. Desde que se publica, cada cambio exige motivo y queda en el historial. Cuando sea visible, las fechas ya no se editan; el título, la descripción, las instrucciones y los adjuntos sí, y la modalidad, el conjunto de grupos y bajar los intentos solo mientras no haya entregas. Si la fecha de publicación ya pasó, queda abierta enseguida.`,
       boton: "Publicar",
       exito: "Actividad publicada",
     },

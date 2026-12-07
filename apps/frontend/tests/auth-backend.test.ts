@@ -59,10 +59,10 @@ describe("selección del proveedor", () => {
 })
 
 describe("cuenta del backend en el frontend", () => {
-  it("convierte roles y nombre, y usa el puente de datos de ejemplo por correo", () => {
+  it("convierte roles y nombre, y conserva el id del backend aunque el correo sea de una cuenta de demostración", () => {
     const u = aUsuarioFrontend(jorge)
     expect(u).toMatchObject({
-      id: "t-1",
+      id: "cuid-jorge",
       nombre: "Jorge Paredes",
       email: "jparedes@posgrado.example",
       roles: ["coordinador", "tutor"],
@@ -72,7 +72,7 @@ describe("cuenta del backend en el frontend", () => {
     expect(aUsuarioFrontend({ ...jorge, roles: ["administrador"] }).roles).toEqual(["admin"])
   })
 
-  it("sin cuenta demo equivalente usa el id del backend y una situación vacía para el postulante", () => {
+  it("el postulante nuevo conserva el id del backend y una situación vacía", () => {
     const u = aUsuarioFrontend({ ...jorge, id: "cuid-x", correo: "nueva@correo.example", roles: ["postulante"] })
     expect(u.id).toBe("cuid-x")
     expect(u.situacion).toEqual({ tienePostulaciones: true, tieneMatricula: false })
@@ -99,7 +99,7 @@ describe("cliente del backend", () => {
 
     const r = await iniciarSesionBackend("jparedes@posgrado.example", "Maestria2026", { ip: "203.0.113.7" })
 
-    expect(r).toMatchObject({ ok: true, token: "tok_123", cuenta: { id: "t-1" } })
+    expect(r).toMatchObject({ ok: true, token: "tok_123", cuenta: { id: "cuid-jorge" } })
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe(`${API}/auth/inicio-sesion`)
     expect((init.headers as Record<string, string>)["x-forwarded-for"]).toBe("203.0.113.7")

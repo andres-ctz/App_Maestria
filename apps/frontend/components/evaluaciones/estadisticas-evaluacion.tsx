@@ -1,3 +1,4 @@
+import { LOCALE } from "@/lib/config/region"
 import Link from "next/link"
 import { Info } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -19,7 +20,7 @@ function Tarjeta({ titulo, valor, nota }: { titulo: string; valor: string; nota?
   )
 }
 
-const entero = (n: number) => n.toLocaleString("es-EC")
+const entero = (n: number) => n.toLocaleString(LOCALE)
 
 /** Detalle de los conteos de una pregunta, en texto (no solo color). */
 function textoDetalle(p: PreguntaEstadisticaApi) {

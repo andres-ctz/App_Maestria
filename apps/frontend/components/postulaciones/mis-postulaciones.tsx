@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, LOCALE, ETIQUETA_ZONA } from "@/lib/config/region"
 import Link from "next/link"
 import { useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
@@ -42,8 +43,8 @@ import {
   type PostulacionApi,
 } from "@/lib/postulaciones/tipos"
 
-const fechaHora = new Intl.DateTimeFormat("es-EC", {
-  timeZone: "America/Guayaquil",
+const fechaHora = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: ZONA_HORARIA,
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
@@ -146,7 +147,7 @@ function Detalle({ inicial }: { inicial: PostulacionApi }) {
           {p.enviadaEn
             ? `Enviada el ${fechaHora.format(new Date(p.enviadaEn))}`
             : p.convocatoria.cierrePostulaciones
-              ? `Puedes enviarla hasta el ${formatDate(p.convocatoria.cierrePostulaciones)} (hora de Ecuador).`
+              ? `Puedes enviarla hasta el ${formatDate(p.convocatoria.cierrePostulaciones)} (${ETIQUETA_ZONA}).`
               : null}
         </CardDescription>
       </CardHeader>

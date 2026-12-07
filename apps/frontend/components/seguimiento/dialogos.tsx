@@ -1,5 +1,6 @@
 "use client"
 
+import { ZONA_HORARIA, ETIQUETA_ZONA } from "@/lib/config/region"
 import { useId, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -149,7 +150,7 @@ export function CamposRegistro({ valor, onChange, asignaturas, intentado, prefij
       <Field data-invalid={errDe("fechaContacto") ? true : undefined}>
         <FieldLabel htmlFor={`${prefijo}-fecha`}>Fecha y hora del contacto</FieldLabel>
         <Input id={`${prefijo}-fecha`} type="datetime-local" className="h-11" value={valor.fechaContacto} max={ahoraLocalEcuador()} required aria-invalid={errDe("fechaContacto") ? true : undefined} aria-describedby={`${prefijo}-fecha-ayuda`} onChange={(e) => set({ fechaContacto: e.target.value })} />
-        {errDe("fechaContacto") ? <FieldError id={`${prefijo}-fecha-ayuda`}>{errDe("fechaContacto")}</FieldError> : <FieldDescription id={`${prefijo}-fecha-ayuda`}>Hora de Ecuador (America/Guayaquil). No puede ser futura.</FieldDescription>}
+        {errDe("fechaContacto") ? <FieldError id={`${prefijo}-fecha-ayuda`}>{errDe("fechaContacto")}</FieldError> : <FieldDescription id={`${prefijo}-fecha-ayuda`}>Se usa {ETIQUETA_ZONA} ({ZONA_HORARIA}). No puede ser futura.</FieldDescription>}
       </Field>
       {asignaturas.length > 0 && (
         <Field>
@@ -203,7 +204,7 @@ export function DialogoCompromiso({ matriculaId, registros, onClose, finalFocus 
     enviar(() => crearCompromisoAction(matriculaId, f))
   }
   return (
-    <Marco titulo="Nuevo compromiso" descripcion="Un acuerdo con fecha límite. Vence al terminar ese día, hora de Ecuador." pendiente={pendiente} onClose={onClose} finalFocus={finalFocus}>
+    <Marco titulo="Nuevo compromiso" descripcion={`Un acuerdo con fecha límite. Vence al terminar ese día, ${ETIQUETA_ZONA}.`} pendiente={pendiente} onClose={onClose} finalFocus={finalFocus}>
       <form className="flex flex-col gap-4" onSubmit={guardar} noValidate>
         <Field data-invalid={errDe("descripcion") ? true : undefined}>
           <FieldLabel htmlFor={`${prefijo}-desc`}>Descripción</FieldLabel>

@@ -1,4 +1,5 @@
 /** Tipos y utilidades de las pantallas de reportes (§17, D-345…D-356). Las definiciones vienen del backend. */
+import { LOCALE } from "@/lib/config/region"
 import { fechaAIso, fechaHoraGuayaquil, isoAFechaVista } from "@/lib/auditoria/tipos"
 
 export type GrupoReporte = "admision" | "academico" | "seguimiento" | "personal"
@@ -122,7 +123,7 @@ export function vecinas(pagina: number, total: number, tamano: number): { anteri
   return { anterior: pagina > 1 ? Math.min(pagina - 1, ultima) : null, siguiente: pagina < ultima ? pagina + 1 : null }
 }
 
-const fmtNota = new Intl.NumberFormat("es-EC", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmtNota = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /** Texto visible de una celda según el tipo de su columna; vacío es «—». */
 export function textoCelda(valor: CeldaApi | undefined, tipo: TipoColumna): string {
