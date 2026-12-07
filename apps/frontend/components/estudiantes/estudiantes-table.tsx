@@ -15,8 +15,9 @@ import { ChipsIndicadores } from "@/components/seguimiento/indicadores"
 import { Paginacion } from "@/components/seguimiento/paginacion"
 import { VencidosInsignia } from "@/components/seguimiento/tutor-estudiantes"
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
+import { NivelRiesgo, OPCIONES_FILTRO_RIESGO } from "@/components/seguimiento/riesgo"
 import { ToneBadge } from "@/components/status/status-badge"
-import { TEXTO_RIESGO_PENDIENTE, etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, textoRango, textoRiesgo, tieneAlertas, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
+import { etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, textoRango, tieneAlertas, type FilaSeguimientoApi, type NivelFiltroRiesgo } from "@/lib/seguimiento/tipos"
 
 export interface OpcionesGestion {
   programas: { id: string; nombre: string }[]
@@ -28,11 +29,12 @@ export interface FiltrosGestionVista {
   convocatoriaId: string
   cursoId: string
   incluirRetiradas: boolean
+  riesgo: NivelFiltroRiesgo | ""
 }
 const TODOS = "todos"
 const iniciales = (f: FilaSeguimientoApi) => `${f.estudiante.nombres.charAt(0)}${f.estudiante.apellidos.charAt(0)}`.toUpperCase() || "?"
 
-/** Estudiantes y seguimiento (gestión, solo lectura, D-278). El nivel de riesgo no se calcula: criterios pendientes (§23). */
+/** Estudiantes y seguimiento (gestión, solo lectura, D-278). Filtro por nivel de riesgo en el servidor (D-415). */
 export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", pagina }: { filas: FilaSeguimientoApi[]; opciones: OpcionesGestion; filtros: FiltrosGestionVista; initialQuery?: string; pagina: { numero: number; total: number; tamano: number } }) {
   const router = useRouter()
   const ruta = usePathname()
@@ -57,9 +59,11 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
     if (f.convocatoriaId) p.set("convocatoriaId", f.convocatoriaId)
     if (f.cursoId) p.set("cursoId", f.cursoId)
     if (f.incluirRetiradas) p.set("incluirRetiradas", "true")
+    if (f.riesgo) p.set("riesgo", f.riesgo)
     router.push(p.size ? `${ruta}?${p}` : ruta)
   }
   const elegir = (v: unknown) => (typeof v === "string" && v !== TODOS ? v : "")
+  const elegirNivel = (v: unknown): NivelFiltroRiesgo | "" => (v === "alto" || v === "medio" || v === "bajo" || v === "sin-calcular" ? v : "")
 
   const filtradas = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -67,11 +71,11 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
     return q ? base.filter((f) => nombreEstudiante(f.estudiante).toLowerCase().includes(q) || f.estudiante.correo.toLowerCase().includes(q)) : base
   }, [filas, query, soloAlertas])
 
-  const hayFiltros = Boolean(query || soloAlertas || filtros.programaId || filtros.convocatoriaId || filtros.cursoId || filtros.incluirRetiradas)
+  const hayFiltros = Boolean(query || soloAlertas || filtros.programaId || filtros.convocatoriaId || filtros.cursoId || filtros.incluirRetiradas || filtros.riesgo)
   function limpiar() {
     setQuery("")
     setSoloAlertas(false)
-    if (filtros.programaId || filtros.convocatoriaId || filtros.cursoId || filtros.incluirRetiradas) router.push(ruta)
+    if (filtros.programaId || filtros.convocatoriaId || filtros.cursoId || filtros.incluirRetiradas || filtros.riesgo) router.push(ruta)
   }
   function abrir(f: FilaSeguimientoApi) {
     setSelected(f)
@@ -107,13 +111,17 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
         {selector("Programa", itemsPrograma, filtros.programaId, (v) => aplicar({ programaId: v }))}
         {selector("Convocatoria", itemsConvocatoria, filtros.convocatoriaId, (v) => aplicar({ convocatoriaId: v }))}
         {selector("Curso", itemsCurso, filtros.cursoId, (v) => aplicar({ cursoId: v }))}
-        <Select items={[{ value: "pendiente", label: TEXTO_RIESGO_PENDIENTE }]} value="pendiente" disabled>
-          <SelectTrigger className="min-h-11 w-full sm:w-72" aria-label="Nivel de riesgo">
+        <Select items={OPCIONES_FILTRO_RIESGO} value={filtros.riesgo || TODOS} onValueChange={(v) => aplicar({ riesgo: elegirNivel(v) })}>
+          <SelectTrigger className="min-h-11 w-full sm:w-56" aria-label="Nivel de riesgo">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem value="pendiente">{TEXTO_RIESGO_PENDIENTE}</SelectItem>
+              {OPCIONES_FILTRO_RIESGO.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
             </SelectGroup>
           </SelectContent>
         </Select>
@@ -181,7 +189,9 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">Riesgo</dt>
-                    <dd className="text-muted-foreground">{textoRiesgo(f.riesgo)}</dd>
+                    <dd>
+                      <NivelRiesgo riesgo={f.riesgo} />
+                    </dd>
                   </div>
                 </dl>
                 <ChipsIndicadores indicadores={f.indicadores} />
@@ -203,7 +213,7 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
                   <TableHead className="text-right">Pendientes</TableHead>
                   <TableHead>Vencidos</TableHead>
                   <TableHead>Indicadores</TableHead>
-                  <TableHead className="hidden xl:table-cell">Riesgo</TableHead>
+                  <TableHead>Riesgo</TableHead>
                   <TableHead className="pr-4">
                     <span className="sr-only">Acciones</span>
                   </TableHead>
@@ -239,7 +249,9 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
                     <TableCell className="max-w-64">
                       <ChipsIndicadores indicadores={f.indicadores} />
                     </TableCell>
-                    <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">{textoRiesgo(f.riesgo)}</TableCell>
+                    <TableCell>
+                      <NivelRiesgo riesgo={f.riesgo} />
+                    </TableCell>
                     <TableCell className="pr-4">
                       <Button variant="outline" className="min-h-11" aria-label={`Ver ficha de ${nombreEstudiante(f.estudiante)}`} onClick={() => abrir(f)}>
                         <Eye data-icon="inline-start" />

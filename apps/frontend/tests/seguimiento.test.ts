@@ -18,7 +18,6 @@ import { buscarRuta } from "@/lib/modules"
 import * as api from "@/lib/seguimiento/api"
 import { anularRegistroAction, cambiarEstadoCompromisoAction, cargarDetalleGestionAction, crearCompromisoAction, crearRegistroAction } from "@/lib/seguimiento/actions"
 import {
-  TEXTO_RIESGO_PENDIENTE,
   aDetalleSeguimiento,
   aListaSeguimiento,
   aMiSeguimiento,
@@ -242,15 +241,16 @@ describe("ruta del detalle y acceso", () => {
   })
 })
 
-describe("riesgo pendiente y sin datos de ejemplo", () => {
+describe("riesgo real y sin datos de ejemplo", () => {
   const leer = (ruta: string) => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8")
-  it("las pantallas de gestión muestran «Pendiente de definición institucional» y no calculan riesgo", () => {
-    expect(TEXTO_RIESGO_PENDIENTE).toBe("Pendiente de definición institucional")
-    for (const f of ["components/estudiantes/estudiantes-table.tsx", "components/estudiantes/estudiante-sheet.tsx"]) {
+  it("las pantallas de gestión muestran el nivel con textoRiesgo y no quedan textos «pendiente» del riesgo", () => {
+    for (const f of ["components/estudiantes/estudiantes-table.tsx", "components/estudiantes/estudiante-sheet.tsx", "components/seguimiento/riesgo.tsx", "app/(app)/dashboard/page.tsx", "lib/seguimiento/tipos.ts"]) {
       const c = leer(f)
-      expect(c, f).toMatch(/TEXTO_RIESGO_PENDIENTE|textoRiesgo/)
+      expect(c, f).not.toMatch(/TEXTO_RIESGO_PENDIENTE|Pendiente de definición institucional|no se calcula todavía|pendiente-definicion-institucional/)
       expect(c, f).not.toMatch(/mock-data|RiskBadge|motivosRiesgo|MessageSquarePlus|ContactForm/)
     }
+    expect(leer("components/estudiantes/estudiantes-table.tsx")).toContain("NivelRiesgo")
+    expect(leer("components/seguimiento/riesgo.tsx")).toContain("textoRiesgo")
   })
   it("/estudiante ya no usa entregas, actividades ni tutor de ejemplo", () => {
     expect(leer("app/(app)/estudiante/page.tsx")).not.toMatch(/actividadesEstudiante|getTutor|\bentregas\b.*mock-data/)

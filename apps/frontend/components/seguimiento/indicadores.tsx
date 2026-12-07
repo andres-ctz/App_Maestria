@@ -6,8 +6,8 @@ import { ToneBadge } from "@/components/status/status-badge"
 import { etiquetaMotivoSinNota, etiquetasIndicadores, type EnlacesIndicador, type FechaHoraApi, type IndicadoresApi, type NotaProvisionalApi, type ProgresoApi, type ResumenIndicadoresApi } from "@/lib/seguimiento/tipos"
 
 /**
- * Indicadores factuales (§13.2, D-285): conteos y listas, sin umbrales, niveles ni colores de riesgo. Cada dato se dice con
- * texto; el riesgo académico sigue pendiente de definición institucional (§23).
+ * Indicadores factuales (§13.2, D-285): conteos y listas, sin umbrales ni colores. Cada dato se dice con
+ * texto; el nivel de riesgo (D-389) se muestra aparte, en su propia sección.
  */
 
 /** Conteos compactos de una fila de lista. Solo los que valen más de cero; sin ellos, «Sin alertas». */
@@ -170,7 +170,7 @@ export function SeccionIndicadores({ indicadores: i, enlaces, propio = false, ni
       </div>
       <p className="text-xs text-muted-foreground">
         {i.calculadoEn ? `Calculado el ${i.calculadoEn.texto}. ` : ""}
-        {propio ? "Solo cuentan calificaciones ya publicadas." : "Son conteos de hechos, sin umbrales. El riesgo académico sigue pendiente de definición institucional."}
+        {propio ? "Solo cuentan calificaciones ya publicadas." : "Son conteos de hechos, sin umbrales; el nivel de riesgo se muestra aparte."}
       </p>
     </div>
   )

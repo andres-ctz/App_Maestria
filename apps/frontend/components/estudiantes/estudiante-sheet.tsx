@@ -10,9 +10,10 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { NotasProvisionales, SeccionIndicadores } from "@/components/seguimiento/indicadores"
 import { ListaCompromisos, ListaRegistros } from "@/components/seguimiento/vistas"
+import { NivelRiesgo, SeccionRiesgo } from "@/components/seguimiento/riesgo"
 import { ToneBadge } from "@/components/status/status-badge"
 import { cargarDetalleGestionAction } from "@/lib/seguimiento/actions"
-import { enlacesGestion, textoRiesgo, etiquetaEstadoMatricula, nombreEstudiante, type DetalleSeguimientoApi, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
+import { enlacesGestion, etiquetaEstadoMatricula, nombreEstudiante, type DetalleSeguimientoApi, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
 
 export function EstudianteSheet({ fila, open, onOpenChange }: { fila: FilaSeguimientoApi | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
@@ -50,7 +51,7 @@ function EstudianteDetail({ fila: f }: { fila: FilaSeguimientoApi }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <ToneBadge tone="neutral">Riesgo: {textoRiesgo(estado.tipo === "listo" ? estado.detalle.riesgo : f.riesgo)}</ToneBadge>
+          <NivelRiesgo riesgo={estado.tipo === "listo" ? estado.detalle.riesgo : f.riesgo} prefijo />
           {f.estado === "retirada" && <ToneBadge tone="warning">Matrícula retirada</ToneBadge>}
         </div>
       </SheetHeader>
@@ -77,7 +78,8 @@ function EstudianteDetail({ fila: f }: { fila: FilaSeguimientoApi }) {
               <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               {f.estudiante.correo}
             </a>
-            <p className="text-xs text-muted-foreground">El nivel de riesgo no se calcula todavía: los criterios están pendientes de definición institucional.</p>
+            <Separator />
+            <SeccionRiesgo riesgo={estado.tipo === "listo" ? estado.detalle.riesgo : f.riesgo} />
             <Separator />
             <section className="flex flex-col gap-3" aria-label="Indicadores">
               <h3 className="text-sm font-medium">Indicadores</h3>

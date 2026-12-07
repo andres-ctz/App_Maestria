@@ -37,9 +37,9 @@ const GESTION: Role[] = ["admin", "coordinador"]
 
 export const RUTAS: DefinicionRuta[] = [
   // ---------------------------------------------------------------- implementadas
-  { id: "dashboard", ruta: "/dashboard", titulo: "Panel ejecutivo", descripcion: "Conteos reales de matrículas, postulaciones, entregas por revisar y compromisos vencidos; los indicadores ejecutivos y el riesgo académico están pendientes de definición institucional.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
-  { id: "estudiantes", ruta: "/estudiantes", titulo: "Estudiantes y seguimiento", descripcion: "Seguimiento de los estudiantes matriculados: bitácora y compromisos.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
-  { id: "tutor", ruta: "/tutor", titulo: "Mis estudiantes", descripcion: "Seguimiento de los estudiantes de los cursos y asignaturas que tienes asignados: bitácora y compromisos.", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
+  { id: "dashboard", ruta: "/dashboard", titulo: "Panel ejecutivo", descripcion: "Conteos reales de matrículas, postulaciones, entregas por revisar y compromisos vencidos; recuentos por nivel de riesgo; los indicadores ejecutivos siguen pendientes de definición institucional.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
+  { id: "estudiantes", ruta: "/estudiantes", titulo: "Estudiantes y seguimiento", descripcion: "Seguimiento de los estudiantes matriculados: bitácora, compromisos y nivel de riesgo académico.", roles: GESTION, estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
+  { id: "tutor", ruta: "/tutor", titulo: "Mis estudiantes", descripcion: "Seguimiento de los estudiantes de los cursos y asignaturas que tienes asignados: bitácora, compromisos y nivel de riesgo.", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   { id: "tutor-por-revisar", ruta: "/tutor/por-revisar", titulo: "Por revisar", descripcion: "Entregas de actividades y evaluaciones que esperan tu revisión, de las asignaturas que alcanzas.", roles: ["tutor"], estado: "implementada", modulo: "11. Evaluaciones en línea" },
   { id: "estudiante", ruta: "/estudiante", titulo: "Mi curso", descripcion: "Estado de tu matrícula, avance y próximas entregas.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "7. Matrículas" },
   { id: "estudiante-actividades", ruta: "/estudiante/actividades", titulo: "Mis actividades", descripcion: "Consulta tus actividades y entrégalas antes del vencimiento.", roles: ["postulante"], requiere: "matricula", estado: "implementada", modulo: "10. Actividades y entregas" },
@@ -84,7 +84,7 @@ export const RUTAS: DefinicionRuta[] = [
     pendientes: ["Retención de los registros (v0.3 §23)", "Papel del coordinador en calificaciones"] },
   { id: "reportes", ruta: "/reportes", titulo: "Reportes", descripcion: "Reportes de admisión, académicos y de seguimiento según tu alcance.", roles: TODOS, requiere: "matricula", estado: "implementada", modulo: "17. Reportes y exportaciones",
     incluira: ["Quince reportes agrupados por tema, con filtros, paginación y alcance según el rol (administración, coordinación y tutor)", "Exportación a Excel y PDF con los filtros aplicados, con registro en la auditoría (límites de 10 000 filas en Excel y 2 000 en PDF)", "El estudiante ve enlaces a su comprobante y a sus calificaciones publicadas"],
-    pendientes: ["Riesgo académico (v0.3 §23)", "Papel de la coordinación en calificaciones"] },
+    pendientes: ["Papel de la coordinación en calificaciones"] },
 
   // ---------------------------------------------------------------- tutor
   { id: "tutor-cursos", ruta: "/tutor/cursos", titulo: "Mis cursos y asignaturas", descripcion: "Cursos y asignaturas que tienes asignados.", roles: ["tutor"], estado: "implementada", modulo: "8. Cursos, módulos y asignaturas",
@@ -232,7 +232,7 @@ const RUTAS_CON_PARAMETRO: { prefijo: string; segmento: RegExp; definicion: Omit
   {
     prefijo: "/tutor/estudiantes/",
     segmento: /^[A-Za-z0-9_-]{1,40}$/,
-    definicion: { id: "tutor-estudiantes-detalle", titulo: "Seguimiento del estudiante", descripcion: "Bitácora y compromisos de un estudiante de tus cursos.", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
+    definicion: { id: "tutor-estudiantes-detalle", titulo: "Seguimiento del estudiante", descripcion: "Bitácora, compromisos y riesgo de un estudiante de tus cursos.", roles: ["tutor"], estado: "implementada", modulo: "13. Seguimiento académico y riesgos" },
   },
   {
     prefijo: "/tutor/grupos/",

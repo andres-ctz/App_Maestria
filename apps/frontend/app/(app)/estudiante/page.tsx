@@ -44,7 +44,7 @@ export default async function MiCursoPage() {
   const errorGrupos = grupos && !grupos.ok ? grupos.mensaje : null
   // Actividades reales (§10): alimentan «Próximas entregas». Si fallan, el resto de la página sigue y se avisa.
   const errorActividades = actividades && !actividades.ok ? actividades.mensaje : null
-  // Seguimiento (§13.1): compromisos y contactos propios, sin riesgo (Pendientes C). Si falla, el resto de la página sigue y se avisa.
+  // Seguimiento (§13.1): compromisos, contactos, progreso y riesgo propios (D-392). Si falla, el resto de la página sigue y se avisa.
   const errorSeguimiento = seguimiento && !seguimiento.ok ? seguimiento.mensaje : null
 
   if (!me && matriculas.length === 0) {

@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { ToneBadge } from "@/components/status/status-badge"
 import { DialogoAnular, DialogoCompromiso, DialogoEstado, DialogoRegistro, type OpcionAsignatura } from "@/components/seguimiento/dialogos"
+import { SeccionRiesgo } from "@/components/seguimiento/riesgo"
 import { NotasProvisionales, SeccionIndicadores } from "@/components/seguimiento/indicadores"
 import { ListaCompromisos, ListaRegistros } from "@/components/seguimiento/vistas"
 import { enlacesTutor, etiquetaEstadoMatricula, nombreEstudiante, puedeAnularRegistro, puedeCambiarEstado, type CompromisoApi, type DetalleSeguimientoApi, type RegistroApi } from "@/lib/seguimiento/tipos"
@@ -90,9 +91,21 @@ export function TutorSeguimientoDetalle({ detalle, usuarioId, asignaturas }: { d
       <Card>
         <CardHeader>
           <CardTitle>
+            <h2>Riesgo académico</h2>
+          </CardTitle>
+          <CardDescription>Nivel calculado solo con las asignaturas que tienes asignadas, con el detalle de cada una.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SeccionRiesgo riesgo={detalle.riesgo} titulo="Nivel en tus asignaturas" />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>
             <h2>Indicadores</h2>
           </CardTitle>
-          <CardDescription>Hechos académicos de las asignaturas que tienes asignadas; no son un nivel de riesgo.</CardDescription>
+          <CardDescription>Hechos académicos de las asignaturas que tienes asignadas; el nivel de riesgo va aparte.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           {indicadores ? <SeccionIndicadores indicadores={indicadores} enlaces={enlacesTutor} nivel={3} /> : <p className="text-sm text-muted-foreground">Los indicadores no están disponibles por ahora.</p>}

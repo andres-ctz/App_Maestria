@@ -117,6 +117,10 @@ describe("nombre de archivo y títulos", () => {
   })
   it("hay 15 títulos de reporte", () => {
     expect(Object.keys(TITULOS_REPORTE)).toHaveLength(15)
+    expect(TITULOS_REPORTE.riesgos).toBe("Riesgos")
+    // El reporte «Riesgos» filtra por nivel con la clave «estado» (D-421), incluido «sin-calcular».
+    for (const nivel of ["alto", "medio", "bajo", "sin-calcular"]) expect(filtrosDeExportacion(new URLSearchParams({ estado: nivel }))).toEqual({ estado: nivel })
+    expect(hrefReporte("riesgos", { estado: "alto", programaId: "p1" })).toBe("/reportes/riesgos?estado=alto&programaId=p1")
     expect(TITULOS_REPORTE.postulaciones).toBe("Postulaciones")
   })
 })

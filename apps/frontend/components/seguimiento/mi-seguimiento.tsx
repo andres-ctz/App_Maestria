@@ -1,12 +1,13 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ToneBadge } from "@/components/status/status-badge"
+import { RiesgoEstudiante } from "@/components/seguimiento/riesgo"
 import { SeccionIndicadores } from "@/components/seguimiento/indicadores"
 import { ListaCompromisos, ListaRegistros } from "@/components/seguimiento/vistas"
 import { enlacesEstudiante, type CursoMiSeguimientoApi } from "@/lib/seguimiento/tipos"
 
 /**
  * «Mi seguimiento» (§2.3, D-283): indicadores factuales propios (§13.2), compromisos con su historial y los contactos y seguimientos propios. No muestra
- * observaciones internas, registros anulados, autoría ni nivel de riesgo (Pendientes C).
+ * observaciones internas, registros anulados ni autoría. Muestra su progreso y su nivel de riesgo (D-392).
  */
 export function MiSeguimiento({ cursos }: { cursos: CursoMiSeguimientoApi[] }) {
   if (cursos.length === 0) return null
@@ -22,6 +23,7 @@ export function MiSeguimiento({ cursos }: { cursos: CursoMiSeguimientoApi[] }) {
             <CardDescription className="break-words">{c.curso.nombre}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
+            <RiesgoEstudiante riesgo={c.riesgo} id={c.matriculaId} />
             {c.indicadores && (
               <section className="flex flex-col gap-3" aria-labelledby={`avance-${c.matriculaId}`}>
                 <h3 id={`avance-${c.matriculaId}`} className="text-sm font-medium">

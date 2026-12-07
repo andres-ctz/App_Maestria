@@ -1,16 +1,15 @@
 /**
  * Tipos, adaptadores defensivos, validaciones y mensajes del seguimiento académico (§13.1, D-278…D-288).
- * Sin dependencias de servidor. No calcula ni muestra riesgo: los criterios siguen pendientes (§23).
+ * Sin dependencias de servidor. El riesgo (D-389…D-399, D-415…D-417) lo calcula el backend; aquí solo se leen y se escriben sus textos.
  */
 import { fechaDiaLegible, fechaHoraLegible, hoyEcuador } from "@/lib/admisiones/tipos"
 import { ahoraLocalEcuador, esFechaHoraLocal, idValido, nombrePersona, type FechaHoraApi } from "@/lib/actividades/tipos"
+import { LOCALE } from "@/lib/config/region"
 import type { EstadoCursoApi } from "@/lib/cursos/tipos"
 
 export { ahoraLocalEcuador, fechaDiaLegible, hoyEcuador, idValido, nombrePersona }
 export type { FechaHoraApi }
 
-/** Texto que sustituye al nivel de riesgo hasta que la institución defina los criterios (§23). */
-export const TEXTO_RIESGO_PENDIENTE = "Pendiente de definición institucional"
 export const MAX_TEXTO = 2000
 export const MIN_MOTIVO = 3
 
@@ -52,10 +51,44 @@ export interface ConteosApi {
   compromisosPendientes: number
   compromisosVencidos: number
 }
-/** Riesgo que informa el backend (§13.3): hoy siempre pendiente, sin nivel. Nunca se calcula en el frontend. */
+/** Nivel de riesgo (D-389); «sin-calcular» es la ausencia de nivel (plan incompleto, sin evaluación o matrícula retirada). */
+export const NIVELES_RIESGO = ["alto", "medio", "bajo"] as const
+export type NivelRiesgoApi = (typeof NIVELES_RIESGO)[number]
+export type NivelFiltroRiesgo = NivelRiesgoApi | "sin-calcular"
+export const NIVELES_FILTRO_RIESGO: readonly NivelFiltroRiesgo[] = ["alto", "medio", "bajo", "sin-calcular"]
+/** Puntos de la asignatura sobre 100; el coordinador no los recibe (D-415). */
+export interface PuntosRiesgoApi {
+  total: string
+  evaluados: string
+  obtenidos: string
+  noEvaluados: string
+  maximoAlcanzable: string | null
+  notaMinima: number
+}
+export interface AsignaturaRiesgoApi {
+  asignaturaId: string
+  nombre: string
+  nivel: NivelFiltroRiesgo
+  pocosDatos: boolean
+  explicacion: string
+  puntos: PuntosRiesgoApi | null
+}
+/** Progreso general (D-416): solo estudiante y administración. */
+export interface ProgresoRiesgoApi {
+  puntosEvaluados: string
+  puntosTotales: string
+  porcentaje: number | null
+}
+/** Riesgo que informa el backend (§13.3). Nunca se calcula en el frontend. */
 export interface RiesgoApi {
-  estado: string
-  nivel: null
+  estado: "evaluado" | "sin-calcular"
+  nivel: NivelRiesgoApi | null
+  pocosDatos: boolean
+  explicacion: string
+  vigenteDesde: FechaHoraApi | null
+  version: string | null
+  progreso: ProgresoRiesgoApi | null
+  asignaturas: AsignaturaRiesgoApi[]
 }
 export interface FilaSeguimientoApi {
   /** Ausente en la respuesta del estudiante. */
@@ -132,6 +165,7 @@ export interface DetalleSeguimientoApi {
   notasProvisionales: NotaProvisionalApi[] | null
 }
 export interface CursoMiSeguimientoApi {
+  riesgo: RiesgoApi | null
   indicadores: IndicadoresApi | null
   matriculaId: string
   curso: CursoSegApi
@@ -184,6 +218,14 @@ export interface ResumenGestionApi {
   postulacionesEnProceso: number
   entregasPorRevisar: number
   compromisosVencidos: number
+  /** Matrículas vigentes por nivel (D-421); `null` si la respuesta no los trae. */
+  riesgo: ResumenRiesgoApi | null
+}
+export interface ResumenRiesgoApi {
+  alto: number
+  medio: number
+  bajo: number
+  sinCalcular: number
 }
 
 // ------------------------------------------------------------------ adaptadores defensivos
@@ -268,14 +310,60 @@ function aCompromiso(x: unknown): CompromisoApi | null {
 const registros = (x: unknown) => lista(x).flatMap((r) => aRegistro(r) ?? [])
 const compromisos = (x: unknown) => lista(x).flatMap((c) => aCompromiso(c) ?? [])
 
-/** Solo se acepta el estado pendiente; cualquier otra forma (incluido un nivel) se descarta: la definición es institucional (§23). */
+const decimal = (x: unknown): string | null => (typeof x === "string" && /^\d+(\.\d+)?$/.test(x) ? x : null)
+function aPuntos(x: unknown): PuntosRiesgoApi | null {
+  const o = obj(x)
+  const total = decimal(o?.total)
+  const evaluados = decimal(o?.evaluados)
+  const obtenidos = decimal(o?.obtenidos)
+  const noEvaluados = decimal(o?.noEvaluados)
+  if (!o || total === null || evaluados === null || obtenidos === null || noEvaluados === null) return null
+  return { total, evaluados, obtenidos, noEvaluados, maximoAlcanzable: decimal(o.maximoAlcanzable), notaMinima: typeof o.notaMinima === "number" && Number.isFinite(o.notaMinima) ? o.notaMinima : 70 }
+}
+function aAsignaturaRiesgo(x: unknown): AsignaturaRiesgoApi | null {
+  const o = obj(x)
+  if (!o || typeof o.asignaturaId !== "string") return null
+  return { asignaturaId: o.asignaturaId, nombre: texto(o.nombre, "Asignatura"), nivel: enLista(o.nivel, NIVELES_FILTRO_RIESGO) ?? "sin-calcular", pocosDatos: o.pocosDatos === true, explicacion: texto(o.explicacion), puntos: aPuntos(o.puntos) }
+}
+/** Un nivel desconocido se lee como «sin calcular»: nunca se inventa un nivel. */
 export function aRiesgo(x: unknown): RiesgoApi | null {
   const o = obj(x)
-  return o && typeof o.estado === "string" ? { estado: o.estado, nivel: null } : null
+  if (!o || typeof o.estado !== "string") return null
+  const nivel = enLista(o.nivel, NIVELES_RIESGO)
+  const p = obj(o.progreso)
+  const evaluados = decimal(p?.puntosEvaluados)
+  const totales = decimal(p?.puntosTotales)
+  return {
+    estado: nivel ? "evaluado" : "sin-calcular",
+    nivel,
+    pocosDatos: nivel !== null && o.pocosDatos === true,
+    explicacion: texto(o.explicacion),
+    vigenteDesde: aFecha(o.vigenteDesde),
+    version: textoONulo(o.version),
+    progreso: p && evaluados !== null && totales !== null ? { puntosEvaluados: evaluados, puntosTotales: totales, porcentaje: typeof p.porcentaje === "number" && Number.isFinite(p.porcentaje) ? p.porcentaje : null } : null,
+    asignaturas: lista(o.asignaturas).flatMap((a) => aAsignaturaRiesgo(a) ?? []),
+  }
 }
-/** Texto del riesgo según el estado que informa el backend; un estado desconocido también es «pendiente»: no hay niveles que mostrar. */
-const TEXTO_ESTADO_RIESGO: Record<string, string> = { "pendiente-definicion-institucional": TEXTO_RIESGO_PENDIENTE }
-export const textoRiesgo = (r: RiesgoApi | null | undefined): string => TEXTO_ESTADO_RIESGO[r?.estado ?? ""] ?? TEXTO_RIESGO_PENDIENTE
+export const ETIQUETA_NIVEL_RIESGO: Record<NivelFiltroRiesgo, string> = { alto: "Alto", medio: "Medio", bajo: "Bajo", "sin-calcular": "Sin calcular" }
+/** Texto del nivel («Bajo», «Bajo (pocos datos)», «Sin calcular»): el nivel nunca depende solo del color. */
+export function textoRiesgo(r: Pick<RiesgoApi, "nivel" | "pocosDatos"> | null | undefined): string {
+  const base = ETIQUETA_NIVEL_RIESGO[r?.nivel ?? "sin-calcular"]
+  return r?.nivel && r.pocosDatos ? `${base} (pocos datos)` : base
+}
+/** Tono existente de la insignia: alto en rojo, medio en ámbar, bajo en verde, sin calcular en neutro. */
+export const tonoRiesgo = (nivel: NivelFiltroRiesgo | null | undefined): "danger" | "warning" | "success" | "neutral" => (nivel === "alto" ? "danger" : nivel === "medio" ? "warning" : nivel === "bajo" ? "success" : "neutral")
+/** Texto de la tarjeta del estudiante por nivel (D-392): empático y sin prometer opciones; el nivel alto lo remite a su tutor o tutora. */
+export function mensajeRiesgoEstudiante(r: Pick<RiesgoApi, "nivel" | "pocosDatos"> | null | undefined): string {
+  if (r?.nivel === "bajo") return r.pocosDatos ? "Vas bien hasta ahora, aunque todavía hay pocas calificaciones publicadas para saberlo con certeza." : "Vas bien: tu rendimiento en lo evaluado llega al mínimo para aprobar. Sigue así."
+  if (r?.nivel === "medio") return "Todavía puedes alcanzar la nota mínima para aprobar, pero tu rendimiento en lo evaluado está por debajo. Revisa lo que falta y pide apoyo si lo necesitas."
+  if (r?.nivel === "alto") return "En alguna asignatura la nota máxima que aún puedes obtener queda bajo el mínimo para aprobar. Conversa con tu tutor o tutora para revisar tu situación."
+  return "Todavía no hay información suficiente para calcular tu nivel."
+}
+/** Progreso en porcentaje con coma decimal: «45 %» o «33,5 %»; `null` si no hay base. */
+export const textoProgreso = (p: ProgresoRiesgoApi | null | undefined): string | null => (p && p.porcentaje !== null ? `${String(p.porcentaje).replace(".", ",")} %` : null)
+const fmtPuntos = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** Puntos del backend («50.0000») con dos decimales. */
+export const textoPuntos = (v: string | null | undefined): string => (v === null || v === undefined ? "—" : fmtPuntos.format(Number(v)))
 
 const aAsignatura = (x: unknown): AsignaturaIndicadorApi => {
   const o = obj(x)
@@ -381,7 +469,12 @@ export function aResumenGestion(datos: unknown): ResumenGestionApi | null {
     postulacionesEnProceso: entero(o.postulacionesEnProceso),
     entregasPorRevisar: entero(o.entregasPorRevisar),
     compromisosVencidos: entero(o.compromisosVencidos),
+    riesgo: aResumenRiesgo(o.riesgo),
   }
+}
+function aResumenRiesgo(x: unknown): ResumenRiesgoApi | null {
+  const o = obj(x)
+  return o ? { alto: entero(o.alto), medio: entero(o.medio), bajo: entero(o.bajo), sinCalcular: entero(o.sinCalcular) } : null
 }
 
 export function aListaSeguimiento(datos: unknown): FilaSeguimientoApi[] {
@@ -462,17 +555,19 @@ export function aMiSeguimiento(datos: unknown): CursoMiSeguimientoApi[] {
   return lista(obj(datos)?.cursos).flatMap((x) => {
     const o = obj(x)
     if (!o || typeof o.matriculaId !== "string") return []
-    return [{ matriculaId: o.matriculaId, indicadores: aIndicadores(o.indicadores), curso: aCurso(o.curso), soloLectura: o.soloLectura !== false, registros: registros(o.registros), compromisos: compromisos(o.compromisos) }]
+    return [{ matriculaId: o.matriculaId, riesgo: aRiesgo(o.riesgo), indicadores: aIndicadores(o.indicadores), curso: aCurso(o.curso), soloLectura: o.soloLectura !== false, registros: registros(o.registros), compromisos: compromisos(o.compromisos) }]
   })
 }
 
 // ------------------------------------------------------------------ filtros y presentación
 export interface FiltrosTutor {
+  riesgo?: NivelFiltroRiesgo | ""
   cursoId?: string
   asignaturaId?: string
   incluirRetiradas?: boolean
 }
 export interface FiltrosGestion {
+  riesgo?: NivelFiltroRiesgo | ""
   programaId?: string
   convocatoriaId?: string
   cursoId?: string
@@ -488,6 +583,8 @@ export function consultaFiltros(f: FiltrosTutor | FiltrosGestion): string {
   for (const [clave, valor] of Object.entries(f)) {
     if (clave === "incluirRetiradas") {
       if (valor === true) p.set(clave, "true")
+    } else if (clave === "riesgo") {
+      if (enLista(valor, NIVELES_FILTRO_RIESGO)) p.set(clave, valor as string)
     } else if (clave === "pagina" || clave === "tamano") {
       if (typeof valor === "number" && Number.isInteger(valor) && valor >= 1) p.set(clave, String(clave === "tamano" ? Math.min(valor, 200) : valor))
     } else if (idValido(valor)) p.set(clave, valor)

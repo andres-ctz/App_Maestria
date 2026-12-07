@@ -6,11 +6,12 @@ import { PageHeader } from "@/components/page-header"
 import { TutorEstudiantes } from "@/components/seguimiento/tutor-estudiantes"
 import { indiceGruposDeTutor } from "@/lib/grupos/api"
 import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
-import { idValido, listarSeguimientoTutor } from "@/lib/seguimiento/api"
+import { NIVELES_FILTRO_RIESGO, idValido, listarSeguimientoTutor, type NivelFiltroRiesgo } from "@/lib/seguimiento/api"
 
 export const metadata: Metadata = { title: "Mis estudiantes" }
 
-type Consulta = { cursoId?: string; asignaturaId?: string; incluirRetiradas?: string }
+type Consulta = { cursoId?: string; asignaturaId?: string; incluirRetiradas?: string; riesgo?: string }
+const nivelONada = (v: unknown): NivelFiltroRiesgo | "" => NIVELES_FILTRO_RIESGO.find((n) => n === v) ?? ""
 const idONada = (v: unknown) => (idValido(v) ? v : "")
 
 /**
@@ -24,7 +25,8 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
   const cursoId = idONada(q.cursoId)
   const asignaturaId = idONada(q.asignaturaId)
   const incluirRetiradas = q.incluirRetiradas === "true"
-  const [lista, indice] = await Promise.all([listarSeguimientoTutor({ cursoId, asignaturaId, incluirRetiradas }), indiceGruposDeTutor()])
+  const riesgo = nivelONada(q.riesgo)
+  const [lista, indice] = await Promise.all([listarSeguimientoTutor({ cursoId, asignaturaId, incluirRetiradas, riesgo }), indiceGruposDeTutor()])
   const opciones = { cursos: indice.ok ? (indice.datos.cursos ?? []).map((c) => ({ id: c.id, nombre: c.nombre, asignaturas: (c.asignaturas ?? []).map((a) => ({ id: a.id, nombre: a.nombre })) })) : [] }
   return (
     <>
@@ -39,7 +41,7 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
         }
       />
       {!indice.ok && <ErrorCarga mensaje={indice.mensaje} />}
-      {lista.ok ? <TutorEstudiantes filas={lista.datos} opciones={opciones} cursoId={cursoId} asignaturaId={asignaturaId} incluirRetiradas={incluirRetiradas} /> : <ErrorCarga mensaje={lista.mensaje} />}
+      {lista.ok ? <TutorEstudiantes filas={lista.datos} opciones={opciones} cursoId={cursoId} asignaturaId={asignaturaId} incluirRetiradas={incluirRetiradas} riesgo={riesgo} /> : <ErrorCarga mensaje={lista.mensaje} />}
     </>
   )
 }

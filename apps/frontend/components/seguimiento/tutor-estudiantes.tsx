@@ -12,7 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
 import { ToneBadge } from "@/components/status/status-badge"
 import { ChipsIndicadores } from "@/components/seguimiento/indicadores"
-import { etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, tieneAlertas, type FilaSeguimientoApi } from "@/lib/seguimiento/tipos"
+import { NivelRiesgo, OPCIONES_FILTRO_RIESGO } from "@/components/seguimiento/riesgo"
+import { etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, tieneAlertas, type FilaSeguimientoApi, type NivelFiltroRiesgo } from "@/lib/seguimiento/tipos"
 
 export interface OpcionesFiltroTutor {
   cursos: { id: string; nombre: string; asignaturas: { id: string; nombre: string }[] }[]
@@ -31,7 +32,7 @@ export function VencidosInsignia({ n }: { n: number }) {
 }
 
 /** «Mis estudiantes»: filas reales del backend con filtros por curso y asignatura; tarjetas en pantallas angostas. */
-export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId, incluirRetiradas }: { filas: FilaSeguimientoApi[]; opciones: OpcionesFiltroTutor; cursoId: string; asignaturaId: string; incluirRetiradas: boolean }) {
+export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId, incluirRetiradas, riesgo }: { filas: FilaSeguimientoApi[]; opciones: OpcionesFiltroTutor; cursoId: string; asignaturaId: string; incluirRetiradas: boolean; riesgo: NivelFiltroRiesgo | "" }) {
   const router = useRouter()
   const ruta = usePathname()
   const [soloAlertas, setSoloAlertas] = useState(false)
@@ -40,7 +41,7 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
   const itemsCurso = [{ value: TODOS, label: "Todos los cursos" }, ...opciones.cursos.map((c) => ({ value: c.id, label: c.nombre }))]
   const itemsAsignatura = [{ value: TODOS, label: "Todas las asignaturas" }, ...asignaturas.map((a) => ({ value: a.id, label: a.nombre }))]
 
-  function aplicar(cambio: { cursoId?: string; asignaturaId?: string; incluirRetiradas?: boolean }) {
+  function aplicar(cambio: { cursoId?: string; asignaturaId?: string; incluirRetiradas?: boolean; riesgo?: NivelFiltroRiesgo | "" }) {
     const p = new URLSearchParams()
     const c = cambio.cursoId ?? cursoId
     // Al cambiar de curso, la asignatura elegida deja de valer.
@@ -48,10 +49,13 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
     if (c) p.set("cursoId", c)
     if (a) p.set("asignaturaId", a)
     if (cambio.incluirRetiradas ?? incluirRetiradas) p.set("incluirRetiradas", "true")
+    const n = cambio.riesgo ?? riesgo
+    if (n) p.set("riesgo", n)
     router.push(p.size ? `${ruta}?${p}` : ruta)
   }
   const elegir = (v: unknown) => (typeof v === "string" && v !== TODOS ? v : "")
-  const hayFiltros = Boolean(cursoId || asignaturaId || incluirRetiradas || soloAlertas)
+  const hayFiltros = Boolean(cursoId || asignaturaId || incluirRetiradas || soloAlertas || riesgo)
+  const elegirNivel = (v: unknown): NivelFiltroRiesgo | "" => (v === "alto" || v === "medio" || v === "bajo" || v === "sin-calcular" ? v : "")
 
   return (
     <div className="flex flex-col gap-4">
@@ -79,6 +83,20 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
               {itemsAsignatura.map((a) => (
                 <SelectItem key={a.value} value={a.value}>
                   {a.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <Select items={OPCIONES_FILTRO_RIESGO} value={riesgo || TODOS} onValueChange={(v) => aplicar({ riesgo: elegirNivel(v) })}>
+          <SelectTrigger className="min-h-11 w-full sm:w-56" aria-label="Filtrar por nivel de riesgo">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {OPCIONES_FILTRO_RIESGO.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
                 </SelectItem>
               ))}
             </SelectGroup>
@@ -138,6 +156,12 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
                       <VencidosInsignia n={f.conteos.compromisosVencidos} />
                     </dd>
                   </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Riesgo</dt>
+                    <dd>
+                      <NivelRiesgo riesgo={f.riesgo} />
+                    </dd>
+                  </div>
                 </dl>
                 <ChipsIndicadores indicadores={f.indicadores} />
                 <Button variant="outline" className="min-h-11" render={<Link href={`/tutor/estudiantes/${encodeURIComponent(f.matriculaId)}`} />}>
@@ -156,6 +180,7 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
                   <TableHead className="text-right">Registros</TableHead>
                   <TableHead className="text-right">Compromisos pendientes</TableHead>
                   <TableHead>Vencidos</TableHead>
+                  <TableHead>Riesgo</TableHead>
                   <TableHead>Indicadores</TableHead>
                   <TableHead className="pr-4">
                     <span className="sr-only">Acciones</span>
@@ -182,6 +207,9 @@ export function TutorEstudiantes({ filas: todas, opciones, cursoId, asignaturaId
                     <TableCell className="text-right tabular-nums">{f.conteos.compromisosPendientes}</TableCell>
                     <TableCell>
                       <VencidosInsignia n={f.conteos.compromisosVencidos} />
+                    </TableCell>
+                    <TableCell>
+                      <NivelRiesgo riesgo={f.riesgo} />
                     </TableCell>
                     <TableCell className="max-w-64">
                       <ChipsIndicadores indicadores={f.indicadores} />

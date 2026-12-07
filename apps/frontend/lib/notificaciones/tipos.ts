@@ -196,6 +196,8 @@ export const TIPOS = {
   grupo_cambiado: "Cambio de grupo",
   curso_reanudado: "Curso reanudado",
   curso_cancelado: "Curso cancelado",
+  riesgo_alto_estudiante: "Riesgo académico en una asignatura",
+  riesgo_alto_seguimiento: "Estudiante en riesgo alto",
 } as const
 export type TipoApi = keyof typeof TIPOS
 export const textoTipo = (t: string): string => (Object.hasOwn(TIPOS, t) ? TIPOS[t as TipoApi] : "Notificación")
