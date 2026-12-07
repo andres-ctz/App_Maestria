@@ -10,6 +10,7 @@
 5. El tutor califica; el administrador cierra y publica las calificaciones; el estudiante consulta sus notas publicadas. Con `camila.andrade@correo.example` (promedio 84,33, Aprobado) y `sebastian.loor@correo.example` (promedio 77,33, No aprobado: una asignatura bajo 70) se muestra el promedio final (D-387) y se descarga el reporte final en PDF (D-388, D-420); ambas están en el curso «Demostración · curso finalizado».
 6. Se muestran las notificaciones en la aplicación y los correos simulados en Mailpit (http://localhost:8025). El riesgo académico se muestra en el curso «Demostración · riesgo en curso»: `gabriela.tipan@` Bajo, `mateo.zambrano@` Medio, `paola.cedeno@` Alto (perdió el proyecto de 40 puntos; genera avisos de riesgo alto al tutor y a la coordinación) y `luis.arevalo@` Bajo con pocos datos (criterios D-389…D-399).
 7. El coordinador consulta la auditoría y exporta reportes en PDF y Excel.
+8. El administrador abre `/configuracion/retencion` y muestra que la retención está **apagada y sin plazos** (D-394) y la vista previa de lo que se borraría hoy, sin activarla. En `/usuarios` abre el diálogo «Anonimizar por pedido» de una cuenta de prueba, muestra los impedimentos y **cancela** (no anonimiza nada).
 
 ## Preparación
 - [x] Cuentas demo (README, «Cuentas del seed»).

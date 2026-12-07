@@ -383,16 +383,16 @@ Decisiones D-233…D-261 (provisionales de Claude). Con esto §11 queda completo
 - **Sin verificar en el navegador:** «Más tiempo» con un intento en curso, reapertura para todos, estadísticas de gestión y 320 px de las pantallas de plazos; cubiertos por pruebas y revisión.
 
 ## Calificaciones y ponderaciones (módulo 12) — 05/12/2026
-Decisiones D-262…D-277 (confirmadas por el usuario el 07/12/2026). Pendientes del Documento sin resolver: redistribución de puntos liberados (P1), promedio final del curso (P2), nota mínima por programa (P3, una sola función `notaMinimaPara`), papel del coordinador (P4: sin acceso) y recuperaciones (P5). El reporte PDF se aplaza (D-270).
+Decisiones D-262…D-277 (confirmadas por el usuario el 07/12/2026). Pendientes del Documento sin resolver: redistribución de puntos liberados (P1), promedio final del curso (P2, resuelto el 07/12/2026 con D-387), nota mínima por programa (P3, una sola función `notaMinimaPara`), papel del coordinador (P4: sin acceso) y recuperaciones (P5). El reporte PDF, aplazado entonces (D-270), se hizo el 07/12/2026 (D-420; ver «Promedio final, reporte final, riesgo y retención»).
 - **Administración (/calificaciones):** «Plantillas» (editor con suma en vivo; activar solo si suman 100), «Planes por asignatura» (desde /cursos/[id], «Plan de calificación») y «Cierres por curso» (cerrar y publicar en lote). En el plan de cada asignatura: calificaciones provisionales, condiciones para cerrar, cerrar, reabrir con motivo, publicar (irreversible) e historial de versiones.
 - **Tutor (/tutor/calificaciones):** plan por asignatura (plantilla, categorías con medidor, ponderar, editar y retirar, propuesta para la sustituta, aviso de puntos liberados), calificaciones provisionales e historial; solo lectura con la asignatura cerrada o publicada (D-166, D-274).
-- **Estudiante (/estudiante/calificaciones):** notas finales publicadas con detalle por elemento; asignaturas pendientes de publicación; promedio del curso «pendiente de definición institucional».
+- **Estudiante (/estudiante/calificaciones):** notas finales publicadas con detalle por elemento; asignaturas pendientes de publicación; desde el 07/12/2026, promedio final y reporte PDF (ver abajo).
 - **Revisión completa del módulo** (backend y frontend) hecha el 05/12/2026 y sus arreglos aplicados (commits acab350 y 933c371).
 - **Verificado en el navegador** (05/12/2026): plantilla creada y activada por el administrador; plantilla asignada por la tutora; ponderación 60/40 con validación de categoría agotada; nota provisional exacta (80,50 × 0,6 + 87,50 × 0,4 = 83,30, «Aprueba»); condiciones de cierre bloqueando por «Por revisar» y plazos abiertos; vista de la estudiante con todo pendiente y el promedio sin calcular. Dos fallos encontrados y corregidos (aviso falso de solo lectura sin plan; categoría propuesta agotada).
 - **Sin verificar en el navegador:** cerrar, reabrir y publicar de punta a punta (bloqueados por las condiciones de los datos locales) y el lote por curso; cubiertos por 50+ pruebas de integración (41 puntos del bloqueo D-166, carrera cerrar/calificar).
 
 ## Seguimiento académico y riesgos (módulo 13) — 06/12/2026
-Decisiones D-278…D-289, D-306, D-307 (confirmadas por el usuario el 07/12/2026). Pendientes del Documento sin resolver: riesgo académico (§23: umbrales, criterios y frecuencia; la estructura existe pero está inactiva y se muestra «Pendiente de definición institucional»), si el estudiante ve su riesgo (Pendientes C), indicadores del panel ejecutivo (Pendientes D) y P2–P5.
+Decisiones D-278…D-289, D-306, D-307 (confirmadas por el usuario el 07/12/2026). Pendientes del Documento sin resolver: indicadores del panel ejecutivo (Pendientes D) y P2–P5.
 - **Tutor (/tutor, «Mis estudiantes»):** lista real con filtros de curso y asignatura, indicadores factuales y «Solo con alertas»; detalle /tutor/estudiantes/[matriculaId] con indicadores, notas provisionales por asignatura, bitácora (contacto, seguimiento, observación; se anula con motivo, opcionalmente con reemplazo) y compromisos con historial y «Vencido».
 - **Gestión (/estudiantes):** lista paginada con datos reales e indicadores; ficha de solo lectura; riesgo «Pendiente de definición institucional».
 - **Estudiante (/estudiante):** «Mi seguimiento» con sus compromisos, contactos e indicadores; sin observaciones ni riesgo.
@@ -436,6 +436,18 @@ Decisiones D-360…D-377 (confirmadas por el usuario el 07/12/2026). D-374 = sol
 - **Frontend:** `lib/institucion/tema.ts` (`generarCssTema`, contraste, regex), `components/institucion/estilo-tema.tsx` (un `<style>` en el `<body>` del layout raíz solo si hay colores; sobrescribe `--primary`, `--ring`, `--chart-1`, `--sidebar-primary`, `--sidebar-ring` y, con acento, `--accent` y `--sidebar-accent` en `:root` y `.dark` con `oklch(from …)`), y `seccion-colores.tsx` en `/configuracion` (selector + campo `#rrggbb`, vista previa, aviso de contraste, «Restablecer colores predeterminados»). `globals.css` no se modifica; `--primary-foreground` queda como está. El valor se valida por regex antes de entrar en el CSS.
 - **No verificado en el navegador** (solo pruebas automáticas y compilación).
 
+## Promedio final, reporte final, riesgo y retención — 07/12/2026
+Decisiones D-387, D-388, D-418…D-420 (promedio y reporte), D-389…D-399, D-415…D-417, D-421…D-424 (riesgo) y D-394, D-400…D-414 (retención). Solo D-387, D-389, D-391…D-394 las definió el usuario; el resto es provisional. Commits f9c518e, c515f10, e721717, 890c555, 4e3c3be.
+- **Calificaciones del estudiante (/estudiante/calificaciones):** promedio final con dos decimales y «Aprobado» o «No aprobado» cuando todas las asignaturas tienen su cierre publicado; antes, «Disponible cuando se publiquen todas las asignaturas (n de m)». Botón de descarga del reporte final en PDF (ruta `app/descargas/mi-curso/[matriculaId]/reporte-final/route.ts`, que reenvía al backend).
+- **Riesgo por rol** (`components/seguimiento/riesgo.tsx`, `lib/seguimiento/tipos.ts`): el estudiante ve su progreso en %, su nivel y un texto orientador, con el detalle por asignatura (D-392, D-416); gestión y tutor ven la columna y el filtro de nivel, la ficha y el detalle por asignatura (en «Mis estudiantes» y en /estudiantes). La coordinación ve el nivel con una explicación genérica y sin puntos (D-415, D-424). Ya no aparece «Pendiente de definición institucional» para el riesgo.
+- **Panel (/dashboard):** recuentos por nivel de riesgo y enlace al reporte «Riesgos» (D-421). Las notificaciones incluyen el aviso de riesgo Alto.
+- **Retención (/configuracion/retencion, solo administrador):** plazos por tipo de dato con la opción «Conservar» y valores sugeridos, interruptor de aplicación apagado por defecto con confirmación explícita al activarlo, vista previa de lo que se borraría hoy, resumen de la última ejecución y los límites de la anonimización (D-412). Errores 400 y 409 en español. Enlace desde /configuracion.
+- **Anonimización por pedido (/usuarios):** diálogo «Anonimizar por pedido» con los impedimentos, el motivo y la confirmación escribiendo la identificación; insignia «Anonimizada» y sin opción de reactivar. En postulaciones se muestran los datos anonimizados y «Eliminado por la política de retención».
+- **Acceso con el curso Finalizado (890c555):** el estudiante conserva «Mi curso» y «Calificaciones» cuando su matrícula pasa a Finalizada (D-094, D-100); se corrigió en el backend (`auth.service.ts`).
+- **Demostración:** `pnpm escenario-demo` en el backend prepara los datos para ver todo lo anterior (ver [[Backend]] y [[Guion de demostracion]]).
+- **Verificado en el navegador** (07/12/2026, con el escenario de demostración): Sebastián (90/80/62) con 77,33 No aprobado y PDF descargado; Paola Alto; la tutora filtra por Alto; la coordinación sin puntos; panel 1/1/3. Retención y anonimización: **verificación parcial** en el navegador; cubiertas por pruebas de integración y de frontend.
+- **Pruebas:** frontend 753 en verde tras el riesgo (el último conteo de la retención está en el informe del commit 4e3c3be).
+
 ## Siguiente paso
 Arreglos de la revisión completa del módulo 18. Con él quedan construidos los 18 módulos de §1.4; queda pendiente lo que depende de decisiones institucionales (ver «Decisiones pendientes») y lo que decide el usuario (push y merge a main).
 
@@ -450,7 +462,7 @@ Decisiones D-378…D-385 (provisionales). Ver [[Adaptación a otra institución]
 - **Colores verificados en el navegador** (07/12/2026, administrador): sin colores no se inyecta nada; un amarillo claro muestra «Contraste insuficiente» y no deja guardar; un verde (#1b5e20 con acento #a5d6a7) se guarda y se aplica en el tema claro y en el oscuro (botón verde claro con texto oscuro legible); «Restablecer» vuelve al tema predeterminado; la auditoría registra `institucion.tema_actualizado` y `institucion.tema_restaurado`; a 320 px sin desborde. Pulido tras la prueba: las muestras y la vista previa enseñan el tema predeterminado cuando no hay color y los botones ocupan el ancho en móvil.
 
 ## Pantallas por módulo
-Desde el 07/12/2026 todas las pantallas de los 18 módulos están desarrolladas y conectadas a la API. La pantalla provisional solo aparece en el modo demostración (sin backend) y en lo que depende de decisiones institucionales (riesgo académico, promedio final y reporte final en PDF).
+Desde el 07/12/2026 todas las pantallas de los 18 módulos están desarrolladas y conectadas a la API. La pantalla provisional solo aparece en el modo demostración (sin backend) y en lo que sigue pendiente de decisión institucional (ver «Decisiones pendientes»).
 
 - Acceso: login, registro de postulantes, recuperación de contraseña y verificación de correo.
 - Catálogo público de convocatorias.
@@ -463,5 +475,6 @@ Desde el 07/12/2026 todas las pantallas de los 18 módulos están desarrolladas 
 - Calificaciones: planes, cierre y publicación.
 - Notificaciones y preferencias.
 - Reportes y auditoría.
+- Riesgo académico por rol, promedio y reporte final del estudiante, retención de datos y anonimización.
 
 Mantener estados de carga, error y vacío, tema claro y oscuro, y diseño adaptable. Reutilizar el sistema visual. Ocultar botones no sustituye la autorización en el backend.

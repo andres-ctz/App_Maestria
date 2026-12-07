@@ -12,9 +12,12 @@ Sistema de gestión de cursos preparatorios para programas de maestría. Cubre e
 | Backend (`apps/backend`) | **Los 18 módulos del Documento Maestro (§1.4) construidos.** NestJS 11, Prisma 7 y PostgreSQL 16; 1238 pruebas (76 suites) en verde con la base de datos |
 | Frontend (`apps/frontend`) | **Pantallas de los 18 módulos conectadas a la API.** Next.js 16, React 19, Tailwind 4 y shadcn/ui; 729 pruebas en verde |
 | Entorno local (`docker-compose.yml`) | PostgreSQL 16, Mailpit (correo simulado) y ClamAV (antivirus de archivos) |
-| Requisitos | Documento Maestro **v0.3.2** y decisiones hasta la D-377 |
+| Riesgo y reporte final | **Riesgo académico** activo (criterios v1 por puntos alcanzables, visible por rol) y **reporte final en PDF** con promedio final del curso (D-387…D-399, D-415…D-424) |
+| Retención de datos | Configurable, **apagada por defecto**, con vista previa y anonimización por pedido; la auditoría no se purga en esta versión (D-394, D-400…D-414) |
+| Demostración | `pnpm escenario-demo` (en `apps/backend`, tras `pnpm build`) prepara un curso finalizado y otro con riesgo Bajo, Medio y Alto; ver el README del backend |
+| Requisitos | Documento Maestro **v0.4.0** y decisiones hasta la D-424 (las D-388, D-390 y D-395…D-424 son provisionales) |
 
-Lo que sigue bloqueado por decisiones institucionales (promedio final del curso, criterios de riesgo académico, colores institucionales, retención de datos…) está en [Decisiones pendientes](Sistema-Gestion-Maestria-Obsidian/02%20-%20Requisitos/Decisiones%20pendientes.md). La aplicación lo muestra como «Pendiente de definición institucional».
+Lo que sigue pendiente de decisión (reparto de puntos, nota mínima por programa, papel de la coordinación, recuperaciones, indicadores del panel, plazos legales de retención…) está en [Decisiones pendientes](Sistema-Gestion-Maestria-Obsidian/02%20-%20Requisitos/Decisiones%20pendientes.md). Las reglas configurables por institución se aplazaron (sección F de ese documento).
 
 ## Instalación limpia
 **Requisitos:** Node.js 22.18 o superior, pnpm 12.3.4 y Docker con el plugin `docker compose`.

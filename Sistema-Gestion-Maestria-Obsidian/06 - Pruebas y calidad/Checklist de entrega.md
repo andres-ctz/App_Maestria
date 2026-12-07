@@ -29,8 +29,12 @@ Basado en los criterios de aceptación del v0.3 §22. Estado al 07/12/2026; la e
 - [x] Las calificaciones respetan la escala de 0 a 100 y la nota mínima de 70 puntos (QA-26).
 - [x] La postulación solo usa los ocho estados confirmados (QA-27).
 
+## Resuelto el 07/12/2026
+- Riesgo académico (QA-20; D-389…D-399, D-415…D-417, D-421…D-424), promedio final del curso y reporte final en PDF (P2; D-387, D-388, D-418…D-420, QA-28), colores institucionales (D-386) y retención de datos, apagada por defecto (D-394, D-400…D-414, QA-29 y QA-30).
+- El detalle de varias de estas decisiones sigue provisional a la espera del usuario (ver [[Registro de decisiones]]).
+
 ## Bloqueado por decisiones institucionales
 No se puede marcar hasta que la institución decida (ver [[Decisiones pendientes]]):
-- Riesgo académico: umbrales, criterios y frecuencia (§23, QA-20).
-- Promedio final del curso y reporte final en PDF (P2, §12.8, D-270).
-- Colores institucionales (D-368).
+- Reparto de puntos liberados (P1), nota mínima por programa (P3), papel de la coordinación (P4) y recuperaciones (P5); su configuración por institución se aplazó (sección F).
+- Indicadores del panel ejecutivo.
+- Plazos legales definitivos de retención antes de activarla, rendimiento, despliegue e integraciones externas.

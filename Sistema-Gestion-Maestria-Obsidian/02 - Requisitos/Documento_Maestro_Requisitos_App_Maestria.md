@@ -1,8 +1,8 @@
 # Documento Maestro de Requisitos — App Maestría
 
-**Versión:** 0.3.2  
+**Versión:** 0.4.0  
 **Estado:** Versión consolidada para revisión y aprobación  
-**Última actualización:** 24/11/2026 (decisiones del equipo D-022 a D-034 y aprobación de D-001 a D-008; las copias de la v0.3 y la v0.3.1 están en `historial/`)  
+**Última actualización:** 07/12/2026 (promedio final, reporte final, riesgo académico y retención de datos: D-387 a D-424; las copias de la v0.3, la v0.3.1 y la v0.3.2 están en `historial/`)  
 **Proyecto:** Sistema de gestión de cursos preparatorios para programas de maestría  
 **Documento:** Requisitos funcionales, reglas de negocio y restricciones del sistema
 
@@ -1660,6 +1660,26 @@ El documento incluirá:
 
 No se incluirá código QR ni mecanismo adicional de verificación en esta primera versión.
 
+**Promedio final del curso** *(D-387, D-418; definida por el usuario el 07/12/2026)*:
+
+- Es el promedio simple de las notas finales publicadas de las asignaturas del curso, con dos decimales.
+    
+- El curso se aprueba solo si todas las asignaturas llegan a la nota mínima de 70; con una asignatura bajo 70 el curso es «No aprobado» aunque el promedio supere 70.
+    
+- Solo se calcula cuando todas las asignaturas tienen su cierre publicado; mientras tanto se muestra «Disponible cuando se publiquen todas las asignaturas (n de m)».
+    
+- En pantalla y en el PDF el resultado se escribe «Aprobado» o «No aprobado».
+
+**Reporte final en PDF** *(D-388, D-420, provisionales)*:
+
+- Lo descarga únicamente el propio estudiante, desde «Calificaciones», cuando el promedio final está disponible. Se genera al momento y no se guarda; su nombre no lleva datos personales y se limita a 10 descargas por minuto. Una matrícula ajena o retirada responde 404 y un reporte aún no disponible, 409.
+    
+- Lleva la identidad institucional y el logotipo vigentes (D-370), el curso, el programa, el período, el estudiante, la nota de cada asignatura con el detalle de actividades y evaluaciones, el promedio final y el resultado del curso.
+    
+- El reporte «Calificaciones» de la administración incluye el promedio y el «Resultado del curso»; el tutor ve «No disponible» (asignaturas ajenas) y el coordinador sigue sin ese reporte (D-419).
+    
+- Sustituye al aplazamiento anterior del PDF (D-270) y a la limitación de exportaciones del estudiante (D-355).
+
 ## 12.9. Escala de calificaciones y nota mínima
 
 La escala institucional de calificaciones es de 0 a 100 *(decisión D-014, confirmada por el equipo el 15/11/2026)*.
@@ -1716,6 +1736,38 @@ Se contemplan indicadores relacionados con:
 
 Los indicadores definitivos y sus umbrales dependerán de los criterios institucionales.
 
+**Criterios v1 «v1-puntos-alcanzables»** *(D-389, D-391; propuesta del usuario del 07/12/2026; el detalle D-390, D-395…D-399 es provisional)*. El riesgo se calcula por asignatura sobre los 100 puntos de su plan y solo con notas publicadas:
+
+- **Alto:** la nota máxima alcanzable (puntos obtenidos más puntos aún no evaluados) es menor que 70; ni sacando todo lo que falta aprueba.
+    
+- **Medio:** todavía puede llegar a 70, pero su rendimiento en lo ya evaluado está bajo el 70 %. No se marca «Medio» hasta que esté evaluado al menos el 15 % de los puntos; antes se muestra «Bajo» con la nota «pocos datos».
+    
+- **Bajo:** su rendimiento en lo evaluado llega al 70 %.
+    
+- «Sin entrega» y «No rendida» cuentan como 0; un elemento publicado sin nota del estudiante cuenta como aún no evaluado. Sin plan de calificación completo, «Sin calcular».
+    
+- Con el cierre de la asignatura publicado, el nivel sale del resultado: no aprobada es Alto y aprobada, Bajo.
+    
+- El nivel del estudiante en el curso es el más alto de sus asignaturas (coherente con el promedio final).
+    
+- Las matrículas retiradas no se calculan.
+
+**Frecuencia:** el riesgo se recalcula en la misma transacción que publica o cambia notas: publicar una actividad, una evaluación o el cierre, cambiar una nota publicada, registrar «Sin entrega», cambiar puntos de una ponderación, invalidar una evaluación y reasignar puntos liberados (D-391, D-398). La carga inicial se hace con `pnpm recalcular-riesgo`, que no envía avisos (D-422).
+
+**Visibilidad por rol** *(D-392, D-415, D-424)*:
+
+- El estudiante ve su progreso general en porcentaje (D-416), su nivel y sus puntos por asignatura y por actividad o evaluación. Esto sustituye a la decisión anterior de que no viera su nivel (D-283).
+    
+- El tutor ve el nivel calculado solo con sus asignaturas.
+    
+- La coordinación ve el nivel con una explicación genérica por nivel, sin puntos, mientras siga pendiente P4 (alcance de la coordinación).
+    
+- El administrador ve todo.
+
+**Avisos** *(D-393, D-417, D-423)*: al subir a Alto se avisa al estudiante, a los tutores de la asignatura y a los coordinadores del programa, una sola vez por cada subida real. No se avisa cuando la subida viene de publicar el cierre, cuando no había evaluación previa ni tras un periodo «Sin calcular». El texto del aviso no incluye notas y no promete opciones (las recuperaciones siguen pendientes).
+
+El reporte «Riesgos» (nivel, asignaturas en riesgo, explicación y «vigente desde») es exportable con ese mismo alcance, y el panel muestra recuentos por nivel (D-421).
+
 ## 13.3. Niveles
 
 Los niveles serán:
@@ -1747,6 +1799,8 @@ Cada evaluación de riesgo conservará:
     
 
 Los resultados anteriores no se sobrescribirán.
+
+El historial es de solo inserción *(D-399)*: se añade una fila únicamente si cambia el nivel, los indicadores o la versión de los criterios. «Sin calcular» es una fila con nivel nulo y cada matrícula apunta a su evaluación vigente.
 
 No se incluirá un módulo para que el administrador modifique libremente fórmulas o umbrales de riesgo. Los criterios serán definidos por la institución.
 
@@ -1927,7 +1981,7 @@ Los reemplazos crearán nuevas versiones mediante las relaciones correspondiente
 
 ## 15.6. Retención y permisos
 
-- No se eliminarán archivos automáticamente.
+- No se eliminarán archivos automáticamente, salvo los de los tipos con plazo que el administrador active en la configuración de retención (ver más abajo).
     
 - Las descargas requerirán validación de permisos en el servidor.
     
@@ -1935,6 +1989,28 @@ Los reemplazos crearán nuevas versiones mediante las relaciones correspondiente
     
 - Los archivos conservarán sus relaciones históricas.
     
+
+**Retención de datos** *(D-394, definida; D-400…D-414, provisionales)*:
+
+- La configuración está en un módulo propio, solo para el administrador (`/configuracion/retencion`), con un plazo por tipo de dato. Un plazo vacío significa conservar siempre. **Viene apagada y sin plazos**: instalar la versión no borra nada.
+    
+- Plazos sugeridos y rangos: documentos de postulaciones no admitidas o desistidas, 2 años (1–20); anonimización de sus datos personales, 2 años (1–20, nunca antes que los documentos); sesiones, 90 días (30–3650); notificaciones, 12 meses (1–120); auditoría, 5 años (5–50).
+    
+- Una tarea diaria (desde las 03:00 de la zona institucional) aplica los plazos solo si el administrador activó la retención. Antes de activarla, la pantalla muestra una vista previa de lo que se borraría o anonimizaría hoy, sin tocar nada.
+    
+- Se conservan siempre: la matrícula, las notas, las entregas y los intentos, el comprobante de matrícula, los documentos de admisión de postulaciones con matrícula y la auditoría. El expediente del estudiante es permanente y no editable.
+    
+- Un archivo borrado por retención pierde su contenido, pero conserva su fila con estado «eliminado» (la gestión ve «Eliminado por la política de retención el DD/MM/AAAA»; la descarga responde 404).
+    
+- **Anonimización automática:** solo cuentas con el único rol de postulante, no protegidas, sin matrícula y con todas sus postulaciones vencidas.
+    
+- **Anonimización por pedido:** acción del administrador con motivo y confirmación escribiendo la identificación. Se niega con cuenta protegida, roles institucionales, matrícula vigente o postulación en curso.
+    
+- Límites: anonimizar no alcanza a la auditoría, a los textos libres inalterables del historial, a las entregas, a los PDF o Excel ya descargados, a los correos enviados ni a las copias de seguridad.
+    
+- **Auditoría:** en esta versión no se purga (está protegida contra el borrado en la base y no habrá registros de más de 5 años hasta 2031). Su plazo de 5 años se guarda y se muestra; la purga controlada queda para una versión futura.
+    
+- Los plazos legales e institucionales definitivos siguen sujetos a validación de la institución (D-394 es una propuesta aceptada por el usuario).
 
 ## 15.7. Ubicación física
 
@@ -2361,11 +2437,12 @@ Los siguientes puntos no deben resolverse mediante suposiciones del equipo de de
 
 |Tema|Pendiente|
 |---|---|
-|Nota mínima de aprobación|La nota mínima institucional es de 70 puntos (D-015). Confirmar si puede variar por programa o asignatura.|
-|Redistribución de ponderaciones|Definir el detalle matemático de la distribución dinámica dentro de cada categoría.|
+|Nota mínima de aprobación|La nota mínima institucional es de 70 puntos (D-015). Confirmar si puede variar por programa o asignatura (P3; abierta).|
+|Redistribución de ponderaciones|Definir el detalle matemático de la distribución dinámica dentro de cada categoría (P1; abierta).|
+|~~Promedio final del curso~~|**Resuelto el 07/12/2026 (P2):** promedio simple de las notas finales publicadas; curso aprobado solo si todas las asignaturas llegan a 70 (D-387, D-418; ver §12.8).|
 |Tamaño máximo de archivos|Establecer el límite técnico institucional.|
-|Riesgo académico|Definir umbrales, criterios y frecuencia de cálculo.|
-|Retención de información|Establecer políticas legales e institucionales de conservación y eliminación.|
+|~~Riesgo académico~~|**Resuelto el 07/12/2026:** criterios v1 por puntos alcanzables, recálculo al publicar o cambiar notas y visibilidad por rol (D-389…D-393, D-415…D-417, D-421…D-424; ver §13). Siguen abiertos el alcance de la coordinación (P4) y los umbrales configurables por institución (aplazados).|
+|~~Retención de información~~|**Resuelto el 07/12/2026 para esta versión:** retención configurable, apagada por defecto, con plazos sugeridos y sin purga de auditoría (D-394, D-400…D-414; ver §15.6). Los plazos legales definitivos los valida la institución antes de activarla.|
 |Rendimiento|Definir objetivos cuantitativos de respuesta y capacidad.|
 |Despliegue|Definir infraestructura y proveedor después de validar el sistema local.|
 |Integraciones externas|Determinar si se requieren conexiones con plataformas institucionales existentes.|
@@ -2406,11 +2483,14 @@ Estos documentos deberán mantenerse coherentes con esta versión del Documento 
 |0.3|Consolidación de decisiones funcionales, reglas de negocio, permisos, restricciones y coherencia con el modelo de datos.|
 |0.3.1|Incorporación de las decisiones confirmadas por el equipo el 15/11/2026 (D-013 a D-019): correo simulado en desarrollo local, escala de 0 a 100, nota mínima de 70 puntos, ocho estados de postulación, formularios de estructura fija, nivelación fuera de alcance y ofertas de vacantes.|
 |0.3.2|Incorporación de las decisiones del equipo del 24/11/2026 (D-022 a D-037): stack confirmado, catálogo de tipos de documento y modalidades fijas, estados del programa, flujo y visibilidad de las convocatorias, duplicación, período adicional de revisión y rechazo automático, retiro de la postulación, cálculo de cupos, ofertas de vacante, comprobante y retiro de matrícula, y permisos del administrador. Aprobación de D-001 a D-008.|
+|0.4.0|07/12/2026. Promedio final del curso y reporte final en PDF (§12.8; D-387, D-388, D-418…D-420), riesgo académico con criterios v1, historial, visibilidad y avisos (§13.2 y §13.4; D-389…D-399, D-415…D-417, D-421…D-424) y retención de datos configurable (§15.6; D-394, D-400…D-414). Se actualiza §23: quedan resueltos el riesgo, el promedio final (P2) y la retención; siguen abiertos P1, P3, P4, P5, el panel ejecutivo y los demás pendientes. D-388, D-390, D-395…D-399 y D-400…D-424 siguen provisionales hasta que el usuario las confirme.|
 
 **Estado de la versión 0.3:** documento consolidado para revisión y aprobación antes de iniciar la implementación.
 
 **Estado de la versión 0.3.1:** es la v0.3 con las decisiones confirmadas del 15/11/2026. No cambia el estado de aprobación de las decisiones D-001 a D-012 del Registro de decisiones.
 
 **Estado de la versión 0.3.2:** es la v0.3.1 con las decisiones del equipo del 24/11/2026 (D-022 a D-037). Ese día el equipo también aprobó las decisiones D-001 a D-008.
+
+**Estado de la versión 0.4.0:** es la v0.3.2 con las decisiones D-387 a D-424 del 07/12/2026. Las del usuario (D-387, D-389, D-391…D-394) están definidas; el resto, de detalle, es provisional.
 
 **Regla de control:** cualquier cambio funcional posterior deberá documentarse, justificarse y reflejarse en los documentos complementarios que correspondan. Las herramientas de asistencia de programación no podrán modificar decisiones funcionales por cuenta propia.
