@@ -583,7 +583,7 @@ export class SeguimientoService implements OnModuleInit, OnModuleDestroy {
 }
 
 /** D-282: el tutor solo ve indicadores de las asignaturas que alcanza (todas con la asignación del curso completo); con filtro, solo esa. */
-function opcionesDeTutor(alcance: Awaited<ReturnType<typeof cursosDeTutor>>, asignaturaId?: string): OpcionesIndicadores {
+export function opcionesDeTutor(alcance: Awaited<ReturnType<typeof cursosDeTutor>>, asignaturaId?: string): OpcionesIndicadores {
   return {
     asignaturasPermitidas: (cursoId) => {
       const a = alcance.get(cursoId);

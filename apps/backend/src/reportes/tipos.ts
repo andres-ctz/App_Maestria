@@ -1,5 +1,9 @@
+import type { CalculoCalificacionesService } from '../calificaciones/calculo.service.js';
 import type { FechaHoraVista } from '../comun/zona-horaria.js';
+import type { AlcanceDeCurso } from '../cursos/alcance-tutor.js';
+import type { EstadisticasEvaluacionService } from '../evaluaciones/estadisticas.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { IndicadoresService } from '../seguimiento/indicadores.service.js';
 import type { ClaveFiltro, TipoReporte } from './definiciones.js';
 
 /** Quién consulta y con qué alcance: administración (todo), coordinación (sus programas) o tutor (lo suyo, D-356). */
@@ -39,8 +43,18 @@ export interface FiltrosNormalizados {
   fechaHasta?: Date;
 }
 
+/** Servicios de cálculo de los módulos académicos que reutilizan los reportes (solo lectura). */
+export interface ServiciosReporte {
+  calculo: CalculoCalificacionesService;
+  indicadores: IndicadoresService;
+  estadisticas: EstadisticasEvaluacionService;
+}
+
 export interface ContextoConsulta {
   prisma: PrismaService;
+  servicios: ServiciosReporte;
+  /** Solo para el tutor: sus cursos con asignación activa y la parte alcanzada de cada uno (D-356). */
+  cursosTutor?: Map<string, AlcanceDeCurso>;
   filtros: FiltrosNormalizados;
   quien: Quien;
   /** Programas visibles: `undefined` = todos (administración). */

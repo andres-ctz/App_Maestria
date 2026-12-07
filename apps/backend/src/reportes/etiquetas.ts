@@ -16,6 +16,8 @@ export const ETIQUETA_MATRICULA: Record<EstadoMatricula, string> = { vigente: 'V
 export const ETIQUETA_CATALOGO: Record<EstadoCatalogo, string> = { activo: 'Activo', inactivo: 'Inactivo' };
 export const ETIQUETA_ASIGNACION: Record<EstadoAsignacion, string> = { activa: 'Activa', suspendida: 'Suspendida', finalizada: 'Finalizada' };
 export const ETIQUETA_MODALIDAD: Record<Modalidad, string> = { presencial: 'Presencial', virtual: 'Virtual', hibrida: 'Híbrida' };
+export const ETIQUETA_MODALIDAD_ACTIVIDAD = { individual: 'Individual', grupal: 'Grupal' } as const;
+export const ETIQUETA_PUBLICACION = { borrador: 'Borrador', publicada: 'Publicada' } as const;
 export const ETIQUETA_OFERTA: Record<EstadoOferta, string> = { pendiente: 'Pendiente', aceptada: 'Aceptada', rechazada: 'Rechazada', vencida: 'Vencida', anulada: 'Anulada' };
 
 /** Situación de un documento obligatorio de una postulación (reporte «Documentos pendientes»). */

@@ -15,5 +15,7 @@ import { SeguimientoService } from './seguimiento.service.js';
   imports: [AuthModule, AuditoriaModule, InstitucionalModule, CalificacionesModule, NotificacionesModule],
   controllers: [TutorSeguimientoController, GestionSeguimientoController, MiSeguimientoController],
   providers: [SeguimientoService, IndicadoresService, RiesgoService, RolesGuard],
+  // Los reportes (§17) reutilizan los indicadores factuales.
+  exports: [IndicadoresService],
 })
 export class SeguimientoModule {}

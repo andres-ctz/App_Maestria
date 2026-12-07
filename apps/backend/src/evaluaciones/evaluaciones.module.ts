@@ -36,5 +36,7 @@ import { GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion } from
   ],
   controllers: [TutorEvaluacionesController, MisEvaluacionesController, GestionEvaluacionesController, TutorPlazosEvaluacionController, GestionPlazosEvaluacionController],
   providers: [BancoService, EvaluacionesService, RendicionService, CalificacionesEvaluacionService, EstadisticasEvaluacionService, RolesGuard, GuardiaSubidaRespuesta, GuardiaSubidaRetroalimentacionEvaluacion, MensajeTamano, LimpiarTemporales],
+  // Los reportes (§17) reutilizan las estadísticas de evaluaciones (D-239).
+  exports: [EstadisticasEvaluacionService],
 })
 export class EvaluacionesModule {}

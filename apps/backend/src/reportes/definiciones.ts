@@ -79,9 +79,13 @@ export const PENDIENTE_RIESGO = 'Riesgo académico: pendiente de definición ins
 export const PENDIENTE_PROMEDIO_FINAL = 'Promedio final del curso: pendiente de definición institucional.';
 export const PENDIENTE_COORDINACION_CALIFICACIONES = 'Papel de la coordinación en calificaciones: pendiente de definición institucional.';
 
-/** Columnas que ve cada ámbito: el tutor nunca recibe el número de identificación (D-351, §2.3). */
+/** Columnas que el tutor no recibe aunque tenga el reporte: sin comparaciones con otros tutores (D-356). */
+const COLUMNAS_SOLO_GESTION: Partial<Record<TipoReporte, string[]>> = { cursos: ['tutores'] };
+
+/** Columnas que ve cada ámbito: el tutor nunca recibe el número de identificación (D-351, §2.3) ni las de `COLUMNAS_SOLO_GESTION`. */
 export function columnasVisibles(tipo: TipoReporte, tutor: boolean): Columna[] {
-  return DEFINICIONES[tipo].columnas.filter((col) => !(tutor && col.clave === 'identificacion'));
+  const ocultas = COLUMNAS_SOLO_GESTION[tipo] ?? [];
+  return DEFINICIONES[tipo].columnas.filter((col) => !(tutor && (col.clave === 'identificacion' || ocultas.includes(col.clave))));
 }
 
 const ESTADOS_CONVOCATORIA = opcionesDe(ETIQUETA_ESTADO as Record<EstadoConvocatoria, string>);
@@ -330,6 +334,7 @@ export const DEFINICIONES: Record<TipoReporte, Definicion> = {
     ambitos: ['gestion', 'tutor'],
     rolesGestion: ['administrador', 'coordinador'],
     columnas: [
+      c('curso', 'Curso'),
       c('asignatura', 'Asignatura'),
       c('actividad', 'Actividad'),
       c('modalidad', 'Modalidad'),
@@ -354,6 +359,7 @@ export const DEFINICIONES: Record<TipoReporte, Definicion> = {
     ambitos: ['gestion', 'tutor'],
     rolesGestion: ['administrador', 'coordinador'],
     columnas: [
+      c('curso', 'Curso'),
       c('asignatura', 'Asignatura'),
       c('evaluacion', 'Evaluación'),
       c('estado', 'Estado', 'estado'),

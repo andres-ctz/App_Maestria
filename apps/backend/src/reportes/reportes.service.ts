@@ -1,7 +1,13 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { fechaHoraVista } from '../comun/zona-horaria.js';
+import { CalculoCalificacionesService } from '../calificaciones/calculo.service.js';
+import { cursosDeTutor, type AlcanceDeCurso } from '../cursos/alcance-tutor.js';
+import { EstadisticasEvaluacionService } from '../evaluaciones/estadisticas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { IndicadoresService } from '../seguimiento/indicadores.service.js';
 import { admisiones, convocatorias, documentosPendientes, listasEspera, matriculas, postulaciones, programas } from './consultas/admision.js';
+import { actividades, calificaciones, cursos, estudiantes, evaluaciones } from './consultas/academico.js';
+import { riesgos, seguimiento, tutores } from './consultas/seguimiento.js';
 import { DEFINICIONES, TIPOS_REPORTE, columnasVisibles, type Definicion, type TipoReporte } from './definiciones.js';
 import { TAMANO_POR_DEFECTO, type FiltroReporteDto } from './dto.js';
 import { normalizarFiltros } from './filtros.js';
@@ -16,6 +22,14 @@ const CONSULTAS: Partial<Record<TipoReporte, Consulta>> = {
   admisiones,
   'listas-espera': listasEspera,
   matriculas,
+  cursos,
+  estudiantes,
+  actividades,
+  evaluaciones,
+  calificaciones,
+  seguimiento,
+  riesgos,
+  tutores,
 };
 
 export interface EntradaCatalogo {
@@ -42,7 +56,12 @@ const noEncontrado = (mensaje: string) => new NotFoundException({ error: 'no-enc
  */
 @Injectable()
 export class ReportesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly calculo: CalculoCalificacionesService,
+    private readonly indicadores: IndicadoresService,
+    private readonly estadisticas: EstadisticasEvaluacionService,
+  ) {}
 
   /** ¿Existe el reporte para este ámbito? `null` = no es del ámbito; texto = pendiente que lo impide. */
   private acceso(tipo: TipoReporte, quien: Quien): { permitido: true } | { permitido: false; motivo: string | null } {
@@ -87,12 +106,15 @@ export class ReportesService {
 
     const { filtros, aplicados } = normalizarFiltros(tipo, dto);
     const alcance = quien.tipo === 'coordinador' ? quien.programas : undefined;
-    await this.comprobarAlcance(filtros, alcance);
+    // D-356: el tutor trabaja solo con sus cursos con asignación activa.
+    const cursosTutor = quien.tipo === 'tutor' ? await cursosDeTutor(this.prisma, quien.usuarioId) : undefined;
+    await this.comprobarAlcance(filtros, alcance, cursosTutor);
 
     const pagina = dto.pagina ?? 1;
     const tamano = dto.tamano ?? TAMANO_POR_DEFECTO;
     const ahora = new Date();
-    const { filas, total } = await consulta({ prisma: this.prisma, filtros, quien, alcance, skip: (pagina - 1) * tamano, take: tamano, ahora });
+    const servicios = { calculo: this.calculo, indicadores: this.indicadores, estadisticas: this.estadisticas };
+    const { filas, total } = await consulta({ prisma: this.prisma, servicios, cursosTutor, filtros, quien, alcance, skip: (pagina - 1) * tamano, take: tamano, ahora });
     const d = DEFINICIONES[tipo];
     // Solo salen las columnas del reporte para este ámbito: ninguna clave de más (D-351).
     const columnas = columnasVisibles(tipo, quien.tipo === 'tutor');
@@ -112,8 +134,12 @@ export class ReportesService {
     };
   }
 
-  /** Un programa o una convocatoria fuera del alcance es igual que uno inexistente (404), nunca filas ajenas. */
-  private async comprobarAlcance(filtros: FiltrosNormalizados, alcance: string[] | undefined): Promise<void> {
+  /**
+   * Un programa, convocatoria, curso o asignatura fuera del alcance es igual que uno inexistente (404), nunca filas ajenas. Para el tutor el
+   * alcance son sus cursos con asignación activa y sus asignaturas (D-356): no se confirma la existencia de nada más.
+   */
+  private async comprobarAlcance(filtros: FiltrosNormalizados, alcance: string[] | undefined, cursosTutor: Map<string, AlcanceDeCurso> | undefined): Promise<void> {
+    if (cursosTutor) return this.comprobarAlcanceTutor(filtros, cursosTutor);
     if (filtros.programaId) {
       const p = await this.prisma.programa.findUnique({ where: { id: filtros.programaId }, select: { id: true } });
       if (!p || (alcance && !alcance.includes(p.id))) throw noEncontrado('El programa no existe.');
@@ -121,6 +147,30 @@ export class ReportesService {
     if (filtros.convocatoriaId) {
       const c = await this.prisma.convocatoria.findUnique({ where: { id: filtros.convocatoriaId }, select: { programaId: true } });
       if (!c || (alcance && !alcance.includes(c.programaId))) throw noEncontrado('La convocatoria no existe.');
+    }
+    if (filtros.cursoId) {
+      const c = await this.prisma.curso.findUnique({ where: { id: filtros.cursoId }, select: { convocatoria: { select: { programaId: true } } } });
+      if (!c || (alcance && !alcance.includes(c.convocatoria.programaId))) throw noEncontrado('El curso no existe.');
+    }
+    if (filtros.asignaturaId) {
+      const a = await this.prisma.asignatura.findUnique({ where: { id: filtros.asignaturaId }, select: { cursoId: true, curso: { select: { convocatoria: { select: { programaId: true } } } } } });
+      if (!a || (alcance && !alcance.includes(a.curso.convocatoria.programaId)) || (filtros.cursoId && a.cursoId !== filtros.cursoId)) throw noEncontrado('La asignatura no existe.');
+    }
+  }
+
+  private async comprobarAlcanceTutor(filtros: FiltrosNormalizados, cursosTutor: Map<string, AlcanceDeCurso>): Promise<void> {
+    if (filtros.cursoId && !cursosTutor.has(filtros.cursoId)) throw noEncontrado('El curso no existe.');
+    if (filtros.asignaturaId) {
+      const a = await this.prisma.asignatura.findUnique({ where: { id: filtros.asignaturaId }, select: { cursoId: true } });
+      const alcanzada = a ? cursosTutor.get(a.cursoId) : undefined;
+      if (!a || !alcanzada || !(alcanzada.completo || alcanzada.asignaturaIds.includes(filtros.asignaturaId)) || (filtros.cursoId && a.cursoId !== filtros.cursoId)) {
+        throw noEncontrado('La asignatura no existe.');
+      }
+    }
+    if (filtros.programaId || filtros.convocatoriaId) {
+      const propios = await this.prisma.curso.findMany({ where: { id: { in: [...cursosTutor.keys()] } }, select: { convocatoriaId: true, convocatoria: { select: { programaId: true } } } });
+      if (filtros.programaId && !propios.some((c) => c.convocatoria.programaId === filtros.programaId)) throw noEncontrado('El programa no existe.');
+      if (filtros.convocatoriaId && !propios.some((c) => c.convocatoriaId === filtros.convocatoriaId)) throw noEncontrado('La convocatoria no existe.');
     }
   }
 
