@@ -435,7 +435,7 @@ Decisiones D-360…D-377 (confirmadas por el usuario el 07/12/2026). D-374 = sol
 Arreglos de la revisión completa del módulo 18. Con él quedan construidos los 18 módulos de §1.4; queda pendiente lo que depende de decisiones institucionales (ver «Decisiones pendientes») y lo que decide el usuario (colores D-368, push y merge a main).
 
 ## Pantallas por módulo
-Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la verificación pública, además del panel ejecutivo, estudiantes y seguimiento, la bandeja de entregas del tutor, Mi curso y Mis actividades. El resto muestra una pantalla provisional que indica su estado y lo que incluirá.
+Desde el 07/12/2026 todas las pantallas de los 18 módulos están desarrolladas y conectadas a la API. La pantalla provisional solo aparece en el modo demostración (sin backend) y en lo que depende de decisiones institucionales (riesgo académico, promedio final y reporte final en PDF).
 
 - Acceso: login, registro de postulantes, recuperación de contraseña y verificación de correo.
 - Catálogo público de convocatorias.
@@ -443,7 +443,7 @@ Las desarrolladas incluyen cursos (estructura y «Mi curso»), matrículas y la 
 - Convocatorias, postulaciones y revisión documental.
 - Admisiones y lista de espera.
 - Matrículas y verificación pública del comprobante.
-- Cursos, módulos y asignaturas (hecho); grupos (pendiente).
+- Cursos, módulos, asignaturas y grupos.
 - Actividades, entregas y evaluaciones en línea, con banco de preguntas.
 - Calificaciones: planes, cierre y publicación.
 - Notificaciones y preferencias.

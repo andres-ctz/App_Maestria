@@ -1,6 +1,6 @@
 # Backend — App Maestría
 
-API base construida con NestJS, TypeScript y Prisma ORM 7 sobre PostgreSQL 16.
+API de App Maestría construida con NestJS, TypeScript y Prisma ORM 7 sobre PostgreSQL 16. Implementa los 18 módulos del Documento Maestro (§1.4); el detalle por módulo está en `Sistema-Gestion-Maestria-Obsidian/04 - Desarrollo/Backend.md`. La instalación limpia, las cuentas del seed y el respaldo están en el README de la raíz.
 
 ## Requisitos
 
@@ -69,7 +69,7 @@ pnpm prisma:migrate:deploy
 
 ## Modelo de datos
 
-Primera migración (`usuarios_roles_sesiones`), basada en el Documento Maestro §2:
+Tablas de cuentas (primera migración, `usuarios_roles_sesiones`, Documento Maestro §2):
 
 | Tabla | Contenido |
 |---|---|
@@ -79,14 +79,14 @@ Primera migración (`usuarios_roles_sesiones`), basada en el Documento Maestro �
 | `sesiones` | Sesiones del servidor (hash del token, última actividad, revocación) |
 | `tokens_cuenta` | Tokens de un solo uso: verificación de correo, recuperación y primera contraseña |
 
-Además, PostgreSQL exige que el correo esté en minúsculas y sin espacios, y que nombres y apellidos no estén vacíos. Las asignaciones académicas (§2.4) llegarán cuando existan programas, cursos y asignaturas. Arrancar la API no modifica la base de datos.
+Además, PostgreSQL exige que el correo esté en minúsculas y sin espacios, y que nombres y apellidos no estén vacíos. Arrancar la API no modifica la base de datos. El resto del modelo (50 migraciones) se describe en `03 - Arquitectura/Modelo de datos.md`.
 
 Para preparar una base local nueva:
 
 ```bash
 pnpm prisma:migrate:deploy   # aplica las migraciones
 pnpm prisma:generate         # regenera el cliente (Prisma 7 no lo hace al migrar)
-pnpm prisma:seed             # 10 usuarios ficticios, iguales a las cuentas demo del frontend, sin contraseñas
+pnpm prisma:seed             # 10 cuentas ficticias (contraseña de SEED_CONTRASENA_DEMO), estructura académica y una matrícula de ejemplo
 ```
 
 Si el puerto 5432 está ocupado por otro PostgreSQL, cambia `POSTGRES_PORT` y el puerto de `DATABASE_URL` en el `.env` de la raíz (por ejemplo, a 5433).
@@ -99,7 +99,7 @@ Si el puerto 5432 está ocupado por otro PostgreSQL, cambia `POSTGRES_PORT` y el
 - Validación global de DTOs con whitelist, transform y rechazo de propiedades no declaradas.
 - La comprobación de disponibilidad no expone errores internos ni credenciales.
 
-Todavía faltan la autorización por rol y asignación, el registro público, la verificación de correo, la recuperación de contraseña y la auditoría.
+Autorización por rol y asignación en cada ruta, auditoría inalterable (disparadores en la base) y límites de solicitudes: ver `Backend.md`.
 
 ## Subidas de archivos y pruebas de integración
 

@@ -18,7 +18,7 @@ Detalle completo en [[Informe Entorno Local Docker]].
 4. Crear migraciones pequeñas.
 5. Preparar seed ficticio.
 6. Probar desde base vacía.
-7. Documentar backup/restore.
+7. Documentar backup/restore: hecho el 07/12/2026 en el README de la raíz («Respaldo y restauración»), con la base y la carpeta de archivos; probado restaurando en una base aparte.
 
 Los archivos físicos no van en PostgreSQL: solo sus metadatos (D-007). No subir dumps con datos personales ni modificar producción manualmente.
 

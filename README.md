@@ -1,137 +1,150 @@
 # App Maestría
 
 Sistema de gestión de cursos preparatorios para programas de maestría. Cubre el proceso completo:
-- convocatorias y postulaciones;
-- admisiones, listas de espera y matrículas;
-- cursos, actividades, entregas, evaluaciones y calificaciones;
-- seguimiento académico y riesgo;
-- notificaciones y reportes.
+- convocatorias y postulaciones con documentos;
+- admisiones, listas de espera, ofertas de vacante y matrículas;
+- cursos, grupos, actividades, entregas, evaluaciones en línea y calificaciones;
+- seguimiento académico, notificaciones, reportes, auditoría y configuración institucional.
 
-## Estado actual
+## Estado actual (07/12/2026)
 | Parte | Estado |
 |---|---|
-| Frontend (`apps/frontend`) | **Fase 1 cerrada.** Pantallas base con datos e inicio de sesión de **demostración** |
-| Entorno local (`docker-compose.yml`) | **Verificado localmente.** PostgreSQL 16 y Mailpit ejecutándose con Docker Compose |
-| Backend (`apps/backend`) | **Base inicial implementada.** NestJS 11, Prisma 7.10.1, PostgreSQL, rutas de salud y tres pruebas unitarias; los módulos de negocio siguen pendientes |
-| Requisitos | Documento Maestro **v0.3.2**, con las decisiones del equipo hasta D-037 |
+| Backend (`apps/backend`) | **Los 18 módulos del Documento Maestro (§1.4) construidos.** NestJS 11, Prisma 7 y PostgreSQL 16; 1238 pruebas (76 suites) en verde con la base de datos |
+| Frontend (`apps/frontend`) | **Pantallas de los 18 módulos conectadas a la API.** Next.js 16, React 19, Tailwind 4 y shadcn/ui; 729 pruebas en verde |
+| Entorno local (`docker-compose.yml`) | PostgreSQL 16, Mailpit (correo simulado) y ClamAV (antivirus de archivos) |
+| Requisitos | Documento Maestro **v0.3.2** y decisiones hasta la D-377 |
 
-Los siguientes pasos están en [Informe para el equipo](Sistema-Gestion-Maestria-Obsidian/07%20-%20Entrega/Informe%20para%20el%20equipo%20-%20Cierre%20Fase%201%20y%20siguientes%20pasos.md).
+Lo que sigue bloqueado por decisiones institucionales (promedio final del curso, criterios de riesgo académico, colores institucionales, retención de datos…) está en [Decisiones pendientes](Sistema-Gestion-Maestria-Obsidian/02%20-%20Requisitos/Decisiones%20pendientes.md). La aplicación lo muestra como «Pendiente de definición institucional».
 
-## Puesta en marcha del frontend
-**Requisitos:** Node.js 20.9 o superior y pnpm.
+## Instalación limpia
+**Requisitos:** Node.js 22.18 o superior, pnpm 12.3.4 y Docker con el plugin `docker compose`.
+
+### 1. Servicios locales
+Desde la **raíz del repositorio**:
 
 ```bash
-cd apps/frontend
+cp .env.example .env      # si el puerto 5432 está ocupado, cambia POSTGRES_PORT y el puerto de DATABASE_URL (p. ej. 5433)
+docker compose up -d      # PostgreSQL 16, Mailpit y ClamAV
+docker compose ps         # espera a que los tres estén «healthy»
+```
+
+El primer arranque de ClamAV descarga las firmas y tarda unos minutos. Sin ClamAV se rechazan las subidas de archivos.
+
+| Servicio | Dirección local | Uso |
+|---|---|---|
+| PostgreSQL 16 | `127.0.0.1:5432` (o el puerto de `POSTGRES_PORT`) | Base de datos |
+| Mailpit | http://localhost:8025 (SMTP en `127.0.0.1:1025`) | Bandeja de los correos simulados |
+| ClamAV | `127.0.0.1:3310` | Análisis antivirus de cada archivo subido |
+
+### 2. Backend
+Desde `apps/backend`:
+
+```bash
+cp .env.example .env               # define SEED_CONTRASENA_DEMO (8+ caracteres, mayúsculas, minúsculas y números)
+pnpm install
+pnpm prisma:migrate:deploy         # aplica las migraciones
+pnpm prisma:generate               # Prisma 7 no regenera el cliente al migrar
+pnpm prisma:seed                   # cuentas ficticias, estructura académica y una matrícula de ejemplo
+pnpm start:dev                     # API en http://localhost:3001
+```
+
+### 3. Frontend
+Desde `apps/frontend`:
+
+```bash
+echo 'AUTH_BACKEND_URL=http://localhost:3001/api/v1' > .env.local
 pnpm install
 pnpm dev
 ```
 
-1. Abre **http://localhost:3000**. Usa `localhost`, no la IP: desde otra dirección la página se ve pero los botones no responden (ver `apps/frontend/.env.example` y `ALLOWED_DEV_ORIGINS`).
-2. En la pantalla de inicio de sesión, entra con cualquier cuenta de demostración con un solo clic. No hay contraseñas.
+Abre **http://localhost:3000** (usa `localhost`, no la IP: ver `ALLOWED_DEV_ORIGINS` en `apps/frontend/.env.example`). La primera vez, un administrador completa la configuración inicial de la institución.
 
-Las cuentas de demostración y sus roles están en [Frontend.md](Sistema-Gestion-Maestria-Obsidian/04%20-%20Desarrollo/Frontend.md).
+### Cuentas del seed
+Todas usan la contraseña de `SEED_CONTRASENA_DEMO`. Son ficticias: cédulas `99########`, teléfonos +593 y correos `.example`.
 
-### Comandos (desde `apps/frontend`)
-| Comando | Para qué |
+| Rol | Cuenta |
 |---|---|
-| `pnpm dev` | Servidor de desarrollo |
-| `pnpm typecheck` | Comprobación de tipos |
-| `pnpm test` | Pruebas automáticas (Vitest) |
-| `pnpm build` | Compilación de producción |
-| `AUTH_DEMO=true pnpm start` | Producción local con la sesión de demostración |
+| Administrador | `rsalazar@posgrado.example`, `vandrade@posgrado.example` (cuentas protegidas) |
+| Coordinador | `mherrera@posgrado.example`, `frojas@posgrado.example` |
+| Tutor y coordinador | `jparedes@posgrado.example` |
+| Tutor | `lquishpe@posgrado.example`, `avillacis@posgrado.example` (`cbenitez@posgrado.example` está inactiva) |
+| Postulante o estudiante | `valeria.gutierrez@correo.example` (con matrícula de ejemplo), `isabella.chavez@correo.example` |
+
+Sin `AUTH_BACKEND_URL`, el frontend usa el **inicio de sesión de demostración**: entra con un clic, sin contraseña y con datos de ejemplo.
 
 > [!WARNING]
-> El inicio de sesión de demostración **no valida contraseñas** y nunca debe desplegarse. Sin `AUTH_DEMO=true`, una compilación de producción no permite iniciar sesión.
+> El inicio de sesión de demostración **no valida contraseñas** y nunca debe desplegarse. Sin `AUTH_BACKEND_URL` ni `AUTH_DEMO=true`, una compilación de producción no permite iniciar sesión.
 
-## Backend (Fase 2 — base inicial)
-**Requisitos:** Node.js 22.18 o superior y pnpm 12.3.4. Desde la raíz del repositorio, inicia primero PostgreSQL y Mailpit:
-
-```bash
-docker compose up -d
-docker compose ps
-```
-
-Después, desde `apps/backend`:
-
-```bash
-pnpm install
-pnpm prisma:generate
-pnpm start:dev
-```
-
-La API escucha en `http://localhost:3001`. Rutas disponibles:
-- `GET /api/v1/health/live`: comprueba que el proceso está activo.
-- `GET /api/v1/health/ready`: comprueba la conexión real con PostgreSQL.
-
-Para verificar la base inicial, ejecuta desde `apps/backend`:
-
-```bash
-pnpm test
-pnpm build
-```
-
-El esquema Prisma todavía no contiene modelos ni migraciones. Se incorporarán después de validar relaciones, restricciones e índices del módulo de usuarios, roles, sesiones y asignaciones. La autenticación, autorización, auditoría y los módulos de negocio siguen pendientes. Consulta [apps/backend/README.md](apps/backend/README.md).
-
-## Servicios locales (PostgreSQL y Mailpit)
-**Requisito adicional:** Docker Desktop (o Docker Engine con el plugin `docker compose`).
-
-Desde la **raíz del repositorio**:
-
-```bash
-cp .env.example .env      # opcional: personaliza puertos o credenciales locales
-docker compose up -d      # levanta PostgreSQL 16 y Mailpit
-docker compose ps         # comprueba el estado de los servicios
-```
-
-| Servicio | Dirección local | Uso |
+## Comprobaciones
+| Dónde | Comando | Para qué |
 |---|---|---|
-| PostgreSQL 16 | `127.0.0.1:5432` | Base de datos del backend |
-| Mailpit (SMTP) | `127.0.0.1:1025` | Captura de correos simulados (D-013) |
-| Mailpit (Web UI) | http://localhost:8025 | Bandeja visual para inspeccionar correos |
+| `apps/backend` | `pnpm build` | Compila (incluye la comprobación de tipos) |
+| `apps/backend` | `pnpm test --runInBand` | Pruebas unitarias; las de integración se saltan |
+| `apps/backend` | `PRUEBAS_BD=true pnpm test --runInBand` | Suite completa contra PostgreSQL (crea y limpia sus propios datos) |
+| `apps/frontend` | `pnpm typecheck` | Comprobación de tipos |
+| `apps/frontend` | `pnpm test` | Pruebas automáticas (Vitest) |
+| `apps/frontend` | `pnpm build` | Compilación de producción |
 
-Para detener los servicios:
-- `docker compose down` detiene los contenedores y conserva los datos de PostgreSQL.
-- `docker compose down -v` detiene los contenedores y borra el volumen local.
+- No ejecutes la suite con BD mientras el backend está en marcha: el backend procesa la cola de notificaciones y las pruebas fallan.
+- La suite con BD debería ir contra una base aparte. La auditoría es inalterable, así que sus eventos de prueba quedan en la base.
+
+## Respaldo y restauración
+Los datos viven en dos sitios: **PostgreSQL** y la carpeta de **archivos subidos** (`apps/backend/storage/`, o la de `ALMACENAMIENTO_DIR`). Un respaldo útil necesita los dos, tomados a la vez y con el backend detenido.
+
+```bash
+# Respaldo (desde la raíz)
+docker exec app-maestria-postgres pg_dump -U app_maestria -d app_maestria -Fc > respaldo-AAAA-MM-DD.dump
+tar czf archivos-AAAA-MM-DD.tar.gz -C apps/backend storage
+
+# Restauración en una base vacía
+docker exec app-maestria-postgres createdb -U app_maestria app_maestria_restaurada
+docker exec -i app-maestria-postgres pg_restore -U app_maestria -d app_maestria_restaurada --no-owner < respaldo-AAAA-MM-DD.dump
+tar xzf archivos-AAAA-MM-DD.tar.gz -C apps/backend
+```
+
+Después apunta `DATABASE_URL` a la base restaurada. Probado el 07/12/2026: la base restaurada coincide tabla por tabla con la original (migraciones, disparadores y datos).
+
+- Los respaldos contienen datos personales: guárdalos **fuera del repositorio** y cifrados.
+- `pg_restore` sobre una base con datos no sirve: los disparadores protegen la auditoría, los intentos y las entregas contra el borrado. Restaura siempre sobre una base vacía.
+- Para empezar de cero en local: `docker compose down -v` borra el volumen de PostgreSQL. Después repite el paso 2.
 
 ## Estructura
 ```
 .
 ├── apps/frontend/                     # Next.js 16, React 19, TypeScript, Tailwind 4 y shadcn/ui
 ├── apps/backend/                      # NestJS 11, Prisma 7 y PostgreSQL 16
-├── docker-compose.yml                 # PostgreSQL 16 y Mailpit para desarrollo local
+├── docker-compose.yml                 # PostgreSQL, Mailpit y ClamAV para desarrollo local
 ├── .env.example                       # plantilla de variables locales (no subir .env)
 ├── Sistema-Gestion-Maestria-Obsidian/ # documentación del proyecto (vault de Obsidian)
 │   ├── 02 - Requisitos/               # Documento Maestro, decisiones y pendientes
 │   ├── 03 - Arquitectura/             # stack, modelo de datos, matriz de permisos y API
 │   ├── 04 - Desarrollo/               # notas de frontend, backend y base de datos
-│   └── 07 - Entrega/                  # informes de cada entrega
+│   ├── 06 - Pruebas y calidad/        # casos de prueba y checklist de entrega
+│   └── 07 - Entrega/                  # informes, guion de demostración y manual
 ├── CLAUDE.md                          # reglas del proyecto para Claude Code
 └── .claude/agents/                    # subagentes de exploración, implementación y revisión
 ```
 
-La documentación se puede leer en GitHub o abrir como vault en [Obsidian](https://obsidian.md).
-
 ## Documentos clave
 - [Documento Maestro de Requisitos](Sistema-Gestion-Maestria-Obsidian/02%20-%20Requisitos/Documento_Maestro_Requisitos_App_Maestria.md).
 - [Registro de decisiones](Sistema-Gestion-Maestria-Obsidian/02%20-%20Requisitos/Registro%20de%20decisiones.md) y [Decisiones pendientes](Sistema-Gestion-Maestria-Obsidian/02%20-%20Requisitos/Decisiones%20pendientes.md).
-- [Frontend](Sistema-Gestion-Maestria-Obsidian/04%20-%20Desarrollo/Frontend.md).
-- [Backend](Sistema-Gestion-Maestria-Obsidian/04%20-%20Desarrollo/Backend.md) y [README del backend](apps/backend/README.md).
+- [Frontend](Sistema-Gestion-Maestria-Obsidian/04%20-%20Desarrollo/Frontend.md), [Backend](Sistema-Gestion-Maestria-Obsidian/04%20-%20Desarrollo/Backend.md) y [README del backend](apps/backend/README.md).
+- [Casos de prueba](Sistema-Gestion-Maestria-Obsidian/06%20-%20Pruebas%20y%20calidad/Casos%20de%20prueba.md) y [Checklist de entrega](Sistema-Gestion-Maestria-Obsidian/06%20-%20Pruebas%20y%20calidad/Checklist%20de%20entrega.md).
 
 ## Cómo trabajamos
 **Ramas:**
 
 | Rama | Uso |
 |---|---|
+| `feature/fase-2-backend` | Rama de trabajo actual (backend y frontend de los 18 módulos) |
 | `feature/fase-1-cimientos` | Rama de trabajo de la Fase 1 |
-| `Revisiones_Reparaciones` | Arreglos de fin de semana; se revisan y pasan a `feature/fase-1-cimientos` (D-021) |
-| `feature/fase-2-entorno-docker` | Base de entorno local de Fase 2 |
-| `feature/fase-2-backend` | Implementación del backend de Fase 2 |
-| `main` | Recibe los cambios cuando el equipo los aprueba |
+| `Revisiones_Reparaciones` | Arreglos de fin de semana; se revisan y pasan a la rama de trabajo (D-021) |
+| `main` | Recibe los cambios cuando se aprueban |
 
 **Reglas:**
 - Ninguna decisión pendiente se resuelve por suposición; las decisiones nuevas se anotan en el Registro de decisiones.
-- Para declarar una entrega lista hacen falta `pnpm typecheck`, `pnpm test`, `pnpm build` y una prueba en navegador, indicando qué no se pudo verificar.
+- Para declarar una entrega lista hacen falta `pnpm typecheck` (o `pnpm build` en el backend), `pnpm test`, `pnpm build` y una prueba en el navegador. Hay que indicar qué no se pudo verificar.
 - Código de dominio y documentación en español. Fechas DD/MM/AAAA y zona horaria `America/Guayaquil`.
 - Datos ficticios: cédulas `99########`, teléfonos +593 y correos con dominio `.example`.
-- No subir contraseñas, claves, archivos `.env` con secretos ni bases de datos locales.
+- No subir contraseñas, claves, archivos `.env` con secretos, respaldos ni bases de datos locales.
 - `apps/frontend/next-env.d.ts` no se incluye en commits: Next lo reescribe automáticamente.
