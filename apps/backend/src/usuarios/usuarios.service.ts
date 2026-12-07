@@ -9,6 +9,7 @@ import { finalizarAsignacionesVigentes } from '../cursos/alcance-tutor.js';
 import { CorreoService } from '../correo/correo.service.js';
 import { MarcaCorreoService } from '../correo/marca-correo.service.js';
 import { correoActivacion } from '../correo/plantillas.js';
+import type { DatosAdministradorInicial } from '../cli/argumentos.js';
 import type { CrearUsuarioDto, ListarUsuariosDto } from './dto/usuarios.dto.js';
 
 /** Cuenta tal como la ve el administrador. Nunca incluye el hash de la contraseña. */
@@ -150,6 +151,59 @@ export class UsuariosService {
           recursoId: usuario.id,
           valorNuevo: { correo, roles, origen: 'alta-institucional' },
           direccionIp: actor.direccionIp,
+        },
+        tx,
+      );
+      return usuario.id;
+    });
+
+    await this.enviarActivacion(usuarioId, nombres, correo);
+    return this.buscar(usuarioId);
+  }
+
+  /**
+   * Primer administrador de una instalación nueva (D-385, `pnpm crear-administrador`): cuenta protegida, sin contraseña, con el correo de
+   * activación de siempre. Sin actor: la auditoría la registra como acción del sistema. Se niega si ya hay un administrador activo, salvo `otro`.
+   */
+  async crearAdministradorInicial(datos: DatosAdministradorInicial): Promise<UsuarioAdmin> {
+    if (!datos.otro) {
+      const existente = await this.prisma.usuario.count({ where: { estado: 'activo', roles: { some: { rol: 'administrador' } } } });
+      if (existente > 0) {
+        throw conflicto('administrador-existente', 'Ya existe un administrador activo. Usa --otro si de verdad necesitas crear otro.');
+      }
+    }
+    const { correo, nombres, apellidos, tipoIdentificacion, numeroIdentificacion } = datos;
+    const [porCorreo, porIdentificacion] = await Promise.all([
+      this.prisma.usuario.findUnique({ where: { correo }, select: { id: true } }),
+      this.prisma.usuario.findUnique({
+        where: { tipoIdentificacion_numeroIdentificacion: { tipoIdentificacion, numeroIdentificacion } },
+        select: { id: true },
+      }),
+    ]);
+    if (porCorreo) throw conflicto('correo-registrado', 'Ya existe una cuenta con este correo.');
+    if (porIdentificacion) throw conflicto('identificacion-registrada', 'Ya existe una cuenta con esta identificación.');
+
+    const usuarioId = await this.prisma.$transaction(async (tx) => {
+      const usuario = await tx.usuario.create({
+        data: {
+          tipoIdentificacion,
+          numeroIdentificacion,
+          nombres,
+          apellidos,
+          correo,
+          telefono: datos.telefono,
+          protegida: true,
+          roles: { create: [{ rol: 'administrador' }] },
+        },
+        select: { id: true },
+      });
+      await this.auditoria.registrar(
+        {
+          actorId: null,
+          accion: 'usuario.creado',
+          recurso: 'usuario',
+          recursoId: usuario.id,
+          valorNuevo: { correo, roles: ['administrador'], origen: 'instalacion-inicial' },
         },
         tx,
       );

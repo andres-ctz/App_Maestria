@@ -6,7 +6,7 @@ import { cancelarPendientesPorSistema, concesionesDeEvaluaciones, concesionesDel
 import { gestionPlazos } from '../actividades/reglas.js';
 import { resumenDeCurso, type CursoResumenActividades } from '../actividades/vistas.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { fechaHoraVista, finDelDiaEnZona, instanteEnZona, type FechaHoraVista } from '../comun/zona-horaria.js';
+import { etiquetaZona, fechaHoraVista, finDelDiaEnZona, instanteEnZona, type FechaHoraVista } from '../comun/zona-horaria.js';
 import { tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
@@ -378,7 +378,7 @@ export class PlazosEvaluacionService {
     }
     if (dto.minutosAdicionales !== undefined && dto.minutosAdicionales !== null) throw solicitudIncorrecta('minutos-no-admitidos', 'Los minutos adicionales son solo del tipo «más tiempo».');
     const nuevaFecha = dto.nuevaFecha ? instanteEnZona(dto.nuevaFecha) : null;
-    if (!nuevaFecha) throw solicitudIncorrecta('fecha-invalida', 'La fecha y hora no es válida (AAAA-MM-DDTHH:mm, hora de Ecuador).');
+    if (!nuevaFecha) throw solicitudIncorrecta('fecha-invalida', `La fecha y hora no es válida (AAAA-MM-DDTHH:mm, ${etiquetaZona()}).`);
     if (dto.tipo === 'extension' && dto.alcance !== 'seleccionados') {
       throw solicitudIncorrecta('alcance-invalido', 'Una extensión es solo para estudiantes seleccionados; para todos se pide una reapertura.');
     }

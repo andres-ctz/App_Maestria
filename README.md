@@ -59,6 +59,9 @@ pnpm dev
 
 Abre **http://localhost:3000** (usa `localhost`, no la IP: ver `ALLOWED_DEV_ORIGINS` en `apps/frontend/.env.example`). La primera vez, un administrador completa la configuración inicial de la institución.
 
+### Instalación para una institución real
+No ejecutes el seed. Tras migrar, crea el primer administrador con `pnpm build && pnpm crear-administrador --correo … --nombres … --apellidos … --identificacion …` (ver `apps/backend/README.md`). Para adaptarla a otra institución o país, ver [Adaptación a otra institución](Sistema-Gestion-Maestria-Obsidian/04%20-%20Desarrollo/Adaptaci%C3%B3n%20a%20otra%20instituci%C3%B3n.md).
+
 ### Cuentas del seed
 Todas usan la contraseña de `SEED_CONTRASENA_DEMO`. Son ficticias: cédulas `99########`, teléfonos +593 y correos `.example`.
 

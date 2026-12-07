@@ -3,7 +3,7 @@ import { ArchivosService, type ArchivoPreparado, type ArchivoRecibido } from '..
 import { FORMATOS_ENTREGA } from '../archivos/validacion.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { asignaturaCongelada } from '../calificaciones/congelada.js';
-import { instanteEnZona } from '../comun/zona-horaria.js';
+import { etiquetaZona, instanteEnZona } from '../comun/zona-horaria.js';
 import { cursosDeTutor, tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
@@ -221,7 +221,7 @@ function datosDe(dto: ActividadDto): DatosActividad {
   if (!titulo) throw solicitudIncorrecta('titulo-vacio', 'Escribe el título.');
   const fechaPublicacion = instanteEnZona(dto.fechaPublicacion);
   const fechaVencimiento = instanteEnZona(dto.fechaVencimiento);
-  if (!fechaPublicacion || !fechaVencimiento) throw solicitudIncorrecta('fecha-invalida', 'La fecha y hora no es válida (AAAA-MM-DDTHH:mm, hora de Ecuador).');
+  if (!fechaPublicacion || !fechaVencimiento) throw solicitudIncorrecta('fecha-invalida', `La fecha y hora no es válida (AAAA-MM-DDTHH:mm, ${etiquetaZona()}).`);
   if (fechaVencimiento.getTime() <= fechaPublicacion.getTime()) throw solicitudIncorrecta('fechas-incoherentes', 'El vencimiento debe ser posterior a la publicación.');
   const conjuntoId = textoOpcional(dto.conjuntoId) ?? null;
   if (dto.modalidad === 'grupal' && !conjuntoId) throw solicitudIncorrecta('conjunto-requerido', 'Una actividad grupal necesita un conjunto de grupos.');

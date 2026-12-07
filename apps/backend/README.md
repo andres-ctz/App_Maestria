@@ -56,6 +56,19 @@ Registro público de postulantes (§2.6): `POST /api/v1/auth/registro`, `POST /a
 
 Para probarlo en local, define `SEED_CONTRASENA_DEMO` en `apps/backend/.env` (ver `.env.example`) y ejecuta `pnpm prisma:seed`: todas las cuentas ficticias reciben esa contraseña.
 
+## Primer administrador de una instalación nueva
+
+Una base vacía no tiene cuentas y el seed solo es para desarrollo (D-385). Tras migrar (`pnpm prisma:migrate:deploy`), compila y crea el primer administrador:
+
+```bash
+pnpm build
+pnpm crear-administrador --correo admin@institucion.example --nombres "Nombres" --apellidos "Apellidos" --identificacion 9900000000 [--tipo cedula|pasaporte] [--telefono +593990000000] [--otro]
+```
+
+- Crea una cuenta protegida con rol administrador y **sin contraseña**, y envía el correo de activación (enlace de un solo uso, 72 horas, D-041). El enlace solo llega por correo: el comando nunca imprime el token.
+- Valida con las mismas reglas que el alta de cuentas (cédula de 10 dígitos o pasaporte, correo en minúsculas, correo e identificación únicos). Se ejecuta compilado (`node dist/cli/crear-administrador.js`), también en producción, y lee `DATABASE_URL`, `SMTP_*` y `URL_FRONTEND` del `.env`.
+- Se niega con código de salida 1 si ya existe un administrador activo; `--otro` lo permite. Queda en la auditoría como acción del sistema (sin actor).
+
 ## Comandos
 
 ```bash

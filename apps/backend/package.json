@@ -18,7 +18,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
-    "prisma:seed": "prisma db seed"
+    "prisma:seed": "prisma db seed",
+    "crear-administrador": "node dist/cli/crear-administrador.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

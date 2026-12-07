@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { MAX_DESTINATARIOS_PLAZO, MAX_MOTIVO_PLAZO } from '../actividades/dto.js';
-import { REGEX_FECHA_HORA_LOCAL } from '../comun/zona-horaria.js';
+import { etiquetaZona, REGEX_FECHA_HORA_LOCAL } from '../comun/zona-horaria.js';
 import { MAX_PREGUNTAS_EN_GRUPOS } from './reglas.js';
 
 /** Límites de D-190 y de las preguntas (las cotas de texto son provisionales, como D-146). */
@@ -22,7 +22,7 @@ export const MAX_RESPUESTA_MODELO = 5000;
 export const MAX_COMENTARIO_PREGUNTA = 2000;
 export const MAX_RETROALIMENTACION_EVALUACION = 5000;
 
-const MENSAJE_FECHA = 'La fecha y hora debe tener el formato AAAA-MM-DDTHH:mm (hora de Ecuador, sin desfase).';
+const MENSAJE_FECHA = (): string => `La fecha y hora debe tener el formato AAAA-MM-DDTHH:mm (${etiquetaZona()}, sin desfase).`;
 export const TIPOS_PREGUNTA = ['seleccion_unica', 'seleccion_multiple', 'verdadero_falso', 'respuesta_corta', 'respuesta_larga'] as const;
 const MOMENTOS = ['al_enviar', 'al_cierre', 'al_publicar', 'nunca'] as const;
 

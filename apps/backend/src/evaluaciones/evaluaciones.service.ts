@@ -1,7 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { persona, resumenDeCurso, type CursoResumenActividades } from '../actividades/vistas.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { fechaHoraVista, instanteEnZona, type FechaHoraVista } from '../comun/zona-horaria.js';
+import { etiquetaZona, fechaHoraVista, instanteEnZona, type FechaHoraVista } from '../comun/zona-horaria.js';
 import { tutorAlcanzaAsignatura, cursosDeTutor } from '../cursos/alcance-tutor.js';
 import { gestionCalificaciones } from '../actividades/reglas.js';
 import { cancelarPendientesPorSistema } from '../actividades/plazos.js';
@@ -370,7 +370,7 @@ export function datosDe(dto: EvaluacionDto): DatosEvaluacion {
   const fechaPublicacion = instanteEnZona(dto.fechaPublicacion);
   const fechaApertura = instanteEnZona(dto.fechaApertura);
   const fechaCierre = instanteEnZona(dto.fechaCierre);
-  if (!fechaPublicacion || !fechaApertura || !fechaCierre) throw solicitudIncorrecta('fecha-invalida', 'La fecha y hora no es válida (AAAA-MM-DDTHH:mm, hora de Ecuador).');
+  if (!fechaPublicacion || !fechaApertura || !fechaCierre) throw solicitudIncorrecta('fecha-invalida', `La fecha y hora no es válida (AAAA-MM-DDTHH:mm, ${etiquetaZona()}).`);
   if (fechaApertura.getTime() < fechaPublicacion.getTime()) throw solicitudIncorrecta('fechas-incoherentes', 'La apertura no puede ser anterior a la publicación.');
   if (fechaCierre.getTime() <= fechaApertura.getTime()) throw solicitudIncorrecta('fechas-incoherentes', 'El cierre debe ser posterior a la apertura.');
   return {

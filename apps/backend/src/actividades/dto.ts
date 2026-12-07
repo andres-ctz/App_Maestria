@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
-import { REGEX_FECHA_HORA_LOCAL } from '../comun/zona-horaria.js';
+import { etiquetaZona, REGEX_FECHA_HORA_LOCAL } from '../comun/zona-horaria.js';
 
 /** Límites de D-146 (provisional). */
 export const MAX_TITULO = 200;
@@ -12,7 +12,7 @@ export const MAX_ADJUNTOS = 10;
 /** D-137: hasta 5 archivos por intento. */
 export const MAX_ARCHIVOS_INTENTO = 5;
 
-const MENSAJE_FECHA = 'La fecha y hora debe tener el formato AAAA-MM-DDTHH:mm (hora de Ecuador, sin desfase).';
+const MENSAJE_FECHA = (): string => `La fecha y hora debe tener el formato AAAA-MM-DDTHH:mm (${etiquetaZona()}, sin desfase).`;
 
 /**
  * Crear y editar (PUT: se envían todos los datos; lo que no se envía —descripción, instrucciones, conjunto— se quita, como en D-125).

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { finDelDiaEnZona, instanteEnZona } from '../comun/zona-horaria.js';
+import { etiquetaZona, finDelDiaEnZona, instanteEnZona } from '../comun/zona-horaria.js';
 import { tutorAlcanzaAsignatura } from '../cursos/alcance-tutor.js';
 import { ETIQUETA_ESTADO_CURSO, estadoDeCurso } from '../cursos/estado.js';
 import { leerEstadoBloqueando } from '../cursos/estructura.js';
@@ -356,7 +356,7 @@ export class PlazosService {
   /** Forma de la solicitud: tipo y alcance coherentes (D-172), fecha válida y destinatarios sin repetir. */
   private peticionDe(dto: SolicitudPlazoDto): Peticion {
     const nuevaFecha = instanteEnZona(dto.nuevaFecha);
-    if (!nuevaFecha) throw solicitudIncorrecta('fecha-invalida', 'La fecha y hora no es válida (AAAA-MM-DDTHH:mm, hora de Ecuador).');
+    if (!nuevaFecha) throw solicitudIncorrecta('fecha-invalida', `La fecha y hora no es válida (AAAA-MM-DDTHH:mm, ${etiquetaZona()}).`);
     const motivo = textoOpcional(dto.motivo) ?? '';
     if (motivo.length < 3) throw solicitudIncorrecta('motivo-obligatorio', 'Escribe el motivo.');
     if (dto.tipo === 'extension' && dto.alcance !== 'seleccionados') {
