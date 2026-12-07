@@ -55,6 +55,7 @@ Los tres pendientes del curso (Suspendida, ediciones En curso y nombre según el
 | Base de datos aparte para las pruebas | Las pruebas de integración escriben en la base local y la auditoría inalterable conserva sus filas | Las pruebas usan fechas pasadas para no ensuciar la consulta | Valorar una base de pruebas separada (`.env.test`) | Infraestructura |
 | Identidad institucional en los reportes PDF (§17.3, §3) | Los PDF no llevan logotipo ni nombre de la institución | Se generan con título e identificación del reporte, sin logotipo | Añadirlo cuando exista la configuración institucional | Módulo 18 |
 | Límites de exportación (D-349) | 10 000 filas en Excel y 2 000 en PDF son límites técnicos provisionales | Por encima se pide acotar los filtros | Revisarlos con los objetivos de rendimiento (§23) | Rendimiento |
+| Colores institucionales (§3.3) | CLAUDE.md prohíbe cambiar los colores sin que el usuario lo pida | Aplazado; propuesta en D-368 (sin tocar globals.css, contraste 4,5:1) | Confirmar con el usuario | Módulo 18 |
 
 ## D. Detectadas durante la Fase 1 (frontend)
 Surgieron al construir la navegación y las pantallas. No se resolvieron: el frontend las dejó pendientes o marcadas como ejemplo.
