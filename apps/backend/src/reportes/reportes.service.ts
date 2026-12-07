@@ -193,12 +193,15 @@ export class ReportesService {
     const filas = resultado.filas.map((fila) => Object.fromEntries(columnas.map((col) => [col.clave, fila[col.clave] ?? null])));
     const generadoEn = fechaHoraVista(ahora);
 
+    const alcance = await this.alcanceTexto(quien);
+    // D-353: el evento se registra ANTES de generar el archivo porque el identificador de auditoría va impreso dentro de él; si la generación
+    // falla queda constancia del intento (exportación solicitada) y no hay archivo sin rastro.
     const identificador = await this.auditoria.registrar({
       actorId: actor.id,
       accion: 'reporte.exportado',
       recurso: 'reporte',
       recursoId: tipo,
-      valorNuevo: { tipo, formato, filtros: base.aplicados as Record<string, string | boolean>, filas: filas.length, ambito: quien.tipo === 'tutor' ? 'tutor' : 'gestion' },
+      valorNuevo: { tipo, formato, filtros: base.aplicados as Record<string, string | boolean>, filas: filas.length, ambito: quien.tipo === 'tutor' ? 'tutor' : 'gestion', alcance },
       programaId: base.filtros.programaId ?? (quien.tipo === 'coordinador' && quien.programas.length === 1 ? quien.programas[0]! : null),
     });
 
@@ -208,7 +211,7 @@ export class ReportesService {
       generadoPor: `${actor.nombres} ${actor.apellidos}`,
       rol: ROL_ETIQUETA[quien.tipo],
       generadoEn,
-      alcance: await this.alcanceTexto(quien),
+      alcance,
       filtros: await this.filtrosLegibles(tipo, base.aplicados),
       filas: filas.length,
       pendientes: d.pendientes,
@@ -289,6 +292,13 @@ export class ReportesService {
       const c = await this.prisma.convocatoria.findUnique({ where: { id: filtros.convocatoriaId }, select: { programaId: true } });
       if (!c || (alcance && !alcance.includes(c.programaId))) throw noEncontrado('La convocatoria no existe.');
     }
+    // Facultad y período no son recursos de un programa: existen o no, y la coordinación solo los ve si alguno de sus programas los usa.
+    if (filtros.facultadId && !(await this.prisma.facultad.findFirst({ where: { id: filtros.facultadId, ...(alcance && { programas: { some: { id: { in: alcance } } } }) }, select: { id: true } }))) {
+      throw noEncontrado('La facultad no existe.');
+    }
+    if (filtros.periodoId && !(await this.prisma.periodoAcademico.findFirst({ where: { id: filtros.periodoId, ...(alcance && { programas: { some: { programaId: { in: alcance } } } }) }, select: { id: true } }))) {
+      throw noEncontrado('El período no existe.');
+    }
     if (filtros.cursoId) {
       const c = await this.prisma.curso.findUnique({ where: { id: filtros.cursoId }, select: { convocatoria: { select: { programaId: true } } } });
       if (!c || (alcance && !alcance.includes(c.convocatoria.programaId))) throw noEncontrado('El curso no existe.');
@@ -308,8 +318,10 @@ export class ReportesService {
         throw noEncontrado('La asignatura no existe.');
       }
     }
-    if (filtros.programaId || filtros.convocatoriaId) {
-      const propios = await this.prisma.curso.findMany({ where: { id: { in: [...cursosTutor.keys()] } }, select: { convocatoriaId: true, convocatoria: { select: { programaId: true } } } });
+    if (filtros.programaId || filtros.convocatoriaId || filtros.facultadId || filtros.periodoId) {
+      const propios = await this.prisma.curso.findMany({ where: { id: { in: [...cursosTutor.keys()] } }, select: { convocatoriaId: true, convocatoria: { select: { programaId: true, periodoId: true, programa: { select: { facultadId: true } } } } } });
+      if (filtros.facultadId && !propios.some((c) => c.convocatoria.programa.facultadId === filtros.facultadId)) throw noEncontrado('La facultad no existe.');
+      if (filtros.periodoId && !propios.some((c) => c.convocatoria.periodoId === filtros.periodoId)) throw noEncontrado('El período no existe.');
       if (filtros.programaId && !propios.some((c) => c.convocatoria.programaId === filtros.programaId)) throw noEncontrado('El programa no existe.');
       if (filtros.convocatoriaId && !propios.some((c) => c.convocatoriaId === filtros.convocatoriaId)) throw noEncontrado('La convocatoria no existe.');
     }

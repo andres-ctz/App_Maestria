@@ -94,7 +94,7 @@ describeBd('Seguimiento académico (base local)', () => {
       select: { id: true },
     });
     const m = await prisma.matricula.create({
-      data: { codigo: randomBytes(8).toString('hex').toUpperCase(), postulacionId: p.id, convocatoriaId, estudianteId, asignacionCupoId: cupo.id, responsableId: admin.id, comprobanteId: archivo.id },
+      data: { codigo: randomBytes(8).toString('hex').toUpperCase(), postulacionId: p.id, convocatoriaId, estudianteId, asignacionCupoId: cupo.id, responsableId: admin.id, comprobanteId: archivo.id, matriculadaEn: new Date(Date.now() - 3 * 86_400_000) },
       select: { id: true },
     });
     await prisma.historialMatricula.create({ data: { matriculaId: m.id, estadoAnterior: null, estadoNuevo: 'vigente', actorId: admin.id } });
@@ -137,7 +137,7 @@ describeBd('Seguimiento académico (base local)', () => {
 
   const hace = (ms: number) => localEnZona(new Date(Date.now() - ms));
   const enDias = (n: number) => new Date(Date.now() - 5 * 3600_000 + n * DIA).toISOString().slice(0, 10); // fecha en America/Guayaquil (UTC-5, sin horario de verano)
-  const contacto = (extra: Record<string, unknown> = {}) => ({ tipo: 'contacto_tutoria' as const, medio: 'llamada' as const, resultado: 'contactado' as const, fechaContacto: hace(3_600_000), descripcion: 'Se conversó sobre el avance.', ...extra });
+  const contacto = (extra: Record<string, unknown> = {}) => ({ tipo: 'contacto_tutoria' as const, medio: 'llamada' as const, resultado: 'contactado' as const, fechaContacto: hace(3_600_000) /* una hora atrás: nunca futura ni anterior a la matrícula (hace 3 días) */, descripcion: 'Se conversó sobre el avance.', ...extra });
   const registrar = (e: Escenario, extra: Record<string, unknown> = {}, tutor = e.tutor) => servicio.crearRegistro(tutor, e.estudiantes[0]!.matriculaId, contacto(extra) as never);
   /** Ejecuta SQL de prueba y devuelve el mensaje del error (o null si no falló). */
   const sqlFalla = async (sql: string, ...params: unknown[]): Promise<string | null> => {
@@ -423,7 +423,7 @@ describeBd('Seguimiento académico (base local)', () => {
 
   it('el contacto no puede ser de un día anterior a la matrícula (M6)', async () => {
     const e = await escenario();
-    await expect(registrar(e, { fechaContacto: hace(3 * DIA) })).rejects.toMatchObject({ response: { error: 'fecha-anterior-matricula' } });
+    await expect(registrar(e, { fechaContacto: hace(4 * DIA) })).rejects.toMatchObject({ response: { error: 'fecha-anterior-matricula' } });
   });
 
   it('gestión pagina el listado con total, página y tamaño (por defecto 50)', async () => {

@@ -4,7 +4,7 @@ import { fechaHoraVista } from '../../comun/zona-horaria.js';
 import type { Columna } from '../definiciones.js';
 import { LIMITE_FILAS, nombreArchivo, type DatosExportacion } from './comun.js';
 import { generarPdf } from './pdf.js';
-import { generarXlsx, neutralizarFormula } from './xlsx.js';
+import { generarXlsx, empiezaComoFormula } from './xlsx.js';
 
 const columnas: Columna[] = [
   { clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto' },
@@ -62,9 +62,9 @@ describe('nombre de archivo (D-350)', () => {
 });
 
 describe('neutralizar fórmulas', () => {
-  it('antepone apóstrofo a = + - @ tabulación y retorno de carro', () => {
-    for (const peligroso of ['=1+1', '+SUMA(A1)', '-2+3', '@SUMA(1)', '\tcmd', '\rcmd']) expect(neutralizarFormula(peligroso)).toBe(`'${peligroso}`);
-    for (const seguro of ['Ana', 'a=b', '12', '']) expect(neutralizarFormula(seguro)).toBe(seguro);
+  it('detecta los textos que empiezan por = + - @ tabulación o retorno de carro', () => {
+    for (const peligroso of ['=1+1', '+SUMA(A1)', '-2+3', '@SUMA(1)', '\tcmd', '\rcmd']) expect(empiezaComoFormula(peligroso)).toBe(true);
+    for (const seguro of ['Ana', 'a=b', '12', '']) expect(empiezaComoFormula(seguro)).toBe(false);
   });
 });
 
@@ -106,19 +106,21 @@ describe('XLSX', () => {
     expect(fila.getCell(5).value).toBe(3);
   });
 
-  it('neutraliza las fórmulas en los datos y en la información', async () => {
+  it('guarda como texto (sin apóstrofo visible) las fórmulas en los datos y en la información', async () => {
     const d = datos([{ nombre: '=HYPERLINK("http://x.example")', fecha: null, cuando: null, nota: null, cantidad: null }, { nombre: '@cmd', fecha: null, cuando: null, nota: null, cantidad: null }]);
     d.meta.generadoPor = '=1+1';
     const libro = await leer(await generarXlsx(d));
     const hoja = libro.getWorksheet('Datos')!;
-    expect(hoja.getRow(2).getCell(1).value).toBe(`'=HYPERLINK("http://x.example")`);
-    expect(hoja.getRow(3).getCell(1).value).toBe("'@cmd");
+    expect(hoja.getRow(2).getCell(1).value).toBe('=HYPERLINK("http://x.example")');
+    expect(hoja.getRow(2).getCell(1).numFmt).toBe('@');
+    expect(hoja.getRow(3).getCell(1).value).toBe('@cmd');
+    expect(hoja.getRow(3).getCell(1).numFmt).toBe('@');
     expect(typeof hoja.getRow(2).getCell(1).value).toBe('string');
     let generado = '';
     libro.getWorksheet('Información')!.eachRow((f) => {
       if (f.getCell(1).value === 'Generado por') generado = String(f.getCell(2).value);
     });
-    expect(generado).toBe("'=1+1");
+    expect(generado).toBe('=1+1');
   });
 });
 
@@ -133,7 +135,7 @@ describe('PDF', () => {
     expect(texto).toContain('05/12/2026 23:30');
     expect(texto).toContain('Ana Paredes');
     expect(texto).toContain('05/11/2026');
-    expect(texto).toContain('7.00');
+    expect(texto).toContain('7,00');
     expect(texto).toContain('Página 1 de 1');
   });
 

@@ -43,7 +43,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
     if (respuesta.status === 429) return texto("Demasiadas exportaciones seguidas. Espera un minuto y vuelve a intentarlo.", 429)
     if (respuesta.status === 401) return texto("Tu sesión venció. Vuelve a iniciar sesión.", 401)
     if (respuesta.status === 400) return texto("Los filtros no son válidos para este reporte.", 400)
-    return texto(respuesta.status === 404 ? "El reporte no existe o no se puede exportar." : "No tienes acceso a este reporte.", respuesta.status === 404 ? 404 : 403)
+    if (respuesta.status === 404) return texto("El reporte no existe o no se puede exportar.", 404)
+    if (respuesta.status === 403) return texto("No tienes acceso a este reporte.", 403)
+    return texto("El servicio no pudo generar el archivo. Intenta nuevamente.", 502)
   }
 
   const cabeceras = new Headers({

@@ -57,6 +57,7 @@ export const seguimiento: Consulta = async (ctx) => {
         ultimoContacto: vistaFechaHora(registro('contacto_tutoria')?._max.fechaContacto),
         actividadesVencidasSinEntrega: i?.actividadesVencidas.cantidad ?? null,
         notasBajoMinimo: i?.calificacionesBajoMinimo.cantidad ?? null,
+        notasBajoMinimoProvisionales: i?.calificacionesBajoMinimo.provisionales ?? null,
       };
     }),
   };

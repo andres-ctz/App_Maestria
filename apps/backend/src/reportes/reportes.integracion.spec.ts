@@ -336,7 +336,7 @@ describeBd('Reportes de admisión (PostgreSQL local)', () => {
     it('posición por orden de validación, oferta caducada «Vencida» y vigente «Pendiente», con conteos de ofertas anteriores', async () => {
       const r = await consultar('listas-espera', { convocatoriaId: ids.a1 });
       expect(r.total).toBe(2);
-      expect(r.filas[0]).toMatchObject({ posicion: 1, apellidos: `Reporte Espera1 ${sufijo}`, ofertaPendiente: 'Vencida', fechaLimite: { iso: '2026-11-30', texto: '30/11/2026' }, ofertasRechazadas: 1, ofertasVencidas: 0, ofertasAnuladas: 0 });
+      expect(r.filas[0]).toMatchObject({ posicion: 1, apellidos: `Reporte Espera1 ${sufijo}`, ofertaPendiente: 'Vencida', fechaLimite: { iso: '2026-11-30', texto: '30/11/2026' }, ofertasRechazadas: 1, ofertasVencidas: 1, ofertasAnuladas: 0 });
       expect(r.filas[1]).toMatchObject({ posicion: 2, apellidos: `Reporte Espera2 ${sufijo}`, ofertaPendiente: 'Pendiente', fechaLimite: { iso: '2099-01-01' }, ofertasRechazadas: 0 });
     });
 
@@ -383,6 +383,24 @@ describeBd('Reportes de admisión (PostgreSQL local)', () => {
   });
 
   describe('programas y convocatorias', () => {
+    it('facultad y período fuera del alcance (o inexistentes) son 404 y nunca se resuelven sus nombres', async () => {
+      const ajena = await prisma.facultad.create({ data: { codigo: `ZX${sufijo}`, nombre: `Facultad ajena ${sufijo}` }, select: { id: true } });
+      const periodoAjeno = await prisma.periodoAcademico.create({ data: { codigo: `ZX${sufijo}`, nombre: 'Período ajeno', fechaInicio: new Date('2026-09-01T00:00:00Z'), fechaFin: new Date('2027-08-01T00:00:00Z') }, select: { id: true } });
+      try {
+        await expect(consultar('programas', { facultadId: ajena.id }, coord)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(consultar('convocatorias', { periodoId: periodoAjeno.id }, coord)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(consultar('programas', { facultadId: 'no-existe' })).rejects.toBeInstanceOf(NotFoundException);
+        await expect(consultar('convocatorias', { periodoId: 'no-existe' })).rejects.toBeInstanceOf(NotFoundException);
+        await expect(consultar('programas', { facultadId: ids.facultad }, coord)).resolves.toBeDefined();
+        await expect(consultar('convocatorias', { periodoId: ids.periodo }, coord)).resolves.toBeDefined();
+        // La administración sí puede filtrar por un catálogo existente aunque ningún programa lo use.
+        expect((await consultar('programas', { facultadId: ajena.id })).total).toBe(0);
+      } finally {
+        await prisma.periodoAcademico.delete({ where: { id: periodoAjeno.id } });
+        await prisma.facultad.delete({ where: { id: ajena.id } });
+      }
+    });
+
     it('programas: facultad, duración, períodos, coordinación activa y convocatorias por estado', async () => {
       const r = await consultar('programas', { facultadId: ids.facultad });
       expect(r.total).toBe(2);
@@ -444,7 +462,7 @@ describeBd('Reportes de admisión (PostgreSQL local)', () => {
       expect(datos.get('Estado')).toBe('Lista de espera');
       const evento = await prisma.auditoria.findUniqueOrThrow({ where: { id } });
       expect(evento).toMatchObject({ accion: 'reporte.exportado', recurso: 'reporte', recursoId: 'postulaciones', actorId: coordId });
-      expect(evento.valorNuevo).toMatchObject({ tipo: 'postulaciones', formato: 'xlsx', filas: 2, filtros: { convocatoriaId: ids.a1, estado: 'lista_espera' } });
+      expect(evento.valorNuevo).toMatchObject({ tipo: 'postulaciones', formato: 'xlsx', filas: 2, filtros: { convocatoriaId: ids.a1, estado: 'lista_espera' }, alcance: expect.stringContaining('Programas:') });
       const hoja = libro.getWorksheet('Datos')!;
       expect(hoja.rowCount).toBe(3);
     });

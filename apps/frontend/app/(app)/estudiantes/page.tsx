@@ -39,7 +39,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
         actions={
           <Button variant="outline" render={<Link href={hrefReporte("estudiantes", { programaId: filtros.programaId, convocatoriaId: filtros.convocatoriaId, cursoId: filtros.cursoId, incluirRetiradas: filtros.incluirRetiradas ? "true" : "" })} />}>
             <Download data-icon="inline-start" />
-            Exportar
+            Ver reporte
           </Button>
         }
       />

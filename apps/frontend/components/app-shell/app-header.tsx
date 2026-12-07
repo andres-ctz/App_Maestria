@@ -13,7 +13,8 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
-import { buscarRuta, titulosPorSegmento } from "@/lib/modules"
+import { RUTAS, buscarRuta, titulosPorSegmento } from "@/lib/modules"
+import { TITULOS_REPORTE } from "@/lib/reportes/tipos"
 import { useSesion } from "@/components/providers/sesion-provider"
 import { GlobalSearch } from "@/components/app-shell/global-search"
 import { Notifications } from "@/components/app-shell/notifications"
@@ -35,7 +36,7 @@ export function AppHeader({ notificaciones = false }: { notificaciones?: boolean
           </BreadcrumbItem>
           {segments.map((seg, i) => {
             const href = `/${segments.slice(0, i + 1).join("/")}`
-            const title = titulosPorSegmento[seg] ?? buscarRuta(href)?.titulo ?? seg
+            const title = (segments[0] === "reportes" && i === 1 ? TITULOS_REPORTE[seg] : undefined) ?? RUTAS.find((r) => r.ruta === href)?.titulo ?? titulosPorSegmento[seg] ?? seg
             const isLast = i === segments.length - 1
             return (
               <Fragment key={href}>

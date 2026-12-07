@@ -128,11 +128,30 @@ const fmtNota = new Intl.NumberFormat("es-EC", { minimumFractionDigits: 2, maxim
 export function textoCelda(valor: CeldaApi | undefined, tipo: TipoColumna): string {
   if (valor === null || valor === undefined || valor === "") return "—"
   if (typeof valor === "object") {
-    if (tipo === "fechaHora") return valor.local ?? fechaHoraGuayaquil(valor.iso)
+    if (tipo === "fechaHora") return valor.texto || fechaHoraGuayaquil(valor.iso)
     return valor.texto || isoAFechaVista(valor.iso) || "—"
   }
   if (tipo === "nota" && typeof valor === "number") return fmtNota.format(valor)
   return String(valor)
+}
+
+/** Títulos de los reportes (iguales a los del backend) para las migas de pan y el título del documento. */
+export const TITULOS_REPORTE: Record<string, string> = {
+  programas: "Programas",
+  convocatorias: "Convocatorias",
+  postulaciones: "Postulaciones",
+  "documentos-pendientes": "Documentos pendientes",
+  admisiones: "Admisiones",
+  "listas-espera": "Listas de espera",
+  matriculas: "Matrículas",
+  cursos: "Cursos",
+  estudiantes: "Estudiantes",
+  actividades: "Actividades",
+  evaluaciones: "Evaluaciones",
+  calificaciones: "Calificaciones",
+  seguimiento: "Seguimiento académico",
+  riesgos: "Riesgos",
+  tutores: "Tutores y asignaciones",
 }
 
 export const esNumerica = (tipo: TipoColumna) => tipo === "entero" || tipo === "nota"
@@ -182,4 +201,22 @@ export function urlExportacionReporte(tipo: string, formato: FormatoExportacion,
   const p = new URLSearchParams({ formato })
   for (const [k, v] of parametrosReporte(filtros)) p.set(k, v)
   return `/descargas/reportes/${encodeURIComponent(tipo)}?${p.toString()}`
+}
+
+/** Nombre de archivo de un `Content-Disposition` (`filename*` UTF-8 o `filename`); null si no viene o no es seguro. */
+export function nombreDeContentDisposition(cabecera: string | null): string | null {
+  if (!cabecera) return null
+  let nombre: string | null = null
+  const ext = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(cabecera)
+  if (ext) {
+    try {
+      nombre = decodeURIComponent(ext[1].trim())
+    } catch {
+      nombre = null
+    }
+  }
+  if (!nombre) nombre = /filename\s*=\s*"([^"]+)"/i.exec(cabecera)?.[1] ?? /filename\s*=\s*([^;\s]+)/i.exec(cabecera)?.[1] ?? null
+  if (!nombre) return null
+  const limpio = nombre.replace(/[\\/\u0000-\u001f\u007f]/g, "_").trim()
+  return limpio || null
 }

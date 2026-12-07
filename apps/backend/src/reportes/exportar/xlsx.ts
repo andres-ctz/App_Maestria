@@ -4,12 +4,15 @@ import type { FilaReporte } from '../tipos.js';
 import type { DatosExportacion } from './comun.js';
 
 /**
- * Evita la inyección de fórmulas (OWASP «CSV injection»): un texto que empieza por = + - @ tabulación o retorno de carro
- * se escribe con un apóstrofo delante. Los números, las fechas y los textos normales no se tocan.
+ * Evita la inyección de fórmulas (OWASP «CSV injection»): un texto que empieza por = + - @ tabulación o retorno de carro se guarda como
+ * texto (cadena compartida, nunca `formula`) con formato de celda «@», sin apóstrofo visible. exceljs 4.4.0 no admite `quotePrefix`
+ * (ni en sus tipos ni al escribir `styles.xml`), así que el formato de texto es la defensa disponible. Números y fechas no se tocan.
  */
-export function neutralizarFormula(texto: string): string {
-  return /^[=+\-@\t\r]/.test(texto) ? `'${texto}` : texto;
+export function empiezaComoFormula(texto: string): boolean {
+  return /^[=+\-@\t\r]/.test(texto);
 }
+
+const FORMATO_TEXTO = '@';
 
 const FORMATO_FECHA = 'dd/mm/yyyy';
 const FORMATO_FECHA_HORA = 'dd/mm/yyyy hh:mm';
@@ -24,9 +27,9 @@ function comoFechaExcel(iso: string): Date | null {
 function valorCelda(columna: Columna, valor: FilaReporte[string]): { valor: ExcelJS.CellValue; formato?: string } {
   if (valor === null || valor === undefined) return { valor: null };
   if (typeof valor === 'number') return { valor, formato: columna.tipo === 'nota' ? '0.00' : undefined };
-  if (typeof valor === 'string') return { valor: neutralizarFormula(valor) };
+  if (typeof valor === 'string') return { valor, formato: empiezaComoFormula(valor) ? FORMATO_TEXTO : undefined };
   const fecha = comoFechaExcel(columna.tipo === 'fechaHora' && 'local' in valor ? valor.local : valor.iso);
-  if (!fecha) return { valor: neutralizarFormula(valor.texto) };
+  if (!fecha) return { valor: valor.texto, formato: empiezaComoFormula(valor.texto) ? FORMATO_TEXTO : undefined };
   return { valor: fecha, formato: columna.tipo === 'fechaHora' ? FORMATO_FECHA_HORA : FORMATO_FECHA };
 }
 
@@ -52,7 +55,8 @@ export async function generarXlsx(datos: DatosExportacion): Promise<Buffer> {
     ...meta.pendientes.map((p): [string, string] => ['Aviso', p]),
   ];
   for (const [clave, valor] of lineas) {
-    const fila = info.addRow([neutralizarFormula(clave), typeof valor === 'string' ? neutralizarFormula(valor) : valor]);
+    const fila = info.addRow([clave, valor]);
+    for (const n of [1, 2]) if (typeof fila.getCell(n).value === 'string' && empiezaComoFormula(fila.getCell(n).value as string)) fila.getCell(n).numFmt = FORMATO_TEXTO;
     fila.getCell(1).font = { bold: true };
     fila.getCell(2).alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
   }

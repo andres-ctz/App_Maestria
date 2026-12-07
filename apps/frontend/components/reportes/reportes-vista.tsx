@@ -184,7 +184,7 @@ export function ResultadoReporte({ tipo, datos, filtros }: { tipo: string; datos
         </Empty>
       ) : (
         <>
-          <div className="hidden min-w-0 rounded-xl border sm:block">
+          <div className="hidden min-w-0 overflow-x-auto rounded-xl border sm:block [&_[data-slot=table-container]]:overflow-visible" tabIndex={0} role="region" aria-label={`Tabla del reporte ${datos.titulo}, desplázate horizontalmente`}>
             <Table>
               <caption className="sr-only">
                 {datos.titulo}. {alcance} Página {pagina} de {ultima}.
@@ -237,7 +237,7 @@ export function ResultadoReporte({ tipo, datos, filtros }: { tipo: string; datos
           ) : (
             <span />
           )}
-          <span className="text-sm tabular-nums" aria-current="page">
+          <span className="text-sm tabular-nums">
             Página {pagina} de {ultima}
           </span>
           {siguiente ? (

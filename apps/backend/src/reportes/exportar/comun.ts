@@ -40,10 +40,10 @@ export function nombreArchivo(tipo: string, generadoEn: FechaHoraVista, formato:
   return `reporte-${tipo}-${dia.replaceAll('-', '')}-${hora.replace(':', '')}.${formato}`;
 }
 
-/** Texto de una celda para el PDF: fechas DD/MM/AAAA, notas con 2 decimales. */
+/** Texto de una celda para el PDF: fechas DD/MM/AAAA, notas con 2 decimales y coma decimal (85,50). */
 export function textoCelda(columna: Columna, valor: FilaReporte[string]): string {
   if (valor === null || valor === undefined) return '';
-  if (typeof valor === 'number') return columna.tipo === 'nota' ? valor.toFixed(2) : String(valor);
+  if (typeof valor === 'number') return columna.tipo === 'nota' ? valor.toFixed(2).replace('.', ',') : String(valor);
   if (typeof valor === 'string') return valor;
   return valor.texto;
 }

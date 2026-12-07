@@ -191,6 +191,11 @@ const ESTADOS_EN_REVISION: EstadoPostulacion[] = ['recibida', 'en_revision', 'pe
  * Una fila por documento obligatorio no aprobado. Faltan documentos que ni siquiera existen como fila (se crean al subir el primer
  * archivo), así que el cruce postulación × requisito se arma en memoria sobre las postulaciones en revisión de la convocatoria o programa
  * consultado; el conjunto está acotado por ese alcance (D-347).
+ *
+ * Por qué no se pagina en la base: el número de filas por postulación depende de los requisitos obligatorios sin documento aprobado, y eso
+ * no se puede contar en SQL sin las filas inexistentes; el `total` exacto y el corte de página exigen el cruce. Cota: postulaciones en
+ * revisión de las convocatorias del alcance (sin filtro de convocatoria, las de su programa) × requisitos obligatorios (decenas), y solo
+ * se leen los campos necesarios (un archivo y una revisión por documento).
  */
 export const documentosPendientes: Consulta = async (ctx) => {
   const { prisma, filtros } = ctx;
@@ -363,8 +368,8 @@ export const listasEspera: Consulta = async (ctx) => {
       // Estado efectivo sin escribir: pendiente con la fecha límite cumplida = vencida (misma regla que `vencer`).
       const efectiva = (o: (typeof propias)[number]) => (o.estado === 'pendiente' && o.fechaLimite.getTime() <= ctx.ahora.getTime() ? 'vencida' : o.estado);
       const abierta = propias.find((o) => o.estado === 'pendiente');
-      const cerradas = propias.filter((o) => o !== abierta);
-      const cuenta = (estado: 'rechazada' | 'vencida' | 'anulada') => cerradas.filter((o) => efectiva(o) === estado).length;
+      // La pendiente ya caducada cuenta también como vencida (coherente con su etiqueta «Vencida»); las demás solo cuentan cerradas.
+      const cuenta = (estado: 'rechazada' | 'vencida' | 'anulada') => propias.filter((o) => efectiva(o) === estado).length;
       return {
         programa: p.convocatoria.programa.codigo,
         convocatoria: p.convocatoria.nombre,

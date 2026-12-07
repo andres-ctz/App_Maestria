@@ -5,7 +5,7 @@ import dotenv from 'dotenv';
 import type { ArchivosService } from '../archivos/archivos.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { CalculoCalificacionesService } from '../calificaciones/calculo.service.js';
-import { finDelDiaEnZona } from '../comun/zona-horaria.js';
+import { finDelDiaEnZona, localEnZona } from '../comun/zona-horaria.js';
 import { ConvocatoriasService } from '../convocatorias/convocatorias.service.js';
 import { TutoresService } from '../cursos/tutores.service.js';
 import { GruposService } from '../grupos/grupos.service.js';
@@ -87,7 +87,7 @@ describeBd('Notificaciones, fases E3 y E4: seguimiento y eventos del curso (base
       select: { id: true },
     });
     const m = await prisma.matricula.create({
-      data: { codigo: randomBytes(8).toString('hex').toUpperCase(), postulacionId: p.id, convocatoriaId, estudianteId, asignacionCupoId: cupo.id, responsableId: admin.id, comprobanteId: archivo.id },
+      data: { codigo: randomBytes(8).toString('hex').toUpperCase(), postulacionId: p.id, convocatoriaId, estudianteId, asignacionCupoId: cupo.id, responsableId: admin.id, comprobanteId: archivo.id, matriculadaEn: new Date(Date.now() - 3 * 86_400_000) },
       select: { id: true },
     });
     await prisma.historialMatricula.create({ data: { matriculaId: m.id, estadoAnterior: null, estadoNuevo: 'vigente', actorId: admin.id } });
@@ -111,10 +111,8 @@ describeBd('Notificaciones, fases E3 y E4: seguimiento y eventos del curso (base
   type Escenario = Awaited<ReturnType<typeof escenario>>;
 
   const retirar = (m: Estudiante) => prisma.matricula.update({ where: { id: m.matriculaId }, data: { estado: 'retirada', retiradaEn: new Date(), motivoRetiro: 'Retiro de prueba', retiradaPorId: admin.id } });
-  const ahoraLocal = () => {
-    const hoy = hoyEnZona(new Date());
-    return `${hoy}T08:00`;
-  };
+  /** Una hora atrás en la zona institucional: nunca futura ni anterior a la matrícula (creada hace 3 días), a cualquier hora del día. */
+  const ahoraLocal = () => localEnZona(new Date(Date.now() - 3_600_000));
   const contacto = (extra: Partial<{ tipo: 'contacto_tutoria' | 'seguimiento' | 'observacion'; descripcion: string }> = {}) =>
     ({ tipo: 'seguimiento' as const, fechaContacto: ahoraLocal(), descripcion: `Descripción ${SECRETO}`, ...extra });
   const compromiso = (e: Escenario, est: Estudiante, fechaLimite = hoyEnZona(new Date(Date.now() + 2 * 86_400_000))) =>

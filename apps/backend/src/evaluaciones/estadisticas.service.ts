@@ -74,12 +74,70 @@ const recortar = (t: string): string => {
   return letras.length <= LARGO_ENUNCIADO ? limpio : `${letras.slice(0, LARGO_ENUNCIADO - 1).join('')}…`;
 };
 
+interface FilaResumen { calificadas: number; no_rendidas: number; aprobados: number; promedio: number | null; maxima: number | null; minima: number | null }
+
+/** Provisional: sin publicar o con un cierre efectivo futuro; una evaluación invalidada ya no cambia (D-239, D-242). */
+const esProvisional = (e: { invalidadaEn: Date | null; calificacionesPublicadasEn: Date | null }, mayorCierre: Date, ahora: Date): boolean =>
+  e.invalidadaEn === null && (e.calificacionesPublicadasEn === null || mayorCierre.getTime() > ahora.getTime());
+
+/** Resumen sin esperados ni preguntas, para el reporte de evaluaciones (se calcula por lotes, con las reglas de `deEvaluacion`). */
+export interface ResumenLoteVista { promedio: number | null; notaMaxima: number | null; notaMinima: number | null; aprobados: number; noAprobados: number; noRendidas: number; provisional: boolean }
+
 @Injectable()
 export class EstadisticasEvaluacionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly evaluaciones: EvaluacionesService,
   ) {}
+
+  /**
+   * La calificación de cada estudiante (matrículas sin retirar, la visible de cada evaluación), «No rendida» con su 0 (D-239), agrupada por
+   * evaluación en una sola consulta. `visibles[i]` es la matrícula visible de `evaluacionIds[i]`.
+   */
+  private async filasResumen(evaluacionIds: string[], visibles: string[]): Promise<Map<string, FilaResumen>> {
+    const filas = await this.prisma.$queryRaw<(FilaResumen & { evaluacion_id: string })[]>`
+        SELECT c.evaluacion_id::text AS evaluacion_id,
+               count(*)::int AS calificadas,
+               (count(*) FILTER (WHERE c.no_rendida))::int AS no_rendidas,
+               (count(*) FILTER (WHERE c.nota >= ${NOTA_MINIMA_APROBACION}::numeric))::int AS aprobados,
+               round(avg(c.nota), 2)::float8 AS promedio,
+               max(c.nota)::float8 AS maxima,
+               min(c.nota)::float8 AS minima
+        FROM calificaciones_evaluacion c
+        JOIN matriculas m ON m.id = c.matricula_id
+        JOIN unnest(${evaluacionIds}::text[], ${visibles}::text[]) AS v(evaluacion_id, visible) ON v.evaluacion_id = c.evaluacion_id::text
+        WHERE m.estado::text = v.visible
+        GROUP BY c.evaluacion_id`;
+    return new Map(filas.map((f) => [f.evaluacion_id, f]));
+  }
+
+  /** Resúmenes de varias evaluaciones sin comprobar acceso (el reporte ya filtra por alcance). Mismas cifras que `deEvaluacion().resumen`. */
+  async resumenesDeEvaluaciones(evaluacionIds: string[], ahora: Date = new Date()): Promise<Map<string, ResumenLoteVista>> {
+    const resultado = new Map<string, ResumenLoteVista>();
+    if (!evaluacionIds.length) return resultado;
+    const evaluaciones = await this.prisma.evaluacion.findMany({
+      where: { id: { in: evaluacionIds } },
+      select: { id: true, cierreVigente: true, calificacionesPublicadasEn: true, invalidadaEn: true, asignatura: { select: { curso: { select: { convocatoria: { select: { estado: true } } } } } } },
+    });
+    const visibles = evaluaciones.map((e) => matriculasVisibles(estadoDeCurso(e.asignatura.curso.convocatoria.estado)));
+    const [filas, concesiones] = await Promise.all([this.filasResumen(evaluaciones.map((e) => e.id), visibles), concesionesDeEvaluaciones(this.prisma, evaluaciones.map((e) => e.id))]);
+    for (const e of evaluaciones) {
+      const fila = filas.get(e.id);
+      const mayorCierre = (concesiones.get(e.id) ?? []).reduce((mayor, c) => (c.nuevaFecha && c.nuevaFecha.getTime() > mayor.getTime() ? c.nuevaFecha : mayor), e.cierreVigente);
+      const calificadas = fila?.calificadas ?? 0;
+      const aprobados = fila?.aprobados ?? 0;
+      resultado.set(e.id, {
+        promedio: fila?.promedio ?? null,
+        notaMaxima: fila?.maxima ?? null,
+        notaMinima: fila?.minima ?? null,
+        aprobados,
+        noAprobados: calificadas - aprobados,
+        noRendidas: fila?.no_rendidas ?? 0,
+        provisional: esProvisional(e, mayorCierre, ahora),
+      });
+    }
+    return resultado;
+  }
 
   async deEvaluacion(quien: QuienConsulta, evaluacionId: string, ahora: Date = new Date()): Promise<EstadisticasEvaluacionVista> {
     await this.evaluaciones.exigirAcceso(quien, evaluacionId);
@@ -115,19 +173,9 @@ export class EstadisticasEvaluacionService {
     const conv = e.asignatura.curso.convocatoria;
     const visible = matriculasVisibles(estadoDeCurso(conv.estado));
 
-    const [esperados, [fila], conteos] = await Promise.all([
+    const [esperados, filas, conteos] = await Promise.all([
       this.prisma.matricula.count({ where: { convocatoriaId: conv.id, estado: visible } }),
-      // Resumen: la calificación de cada estudiante (matrículas sin retirar), «No rendida» con su 0 (D-239).
-      this.prisma.$queryRaw<{ calificadas: number; no_rendidas: number; aprobados: number; promedio: number | null; maxima: number | null; minima: number | null }[]>`
-        SELECT count(*)::int AS calificadas,
-               (count(*) FILTER (WHERE c.no_rendida))::int AS no_rendidas,
-               (count(*) FILTER (WHERE c.nota >= ${NOTA_MINIMA_APROBACION}::numeric))::int AS aprobados,
-               round(avg(c.nota), 2)::float8 AS promedio,
-               max(c.nota)::float8 AS maxima,
-               min(c.nota)::float8 AS minima
-        FROM calificaciones_evaluacion c
-        JOIN matriculas m ON m.id = c.matricula_id
-        WHERE c.evaluacion_id = ${evaluacionId} AND m.estado::text = ${visible}`,
+      this.filasResumen([evaluacionId], [visible]),
       // Por pregunta: intentos FINALIZADOS de matrículas sin retirar (D-240), con los puntos efectivos (la revisión manual manda sobre la
       // automática, D-194, D-199). Se agrupa por lo que decide la clasificación y las reglas puras cuentan.
       this.prisma.$queryRaw<{ version_id: string; posibles: number; respondida: boolean; efectivo: number | null; cuantas: number }[]>`
@@ -150,6 +198,7 @@ export class EstadisticasEvaluacionService {
 
     const concesiones = (await concesionesDeEvaluaciones(this.prisma, [evaluacionId])).get(evaluacionId) ?? [];
     const mayorCierre = concesiones.reduce((mayor, c) => (c.nuevaFecha && c.nuevaFecha.getTime() > mayor.getTime() ? c.nuevaFecha : mayor), e.cierreVigente);
+    const fila = filas.get(evaluacionId);
     const calificadas = fila?.calificadas ?? 0;
     const aprobados = fila?.aprobados ?? 0;
     const resumen: ResumenEstadisticasVista = {
@@ -161,7 +210,7 @@ export class EstadisticasEvaluacionService {
       noRendidas: fila?.no_rendidas ?? 0,
       calificadas,
       sinCalificacion: Math.max(esperados - calificadas, 0),
-      provisional: e.invalidadaEn === null && (e.calificacionesPublicadasEn === null || mayorCierre.getTime() > ahora.getTime()),
+      provisional: esProvisional(e, mayorCierre, ahora),
       esperados,
       notaMinimaAprobacion: NOTA_MINIMA_APROBACION,
     };

@@ -42,6 +42,7 @@ describeBd('Reportes académicos y de seguimiento (PostgreSQL local)', () => {
   const MOTIVO_LIBRE = 'Motivo libre de retiro que no debe salir';
 
   const filtro = (datos: Partial<FiltroReporteDto> = {}) => Object.assign(new FiltroReporteDto(), datos);
+  let estadisticas: EstadisticasEvaluacionService;
   const consultar = (tipo: Parameters<ReportesService['consultar']>[0], datos: Partial<FiltroReporteDto>, quien: Quien = admin) => reportes.consultar(tipo, filtro(datos), quien);
   const todas = async (tipo: Parameters<ReportesService['consultar']>[0], datos: Partial<FiltroReporteDto>, quien: Quien = admin): Promise<FilaReporte[]> => (await consultar(tipo, { ...datos, tamano: 100 }, quien)).filas;
   const propios = (filas: FilaReporte[], campo: string) => filas.map((f) => String(f[campo])).filter((v) => v.includes(sufijo));
@@ -125,7 +126,8 @@ describeBd('Reportes académicos y de seguimiento (PostgreSQL local)', () => {
     dotenv.config({ path: '.env', override: true, quiet: true });
     prisma = new PrismaService({ getOrThrow: () => process.env.DATABASE_URL } as unknown as ConfigService);
     const calculo = new CalculoCalificacionesService(prisma);
-    reportes = new ReportesService(prisma, calculo, new IndicadoresService(prisma, calculo), new EstadisticasEvaluacionService(prisma, new EvaluacionesService(prisma, new AuditoriaService(prisma))), new AuditoriaService(prisma));
+    estadisticas = new EstadisticasEvaluacionService(prisma, new EvaluacionesService(prisma, new AuditoriaService(prisma)));
+    reportes = new ReportesService(prisma, calculo, new IndicadoresService(prisma, calculo), estadisticas, new AuditoriaService(prisma));
     const programasSvc = new ProgramasService(prisma, new AuditoriaService(prisma));
     adminId = (await prisma.usuario.findFirstOrThrow({ where: { correo: 'rsalazar@posgrado.example' }, select: { id: true } })).id;
     coordId = (await prisma.usuario.findFirstOrThrow({ where: { correo: 'mherrera@posgrado.example' }, select: { id: true } })).id;
@@ -400,6 +402,22 @@ describeBd('Reportes académicos y de seguimiento (PostgreSQL local)', () => {
       });
     });
 
+    it('el resumen por lotes coincide con las estadísticas de una evaluación (deEvaluacion)', async () => {
+      const ahora = new Date();
+      const lote = (await estadisticas.resumenesDeEvaluaciones([ids.evRedaccion!], ahora)).get(ids.evRedaccion!)!;
+      const { resumen } = await estadisticas.deEvaluacion({ tipo: 'gestion', programas: undefined }, ids.evRedaccion!, ahora);
+      expect(lote).toEqual({
+        promedio: resumen.promedio,
+        notaMaxima: resumen.notaMaxima,
+        notaMinima: resumen.notaMinima,
+        aprobados: resumen.aprobados,
+        noAprobados: resumen.noAprobados,
+        noRendidas: resumen.noRendidas,
+        provisional: resumen.provisional,
+      });
+      expect(lote.promedio).toBe(85);
+    });
+
     it('alcance: la coordinación (D-204) solo ve A; T1 la de A, T2 ninguna de Redacción, T3 la de B', async () => {
       const nombres = async (quien: Quien) => propios(await todas('evaluaciones', {}, quien), 'evaluacion').sort();
       expect(await nombres(coord)).toEqual([`Examen ${sufijo}`]);
@@ -466,6 +484,8 @@ describeBd('Reportes académicos y de seguimiento (PostgreSQL local)', () => {
       expect(e1.ultimoContacto).toMatchObject({ texto: '02/12/2026 10:00' });
       expect(typeof e1.actividadesVencidasSinEntrega).toBe('number');
       expect(typeof e1.notasBajoMinimo).toBe('number');
+      expect(typeof e1.notasBajoMinimoProvisionales).toBe('number');
+      expect(e1.notasBajoMinimoProvisionales as number).toBeLessThanOrEqual(e1.notasBajoMinimo as number);
       expect(filas.find((f) => f.apellidos === nombre('E2'))).toMatchObject({ contactos: 0, ultimoContacto: null, compromisosPendientes: 0 });
       expect(propios(filas, 'apellidos').sort()).toEqual([nombre('E1'), nombre('E2')]);
       const texto = JSON.stringify(filas);

@@ -12,8 +12,12 @@ import { listarCursos, listarCursosDeTutor } from "@/lib/cursos/api"
 import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
 import { listarFacultades, listarPeriodos, listarProgramas } from "@/lib/institucional/api"
 import { catalogoReportes, consultarReporte, filtrosDeConsulta, paginaDeConsulta } from "@/lib/reportes/api"
+import { TITULOS_REPORTE } from "@/lib/reportes/tipos"
 
-export const metadata: Metadata = { title: "Reporte" }
+export async function generateMetadata({ params }: { params: Promise<{ tipo: string }> }): Promise<Metadata> {
+  const { tipo } = await params
+  return { title: TITULOS_REPORTE[tipo] ?? "Reporte" }
+}
 
 type Consulta = Record<string, string | string[] | undefined>
 
@@ -102,6 +106,7 @@ export default async function ReportePage({ params, searchParams }: { params: Pr
             )}
             <FormularioReporte tipo={tipo} titulo={definicion.titulo} filtrosDef={definicion.filtros} filtros={filtros} errores={errores} opciones={opciones} />
             {resultado &&
+              !(resultado.ok && resultado.datos.columnas.length === 0) &&
               (resultado.ok ? (
                 <ResultadoReporte tipo={tipo} datos={resultado.datos} filtros={filtros} />
               ) : resultado.estado === 400 ? (

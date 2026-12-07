@@ -1,7 +1,6 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import { CONVOCATORIAS_POR_ESTADO_CURSO, ETIQUETA_ESTADO_CURSO, estadoDeCurso, matriculasVisibles, type EstadoCurso } from '../../cursos/estado.js';
 import { ETIQUETA_MATRICULA, ETIQUETA_MODALIDAD_ACTIVIDAD, ETIQUETA_PUBLICACION } from '../etiquetas.js';
-import type { QuienConsulta } from '../../evaluaciones/evaluaciones.service.js';
 import type { Consulta, FilaReporte } from '../tipos.js';
 import { dondeAsignaturas, dondeCursos, dondeMatriculasDeCursos, tutorAlcanza, vistaFechaHora } from './comun.js';
 
@@ -210,11 +209,11 @@ export const evaluaciones: Consulta = async (ctx) => {
     prisma.calificacionEvaluacion.findMany({ where: { evaluacionId: { in: ids } }, select: { evaluacionId: true, matriculaId: true } }),
   ]);
   const conNota = new Set(calificadas.map((c) => `${c.evaluacionId}|${c.matriculaId}`));
-  const quien: QuienConsulta = ctx.quien.tipo === 'tutor' ? { tipo: 'tutor', usuarioId: ctx.quien.usuarioId } : { tipo: 'gestion', programas: ctx.alcance };
+  // Las estadísticas de D-239…D-242 (las mismas que ve el tutor), calculadas por lotes de las evaluaciones publicadas de la página.
+  const resumenes = await ctx.servicios.estadisticas.resumenesDeEvaluaciones(filas.filter((e) => e.estado === 'publicada').map((e) => e.id), ctx.ahora);
   const filasSalida: FilaReporte[] = [];
   for (const e of filas) {
-    // Las estadísticas de D-239…D-242: las mismas que ve el tutor; provisionales mientras no estén publicadas.
-    const resumen = e.estado === 'publicada' ? (await ctx.servicios.estadisticas.deEvaluacion(quien, e.id, ctx.ahora)).resumen : null;
+    const resumen = resumenes.get(e.id) ?? null;
     filasSalida.push({
       curso: e.asignatura.curso.nombre,
       asignatura: e.asignatura.nombre,

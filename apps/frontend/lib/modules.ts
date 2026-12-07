@@ -80,8 +80,8 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Consulta de eventos con filtros por fecha, categoría, acción, recurso, programa y usuario", "Detalle con los valores anterior y nuevo", "Alcance global para el administrador y por programa para el coordinador"],
     pendientes: ["Retención de los registros (v0.3 §23)", "Papel del coordinador en calificaciones"] },
   { id: "reportes", ruta: "/reportes", titulo: "Reportes", descripcion: "Reportes de admisión, académicos y de seguimiento según tu alcance.", roles: TODOS, requiere: "matricula", estado: "implementada", modulo: "17. Reportes y exportaciones",
-    incluira: ["Quince reportes agrupados por tema, con filtros, paginación y alcance según el rol (administración, coordinación y tutor)", "El estudiante ve enlaces a su comprobante y a sus calificaciones publicadas"],
-    pendientes: ["Exportación a PDF y Excel (fase D)", "Riesgo académico (v0.3 §23)", "Promedio final del curso y reporte final en PDF (§12.8, D-270)", "Papel de la coordinación en calificaciones"] },
+    incluira: ["Quince reportes agrupados por tema, con filtros, paginación y alcance según el rol (administración, coordinación y tutor)", "Exportación a Excel y PDF con los filtros aplicados, con registro en la auditoría (límites de 10 000 filas en Excel y 2 000 en PDF)", "El estudiante ve enlaces a su comprobante y a sus calificaciones publicadas"],
+    pendientes: ["Riesgo académico (v0.3 §23)", "Promedio final del curso y reporte final en PDF (§12.8, D-270)", "Papel de la coordinación en calificaciones"] },
 
   // ---------------------------------------------------------------- tutor
   { id: "tutor-cursos", ruta: "/tutor/cursos", titulo: "Mis cursos y asignaturas", descripcion: "Cursos y asignaturas que tienes asignados.", roles: ["tutor"], estado: "implementada", modulo: "8. Cursos, módulos y asignaturas",

@@ -66,8 +66,8 @@ describe("formato de celdas", () => {
     expect(textoCelda(12, "entero")).toBe("12")
     expect(textoCelda(85.5, "nota")).toBe("85,50")
     expect(textoCelda({ iso: "2026-12-01", texto: "01/12/2026" }, "fecha")).toBe("01/12/2026")
-    expect(textoCelda({ iso: "2026-12-01T15:30:00.000Z", texto: "01/12/2026", local: "01/12/2026 10:30" }, "fechaHora")).toBe("01/12/2026 10:30")
-    expect(textoCelda({ iso: "2026-12-01T15:30:00.000Z", texto: "01/12/2026" }, "fechaHora")).toBe("01/12/2026 10:30")
+    expect(textoCelda({ iso: "2026-12-01T15:30:00.000Z", texto: "01/12/2026 10:30", local: "2026-12-01T10:30" }, "fechaHora")).toBe("01/12/2026 10:30")
+    expect(textoCelda({ iso: "2026-12-01T15:30:00.000Z", texto: "" }, "fechaHora")).toBe("01/12/2026 10:30")
   })
 })
 

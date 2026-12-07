@@ -429,6 +429,7 @@ export const DEFINICIONES: Record<TipoReporte, Definicion> = {
       c('ultimoContacto', 'Último contacto', 'fechaHora'),
       c('actividadesVencidasSinEntrega', 'Actividades vencidas sin entrega', 'entero'),
       c('notasBajoMinimo', 'Notas bajo el mínimo', 'entero'),
+      c('notasBajoMinimoProvisionales', 'De ellas, provisionales', 'entero'),
     ],
     filtros: [PROGRAMA, CURSO, f('incluirRetiradas', 'Incluir retiradas', 'booleano')],
     pendientes: [],

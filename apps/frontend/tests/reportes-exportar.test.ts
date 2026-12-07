@@ -8,7 +8,7 @@ vi.mock("next/headers", () => ({
 vi.mock("@/lib/auth/session", () => ({ leerSesion: async () => sesion.actual }))
 
 import { GET } from "@/app/descargas/reportes/[tipo]/route"
-import { FORMATOS_EXPORTACION, filtrosDeExportacion, hrefReporte, tipoReporteValido, urlExportacionReporte } from "@/lib/reportes/tipos"
+import { FORMATOS_EXPORTACION, TITULOS_REPORTE, filtrosDeExportacion, hrefReporte, nombreDeContentDisposition, tipoReporteValido, urlExportacionReporte } from "@/lib/reportes/tipos"
 
 const API = "http://backend.test/api/v1"
 const pedir = (tipo: string, consulta: string) => GET(new Request(`http://localhost:3000/descargas/reportes/${tipo}?${consulta}`), { params: Promise.resolve({ tipo }) })
@@ -93,5 +93,30 @@ describe("manejador /descargas/reportes/<tipo>", () => {
     expect((await pedir("riesgos", "formato=pdf")).status).toBe(404)
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("caído") }))
     expect((await pedir("matriculas", "formato=pdf")).status).toBe(503)
+  })
+
+  it("403 del backend sigue siendo 403; los demás estados de error pasan a 502 con mensaje claro", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 403 })))
+    expect((await pedir("matriculas", "formato=pdf")).status).toBe(403)
+    for (const estado of [500, 409, 418]) {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: estado })))
+      const r = await pedir("matriculas", "formato=pdf")
+      expect(r.status).toBe(502)
+      expect(await r.text()).toBe("El servicio no pudo generar el archivo. Intenta nuevamente.")
+    }
+  })
+})
+
+describe("nombre de archivo y títulos", () => {
+  it("lee filename* UTF-8 o filename y descarta separadores de ruta", () => {
+    expect(nombreDeContentDisposition("attachment; filename=\"reporte-cursos.xlsx\"")).toBe("reporte-cursos.xlsx")
+    expect(nombreDeContentDisposition("attachment; filename=\"x.pdf\"; filename*=UTF-8''reporte-matr%C3%ADculas.pdf")).toBe("reporte-matrículas.pdf")
+    expect(nombreDeContentDisposition("attachment; filename=\"../a.pdf\"")).toBe(".._a.pdf")
+    expect(nombreDeContentDisposition("attachment")).toBeNull()
+    expect(nombreDeContentDisposition(null)).toBeNull()
+  })
+  it("hay 15 títulos de reporte", () => {
+    expect(Object.keys(TITULOS_REPORTE)).toHaveLength(15)
+    expect(TITULOS_REPORTE.postulaciones).toBe("Postulaciones")
   })
 })
