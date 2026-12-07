@@ -48,8 +48,11 @@ export const RUTAS: DefinicionRuta[] = [
   // ---------------------------------------------------------------- administración y gestión
   { id: "usuarios", ruta: "/usuarios", titulo: "Usuarios y roles", descripcion: "Cuentas de usuario, roles, activación y desactivación.", roles: ["admin"], estado: "implementada", modulo: "1. Usuarios, autenticación y permisos",
     incluira: ["Alta de cuentas institucionales", "Asignaciones de coordinadores a programas; las de tutores se gestionan en cada curso (D-084)"] },
-  { id: "configuracion", ruta: "/configuracion", titulo: "Configuración institucional", descripcion: "Datos institucionales, tema y ajustes generales.", roles: ["admin"], estado: "provisional", modulo: "2. Gestión institucional y 18. Configuración institucional",
-    incluira: ["Datos institucionales y logotipo", "Tema institucional", "Activación de los tipos de notificación", "Asistente de configuración inicial"] },
+  { id: "configuracion", ruta: "/configuracion", titulo: "Configuración institucional", descripcion: "Datos institucionales y logotipo que se muestran en la plataforma y en los documentos.", roles: ["admin"], estado: "implementada", modulo: "2. Gestión institucional y 18. Configuración institucional",
+    incluira: ["Datos institucionales (nombre, unidad, contacto y texto para documentos) con control de versiones", "Logotipo con vista previa, sustitución y retiro", "Enlaces a la configuración inicial y a los tipos de notificación (en Notificaciones)"],
+    pendientes: ["Tema institucional (colores, v0.3 §3.3): aplazado hasta que el equipo lo confirme"] },
+  { id: "configuracion-inicial", ruta: "/configuracion/inicial", titulo: "Configuración inicial", descripcion: "Lista de comprobación de lo mínimo que debe estar configurado antes de operar (v0.3 §18).", roles: ["admin"], estado: "implementada", modulo: "18. Configuración institucional",
+    incluira: ["Cinco pasos con su estado y un enlace a cada pantalla", "Aviso en el panel mientras falte algo (solo informa, no bloquea)"] },
   { id: "facultades", ruta: "/facultades", titulo: "Facultades", descripcion: "Catálogo de facultades de la institución.", roles: ["admin"], estado: "implementada", modulo: "3. Facultades, programas y períodos",
     incluira: ["Facultades con código único", "Una facultad con programas activos no se puede desactivar"] },
   { id: "programas", ruta: "/programas", titulo: "Programas", descripcion: "Programas de maestría y su información académica.", roles: GESTION, estado: "implementada", modulo: "3. Facultades, programas y períodos",
@@ -249,12 +252,14 @@ function buscarRutaConParametro(ruta: string): DefinicionRuta | undefined {
 /**
  * Prefijos públicos explícitos. No son comodines: solo se acepta el resto de la ruta con el formato exacto indicado:
  * un código de comprobante (`/verificar/<código>`) o la descarga de un documento del catálogo
- * (`/descargas/catalogo/<convocatoria>/<documento>`, D-314). Ni `/verificar` sola ni `/verificarX` ni rutas más
+ * (`/descargas/catalogo/<convocatoria>/<documento>`, D-314) o el logotipo institucional (`/descargas/institucion/logotipo`, D-363). Ni `/verificar` sola ni `/verificarX` ni rutas más
  * profundas quedan cubiertas por esta lista.
  */
 const PREFIJOS_PUBLICOS: { prefijo: string; segmento: RegExp }[] = [
   { prefijo: "/verificar/", segmento: /^[A-Za-z0-9-]{1,64}$/ },
   { prefijo: "/descargas/catalogo/", segmento: /^[A-Za-z0-9_-]{1,40}\/[A-Za-z0-9_-]{1,40}$/ },
+  // Logotipo institucional (§3.1, D-363): lo ven el login y el catálogo, sin sesión. Solo esa ruta exacta; la `v` va en la consulta.
+  { prefijo: "/descargas/institucion/", segmento: /^logotipo$/ },
 ]
 
 function coincidePrefijoPublico(ruta: string): boolean {

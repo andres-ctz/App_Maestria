@@ -44,6 +44,7 @@ export interface NavSection {
 export const ICONOS_NAVEGACION: Record<string, LucideIcon> = {
   usuarios: Users,
   configuracion: Settings,
+  "configuracion-inicial": ListChecks,
   facultades: Building2,
   programas: GraduationCap,
   periodos: CalendarRange,
@@ -80,7 +81,7 @@ export const ICONOS_NAVEGACION: Record<string, LucideIcon> = {
 /** Secciones de cada rol. Cada elemento se filtra después por permisos y por el estado de la cuenta. */
 export const ESTRUCTURA_NAVEGACION: Record<Role, { label: string; ids: string[] }[]> = {
   admin: [
-    { label: "Administración", ids: ["usuarios", "configuracion"] },
+    { label: "Administración", ids: ["usuarios", "configuracion", "configuracion-inicial"] },
     { label: "Estructura académica", ids: ["facultades", "programas", "periodos"] },
     { label: "Procesos", ids: ["convocatorias", "tipos-documento", "postulaciones", "admisiones", "matriculas"] },
     { label: "Gestión académica", ids: ["cursos", "solicitudes-plazo", "tutores", "calificaciones"] },

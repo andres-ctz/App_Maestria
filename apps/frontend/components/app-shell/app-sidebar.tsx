@@ -18,11 +18,11 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { construirNavegacion } from "@/lib/navigation"
-import { institucion } from "@/lib/config/institucion"
+import { MarcaLogotipo, type Marca } from "@/components/brand"
 import { useSesion } from "@/components/providers/sesion-provider"
 import { UserMenu } from "@/components/app-shell/user-menu"
 
-export function AppSidebar() {
+export function AppSidebar({ marca }: { marca: Marca }) {
   const pathname = usePathname()
   const { role, user, inicio } = useSesion()
   const sections = construirNavegacion(role, user)
@@ -40,13 +40,17 @@ export function AppSidebar() {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<Link href={inicio} />} tooltip={institucion.nombre}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <GraduationCap className="size-4" />
-              </div>
+            <SidebarMenuButton size="lg" render={<Link href={inicio} />} tooltip={marca.nombre}>
+              {marca.logotipo ? (
+                <MarcaLogotipo marca={marca} className="size-8 shrink-0" />
+              ) : (
+                <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                  <GraduationCap className="size-4" />
+                </div>
+              )}
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">{institucion.nombre}</span>
-                <span className="truncate text-xs text-muted-foreground">{institucion.unidad}</span>
+                <span className="truncate font-semibold">{marca.nombre}</span>
+                {marca.unidad && <span className="truncate text-xs text-muted-foreground">{marca.unidad}</span>}
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>

@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Brand } from "@/components/brand"
+import { BrandServidor } from "@/components/brand-servidor"
 import { ThemeToggle } from "@/components/app-shell/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { rutaInicial } from "@/lib/access"
@@ -11,7 +11,7 @@ export default async function PublicLayout({ children }: { children: React.React
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3 md:px-8">
-        <Brand />
+        <BrandServidor />
         <nav className="ml-auto flex items-center gap-2" aria-label="Acceso">
           <ThemeToggle />
           {sesion ? (

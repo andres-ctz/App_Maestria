@@ -73,6 +73,7 @@ export type TipoSubida =
   | "retro-evaluacion"
   | "documento-convocatoria"
   | "version-documento-convocatoria"
+  | "logotipo-institucional"
 const MB = 1024 * 1024
 export const SUBIDAS: Record<TipoSubida, { roles: Role[]; /** Cantidad de ids de la ruta. */ ids: number; ruta: (ids: string[]) => string; maxBytes: number }> = {
   // Hasta cinco archivos del tamaño máximo más el margen del multipart (D-137, D-150).
@@ -90,6 +91,8 @@ export const SUBIDAS: Record<TipoSubida, { roles: Role[]; /** Cantidad de ids de
   // Documentos de la convocatoria (§5.3, D-309…D-316): un archivo por petición; solo gestión.
   "documento-convocatoria": { roles: ["admin", "coordinador"], ids: 1, ruta: ([c]) => `/convocatorias/${id(c)}/documentos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
   "version-documento-convocatoria": { roles: ["admin", "coordinador"], ids: 2, ruta: ([c, d]) => `/convocatorias/${id(c)}/documentos/${id(d)}/versiones`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
+  // Logotipo institucional (§3.2, D-364): sin ids en la ruta; tope propio de 2 MB más el margen del multipart. Solo administración.
+  "logotipo-institucional": { roles: ["admin"], ids: 0, ruta: () => "/administracion/institucion/logotipo", maxBytes: 2 * MB + MB },
 }
 
 /** Una petición de escritura solo vale si su `Origin` es el sitio mismo (defensa contra CSRF, como en las acciones de servidor). */

@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { FileText, FileClock, Handshake, Inbox, Info, Users } from "lucide-react"
+import { AvisoConfiguracionInicial } from "@/components/institucion/aviso-configuracion-inicial"
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
@@ -39,6 +40,7 @@ export default async function DashboardPage() {
           </>
         }
       />
+      {contexto.sesion.rolActivo === "admin" && <AvisoConfiguracionInicial />}
       {r.ok ? (
         <>
           <section aria-label="Indicadores clave" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
