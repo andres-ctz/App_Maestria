@@ -4,6 +4,7 @@ import Joi from 'joi';
 import { ActividadesModule } from './actividades/actividades.module.js';
 import { AdmisionesModule } from './admisiones/admisiones.module.js';
 import { middlewareContextoPeticion } from './comun/contexto-peticion.js';
+import { AuditoriaConsultaModule } from './auditoria/consulta.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CalificacionesModule } from './calificaciones/calificaciones.module.js';
 import { ConvocatoriasModule } from './convocatorias/convocatorias.module.js';
@@ -63,6 +64,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     CalificacionesModule,
     SeguimientoModule,
     NotificacionesModule,
+    AuditoriaConsultaModule,
   ],
 })
 export class AppModule implements NestModule {
