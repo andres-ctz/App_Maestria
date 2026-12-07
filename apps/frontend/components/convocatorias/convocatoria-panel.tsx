@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Ban, CalendarClock, CirclePause, CirclePlay, FilePlus2, Flag, Pencil, PlayCircle, X } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -43,10 +43,12 @@ export function ConvocatoriaPanel({
   onEditar: (c: ConvocatoriaApi) => void
   onClose: () => void
 }) {
+  // El foco inicial va al título de la hoja, no al interruptor «Ver archivados» ni al primer botón de transición.
+  const titulo = useRef<HTMLHeadingElement>(null)
   return (
     <Sheet open={Boolean(convocatoria)} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
-        {convocatoria && <Contenido c={convocatoria} tiposDocumento={tiposDocumento} esAdmin={esAdmin} onEditar={onEditar} />}
+      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl" initialFocus={titulo}>
+        {convocatoria && <Contenido c={convocatoria} tiposDocumento={tiposDocumento} esAdmin={esAdmin} onEditar={onEditar} titulo={titulo} />}
       </SheetContent>
     </Sheet>
   )
@@ -137,11 +139,13 @@ function Contenido({
   tiposDocumento,
   esAdmin,
   onEditar,
+  titulo,
 }: {
   c: ConvocatoriaApi
   tiposDocumento: TipoDocumento[]
   esAdmin: boolean
   onEditar: (c: ConvocatoriaApi) => void
+  titulo: React.RefObject<HTMLHeadingElement | null>
 }) {
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null)
   const b = bloqueos(c.estado)
@@ -159,7 +163,9 @@ function Contenido({
     <>
       <SheetHeader className="border-b">
         <div className="flex flex-wrap items-center gap-2">
-          <SheetTitle>{c.nombre}</SheetTitle>
+          <SheetTitle ref={titulo} tabIndex={-1} className="outline-none">
+            {c.nombre}
+          </SheetTitle>
           <EstadoConvocatoriaBadge estado={c.estado} />
         </div>
         <SheetDescription>

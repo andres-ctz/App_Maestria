@@ -9,6 +9,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { CatalogoDocumentosService } from './catalogo-documentos.service.js';
 import { CatalogoService } from './catalogo.service.js';
 import { CatalogoController, DocumentosConvocatoriaController } from './convocatorias.controller.js';
+import { GuardiaSubidaDocumento } from './documentos.guardia.js';
 import { DocumentosConvocatoriaService } from './documentos.service.js';
 
 const jest = import.meta.jest;
@@ -104,6 +105,32 @@ describe('DocumentosConvocatoriaService — alcance y estado (D-311)', () => {
     await expect(codigo(a.s.archivar(actor, 'c1', 'd1', 'motivo'))).resolves.toBe('convocatoria-solo-lectura');
     await expect(codigo(a.s.restaurar(actor, 'c1', 'd1', true))).resolves.toBe('convocatoria-solo-lectura');
     await expect(a.s.listar('c1', true)).resolves.toEqual([]);
+  });
+});
+
+describe('GuardiaSubidaDocumento (se ejecuta antes de multer)', () => {
+  const contexto = (roles: string[], params: Record<string, string>) =>
+    ({ switchToHttp: () => ({ getRequest: () => ({ usuario: { id: 'u-coord', roles }, params }) }) }) as unknown as ExecutionContext;
+  const guardia = (a: ReturnType<typeof escenario>, programas: string[] = ['p1']) =>
+    new GuardiaSubidaDocumento(a.s, { programasDeCoordinador: jest.fn(async () => programas) } as never);
+
+  it('coordinador fuera de alcance: 404 sin recibir el cuerpo', async () => {
+    const a = escenario('abierta', 'p9');
+    await expect(guardia(a).canActivate(contexto(['coordinador'], { id: 'c1', docId: 'd1' }))).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('convocatoria cerrada: 409', async () => {
+    const a = escenario('cerrada');
+    await expect(codigo(guardia(a).canActivate(contexto(['coordinador'], { id: 'c1', docId: 'd1' })))).resolves.toBe('convocatoria-solo-lectura');
+  });
+
+  it('documento archivado: 409 documento-archivado; inexistente: 404; activo: pasa', async () => {
+    const a = escenario();
+    a.prisma.documentoConvocatoria.findFirst.mockResolvedValueOnce({ ...FILA, estado: 'archivado' });
+    await expect(codigo(guardia(a).canActivate(contexto(['coordinador'], { id: 'c1', docId: 'd1' })))).resolves.toBe('documento-archivado');
+    a.prisma.documentoConvocatoria.findFirst.mockResolvedValueOnce(null as never);
+    await expect(guardia(a).canActivate(contexto(['coordinador'], { id: 'c1', docId: 'd9' }))).rejects.toBeInstanceOf(NotFoundException);
+    await expect(guardia(a).canActivate(contexto(['administrador'], { id: 'c1', docId: 'd1' }))).resolves.toBe(true);
   });
 });
 

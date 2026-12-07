@@ -142,9 +142,13 @@ export class DocumentosConvocatoriaService {
   }
 
   /** Antes de recibir un archivo: alcance y estado de la convocatoria, para no recibir lo que se va a rechazar. */
-  async comprobarGestionPrevia(convocatoriaId: string, programas?: string[]): Promise<void> {
+  async comprobarGestionPrevia(convocatoriaId: string, programas?: string[], documentoId?: string): Promise<void> {
     const c = await this.convocatoria(convocatoriaId, programas);
     this.comprobarEditable(c.estado);
+    if (documentoId) {
+      const d = await this.documento(this.prisma, convocatoriaId, documentoId);
+      if (d.estado === 'archivado') throw conflicto('documento-archivado', 'El documento está archivado: restáuralo para reemplazarlo.');
+    }
   }
 
   private async documento(tx: Cliente | PrismaService, convocatoriaId: string, documentoId: string): Promise<Fila> {
@@ -180,8 +184,9 @@ export class DocumentosConvocatoriaService {
     const titulo = this.titulo(dto.titulo);
     const descripcion = textoOpcional(dto.descripcion) ?? null;
     const preparado = await this.archivos.preparar(archivo, actor.id, actor.direccionIp, FORMATOS_POSTULACION);
+    let id: string;
     try {
-      const id = await this.prisma.$transaction(async (tx) => {
+      id = await this.prisma.$transaction(async (tx) => {
         // La fila de la convocatoria se bloquea: el tope de 20 y el estado se comprueban sin carreras.
         await bloquearConvocatoria(tx, convocatoriaId);
         const actual = await tx.convocatoria.findUniqueOrThrow({ where: { id: convocatoriaId }, select: { estado: true } });
@@ -220,11 +225,11 @@ export class DocumentosConvocatoriaService {
         );
         return d.id;
       });
-      return aVista(await this.documento(this.prisma, convocatoriaId, id));
     } catch (e) {
       await this.archivos.descartar(preparado.claveAlmacenamiento);
       throw e;
     }
+    return aVista(await this.documento(this.prisma, convocatoriaId, id));
   }
 
   async editar(actor: Actor, convocatoriaId: string, documentoId: string, dto: EditarDocumentoDto, programas?: string[]): Promise<DocumentoConvocatoriaVista> {
@@ -249,6 +254,9 @@ export class DocumentosConvocatoriaService {
     if (Object.keys(nuevo).length === 0) return aVista(d);
 
     await this.prisma.$transaction(async (tx) => {
+      await bloquearConvocatoria(tx, convocatoriaId);
+      const actual = await tx.convocatoria.findUniqueOrThrow({ where: { id: convocatoriaId }, select: { estado: true } });
+      this.comprobarEditable(actual.estado);
       // Se vuelve a exigir «activo»: si lo archivaron mientras tanto, no se edita.
       const { count } = await tx.documentoConvocatoria.updateMany({ where: { id: documentoId, estado: 'activo' }, data: datos });
       if (count !== 1) throw conflicto('documento-archivado', 'El documento está archivado: restáuralo para editarlo.');
@@ -288,6 +296,7 @@ export class DocumentosConvocatoriaService {
     const preparado = await this.archivos.preparar(archivo, actor.id, actor.direccionIp, FORMATOS_POSTULACION);
     try {
       await this.prisma.$transaction(async (tx) => {
+        await bloquearConvocatoria(tx, convocatoriaId);
         const actual = await tx.convocatoria.findUniqueOrThrow({ where: { id: convocatoriaId }, select: { estado: true } });
         this.comprobarEditable(actual.estado);
         // Control de carrera (D-144): solo uno retira la versión vigente; el otro recibe 409 y su archivo se descarta.
@@ -297,7 +306,7 @@ export class DocumentosConvocatoriaService {
         });
         if (count !== 1) throw conflicto('version-cambiada', 'El documento cambió mientras lo reemplazabas. Revisa la versión vigente e inténtalo de nuevo.');
         const anterior = await tx.versionDocumentoConvocatoria.findUniqueOrThrow({ where: { id: vigente.id }, select: { archivoId: true } });
-        await tx.archivo.update({ where: { id: anterior.archivoId }, data: { estado: 'archivado' } });
+        await tx.archivo.updateMany({ where: { id: anterior.archivoId, estado: 'activo' }, data: { estado: 'archivado' } });
         const nuevo = await tx.archivo.create({ data: { ...preparado, subidoPorId: actor.id }, select: { id: true } });
         await tx.versionDocumentoConvocatoria.create({
           data: { documentoId, archivoId: nuevo.id, numero: vigente.numero + 1, subidoPorId: actor.id, motivo: razon },
@@ -331,6 +340,9 @@ export class DocumentosConvocatoriaService {
     const razon = textoObligatorio(motivo);
     if (razon.length < 3) throw solicitudIncorrecta('motivo-obligatorio', 'Escribe el motivo.');
     await this.prisma.$transaction(async (tx) => {
+      await bloquearConvocatoria(tx, convocatoriaId);
+      const actual = await tx.convocatoria.findUniqueOrThrow({ where: { id: convocatoriaId }, select: { estado: true } });
+      this.comprobarEditable(actual.estado);
       const { count } = await tx.documentoConvocatoria.updateMany({
         where: { id: documentoId, estado: 'activo' },
         data: { estado: 'archivado', archivadoEn: new Date(), archivadoPorId: actor.id, motivoArchivo: razon },
@@ -392,7 +404,7 @@ export class DocumentosConvocatoriaService {
   // ------------------------------------------------------------------------------- descarga
 
   /** Descarga de gestión de cualquier versión, también de documentos archivados y de convocatorias cerradas (D-313: se audita). */
-  async archivoDeVersion(actorId: string, convocatoriaId: string, documentoId: string, versionId: string, programas?: string[]) {
+  async archivoDeVersion(actorId: string, convocatoriaId: string, documentoId: string, versionId: string, programas?: string[], direccionIp?: string | null) {
     await this.convocatoria(convocatoriaId, programas);
     const v = await this.prisma.versionDocumentoConvocatoria.findFirst({
       where: { id: versionId, documentoId, documento: { convocatoriaId } },
@@ -403,6 +415,7 @@ export class DocumentosConvocatoriaService {
       actorId,
       auditar: ArchivosService.auditarDescarga(v.archivo.subidoPorId, actorId, false),
       contexto: { convocatoriaId, documentoId, versionId },
+      direccionIp,
     });
     return { ...v.archivo, contenido };
   }

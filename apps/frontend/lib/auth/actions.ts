@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
+import { ipVisitante } from "@/lib/api/servidor"
 import { destinoSeguro, rutaInicial } from "@/lib/access"
 import { cerrarSesionBackend } from "@/lib/auth/backend"
 import { listarCuentasDemo, mensajesError, obtenerAuthService } from "@/lib/auth/auth-service"
@@ -34,7 +35,7 @@ async function opcionesCookie() {
 /** IP y navegador de quien inicia sesión, para el límite de intentos y el registro de sesiones del backend. */
 async function contextoCliente() {
   const encabezados = await headers()
-  const ip = encabezados.get("x-forwarded-for")?.split(",")[0]?.trim() || encabezados.get("x-real-ip")
+  const ip = await ipVisitante()
   return { ip, agenteUsuario: encabezados.get("user-agent") }
 }
 

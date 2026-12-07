@@ -164,7 +164,7 @@ describe('PostulacionesService — postulante', () => {
       where: { documentoId: 'd1', archivoId: { in: ['a1'] }, vigente: true },
       data: { vigente: false, retiradoEn: expect.any(Date) },
     });
-    expect(tx.archivo.updateMany).toHaveBeenCalledWith({ where: { id: { in: ['a1'] } }, data: { estado: 'archivado' } });
+    expect(tx.archivo.updateMany).toHaveBeenCalledWith({ where: { id: { in: ['a1'] }, estado: 'activo' }, data: { estado: 'archivado' } });
     expect(tx.archivoDocumento.create).toHaveBeenCalledWith({ data: { documentoId: 'd1', archivoId: 'a2' } });
   });
 

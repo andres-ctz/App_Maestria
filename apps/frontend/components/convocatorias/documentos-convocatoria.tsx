@@ -56,10 +56,23 @@ export function DocumentosConvocatoria({ convocatoriaId, soloLectura }: { convoc
   const [error, setError] = useState<string | null>(null)
   const [archivados, setArchivados] = useState(false)
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
-  const [dialogo, setDialogo] = useState<Dialogo | null>(null)
+  // `ultimo` conserva el contenido durante la animación de cierre; `n` reinicia el formulario en cada apertura.
+  const [dialogoAbierto, setAbiertoDialogo] = useState(false)
+  const [ultimo, setUltimo] = useState<{ d: Dialogo; n: number } | null>(null)
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null)
   const [pendiente, empezar] = useTransition()
   const ultima = useRef(0)
+  // Foco al cerrar un diálogo: vuelve al botón que lo abrió; si ya no existe (p. ej. se archivó con «Ver archivados» apagado), al título.
+  const titulo = useRef<HTMLHeadingElement>(null)
+  const apertura = useRef<HTMLElement | null>(null)
+  const enfocarFinal = () => (apertura.current?.isConnected ? apertura.current : titulo.current)
+  const abrirDialogo = (d: Dialogo) => (e: React.MouseEvent<HTMLElement>) => {
+    apertura.current = e.currentTarget
+    setUltimo((u) => ({ d, n: (u?.n ?? 0) + 1 }))
+    setAbiertoDialogo(true)
+  }
+  const cerrarDialogo = () => setAbiertoDialogo(false)
+  const dialogo = ultimo?.d ?? null
 
   const cargar = useCallback(async () => {
     const n = ++ultima.current
@@ -90,7 +103,8 @@ export function DocumentosConvocatoria({ convocatoriaId, soloLectura }: { convoc
     })
   }
 
-  function archivar(d: DocumentoConvocatoriaApi) {
+  function archivar(d: DocumentoConvocatoriaApi, e: React.MouseEvent<HTMLElement>) {
+    apertura.current = e.currentTarget
     setConfirmacion({
       titulo: `¿Archivar «${d.titulo}»?`,
       descripcion: "Dejará de estar disponible, también en el catálogo si es público. No se borra nada: el documento y sus versiones se conservan y se puede restaurar.",
@@ -121,7 +135,7 @@ export function DocumentosConvocatoria({ convocatoriaId, soloLectura }: { convoc
   return (
     <section aria-labelledby="titulo-documentos" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h3 id="titulo-documentos" className="font-medium">
+        <h3 id="titulo-documentos" ref={titulo} tabIndex={-1} className="font-medium outline-none">
           Documentos de la convocatoria
         </h3>
         <p className="text-sm text-muted-foreground">
@@ -138,7 +152,7 @@ export function DocumentosConvocatoria({ convocatoriaId, soloLectura }: { convoc
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         {!soloLectura && (
-          <Button size="sm" disabled={llenos || documentos === null} onClick={() => setDialogo({ tipo: "subir" })}>
+          <Button size="sm" disabled={llenos || documentos === null} onClick={abrirDialogo({ tipo: "subir" })}>
             <FilePlus2 data-icon="inline-start" />
             Subir documento
           </Button>
@@ -212,15 +226,15 @@ export function DocumentosConvocatoria({ convocatoriaId, soloLectura }: { convoc
                   )}
                   {!soloLectura && !archivado && (
                     <>
-                      <Button variant="outline" size="sm" aria-label={`Reemplazar ${d.titulo}`} onClick={() => setDialogo({ tipo: "reemplazar", doc: d })}>
+                      <Button variant="outline" size="sm" aria-label={`Reemplazar ${d.titulo}`} onClick={abrirDialogo({ tipo: "reemplazar", doc: d })}>
                         <RefreshCw data-icon="inline-start" />
                         Reemplazar
                       </Button>
-                      <Button variant="ghost" size="sm" aria-label={`Editar ${d.titulo}`} onClick={() => setDialogo({ tipo: "editar", doc: d })}>
+                      <Button variant="ghost" size="sm" aria-label={`Editar ${d.titulo}`} onClick={abrirDialogo({ tipo: "editar", doc: d })}>
                         <Pencil data-icon="inline-start" />
                         Editar
                       </Button>
-                      <Button variant="ghost" size="sm" aria-label={`Archivar ${d.titulo}`} onClick={() => archivar(d)}>
+                      <Button variant="ghost" size="sm" aria-label={`Archivar ${d.titulo}`} onClick={(e) => archivar(d, e)}>
                         <Archive data-icon="inline-start" />
                         Archivar
                       </Button>
@@ -245,24 +259,24 @@ export function DocumentosConvocatoria({ convocatoriaId, soloLectura }: { convoc
                     Versiones ({d.versiones.length})
                   </Button>
                 </div>
-                {abierto && <Historial id={`historial-${d.id}`} convocatoriaId={convocatoriaId} documento={d} />}
+                <Historial id={`historial-${d.id}`} abierto={abierto} convocatoriaId={convocatoriaId} documento={d} />
               </li>
             )
           })}
         </ul>
       )}
 
-      {dialogo?.tipo === "subir" && <DialogoSubir convocatoriaId={convocatoriaId} onCerrar={() => setDialogo(null)} onListo={cargar} />}
-      {dialogo?.tipo === "reemplazar" && <DialogoReemplazar convocatoriaId={convocatoriaId} doc={dialogo.doc} onCerrar={() => setDialogo(null)} onListo={cargar} />}
-      {dialogo?.tipo === "editar" && <DialogoEditar convocatoriaId={convocatoriaId} doc={dialogo.doc} onCerrar={() => setDialogo(null)} onListo={cargar} />}
-      <ConfirmarCambio confirmacion={confirmacion} onClose={() => setConfirmacion(null)} />
+      {dialogo?.tipo === "subir" && <DialogoSubir key={ultimo?.n} open={dialogoAbierto} convocatoriaId={convocatoriaId} onCerrar={cerrarDialogo} onListo={cargar} finalFocus={enfocarFinal} />}
+      {dialogo?.tipo === "reemplazar" && <DialogoReemplazar key={ultimo?.n} open={dialogoAbierto} convocatoriaId={convocatoriaId} doc={dialogo.doc} onCerrar={cerrarDialogo} onListo={cargar} finalFocus={enfocarFinal} />}
+      {dialogo?.tipo === "editar" && <DialogoEditar key={ultimo?.n} open={dialogoAbierto} convocatoriaId={convocatoriaId} doc={dialogo.doc} onCerrar={cerrarDialogo} onListo={cargar} finalFocus={enfocarFinal} />}
+      <ConfirmarCambio confirmacion={confirmacion} onClose={() => setConfirmacion(null)} finalFocus={enfocarFinal} />
     </section>
   )
 }
 
-function Historial({ id, convocatoriaId, documento }: { id: string; convocatoriaId: string; documento: DocumentoConvocatoriaApi }) {
+function Historial({ id, abierto, convocatoriaId, documento }: { id: string; abierto: boolean; convocatoriaId: string; documento: DocumentoConvocatoriaApi }) {
   return (
-    <ol id={id} aria-label={`Versiones de ${documento.titulo}`} className="flex flex-col divide-y rounded-md bg-muted/40 text-xs">
+    <ol id={id} hidden={!abierto} aria-label={`Versiones de ${documento.titulo}`} className={`${abierto ? "flex" : ""} flex-col divide-y rounded-md bg-muted/40 text-xs`}>
       {documento.versiones.map((v: VersionDocumentoApi) => (
         <li key={v.id} className="flex flex-wrap items-start justify-between gap-2 p-2">
           <div className="flex min-w-0 flex-col gap-0.5">
@@ -332,16 +346,36 @@ function SelectorVisibilidad({ id, valor, onCambio, deshabilitado }: { id: strin
   )
 }
 
-function DialogoSubir({ convocatoriaId, onCerrar, onListo }: { convocatoriaId: string; onCerrar: () => void; onListo: () => Promise<void> }) {
+/** Aviso de D-315: hacer público un documento pide confirmación expresa; el interruptor queda asociado al texto. */
+function AvisoPublico({ id, confirmado, onCambio, deshabilitado }: { id: string; confirmado: boolean; onCambio: (v: boolean) => void; deshabilitado: boolean }) {
+  return (
+    <Alert>
+      <AlertTitle>¿Hacer público este documento?</AlertTitle>
+      <AlertDescription>
+        <span id={`${id}-texto`}>{AVISO_PUBLICO} Aparecerá en el catálogo de convocatorias.</span>
+        <label className="mt-2 flex items-center gap-2 text-foreground">
+          <Switch checked={confirmado} disabled={deshabilitado} aria-describedby={`${id}-texto`} onCheckedChange={onCambio} />
+          Entiendo que se podrá descargar sin iniciar sesión
+        </label>
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+function DialogoSubir({ convocatoriaId, onCerrar, onListo, finalFocus, open }: { open: boolean; convocatoriaId: string; onCerrar: () => void; onListo: () => Promise<void>; finalFocus: () => HTMLElement | null | undefined }) {
   const [archivo, setArchivo] = useState<File | null>(null)
   const [titulo, setTitulo] = useState("")
   const [descripcion, setDescripcion] = useState("")
   const [visibilidad, setVisibilidad] = useState<VisibilidadDocumento>("privado")
+  // Ampliación provisional de D-315: crear un documento como público también pide confirmación expresa.
+  const [confirmado, setConfirmado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pendiente, empezar] = useTransition()
+  const esPublico = visibilidad === "publico"
 
   function enviar(e: React.FormEvent) {
     e.preventDefault()
+    if (esPublico && !confirmado) return setError("Confirma que el documento se podrá descargar sin iniciar sesión.")
     if (!archivo) return setError("Elige un archivo.")
     if (!titulo.trim()) return setError("Escribe el título del documento.")
     const problema = problemaDeDocumento(archivo)
@@ -361,8 +395,8 @@ function DialogoSubir({ convocatoriaId, onCerrar, onListo }: { convocatoriaId: s
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !pendiente && onCerrar()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+    <Dialog open={open} onOpenChange={(o) => !o && !pendiente && onCerrar()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" finalFocus={finalFocus}>
         <form className="flex flex-col gap-4" onSubmit={enviar} noValidate>
           <DialogHeader>
             <DialogTitle>Subir un documento</DialogTitle>
@@ -377,7 +411,16 @@ function DialogoSubir({ convocatoriaId, onCerrar, onListo }: { convocatoriaId: s
             <FieldLabel htmlFor="doc-descripcion">Descripción (opcional)</FieldLabel>
             <Textarea id="doc-descripcion" value={descripcion} maxLength={1000} disabled={pendiente} onChange={(e) => setDescripcion(e.target.value)} />
           </Field>
-          <SelectorVisibilidad id="doc-visibilidad" valor={visibilidad} onCambio={setVisibilidad} deshabilitado={pendiente} />
+          <SelectorVisibilidad
+            id="doc-visibilidad"
+            valor={visibilidad}
+            onCambio={(v) => {
+              setVisibilidad(v)
+              setConfirmado(false)
+            }}
+            deshabilitado={pendiente}
+          />
+          {esPublico && <AvisoPublico id="doc-publico" confirmado={confirmado} onCambio={setConfirmado} deshabilitado={pendiente} />}
           <div role="status" aria-live="polite" className="text-xs text-muted-foreground">
             {pendiente && "Subiendo y analizando el archivo…"}
           </div>
@@ -386,7 +429,7 @@ function DialogoSubir({ convocatoriaId, onCerrar, onListo }: { convocatoriaId: s
             <Button type="button" variant="outline" disabled={pendiente} onClick={onCerrar}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={pendiente}>
+            <Button type="submit" disabled={pendiente || (esPublico && !confirmado)}>
               {pendiente ? "Subiendo…" : "Subir documento"}
             </Button>
           </DialogFooter>
@@ -396,7 +439,7 @@ function DialogoSubir({ convocatoriaId, onCerrar, onListo }: { convocatoriaId: s
   )
 }
 
-function DialogoReemplazar({ convocatoriaId, doc, onCerrar, onListo }: { convocatoriaId: string; doc: DocumentoConvocatoriaApi; onCerrar: () => void; onListo: () => Promise<void> }) {
+function DialogoReemplazar({ convocatoriaId, doc, onCerrar, onListo, finalFocus, open }: { open: boolean; convocatoriaId: string; doc: DocumentoConvocatoriaApi; onCerrar: () => void; onListo: () => Promise<void>; finalFocus: () => HTMLElement | null | undefined }) {
   const [archivo, setArchivo] = useState<File | null>(null)
   const [motivo, setMotivo] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -422,8 +465,8 @@ function DialogoReemplazar({ convocatoriaId, doc, onCerrar, onListo }: { convoca
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !pendiente && onCerrar()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+    <Dialog open={open} onOpenChange={(o) => !o && !pendiente && onCerrar()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" finalFocus={finalFocus}>
         <form className="flex flex-col gap-4" onSubmit={enviar} noValidate>
           <DialogHeader>
             <DialogTitle>Reemplazar «{doc.titulo}»</DialogTitle>
@@ -455,7 +498,7 @@ function DialogoReemplazar({ convocatoriaId, doc, onCerrar, onListo }: { convoca
   )
 }
 
-function DialogoEditar({ convocatoriaId, doc, onCerrar, onListo }: { convocatoriaId: string; doc: DocumentoConvocatoriaApi; onCerrar: () => void; onListo: () => Promise<void> }) {
+function DialogoEditar({ convocatoriaId, doc, onCerrar, onListo, finalFocus, open }: { open: boolean; convocatoriaId: string; doc: DocumentoConvocatoriaApi; onCerrar: () => void; onListo: () => Promise<void>; finalFocus: () => HTMLElement | null | undefined }) {
   const [titulo, setTitulo] = useState(doc.titulo)
   const [descripcion, setDescripcion] = useState(doc.descripcion ?? "")
   const [visibilidad, setVisibilidad] = useState<VisibilidadDocumento>(doc.visibilidad)
@@ -484,8 +527,8 @@ function DialogoEditar({ convocatoriaId, doc, onCerrar, onListo }: { convocatori
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !pendiente && onCerrar()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+    <Dialog open={open} onOpenChange={(o) => !o && !pendiente && onCerrar()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" finalFocus={finalFocus}>
         <form className="flex flex-col gap-4" onSubmit={enviar} noValidate>
           <DialogHeader>
             <DialogTitle>Editar «{doc.titulo}»</DialogTitle>
@@ -508,18 +551,7 @@ function DialogoEditar({ convocatoriaId, doc, onCerrar, onListo }: { convocatori
             }}
             deshabilitado={pendiente}
           />
-          {haciaPublico && (
-            <Alert role="alert">
-              <AlertTitle>¿Hacer público este documento?</AlertTitle>
-              <AlertDescription>
-                {AVISO_PUBLICO} Aparecerá en el catálogo de convocatorias.
-                <label className="mt-2 flex items-center gap-2 text-foreground">
-                  <Switch checked={confirmado} disabled={pendiente} onCheckedChange={setConfirmado} />
-                  Entiendo que se podrá descargar sin iniciar sesión
-                </label>
-              </AlertDescription>
-            </Alert>
-          )}
+          {haciaPublico && <AvisoPublico id="editar-publico" confirmado={confirmado} onCambio={setConfirmado} deshabilitado={pendiente} />}
           <ErrorForm mensaje={error} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={pendiente} onClick={onCerrar}>

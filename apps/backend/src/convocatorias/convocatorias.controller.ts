@@ -265,6 +265,6 @@ export class DocumentosConvocatoriaController {
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('Cache-Control', 'private, no-store')
   async descargar(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Param('docId') docId: string, @Param('versionId') versionId: string) {
-    return descarga(await this.documentos.archivoDeVersion(s.usuario.id, id, docId, versionId, await this.alcance(s)));
+    return descarga(await this.documentos.archivoDeVersion(s.usuario.id, id, docId, versionId, await this.alcance(s), s.ip));
   }
 }

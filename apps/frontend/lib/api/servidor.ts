@@ -1,3 +1,4 @@
+import { isIP } from "node:net"
 import { cookies, headers } from "next/headers"
 import { COOKIE_SESION_BACKEND, urlBackend } from "@/lib/auth/constants"
 
@@ -20,7 +21,7 @@ export async function llamarApi<T>(ruta: string, init: RequestInit = {}): Promis
       // Las subidas pasan por el antivirus (D-050): se les da más tiempo.
       signal: AbortSignal.timeout(init.body instanceof FormData ? 60_000 : 8000),
       headers: {
-        ...(init.headers as Record<string, string> | undefined),
+        ...Object.fromEntries(new Headers(init.headers).entries()),
         // Con FormData (subida de archivos) fetch pone el multipart con su delimitador.
         ...(typeof init.body === "string" ? { "content-type": "application/json" } : {}),
         ...(token ? { cookie: `${COOKIE_SESION_BACKEND}=${encodeURIComponent(token)}` } : {}),
@@ -47,9 +48,24 @@ export function enviarApi<T>(ruta: string, metodo: "POST" | "PUT" | "PATCH", cue
   return llamarApi<T>(ruta, { method: metodo, body: JSON.stringify(cuerpo) })
 }
 
-/** Cabecera con la IP del visitante, para que el límite de solicitudes del backend cuente por visitante y no por servidor de Next. */
+/**
+ * IP del visitante para que los límites de solicitudes y el registro del backend cuenten por visitante.
+ * El primer elemento de x-forwarded-for lo puede poner el cliente, así que se cuenta desde la derecha:
+ * PROXIES_DELANTE_DE_NEXT (entero >= 0, por defecto 0) es el número de proxies de confianza delante de Next.
+ * Con 0 no se reenvía ninguna IP. Nunca se usa x-real-ip. Si el valor no es una IP válida, devuelve undefined.
+ */
+export async function ipVisitante(): Promise<string | undefined> {
+  const crudo = process.env.PROXIES_DELANTE_DE_NEXT?.trim() ?? "0"
+  if (!/^\d+$/.test(crudo)) return undefined
+  const proxies = Number(crudo)
+  if (proxies < 1) return undefined
+  const partes = ((await headers()).get("x-forwarded-for") ?? "").split(",").map((p) => p.trim())
+  const ip = partes.at(-proxies)
+  return ip && isIP(ip) ? ip : undefined
+}
+
+/** Cabecera con la IP del visitante (ver ipVisitante). */
 export async function cabeceraIpVisitante(): Promise<Record<string, string>> {
-  const h = await headers()
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip")
+  const ip = await ipVisitante()
   return ip ? { "x-forwarded-for": ip } : {}
 }

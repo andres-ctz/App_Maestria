@@ -26,6 +26,15 @@ describe('ArchivosService.abrir', () => {
     expect(auditoria.registrar).toHaveBeenCalledWith({ actorId: 'u1', accion: 'archivo.descargado', recurso: 'archivo', recursoId: 'a1', valorNuevo: { postulacionId: 'p1' } });
   });
 
+  it('si el contenido no existe es un 404 y no audita; pasa la dirección IP al auditar', async () => {
+    const { s, auditoria, almacenamiento } = servicio();
+    await expect(s.abrir({ id: 'a1', claveAlmacenamiento: 'falta', estado: 'activo' }, { actorId: 'u1', auditar: true, contexto: {} })).rejects.toMatchObject({ status: 404 });
+    expect(auditoria.registrar).not.toHaveBeenCalled();
+    await almacenamiento.guardar('k', Buffer.from('x'));
+    (await s.abrir({ id: 'a1', claveAlmacenamiento: 'k', estado: 'activo' }, { actorId: 'u1', auditar: true, contexto: {}, direccionIp: '10.0.0.1' })).destroy();
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ direccionIp: '10.0.0.1' }));
+  });
+
   it('sin auditar no registra nada', async () => {
     const { s, auditoria, almacenamiento } = servicio();
     await almacenamiento.guardar('k', Buffer.from('x'));

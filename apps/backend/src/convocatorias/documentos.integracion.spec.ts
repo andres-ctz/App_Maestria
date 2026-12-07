@@ -166,6 +166,17 @@ describeBd('Documentos de convocatoria (PostgreSQL local)', () => {
     expect(aud.valorNuevo).toMatchObject({ documentoId: d.id, version: 2 });
   });
 
+  it('reemplazar no saca de la cuarentena el archivo anterior: sigue en cuarentena y su descarga es un 404', async () => {
+    const c = await convocatoria();
+    const d = await nuevo(c);
+    const v1 = d.versionVigente!;
+    const fila = await prisma.versionDocumentoConvocatoria.findUniqueOrThrow({ where: { id: v1.id }, select: { archivoId: true } });
+    await prisma.archivo.update({ where: { id: fila.archivoId }, data: { estado: 'en_cuarentena' } });
+    await documentos.reemplazar(admin, c, d.id, pdf('Bases 2'), undefined);
+    expect((await prisma.archivo.findUniqueOrThrow({ where: { id: fila.archivoId } })).estado).toBe('en_cuarentena');
+    await expect(documentos.archivoDeVersion(admin.id, c, d.id, v1.id)).rejects.toMatchObject({ status: 404 });
+  });
+
   it('dos reemplazos simultáneos dejan una sola versión vigente; el otro recibe 409 y su archivo se descarta (D-144)', async () => {
     const c = await convocatoria();
     const d = await nuevo(c);

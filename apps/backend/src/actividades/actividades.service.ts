@@ -543,7 +543,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw conflicto('actividad-con-historial', 'La actividad ya tiene registros: no se borra.');
         throw error;
       }
-      await tx.archivo.updateMany({ where: { id: { in: adjuntos.map((x) => x.archivoId) } }, data: { estado: 'archivado' } });
+      await tx.archivo.updateMany({ where: { id: { in: adjuntos.map((x) => x.archivoId) }, estado: 'activo' }, data: { estado: 'archivado' } });
       await this.auditoria.registrar(
         {
           actorId: actor.id,
@@ -595,7 +595,7 @@ export class ActividadesService implements OnModuleInit, OnModuleDestroy {
       if (!antesIds.includes(archivoId)) throw noEncontrado('El adjunto no existe.');
       const { count } = await tx.archivoActividad.updateMany({ where: { actividadId, archivoId, vigente: true }, data: { vigente: false, retiradoEn: new Date() } });
       if (count !== 1) throw noEncontrado('El adjunto no existe.');
-      await tx.archivo.updateMany({ where: { id: archivoId }, data: { estado: 'archivado' } });
+      await tx.archivo.updateMany({ where: { id: archivoId, estado: 'activo' }, data: { estado: 'archivado' } });
       await this.guardarVersionDeAdjuntos(tx, actor, actividad, antesIds, antesIds.filter((x) => x !== archivoId), motivo);
       await this.auditoria.registrar(
         { actorId: actor.id, accion: 'actividad.adjunto_retirado', recurso: 'actividad', recursoId: actividadId, valorAnterior: { archivoId }, motivo, direccionIp: actor.direccionIp },

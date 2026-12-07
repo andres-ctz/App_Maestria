@@ -58,6 +58,8 @@ describe("registro de postulantes", () => {
   it("envía los datos sin la confirmación, reenvía la IP del navegador y muestra el mensaje del backend", async () => {
     const fetchMock = vi.fn(async () => respuesta(202, { mensaje: "Revisa tu correo" }))
     vi.stubGlobal("fetch", fetchMock)
+    // Con 2 proxies de confianza delante de Next se toma el segundo elemento desde la derecha.
+    vi.stubEnv("PROXIES_DELANTE_DE_NEXT", "2")
 
     const r = await registrarAction({}, formulario(completo))
 

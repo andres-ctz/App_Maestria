@@ -423,7 +423,7 @@ export class MatriculasService {
 
   // =============================================================================== auxiliares
 
-  /** D-313: la gestión que descarga el comprobante se audita; el estudiante con el suyo, no. */
+  /** D-313 ampliada: el comprobante lo genera el sistema, así que toda descarga de la gestión se audita (también la de quien lo registró); la del propio estudiante, no. */
   private async descarga(where: Prisma.MatriculaWhereInput, actorId: string, esDueno: boolean): Promise<ComprobanteDescarga> {
     const m = await this.prisma.matricula.findFirst({
       where,
@@ -433,7 +433,7 @@ export class MatriculasService {
     const { nombreOriginal, tipoMime, tamano } = m.comprobante;
     const contenido = await this.archivos.abrir(m.comprobante, {
       actorId,
-      auditar: ArchivosService.auditarDescarga(m.comprobante.subidoPorId, actorId, esDueno),
+      auditar: !esDueno,
       contexto: { matriculaId: m.id, origen: 'comprobante_matricula' },
     });
     return { nombreOriginal, tipoMime, tamano, contenido };

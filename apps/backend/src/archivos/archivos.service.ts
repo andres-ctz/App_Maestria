@@ -128,13 +128,30 @@ export class ArchivosService {
    */
   async abrir(
     archivo: { id: string; claveAlmacenamiento: string; estado: string },
-    opciones: { actorId: string; auditar: boolean; contexto: Record<string, string> },
+    opciones: { actorId: string; auditar: boolean; contexto: Record<string, string>; direccionIp?: string | null },
   ): Promise<Readable> {
     if (archivo.estado === 'en_cuarentena') throw new NotFoundException({ error: 'no-encontrado', mensaje: 'El archivo no existe.' });
-    if (opciones.auditar) {
-      await this.auditoria.registrar({ actorId: opciones.actorId, accion: 'archivo.descargado', recurso: 'archivo', recursoId: archivo.id, valorNuevo: opciones.contexto });
+    // Primero se comprueba que el contenido existe: sin él es un 404 y no se audita una descarga que no ocurre.
+    if (!(await this.almacenamiento.existe(archivo.claveAlmacenamiento))) {
+      throw new NotFoundException({ error: 'no-encontrado', mensaje: 'El archivo no existe.' });
     }
-    return this.almacenamiento.leer(archivo.claveAlmacenamiento);
+    const flujo = this.almacenamiento.leer(archivo.claveAlmacenamiento);
+    if (opciones.auditar) {
+      try {
+        await this.auditoria.registrar({
+          actorId: opciones.actorId,
+          accion: 'archivo.descargado',
+          recurso: 'archivo',
+          recursoId: archivo.id,
+          valorNuevo: opciones.contexto,
+          direccionIp: opciones.direccionIp,
+        });
+      } catch (e) {
+        flujo.destroy();
+        throw e;
+      }
+    }
+    return flujo;
   }
 
   /** Regla única de auditoría de descargas (D-313): se audita a quien no subió el archivo, salvo a la persona dueña del recurso. */

@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import type { ConfigService } from '@nestjs/config';
 
@@ -15,6 +15,8 @@ export interface Almacenamiento {
   /** Guarda el contenido en la clave; falla si ya existe. */
   guardar(clave: string, contenido: Buffer): Promise<void>;
   leer(clave: string): Readable;
+  /** Indica si el contenido existe; una clave no válida cuenta como inexistente. */
+  existe(clave: string): Promise<boolean>;
   /** Solo para deshacer un guardado cuya fila no llegó a crearse. */
   descartar(clave: string): Promise<void>;
 }
@@ -32,6 +34,14 @@ export class AlmacenamientoLocal implements Almacenamiento {
 
   leer(clave: string): Readable {
     return createReadStream(this.ruta(clave));
+  }
+
+  async existe(clave: string): Promise<boolean> {
+    try {
+      return (await stat(this.ruta(clave))).isFile();
+    } catch {
+      return false;
+    }
   }
 
   async descartar(clave: string): Promise<void> {
@@ -66,6 +76,10 @@ export class AlmacenamientoMemoria implements Almacenamiento {
     return Readable.from([c]);
   }
 
+  async existe(clave: string): Promise<boolean> {
+    return this.contenidos.has(clave);
+  }
+
   async descartar(clave: string): Promise<void> {
     this.contenidos.delete(clave);
   }
@@ -78,5 +92,5 @@ export function crearAlmacenamiento(config: Pick<ConfigService, 'get'>): Almacen
     throw new Error(`ALMACENAMIENTO_TIPO «${tipo}» no es válido. Valores admitidos: ${TIPOS_ALMACENAMIENTO.join(', ')}.`);
   }
   const dir = config.get<string>('ALMACENAMIENTO_DIR') ?? 'storage';
-  return new AlmacenamientoLocal(isAbsolute(dir) ? dir : resolve(process.cwd(), dir));
+  return new AlmacenamientoLocal(resolve(process.cwd(), dir));
 }

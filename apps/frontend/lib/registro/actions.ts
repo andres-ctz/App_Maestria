@@ -1,6 +1,6 @@
 "use server"
 
-import { headers } from "next/headers"
+import { cabeceraIpVisitante } from "@/lib/api/servidor"
 import { urlBackend } from "@/lib/auth/constants"
 
 /**
@@ -29,14 +29,13 @@ const NO_DISPONIBLE = "El servicio no está disponible en este momento. Inténta
 async function llamar(ruta: string, cuerpo: unknown): Promise<{ estado: number; datos: Record<string, unknown> | null }> {
   const base = urlBackend()
   if (!base) return { estado: 503, datos: null }
-  const h = await headers()
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip")
+  const cabeceraIp = await cabeceraIpVisitante()
   try {
     const respuesta = await fetch(`${base}${ruta}`, {
       method: "POST",
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
-      headers: { "content-type": "application/json", ...(ip ? { "x-forwarded-for": ip } : {}) },
+      headers: { "content-type": "application/json", ...cabeceraIp },
       body: JSON.stringify(cuerpo),
     })
     return { estado: respuesta.status, datos: (await respuesta.json().catch(() => null)) as Record<string, unknown> | null }

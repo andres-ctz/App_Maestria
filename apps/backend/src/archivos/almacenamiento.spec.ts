@@ -59,6 +59,18 @@ describe('crearAlmacenamiento (ALMACENAMIENTO_TIPO)', () => {
     expect(crearAlmacenamiento(config({ ALMACENAMIENTO_TIPO: 'local' }))).toBeInstanceOf(AlmacenamientoLocal);
   });
 
+  it('normaliza siempre la raíz, también si es absoluta y termina en «/»', async () => {
+    const raiz = await mkdtemp(join(tmpdir(), 'almacenamiento-abs-'));
+    try {
+      const a = crearAlmacenamiento(config({ ALMACENAMIENTO_DIR: raiz + '/' }));
+      await a.guardar('2026/12/x', Buffer.from('ok'));
+      expect(await a.existe('2026/12/x')).toBe(true);
+      expect(await readFile(join(raiz, '2026/12/x'), 'utf8')).toBe('ok');
+    } finally {
+      await rm(raiz, { recursive: true, force: true });
+    }
+  });
+
   it('un tipo desconocido impide arrancar, con un mensaje claro', () => {
     expect(() => crearAlmacenamiento(config({ ALMACENAMIENTO_TIPO: 's3' }))).toThrow(/ALMACENAMIENTO_TIPO «s3» no es válido. Valores admitidos: local/);
   });

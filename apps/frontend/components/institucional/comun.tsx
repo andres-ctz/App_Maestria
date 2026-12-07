@@ -57,7 +57,7 @@ export interface Confirmacion {
 }
 
 /** Confirmación de un cambio de estado, con motivo que queda en la auditoría. */
-export function ConfirmarCambio({ confirmacion, onClose }: { confirmacion: Confirmacion | null; onClose: () => void }) {
+export function ConfirmarCambio({ confirmacion, onClose, finalFocus }: { confirmacion: Confirmacion | null; onClose: () => void; finalFocus?: () => HTMLElement | null | undefined }) {
   const [motivo, setMotivo] = useState("")
   const { pendiente, ejecutar } = useAccion()
 
@@ -69,7 +69,7 @@ export function ConfirmarCambio({ confirmacion, onClose }: { confirmacion: Confi
 
   return (
     <AlertDialog open={Boolean(confirmacion)} onOpenChange={(o) => !o && !pendiente && onClose()}>
-      <AlertDialogContent>
+      <AlertDialogContent finalFocus={finalFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{confirmacion?.titulo}</AlertDialogTitle>
           <AlertDialogDescription>{confirmacion?.descripcion}</AlertDialogDescription>

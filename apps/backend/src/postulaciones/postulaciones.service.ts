@@ -371,7 +371,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     if (p.estado !== 'borrador') throw conflicto('ya-enviada', 'Una postulación enviada no se puede retirar. Comunícate con la coordinación.');
     const archivos = p.documentos.flatMap((d) => d.archivos.map((a) => a.id));
     await this.prisma.$transaction(async (tx) => {
-      if (archivos.length) await tx.archivo.updateMany({ where: { id: { in: archivos } }, data: { estado: 'archivado' } });
+      if (archivos.length) await tx.archivo.updateMany({ where: { id: { in: archivos }, estado: 'activo' }, data: { estado: 'archivado' } });
       // Los vínculos de archivos se eliminan con la postulación; los archivos y la auditoría quedan.
       await tx.postulacion.delete({ where: { id } });
       await this.auditoria.registrar(
@@ -685,7 +685,7 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
       where: { documentoId, archivoId: { in: archivoIds }, vigente: true },
       data: { vigente: false, retiradoEn: new Date() },
     });
-    await tx.archivo.updateMany({ where: { id: { in: archivoIds } }, data: { estado: 'archivado' } });
+    await tx.archivo.updateMany({ where: { id: { in: archivoIds }, estado: 'activo' }, data: { estado: 'archivado' } });
   }
 
   private async cambiarEstado(

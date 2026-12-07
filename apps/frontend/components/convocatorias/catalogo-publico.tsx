@@ -220,8 +220,9 @@ export function CatalogoPublico({
               {(documentos[detalle.id]?.length ?? 0) > 0 && (
                 <section aria-labelledby="docs-publicos" className="flex flex-col gap-2">
                   <h3 id="docs-publicos" className="font-medium">
-                    Documentos
+                    Documentos para descargar
                   </h3>
+                  <p className="text-sm text-muted-foreground">Publicados por la coordinación; no hace falta iniciar sesión.</p>
                   <ul className="flex flex-col divide-y rounded-lg border">
                     {documentos[detalle.id].map((d) => {
                       const archivo = descripcionArchivo(d.nombre, d.tamano)

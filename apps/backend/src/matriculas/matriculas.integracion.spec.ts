@@ -158,6 +158,9 @@ describeBd('Matrículas — concurrencia y restricciones (PostgreSQL local)', ()
     expect(await auditadas(m.estudianteId)).toBe(0);
     (await matriculas.comprobante(vista.id, otraGestion.id)).contenido.destroy();
     expect(await auditadas(otraGestion.id)).toBe(1);
+    // D-313 ampliada: también se audita a quien registró la matrícula.
+    (await matriculas.comprobante(vista.id, actor.id)).contenido.destroy();
+    expect(await auditadas(actor.id)).toBe(1);
     await prisma.archivo.update({ where: { id: m.comprobanteId }, data: { estado: 'en_cuarentena' } });
     await expect(matriculas.miComprobante(m.estudianteId, vista.id)).rejects.toMatchObject({ status: 404 });
     await expect(matriculas.comprobante(vista.id, otraGestion.id)).rejects.toMatchObject({ status: 404 });

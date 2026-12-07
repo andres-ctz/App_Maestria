@@ -8,7 +8,7 @@ import type {
   TipoDocumento,
   Transicion,
 } from "@/lib/convocatorias/tipos"
-import type { DocumentoConvocatoriaApi, DocumentoPublico } from "@/lib/convocatorias/documentos"
+import type { DocumentoConvocatoriaApi } from "@/lib/convocatorias/documentos"
 import type { EstadoCatalogo } from "@/lib/institucional/tipos"
 
 export * from "@/lib/convocatorias/tipos"
@@ -56,5 +56,3 @@ export const archivarDocumentoConvocatoria = (convocatoriaId: string, documentoI
   enviarApi(`/convocatorias/${id(convocatoriaId)}/documentos/${id(documentoId)}/archivar`, "POST", { motivo })
 export const restaurarDocumentoConvocatoria = (convocatoriaId: string, documentoId: string) =>
   enviarApi(`/convocatorias/${id(convocatoriaId)}/documentos/${id(documentoId)}/restaurar`, "POST")
-export const listarDocumentosCatalogo = async (convocatoriaId: string) =>
-  llamarApi<{ documentos: DocumentoPublico[] }>(`/catalogo/convocatorias/${id(convocatoriaId)}/documentos`, { headers: await cabeceraIpVisitante() })
