@@ -98,6 +98,9 @@ model Usuario {
   tokens                        TokenCuenta[]
   postulaciones                 Postulacion[]                        @relation("postulante")
   archivosSubidos               Archivo[]                            @relation("archivoSubidoPor")
+  docsConvCreados               DocumentoConvocatoria[]              @relation("documentoConvocatoriaCreadoPor")
+  docsConvArchivados            DocumentoConvocatoria[]              @relation("documentoConvocatoriaArchivadoPor")
+  versionesDocConv              VersionDocumentoConvocatoria[]       @relation("versionDocumentoConvocatoriaPor")
   revisionesDocumento           RevisionDocumento[]                  @relation("revisor")
   historialPostulaciones        HistorialPostulacion[]               @relation("historialActor")
   decisionesAdmision            DecisionAdmision[]                   @relation("decisionResponsable")
@@ -452,12 +455,67 @@ model Convocatoria {
   postulaciones Postulacion[]
   matriculas    Matricula[]
   curso         Curso?
+  documentos    DocumentoConvocatoria[]
 
   @@index([programaId, estado])
   @@index([periodoId])
   @@index([estado, aperturaPostulaciones])
   @@index([estado, cierrePostulaciones])
   @@map("convocatorias")
+}
+
+enum VisibilidadDocumento {
+  publico
+  privado
+}
+
+enum EstadoDocumentoConvocatoria {
+  activo
+  archivado
+}
+
+/// Documento que la convocatoria ofrece (§5.3): bases, cronograma, instructivos… Público (catálogo) o privado (gestión), D-310.
+model DocumentoConvocatoria {
+  id             String                      @id @default(cuid())
+  convocatoriaId String                      @map("convocatoria_id")
+  titulo         String
+  descripcion    String?
+  visibilidad    VisibilidadDocumento
+  estado         EstadoDocumentoConvocatoria @default(activo)
+  orden          Int                         @default(0)
+  creadoPorId    String                      @map("creado_por_id")
+  creadoEn       DateTime                    @default(now()) @map("creado_en") @db.Timestamptz(3)
+  archivadoEn    DateTime?                   @map("archivado_en") @db.Timestamptz(3)
+  archivadoPorId String?                     @map("archivado_por_id")
+  motivoArchivo  String?                     @map("motivo_archivo")
+
+  convocatoria Convocatoria                   @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  creadoPor    Usuario                        @relation("documentoConvocatoriaCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  archivadoPor Usuario?                       @relation("documentoConvocatoriaArchivadoPor", fields: [archivadoPorId], references: [id], onDelete: Restrict)
+  versiones    VersionDocumentoConvocatoria[]
+
+  @@index([convocatoriaId, estado, visibilidad])
+  @@map("documentos_convocatoria")
+}
+
+/// Versión de un documento de convocatoria: una sola vigente; las anteriores se conservan (§15.5).
+model VersionDocumentoConvocatoria {
+  id          String    @id @default(cuid())
+  documentoId String    @map("documento_id")
+  archivoId   String    @unique @map("archivo_id")
+  numero      Int
+  vigente     Boolean   @default(true)
+  subidoPorId String    @map("subido_por_id")
+  creadoEn    DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  retiradoEn  DateTime? @map("retirado_en") @db.Timestamptz(3)
+  motivo      String?
+
+  documento DocumentoConvocatoria @relation(fields: [documentoId], references: [id], onDelete: Restrict)
+  archivo   Archivo               @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+  subidoPor Usuario               @relation("versionDocumentoConvocatoriaPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([documentoId, numero])
+  @@map("versiones_documento_convocatoria")
 }
 
 /// Documento que pide una convocatoria (§6.2). El formulario es fijo; los requisitos se configuran (D-017).
@@ -513,6 +571,7 @@ model Archivo {
   retroalimentacion ArchivoRetroalimentacion?
   archivoRespuesta  ArchivoRespuesta?
   retroEvaluacion   ArchivoRetroalimentacionEvaluacion?
+  versionDocConv    VersionDocumentoConvocatoria?
 
   @@index([subidoPorId])
   @@map("archivos")

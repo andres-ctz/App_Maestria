@@ -92,7 +92,7 @@ function aPublica(c: Fila): ConvocatoriaPublica {
 export class CatalogoService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private visibles(ahora: Date): Prisma.ConvocatoriaWhereInput {
+  visibles(ahora: Date): Prisma.ConvocatoriaWhereInput {
     const limite = new Date(ahora.getTime() - DIAS_CERRADA_VISIBLE * 24 * 60 * 60 * 1000);
     return {
       OR: [{ estado: { in: ['programada', 'abierta', 'preparacion', 'en_curso'] } }, { estado: 'cerrada', cerradaEn: { gte: limite } }],
