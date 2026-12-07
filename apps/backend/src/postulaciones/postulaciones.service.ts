@@ -188,6 +188,33 @@ function aVista(p: Fila): PostulacionVista {
 
 type Cliente = Prisma.TransactionClient;
 
+/** Condición de la lista de revisión (§6.5): sin borradores, con el alcance del coordinador. La reutilizan los reportes (§17). */
+export function dondePostulaciones(
+  filtros: { convocatoriaId?: string; estado?: EstadoPostulacion; busqueda?: string },
+  programasCoordinador?: string[],
+): Prisma.PostulacionWhereInput {
+  const texto = filtros.busqueda?.trim();
+  return {
+    AND: [
+      { estado: filtros.estado ?? { not: 'borrador' } },
+      filtros.convocatoriaId ? { convocatoriaId: filtros.convocatoriaId } : {},
+      programasCoordinador ? { convocatoria: { programaId: { in: programasCoordinador } } } : {},
+      texto
+        ? {
+            postulante: {
+              OR: [
+                { nombres: { contains: texto, mode: 'insensitive' } },
+                { apellidos: { contains: texto, mode: 'insensitive' } },
+                { correo: { contains: texto, mode: 'insensitive' } },
+                { numeroIdentificacion: { contains: texto } },
+              ],
+            },
+          }
+        : {},
+    ],
+  };
+}
+
 /**
  * Postulaciones (§6). El postulante prepara su borrador, sube los documentos de cada requisito y la
  * envía (§6.4); el coordinador (sus programas) o el administrador la revisan (§6.5). El historial
@@ -414,29 +441,10 @@ export class PostulacionesService implements OnModuleInit, OnModuleDestroy {
     filtros: { convocatoriaId?: string; estado?: EstadoPostulacion; busqueda?: string },
     programasCoordinador?: string[],
   ): Promise<PostulacionResumen[]> {
-    const texto = filtros.busqueda?.trim();
     // Los borradores son del postulante: no se revisan hasta que los envía.
     if (filtros.estado === 'borrador') return [];
     const filas = await this.prisma.postulacion.findMany({
-      where: {
-        AND: [
-          { estado: filtros.estado ?? { not: 'borrador' } },
-          filtros.convocatoriaId ? { convocatoriaId: filtros.convocatoriaId } : {},
-          programasCoordinador ? { convocatoria: { programaId: { in: programasCoordinador } } } : {},
-          texto
-            ? {
-                postulante: {
-                  OR: [
-                    { nombres: { contains: texto, mode: 'insensitive' } },
-                    { apellidos: { contains: texto, mode: 'insensitive' } },
-                    { correo: { contains: texto, mode: 'insensitive' } },
-                    { numeroIdentificacion: { contains: texto } },
-                  ],
-                },
-              }
-            : {},
-        ],
-      },
+      where: dondePostulaciones(filtros, programasCoordinador),
       select: {
         id: true,
         estado: true,

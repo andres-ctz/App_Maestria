@@ -82,7 +82,7 @@ const aPersona = (u: { nombres: string; apellidos: string; correo: string; numer
 });
 
 /** Orden de la lista de espera (D-053): por fecha de validación y, si empatan, por id. */
-const ORDEN_LISTA = [{ validadaEn: 'asc' }, { id: 'asc' }] as const satisfies Prisma.PostulacionOrderByWithRelationInput[];
+export const ORDEN_LISTA = [{ validadaEn: 'asc' }, { id: 'asc' }] as const satisfies Prisma.PostulacionOrderByWithRelationInput[];
 
 /**
  * Admisiones, lista de espera y ofertas de vacante (§7). Los cupos nunca se guardan: disponibles =

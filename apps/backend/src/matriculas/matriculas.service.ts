@@ -115,6 +115,15 @@ const seleccionMatricula = {
 
 type FilaMatricula = Prisma.MatriculaGetPayload<{ select: typeof seleccionMatricula }>;
 
+/** Condición de la lista de matrículas con el alcance del coordinador. La reutilizan los reportes (§17). */
+export function dondeMatriculas(filtros: { convocatoriaId?: string; estado?: EstadoMatricula }, programasCoordinador?: string[]): Prisma.MatriculaWhereInput {
+  return {
+    ...(filtros.convocatoriaId && { convocatoriaId: filtros.convocatoriaId }),
+    ...(filtros.estado && { estado: filtros.estado }),
+    ...(programasCoordinador && { convocatoria: { programaId: { in: programasCoordinador } } }),
+  };
+}
+
 /**
  * Matrículas (§8). Una por postulación admitida con cupo vigente (D-067, D-071), vinculada a la
  * convocatoria (D-068). Registrar bloquea la fila de la convocatoria, igual que admisiones.
@@ -155,11 +164,7 @@ export class MatriculasService {
   async listar(filtros: { convocatoriaId?: string; estado?: EstadoMatricula }, programasCoordinador?: string[]): Promise<MatriculaVista[]> {
     if (filtros.convocatoriaId) await this.buscarConvocatoria(filtros.convocatoriaId, programasCoordinador);
     const filas = await this.prisma.matricula.findMany({
-      where: {
-        ...(filtros.convocatoriaId && { convocatoriaId: filtros.convocatoriaId }),
-        ...(filtros.estado && { estado: filtros.estado }),
-        ...(programasCoordinador && { convocatoria: { programaId: { in: programasCoordinador } } }),
-      },
+      where: dondeMatriculas(filtros, programasCoordinador),
       select: seleccionMatricula,
       orderBy: [{ matriculadaEn: 'desc' }, { id: 'asc' }],
     });

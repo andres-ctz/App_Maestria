@@ -29,6 +29,7 @@ export const CATEGORIAS_AUDITORIA = {
   grupos: 'Grupos',
   seguimiento: 'Seguimiento',
   banco: 'Banco de preguntas',
+  reportes: 'Reportes y exportaciones',
   otras: 'Otras operaciones',
 } as const;
 
@@ -238,6 +239,8 @@ export const ACCIONES_AUDITORIA = {
   'notificacion.configuracion_actualizada': a('configuracion', 'Configuración de notificaciones actualizada'),
   'archivo.descargado': a('archivos', 'Archivo descargado'),
   'archivo.amenaza_detectada': a('archivos', 'Amenaza detectada en un archivo'),
+  // Reportes y exportaciones (§17, D-353): solo se audita exportar, no consultar en pantalla (D-338)
+  'reporte.exportado': a('reportes', 'Reporte exportado'),
 } as const satisfies Record<string, InfoAccion>;
 
 /** Acción de auditoría: solo las del catálogo (D-331). */
@@ -274,6 +277,7 @@ export const RECURSOS_AUDITORIA = {
   plantilla_calificacion: r('global', 'Plantilla de calificación'),
   configuracion_notificacion: r('global', 'Configuración de notificaciones'),
   archivo: r('explicito', 'Archivo'),
+  reporte: r('explicito', 'Reporte'),
   programa: r('programa', 'Programa'),
   asignacion_coordinador: r('programa', 'Asignación de responsable'),
   convocatoria: r('programa', 'Convocatoria'),
