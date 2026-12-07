@@ -70,6 +70,15 @@ describe("registro de rutas", () => {
   })
 })
 
+describe("descarga pública de documentos del catálogo (D-314)", () => {
+  it("/descargas/catalogo/<convocatoria>/<documento> es pública y no es un comodín", () => {
+    expect(esRutaPublica("/descargas/catalogo/c1/d1")).toBe(true)
+    for (const ruta of ["/descargas/catalogo", "/descargas/catalogo/c1", "/descargas/catalogo/c1/d1/x", "/descargas/catalogo/c1/..", "/descargas/catalogo//d1", "/descargas/catalogo/c 1/d1", "/descargas/matriculas/c1"]) {
+      expect(esRutaPublica(ruta), ruta).toBe(false)
+    }
+  })
+})
+
 describe("verificación pública del comprobante", () => {
   it("/verificar/<código> es pública por prefijo, con o sin barra final", () => {
     expect(esRutaPublica("/verificar/ABCD-EFGH-JKMN-PQRS")).toBe(true)

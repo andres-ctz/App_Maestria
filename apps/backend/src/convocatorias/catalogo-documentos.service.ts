@@ -39,20 +39,40 @@ export class CatalogoDocumentosService {
     select: { numero: true, creadoEn: true, archivo: { select: { nombreOriginal: true, tipoMime: true, tamano: true, estado: true } } },
   } as const;
 
-  async listar(convocatoriaId: string, ahora = new Date()): Promise<DocumentoPublico[]> {
-    await this.comprobarVisible(convocatoriaId, ahora);
+  /** Única regla de selección: públicos, activos, versión vigente y fuera de cuarentena. Una sola consulta para N convocatorias. */
+  private async seleccionar(convocatoriaIds: string[]): Promise<Map<string, DocumentoPublico[]>> {
+    const porConvocatoria = new Map<string, DocumentoPublico[]>(convocatoriaIds.map((id) => [id, []]));
+    if (convocatoriaIds.length === 0) return porConvocatoria;
     const filas = await this.prisma.documentoConvocatoria.findMany({
-      where: { convocatoriaId, ...this.dondeVigente },
-      select: { id: true, titulo: true, descripcion: true, versiones: this.seleccionVersion },
+      where: { convocatoriaId: { in: convocatoriaIds }, ...this.dondeVigente },
+      select: { id: true, convocatoriaId: true, titulo: true, descripcion: true, versiones: this.seleccionVersion },
       orderBy: [{ orden: 'asc' }, { creadoEn: 'asc' }, { id: 'asc' }],
     });
-    return filas.flatMap((d) => {
+    for (const d of filas) {
       const v = d.versiones[0];
-      if (!v || v.archivo.estado === 'en_cuarentena') return [];
-      return [
-        { id: d.id, titulo: d.titulo, descripcion: d.descripcion, nombre: v.archivo.nombreOriginal, tipoMime: v.archivo.tipoMime, tamano: v.archivo.tamano, version: v.numero, fecha: v.creadoEn.toISOString() },
-      ];
-    });
+      if (!v || v.archivo.estado === 'en_cuarentena') continue;
+      porConvocatoria.get(d.convocatoriaId)?.push({
+        id: d.id,
+        titulo: d.titulo,
+        descripcion: d.descripcion,
+        nombre: v.archivo.nombreOriginal,
+        tipoMime: v.archivo.tipoMime,
+        tamano: v.archivo.tamano,
+        version: v.numero,
+        fecha: v.creadoEn.toISOString(),
+      });
+    }
+    return porConvocatoria;
+  }
+
+  async listar(convocatoriaId: string, ahora = new Date()): Promise<DocumentoPublico[]> {
+    await this.comprobarVisible(convocatoriaId, ahora);
+    return (await this.seleccionar([convocatoriaId])).get(convocatoriaId) ?? [];
+  }
+
+  /** Para la lista del catálogo: los ids ya son de convocatorias visibles (D-025), así que no se vuelve a comprobar. */
+  async listarDeVarias(convocatoriaIds: string[]): Promise<Map<string, DocumentoPublico[]>> {
+    return this.seleccionar(convocatoriaIds);
   }
 
   async archivo(convocatoriaId: string, documentoId: string, ahora = new Date()) {

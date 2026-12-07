@@ -20,6 +20,8 @@ export default async function CatalogoPage() {
     return <ModulePlaceholder ruta={ruta} />
   }
   const [r, sesion] = await Promise.all([listarCatalogo(), leerSesion()])
+  // Los documentos públicos (D-314) vienen en la lista: una sola llamada, sin una por convocatoria.
+  const documentos = r.ok ? Object.fromEntries(r.datos.convocatorias.map((c) => [c.id, c.documentos ?? []] as const)) : {}
   const visitante = !sesion ? "anonimo" : sesion.rolActivo === "postulante" ? "postulante" : "otro"
   return (
     <>
@@ -27,7 +29,7 @@ export default async function CatalogoPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Convocatorias disponibles</h1>
         <p className="text-muted-foreground">Cursos preparatorios para las maestrías: fechas, cupos y documentos que se piden.</p>
       </div>
-      {r.ok ? <CatalogoPublico convocatorias={r.datos.convocatorias} facultades={r.datos.facultades} visitante={visitante} /> : <ErrorCarga mensaje={r.mensaje} />}
+      {r.ok ? <CatalogoPublico convocatorias={r.datos.convocatorias} facultades={r.datos.facultades} visitante={visitante} documentos={documentos} /> : <ErrorCarga mensaje={r.mensaje} />}
     </>
   )
 }

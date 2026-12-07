@@ -294,6 +294,12 @@ describeBd('Documentos de convocatoria (PostgreSQL local)', () => {
     expect(lista[0]).toMatchObject({ id: abierto.id, titulo: 'Bases', version: 2, nombre: 'Bases v2.pdf', tipoMime: 'application/pdf' });
     expect(Object.keys(lista[0]!)).not.toContain('archivoId');
 
+    // La lista del catálogo usa la misma selección, agrupada en una consulta.
+    const otra = await convocatoria();
+    const agrupado = await publico.listarDeVarias([c, otra]);
+    expect(agrupado.get(c)).toEqual(lista);
+    expect(agrupado.get(otra)).toEqual([]);
+
     const antes = await prisma.auditoria.count({ where: { accion: 'archivo.descargado' } });
     const servido = await publico.archivo(c, abierto.id);
     expect(servido.nombreOriginal).toBe('Bases v2.pdf');

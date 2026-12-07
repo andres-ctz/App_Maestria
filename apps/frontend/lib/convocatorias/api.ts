@@ -1,4 +1,4 @@
-import { enviarApi, llamarApi } from "@/lib/api/servidor"
+import { cabeceraIpVisitante, enviarApi, llamarApi } from "@/lib/api/servidor"
 import type {
   ConvocatoriaApi,
   ConvocatoriaPublica,
@@ -8,6 +8,7 @@ import type {
   TipoDocumento,
   Transicion,
 } from "@/lib/convocatorias/tipos"
+import type { DocumentoConvocatoriaApi, DocumentoPublico } from "@/lib/convocatorias/documentos"
 import type { EstadoCatalogo } from "@/lib/institucional/tipos"
 
 export * from "@/lib/convocatorias/tipos"
@@ -38,5 +39,22 @@ export const guardarTipoDocumento = (datos: DatosTipoDocumento, tipoId?: string)
 export const cambiarEstadoTipoDocumento = (tipoId: string, estado: EstadoCatalogo, motivo?: string) =>
   enviarApi(`/tipos-documento/${id(tipoId)}/${estado === "activo" ? "activar" : "desactivar"}`, "POST", motivo ? { motivo } : {})
 
-export const listarCatalogo = () =>
-  llamarApi<{ convocatorias: ConvocatoriaPublica[]; facultades: { id: string; nombre: string }[] }>("/catalogo/convocatorias")
+export const listarCatalogo = async () =>
+  llamarApi<{ convocatorias: ConvocatoriaPublica[]; facultades: { id: string; nombre: string }[] }>("/catalogo/convocatorias", {
+    headers: await cabeceraIpVisitante(),
+  })
+
+/** Documentos de la convocatoria (§5.3): gestión y descarga pública. Las subidas van por `/subidas/convocatorias/...`. */
+export const listarDocumentosConvocatoria = (convocatoriaId: string, archivados: boolean) =>
+  llamarApi<{ documentos: DocumentoConvocatoriaApi[] }>(`/convocatorias/${id(convocatoriaId)}/documentos${archivados ? "?archivados=true" : ""}`)
+export const editarDocumentoConvocatoria = (
+  convocatoriaId: string,
+  documentoId: string,
+  datos: { titulo: string; descripcion: string | null; visibilidad: "publico" | "privado" },
+) => enviarApi(`/convocatorias/${id(convocatoriaId)}/documentos/${id(documentoId)}`, "PATCH", datos)
+export const archivarDocumentoConvocatoria = (convocatoriaId: string, documentoId: string, motivo: string) =>
+  enviarApi(`/convocatorias/${id(convocatoriaId)}/documentos/${id(documentoId)}/archivar`, "POST", { motivo })
+export const restaurarDocumentoConvocatoria = (convocatoriaId: string, documentoId: string) =>
+  enviarApi(`/convocatorias/${id(convocatoriaId)}/documentos/${id(documentoId)}/restaurar`, "POST")
+export const listarDocumentosCatalogo = async (convocatoriaId: string) =>
+  llamarApi<{ documentos: DocumentoPublico[] }>(`/catalogo/convocatorias/${id(convocatoriaId)}/documentos`, { headers: await cabeceraIpVisitante() })

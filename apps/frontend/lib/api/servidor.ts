@@ -1,4 +1,4 @@
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { COOKIE_SESION_BACKEND, urlBackend } from "@/lib/auth/constants"
 
 /**
@@ -20,6 +20,7 @@ export async function llamarApi<T>(ruta: string, init: RequestInit = {}): Promis
       // Las subidas pasan por el antivirus (D-050): se les da más tiempo.
       signal: AbortSignal.timeout(init.body instanceof FormData ? 60_000 : 8000),
       headers: {
+        ...(init.headers as Record<string, string> | undefined),
         // Con FormData (subida de archivos) fetch pone el multipart con su delimitador.
         ...(typeof init.body === "string" ? { "content-type": "application/json" } : {}),
         ...(token ? { cookie: `${COOKIE_SESION_BACKEND}=${encodeURIComponent(token)}` } : {}),
@@ -42,6 +43,13 @@ export async function llamarApi<T>(ruta: string, init: RequestInit = {}): Promis
 }
 
 /** Atajo para escrituras con cuerpo JSON. */
-export function enviarApi<T>(ruta: string, metodo: "POST" | "PUT", cuerpo: unknown = {}) {
+export function enviarApi<T>(ruta: string, metodo: "POST" | "PUT" | "PATCH", cuerpo: unknown = {}) {
   return llamarApi<T>(ruta, { method: metodo, body: JSON.stringify(cuerpo) })
+}
+
+/** Cabecera con la IP del visitante, para que el límite de solicitudes del backend cuente por visitante y no por servidor de Next. */
+export async function cabeceraIpVisitante(): Promise<Record<string, string>> {
+  const h = await headers()
+  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip")
+  return ip ? { "x-forwarded-for": ip } : {}
 }

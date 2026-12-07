@@ -138,7 +138,7 @@ describe('CatalogoDocumentosService (D-310, D-314)', () => {
     const prisma = {
       convocatoria: { findFirst: jest.fn(async () => (visible ? { id: 'c1' } : null)) },
       documentoConvocatoria: {
-        findMany: jest.fn(async () => [{ id: 'd1', titulo: 'Bases', descripcion: null, versiones }]),
+        findMany: jest.fn(async () => [{ id: 'd1', convocatoriaId: 'c1', titulo: 'Bases', descripcion: null, versiones }]),
         findFirst: jest.fn(async () => ({ versiones })),
       },
     };
@@ -160,7 +160,7 @@ describe('CatalogoDocumentosService (D-310, D-314)', () => {
       { id: 'd1', titulo: 'Bases', descripcion: null, nombre: 'bases.pdf', tipoMime: 'application/pdf', tamano: 9, version: 2, fecha: '2026-12-01T10:00:00.000Z' },
     ]);
     expect(a.prisma.documentoConvocatoria.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { convocatoriaId: 'c1', visibilidad: 'publico', estado: 'activo' } }),
+      expect.objectContaining({ where: { convocatoriaId: { in: ['c1'] }, visibilidad: 'publico', estado: 'activo' } }),
     );
     const donde = (a.prisma.convocatoria.findFirst.mock.calls[0] as unknown as [{ where: { AND: unknown[] } }])[0].where;
     expect(JSON.stringify(donde)).toContain('programada'); // reutiliza visibles() de D-025

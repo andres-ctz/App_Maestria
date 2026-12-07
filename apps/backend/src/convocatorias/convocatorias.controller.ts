@@ -180,7 +180,12 @@ export class CatalogoController {
 
   @Get('convocatorias')
   async listar(@Query() filtros: FiltroCatalogoDto) {
-    return { convocatorias: await this.catalogo.listar(filtros), facultades: await this.catalogo.facultades() };
+    const convocatorias = await this.catalogo.listar(filtros);
+    const documentos = await this.documentos.listarDeVarias(convocatorias.map((c) => c.id));
+    return {
+      convocatorias: convocatorias.map((c) => ({ ...c, documentos: documentos.get(c.id) ?? [] })),
+      facultades: await this.catalogo.facultades(),
+    };
   }
 
   @Get('convocatorias/:id')

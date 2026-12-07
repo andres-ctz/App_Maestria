@@ -56,8 +56,23 @@ export function rutaBackendArchivoRetroalimentacion(rol: Role, calificacionId: u
   }
 }
 
+/** Archivo de una versión de un documento de la convocatoria (§5.3): solo gestión; el coordinador, únicamente de sus programas (lo decide el backend). */
+export function rutaBackendDocumentoConvocatoria(rol: Role, convocatoriaId: unknown, documentoId: unknown, versionId: unknown): string | null {
+  if (!idValido(convocatoriaId) || !idValido(documentoId) || !idValido(versionId)) return null
+  if (rol !== "admin" && rol !== "coordinador") return null
+  return `/convocatorias/${id(convocatoriaId)}/documentos/${id(documentoId)}/versiones/${id(versionId)}/archivo`
+}
+
 /** Subidas permitidas: quién puede y adónde van. Lista cerrada: ninguna parte de la URL del backend viene del navegador. */
-export type TipoSubida = "intento" | "adjunto" | "retroalimentacion" | "postulacion" | "respuesta-evaluacion" | "retro-evaluacion"
+export type TipoSubida =
+  | "intento"
+  | "adjunto"
+  | "retroalimentacion"
+  | "postulacion"
+  | "respuesta-evaluacion"
+  | "retro-evaluacion"
+  | "documento-convocatoria"
+  | "version-documento-convocatoria"
 const MB = 1024 * 1024
 export const SUBIDAS: Record<TipoSubida, { roles: Role[]; /** Cantidad de ids de la ruta. */ ids: number; ruta: (ids: string[]) => string; maxBytes: number }> = {
   // Hasta cinco archivos del tamaño máximo más el margen del multipart (D-137, D-150).
@@ -72,6 +87,9 @@ export const SUBIDAS: Record<TipoSubida, { roles: Role[]; /** Cantidad de ids de
   "respuesta-evaluacion": { roles: ["postulante"], ids: 2, ruta: ([i, p]) => `/mi-curso/evaluaciones/intentos/${id(i)}/respuestas/${id(p)}/archivos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
   // Archivo de la retroalimentación de la calificación de una evaluación (D-215): un archivo por petición.
   "retro-evaluacion": { roles: ["tutor"], ids: 1, ruta: ([c]) => `/tutor/calificaciones-evaluacion/${id(c)}/retroalimentacion/archivos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
+  // Documentos de la convocatoria (§5.3, D-309…D-316): un archivo por petición; solo gestión.
+  "documento-convocatoria": { roles: ["admin", "coordinador"], ids: 1, ruta: ([c]) => `/convocatorias/${id(c)}/documentos`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
+  "version-documento-convocatoria": { roles: ["admin", "coordinador"], ids: 2, ruta: ([c, d]) => `/convocatorias/${id(c)}/documentos/${id(d)}/versiones`, maxBytes: TAMANO_MAXIMO_MB * MB + MB },
 }
 
 /** Una petición de escritura solo vale si su `Origin` es el sitio mismo (defensa contra CSRF, como en las acciones de servidor). */

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useMemo, useState, useTransition } from "react"
 import { toast } from "sonner"
-import { CalendarDays, FileText, Megaphone, Search, Users } from "lucide-react"
+import { CalendarDays, Download, FileText, Megaphone, Search, Users } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -13,6 +13,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToneBadge } from "@/components/status/status-badge"
 import { coincide } from "@/components/institucional/comun"
+import { descripcionArchivo, type DocumentoPublico } from "@/lib/convocatorias/documentos"
 import { etiquetaEstadoPublico, type ConvocatoriaPublica, type EstadoPublico } from "@/lib/convocatorias/tipos"
 import { formatDate } from "@/lib/format"
 import { postularAction } from "@/lib/postulaciones/actions"
@@ -77,10 +78,13 @@ export function CatalogoPublico({
   convocatorias,
   facultades,
   visitante = "anonimo",
+  documentos = {},
 }: {
   convocatorias: ConvocatoriaPublica[]
   facultades: { id: string; nombre: string }[]
   visitante?: Visitante
+  /** Documentos públicos de cada convocatoria, por id (§5.3, D-314). */
+  documentos?: Record<string, DocumentoPublico[]>
 }) {
   const [busqueda, setBusqueda] = useState("")
   const [facultad, setFacultad] = useState("todos")
@@ -213,6 +217,37 @@ export function CatalogoPublico({
                   </ul>
                 )}
               </section>
+              {(documentos[detalle.id]?.length ?? 0) > 0 && (
+                <section aria-labelledby="docs-publicos" className="flex flex-col gap-2">
+                  <h3 id="docs-publicos" className="font-medium">
+                    Documentos
+                  </h3>
+                  <ul className="flex flex-col divide-y rounded-lg border">
+                    {documentos[detalle.id].map((d) => {
+                      const archivo = descripcionArchivo(d.nombre, d.tamano)
+                      return (
+                        <li key={d.id} className="flex flex-col gap-2 p-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="break-words text-sm font-medium">{d.titulo}</span>
+                            {d.descripcion && <span className="break-words text-xs text-muted-foreground">{d.descripcion}</span>}
+                            <span className="text-xs text-muted-foreground">{archivo}</span>
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="shrink-0 self-start"
+                            render={<a href={`/descargas/catalogo/${encodeURIComponent(detalle.id)}/${encodeURIComponent(d.id)}`} download />}
+                            aria-label={`Descargar ${d.titulo} (${archivo})`}
+                          >
+                            <Download data-icon="inline-start" />
+                            Descargar
+                          </Button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )}
               {detalle.admitePostulaciones && visitante !== "otro" && (
                 <DialogFooter>
                   {visitante === "anonimo" && (

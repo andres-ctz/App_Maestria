@@ -173,6 +173,7 @@ export const TIPOS = {
   postulacion_recibida: "Nueva postulación",
   documentos_pendientes: "Documentos pendientes",
   correccion_solicitada: "Corrección solicitada",
+  correccion_reenviada: "Corrección reenviada",
   estado_postulacion_cambiado: "Cambio de estado de la postulación",
   admision_resuelta: "Resultado de admisión",
   oferta_vacante_enviada: "Oferta de vacante",

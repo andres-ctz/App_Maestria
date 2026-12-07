@@ -58,8 +58,7 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "periodos", ruta: "/periodos", titulo: "Períodos académicos", descripcion: "Períodos académicos y su relación con los programas.", roles: GESTION, estado: "implementada", modulo: "3. Facultades, programas y períodos",
     incluira: ["Períodos con código, fechas y estado", "Relación entre programas y períodos"] },
   { id: "convocatorias", ruta: "/convocatorias", titulo: "Convocatorias", descripcion: "Convocatorias por programa y período.", roles: GESTION, estado: "implementada", modulo: "4. Convocatorias",
-    incluira: ["Fechas, cupos y estado de cada convocatoria", "Requisitos y documentos solicitados, configurables por convocatoria (el formulario de postulación tiene estructura fija)", "Documentos públicos y privados"],
-    pendientes: ["Documentos adjuntos de la convocatoria (públicos y privados): dependen del módulo de archivos y del tamaño máximo (v0.3 §23)"] },
+    incluira: ["Fechas, cupos y estado de cada convocatoria", "Requisitos y documentos solicitados, configurables por convocatoria (el formulario de postulación tiene estructura fija)", "Documentos públicos y privados de la convocatoria, con versiones, archivado y descarga (PDF, Word, Excel, JPG, PNG y ZIP; hasta 20 MB)"] },
   { id: "tipos-documento", ruta: "/tipos-documento", titulo: "Tipos de documento", descripcion: "Catálogo de documentos que piden las convocatorias.", roles: ["admin"], estado: "implementada", modulo: "4. Convocatorias",
     incluira: ["Catálogo editable por el administrador (D-023)", "Un tipo inactivo no se puede pedir en convocatorias nuevas"] },
   { id: "postulaciones", ruta: "/postulaciones", titulo: "Postulaciones", descripcion: "Revisión de postulaciones y sus documentos.", roles: GESTION, estado: "implementada", modulo: "5. Postulaciones y documentos",
@@ -236,11 +235,15 @@ function buscarRutaConParametro(ruta: string): DefinicionRuta | undefined {
 }
 
 /**
- * Prefijos públicos explícitos. No son comodines: solo se acepta un único segmento con el formato de un
- * código de comprobante (`/verificar/<código>`). Ni `/verificar` sola ni `/verificarX` ni rutas más
+ * Prefijos públicos explícitos. No son comodines: solo se acepta el resto de la ruta con el formato exacto indicado:
+ * un código de comprobante (`/verificar/<código>`) o la descarga de un documento del catálogo
+ * (`/descargas/catalogo/<convocatoria>/<documento>`, D-314). Ni `/verificar` sola ni `/verificarX` ni rutas más
  * profundas quedan cubiertas por esta lista.
  */
-const PREFIJOS_PUBLICOS: { prefijo: string; segmento: RegExp }[] = [{ prefijo: "/verificar/", segmento: /^[A-Za-z0-9-]{1,64}$/ }]
+const PREFIJOS_PUBLICOS: { prefijo: string; segmento: RegExp }[] = [
+  { prefijo: "/verificar/", segmento: /^[A-Za-z0-9-]{1,64}$/ },
+  { prefijo: "/descargas/catalogo/", segmento: /^[A-Za-z0-9_-]{1,40}\/[A-Za-z0-9_-]{1,40}$/ },
+]
 
 function coincidePrefijoPublico(ruta: string): boolean {
   return PREFIJOS_PUBLICOS.some((p) => ruta.startsWith(p.prefijo) && p.segmento.test(ruta.slice(p.prefijo.length)))

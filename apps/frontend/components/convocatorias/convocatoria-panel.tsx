@@ -26,9 +26,10 @@ import {
   type Transicion,
 } from "@/lib/convocatorias/tipos"
 import { etiquetaModalidad } from "@/lib/institucional/tipos"
+import { DocumentosConvocatoria } from "./documentos-convocatoria"
 import { EstadoConvocatoriaBadge, rangoFechas } from "./convocatorias-tabla"
 
-/** Detalle de la convocatoria: datos, requisitos (§6.2) y cambios de estado (D-026, D-036). */
+/** Detalle de la convocatoria: datos, requisitos (§6.2), documentos (§5.3) y cambios de estado (D-026, D-036). */
 export function ConvocatoriaPanel({
   convocatoria,
   tiposDocumento,
@@ -215,6 +216,8 @@ function Contenido({
 
         <Separator />
         <Requisitos c={c} tiposDocumento={tiposDocumento} bloqueado={b.requisitos} />
+        <Separator />
+        <DocumentosConvocatoria convocatoriaId={c.id} soloLectura={!b.editable} />
       </div>
       <ConfirmarCambio confirmacion={confirmacion} onClose={() => setConfirmacion(null)} />
     </>

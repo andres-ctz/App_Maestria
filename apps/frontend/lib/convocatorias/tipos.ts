@@ -1,4 +1,5 @@
 /** Tipos y etiquetas de convocatorias (§5), sin dependencias de servidor: sirven en componentes de cliente. */
+import type { DocumentoPublico } from "@/lib/convocatorias/documentos"
 import type { EstadoCatalogo, Modalidad } from "@/lib/institucional/tipos"
 
 export type EstadoConvocatoriaApi =
@@ -127,6 +128,8 @@ export interface ConvocatoriaPublica {
   estado: EstadoPublico
   admitePostulaciones: boolean
   requisitos: { nombre: string; descripcion: string | null; obligatorio: boolean; variosArchivos: boolean; indicaciones: string | null }[]
+  /** Documentos públicos y vigentes (§5.3, D-314), en la misma respuesta de la lista. */
+  documentos: DocumentoPublico[]
 }
 
 /** Qué se puede cambiar en cada estado; refleja las reglas del backend, que es quien las aplica. */

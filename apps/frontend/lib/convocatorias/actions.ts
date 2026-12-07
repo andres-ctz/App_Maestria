@@ -5,17 +5,22 @@ import type { ResultadoApi } from "@/lib/api/servidor"
 import { leerSesion } from "@/lib/auth/session"
 import {
   agregarRequisito,
+  archivarDocumentoConvocatoria,
   cambiarEstadoConvocatoria,
   cambiarEstadoTipoDocumento,
   duplicarConvocatoria,
+  editarDocumentoConvocatoria,
   editarRequisito,
   guardarConvocatoria,
   guardarTipoDocumento,
+  listarDocumentosConvocatoria,
   quitarRequisito,
+  restaurarDocumentoConvocatoria,
   type DatosConvocatoria,
   type DatosRequisito,
   type Transicion,
 } from "@/lib/convocatorias/api"
+import { mensajeErrorDocumento, type DocumentoConvocatoriaApi, type VisibilidadDocumento } from "@/lib/convocatorias/documentos"
 import type { EstadoCatalogo } from "@/lib/institucional/tipos"
 import type { Role } from "@/lib/types"
 
@@ -95,4 +100,44 @@ export async function guardarTipoDocumentoAction(tipoId: string | undefined, dat
 
 export async function cambiarEstadoTipoDocumentoAction(tipoId: string, estado: EstadoCatalogo, motivo: string): Promise<ResultadoAccion> {
   return ejecutar(() => cambiarEstadoTipoDocumento(tipoId, estado, motivo.trim().slice(0, 500) || undefined), ["admin"])
+}
+
+// ------------------------------------------------------------------ documentos de la convocatoria (§5.3, D-309…D-316)
+export type ResultadoDocumentos = { ok: true; documentos: DocumentoConvocatoriaApi[] } | { ok: false; mensaje: string }
+
+/** Lista los documentos (con los archivados si se pide). El backend aplica el alcance del coordinador. */
+export async function listarDocumentosAction(convocatoriaId: string, archivados: boolean): Promise<ResultadoDocumentos> {
+  const sesion = await leerSesion()
+  if (!sesion?.cuenta.roles.some((r) => GESTION.includes(r))) return { ok: false, mensaje: "Tu sesión no tiene permiso para esta operación." }
+  const r = await listarDocumentosConvocatoria(convocatoriaId, archivados)
+  return r.ok ? { ok: true, documentos: r.datos.documentos } : { ok: false, mensaje: mensajeErrorDocumento(r.error, r.mensaje) }
+}
+
+/** Como `ejecutar`, con el mensaje claro de los 409 de los documentos. */
+async function ejecutarDocumento(operacion: () => Promise<ResultadoApi<unknown>>): Promise<ResultadoAccion> {
+  const sesion = await leerSesion()
+  if (!sesion?.cuenta.roles.some((r) => GESTION.includes(r))) return { ok: false, mensaje: "Tu sesión no tiene permiso para esta operación." }
+  const r = await operacion()
+  if (!r.ok) return { ok: false, mensaje: mensajeErrorDocumento(r.error, r.mensaje) }
+  revalidatePath("/catalogo")
+  return { ok: true }
+}
+
+export async function editarDocumentoAction(
+  convocatoriaId: string,
+  documentoId: string,
+  datos: { titulo: string; descripcion: string; visibilidad: VisibilidadDocumento },
+): Promise<ResultadoAccion> {
+  const titulo = datos.titulo.trim()
+  if (!titulo) return { ok: false, mensaje: "Escribe el título del documento." }
+  return ejecutarDocumento(() => editarDocumentoConvocatoria(convocatoriaId, documentoId, { titulo, descripcion: datos.descripcion.trim() || null, visibilidad: datos.visibilidad }))
+}
+
+export async function archivarDocumentoAction(convocatoriaId: string, documentoId: string, motivo: string): Promise<ResultadoAccion> {
+  if (motivo.trim().length < 3) return { ok: false, mensaje: "Escribe el motivo." }
+  return ejecutarDocumento(() => archivarDocumentoConvocatoria(convocatoriaId, documentoId, motivo.trim().slice(0, 500)))
+}
+
+export async function restaurarDocumentoAction(convocatoriaId: string, documentoId: string): Promise<ResultadoAccion> {
+  return ejecutarDocumento(() => restaurarDocumentoConvocatoria(convocatoriaId, documentoId))
 }
