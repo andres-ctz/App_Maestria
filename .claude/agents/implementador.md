@@ -24,4 +24,5 @@ Reglas:
 - Tras cambiar código ejecuta, en cada paquete que tocaste (`apps/backend` y/o `apps/frontend`), `pnpm typecheck` (o `pnpm build` en el backend) y `pnpm test`, e informa del resultado real.
 - Si cambias el esquema de Prisma, crea la migración con un nombre descriptivo y no edites migraciones ya aplicadas.
 - Puedes crear commits locales solo si se te pide. Nunca `git push`, merge ni PR.
+- Trabaja un paso del plan del `organizador` cada vez; al terminar, el `evaluador` revisa tu diff. Si te devuelve hallazgos «bloqueantes», corrígelos antes de seguir.
 - Responde en español: qué archivos cambiaste, por qué y qué verificaste.

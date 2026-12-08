@@ -46,9 +46,12 @@ AUTH_DEMO=true pnpm start   # producción local con la sesión de demostración
 
 ## Subagentes (`.claude/agents/`)
 El trabajo se reparte entre agentes dedicados:
-- **Contexto** · `explorador` (haiku): lectura, búsqueda y resúmenes de salidas largas.
-- **Investigación** · `investigador` (sonnet): documentación oficial, librerías y opciones técnicas, con fuentes.
-- **Orden** · `revisor` (opus): divide cada módulo en pasos y revisa el diff (autenticación, permisos, accesibilidad, coherencia con el Documento Maestro).
-- **Desarrollo** · `implementador` (sonnet): cambios de código y pruebas, mínimos y acotados.
+- **Organiza** · `organizador` (opus): divide cada módulo o arreglo en pasos verificables, asigna cada paso a un agente y señala las decisiones pendientes que lo bloquean.
+- **Lee y ejecuta** · `explorador` (haiku): lectura, búsqueda, ejecución de pruebas y resúmenes de salidas largas.
+- **Desarrolla** · `implementador` (sonnet): cambios de código y pruebas, mínimos y acotados, un paso cada vez.
+- **Evalúa** · `evaluador` (opus): revisa el diff de cada paso (autenticación, permisos, accesibilidad, coherencia con el Documento Maestro), ejecuta las verificaciones y mide el avance contra el plan.
+- **Apoyo** · `investigador` (sonnet): documentación oficial, librerías y opciones técnicas, con fuentes.
+
+Flujo: `organizador` (plan) → `explorador` (qué existe) → `implementador` (paso) → `evaluador` (veredicto) → se repite hasta cerrar el plan. Los subagentes no se lanzan entre sí: el hilo principal sigue el plan y los invoca.
 
 Skills de diseño: `impeccable`, `ui-ux-pro-max` y `playwright-cli` (pruebas en el navegador). La CLI `skillui` (en `~/.local/bin`) extrae un sistema de diseño de una web a una skill.
