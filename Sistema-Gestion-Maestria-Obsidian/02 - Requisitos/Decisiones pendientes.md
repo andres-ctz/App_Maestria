@@ -56,6 +56,7 @@ Los tres pendientes del curso (Suspendida, ediciones En curso y nombre según el
 | ~~Identidad institucional en los reportes PDF (§17.3, §3)~~ | Resuelto el 07/12/2026 en el módulo 18: comprobante y reportes llevan logotipo, nombre y unidad vigentes (D-370) | — | — | — |
 | Límites de exportación (D-349) | 10 000 filas en Excel y 2 000 en PDF son límites técnicos provisionales | Por encima se pide acotar los filtros | Revisarlos con los objetivos de rendimiento (§23) | Rendimiento |
 | ~~Colores institucionales (§3.3)~~ | Resuelto el 07/12/2026 (D-368, D-386): color principal y de acento en `/configuracion`; `globals.css` no cambia; el detalle es provisional (D-386) | — | — | — |
+| Datos personales de las cuentas protegidas (§2.9) | §2.9 dice que las cuentas protegidas «únicamente permitirán modificar la contraseña mediante el procedimiento disponible» | D-425 (provisional) les deja editar teléfono, fecha de nacimiento, dirección y contactos de emergencia en «Mi perfil» | Confirmar con el usuario si se mantiene o pasan a solo lectura | Ronda de cierre (08/12/2026) |
 
 ## D. Detectadas durante la Fase 1 (frontend)
 Surgieron al construir la navegación y las pantallas. No se resolvieron: el frontend las dejó pendientes o marcadas como ejemplo.

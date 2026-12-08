@@ -5,7 +5,7 @@ aliases: [Plan de pruebas]
 
 Cubren las áreas que pide el v0.3 §21.5. Las reglas críticas tienen pruebas automatizadas. Las rutas son relativas a `apps/backend/src/` salvo las que empiezan por `frontend/`.
 
-**Última ejecución (07/12/2026):** backend 1238 de 1238 pruebas en verde con PostgreSQL (`PRUEBAS_BD=true pnpm test --runInBand`, 76 suites); frontend 729 de 729 (`pnpm test`); `pnpm build` y `pnpm typecheck` sin errores. <!-- RECUENTO -->
+**Última ejecución (08/12/2026):** backend 1404 de 1404 pruebas en verde con PostgreSQL (`PRUEBAS_BD=true pnpm test --runInBand`, 92 suites); frontend 808 de 808 (`pnpm test`); `pnpm build` y `pnpm typecheck` sin errores en los dos.
 
 | ID | Escenario | Resultado esperado | Prueba automatizada | Estado |
 |---|---|---|---|---|
@@ -39,6 +39,10 @@ Cubren las áreas que pide el v0.3 §21.5. Las reglas críticas tienen pruebas a
 | QA-28 | Promedio final y reporte final: Sebastián con 90, 80 y 62 en sus tres asignaturas | Promedio 77,33 y «No aprobado» (una asignatura bajo 70); el PDF se descarga solo con todos los cierres publicados y solo el propio estudiante | `calificaciones/reglas.spec.ts`, `calificaciones/reporte-final.spec.ts`, `calificaciones/mis-calificaciones.controller.spec.ts`, `calificaciones/cierres.integracion.spec.ts`, `frontend/tests/reporte-final.test.ts`; navegador (07/12/2026): PDF descargado con el escenario de demostración | Superado |
 | QA-29 | Retención de datos: instalación nueva | Apagada y sin plazos por defecto; la vista previa cuenta lo que se borraría sin tocar nada | `retencion/reglas.spec.ts`, `retencion/retencion.integracion.spec.ts`, `frontend/tests/retencion.test.ts` | Pruebas de integración superadas; navegador parcial |
 | QA-30 | Anonimización por pedido | Se niega con cuenta protegida, rol institucional, matrícula vigente o postulación en curso; si procede, anonimiza y conserva matrícula, notas y entregas | `retencion/retencion.integracion.spec.ts`, `frontend/tests/retencion.test.ts` | Pruebas de integración superadas; navegador parcial |
+| QA-31 | «Mi perfil»: la persona edita sus datos de contacto (D-425) | Cambia teléfono, fecha de nacimiento y dirección y hasta 3 contactos de emergencia; nombres, identificación y correo no se editan; el contacto ajeno da 404; la auditoría no guarda valores | `usuarios/mi-cuenta/mi-cuenta.dto.spec.ts`, `usuarios/mi-cuenta/mi-cuenta.integracion.spec.ts`, `frontend/tests/perfil.test.ts` | Pruebas superadas; navegador pendiente (usuario) |
+| QA-32 | Cierre de la convocatoria (D-426) | Al pasar de Abierta a Preparación avisa una sola vez a cada postulación enviada y a cada borrador, con textos distintos; la postulación validada no recibe aviso | `notificaciones/eventos-convocatoria-cerrada.integracion.spec.ts`, `convocatorias/convocatorias.spec.ts`, `frontend/tests/notificaciones-revision.test.ts` | Pruebas superadas; navegador pendiente (usuario) |
+| QA-33 | Reasignar el coordinador de un programa (D-429) | Solo el administrador; motivo obligatorio; programa activo; finaliza la asignación vigente y crea la nueva en una transacción con auditoría | `institucional/reasignar.integracion.spec.ts`, `institucional/institucional.spec.ts`, `frontend/tests/cierre-final.test.ts` | Pruebas superadas; navegador pendiente (usuario) |
+| QA-34 | Cuentas protegidas (D-427, D-428) | Como máximo dos; el comando de restablecer solo actúa sobre cuentas protegidas, verifica el correo, anula los enlaces pendientes, revoca las sesiones y no deja registro | `cli/restablecer-contrasena-protegida.spec.ts`, `cli/crear-administrador.integracion.spec.ts`, `usuarios/usuarios.service.spec.ts` | Pruebas superadas; terminal interactiva sin probar |
 
 ## Notas
 - **QA-12:** «mismo proceso de admisión» se interpreta como la misma postulación: una postulación admitida genera como máximo una matrícula vigente.

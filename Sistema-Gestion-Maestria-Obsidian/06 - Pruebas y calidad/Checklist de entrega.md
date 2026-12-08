@@ -33,6 +33,10 @@ Basado en los criterios de aceptación del v0.3 §22. Estado al 07/12/2026; la e
 - Riesgo académico (QA-20; D-389…D-399, D-415…D-417, D-421…D-424), promedio final del curso y reporte final en PDF (P2; D-387, D-388, D-418…D-420, QA-28), colores institucionales (D-386) y retención de datos, apagada por defecto (D-394, D-400…D-414, QA-29 y QA-30).
 - El detalle de varias de estas decisiones sigue provisional a la espera del usuario (ver [[Registro de decisiones]]).
 
+## Resuelto el 08/12/2026
+- Auditoría de cierre: «Mi perfil» (QA-31), aviso al cerrar la convocatoria (QA-32), reasignación del coordinador (QA-33), cuentas protegidas (QA-34), consulta `/tutores` y «Documentos pendientes» sin interruptor (D-425…D-432, provisionales).
+- Prueba en el navegador de esta ronda: la hace el usuario.
+
 ## Bloqueado por decisiones institucionales
 No se puede marcar hasta que la institución decida (ver [[Decisiones pendientes]]):
 - Reparto de puntos liberados (P1), nota mínima por programa (P3), papel de la coordinación (P4) y recuperaciones (P5); su configuración por institución se aplazó (sección F).
