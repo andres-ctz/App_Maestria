@@ -5,7 +5,7 @@
 
 Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Maestria]] v0.3; el equipo las aprobó el 24/11/2026. Las decisiones D-009 a D-012 las definió el equipo el 14/11/2026. Las decisiones D-013 a D-019 las confirmó el equipo el 15/11/2026 y ya están incorporadas en el Documento Maestro (v0.3.1). Las decisiones D-020 a D-037 las tomó el equipo el 24/11/2026. Las decisiones D-022 a D-037 están incorporadas al Documento Maestro v0.3.2. Las decisiones D-038 a D-064 las aprobó el equipo el 30/11/2026 durante la Fase 2 y aún no están incorporadas al Documento Maestro.
 
-El 07/12/2026 el usuario confirmó todas las decisiones que Claude había tomado como provisionales; quedan como «Definida». La D-368 (colores institucionales) sigue aplazada porque nunca se aplicó.
+El 07/12/2026 el usuario confirmó las decisiones D-290…D-385; quedan como «Definida». La D-368 (colores institucionales) se decidió y se construyó (D-386). Siguen **provisionales** D-386, D-388, D-390 y D-395…D-424.
 
 | ID | Fecha | Decisión | Fuente | Aprobada por | Estado |
 |---|---|---|---|---|---|
@@ -437,4 +437,4 @@ El 07/12/2026 el usuario confirmó todas las decisiones que Claude había tomado
 Las discrepancias con el v0.2 que siguen abiertas están en [[Decisiones pendientes]].
 
 > [!warning] Decisiones provisionales (07/12/2026)
-> D-388, D-390, D-395…D-399 y D-400…D-424 siguen **provisionales** a la espera de la confirmación del usuario. Las decisiones del usuario sobre promedio, riesgo y retención (D-387, D-389, D-391…D-394) están definidas.
+> D-386, D-388, D-390, D-395…D-399 y D-400…D-424 siguen **provisionales** a la espera de la confirmación del usuario. Las decisiones del usuario sobre promedio, riesgo y retención (D-387, D-389, D-391…D-394) están definidas.

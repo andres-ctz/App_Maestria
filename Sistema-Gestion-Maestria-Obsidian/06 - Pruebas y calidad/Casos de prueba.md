@@ -5,7 +5,7 @@ aliases: [Plan de pruebas]
 
 Cubren las áreas que pide el v0.3 §21.5. Las reglas críticas tienen pruebas automatizadas. Las rutas son relativas a `apps/backend/src/` salvo las que empiezan por `frontend/`.
 
-**Última ejecución (07/12/2026):** backend 1238 de 1238 pruebas en verde con PostgreSQL (`PRUEBAS_BD=true pnpm test --runInBand`, 76 suites); frontend 729 de 729 (`pnpm test`); `pnpm build` y `pnpm typecheck` sin errores.
+**Última ejecución (07/12/2026):** backend 1238 de 1238 pruebas en verde con PostgreSQL (`PRUEBAS_BD=true pnpm test --runInBand`, 76 suites); frontend 729 de 729 (`pnpm test`); `pnpm build` y `pnpm typecheck` sin errores. <!-- RECUENTO -->
 
 | ID | Escenario | Resultado esperado | Prueba automatizada | Estado |
 |---|---|---|---|---|
@@ -31,7 +31,7 @@ Cubren las áreas que pide el v0.3 §21.5. Las reglas críticas tienen pruebas a
 | QA-20 | Cambio de nivel de riesgo | Historial con indicadores y criterios | `seguimiento/seguimiento.integracion.spec.ts`, `seguimiento/riesgo.spec.ts`; navegador (07/12/2026, escenario de demostración): Paola en Alto, la tutora filtra por Alto, la coordinación sin puntos y el panel con 1/1/3 (Alto/Medio/Bajo) | Superado |
 | QA-21 | Operación auditable (por ejemplo, reasignar un tutor) | Registro con usuario, acción y valores | `cursos/tutores.integracion.spec.ts`, `auditoria/auditoria.integracion.spec.ts` | Superado |
 | QA-22 | Exportación PDF/Excel | Datos coinciden con la BD y respetan el alcance | `reportes/exportar/exportar.spec.ts`, `reportes/reportes.integracion.spec.ts`, `frontend/tests/reportes-exportar.test.ts` | Superado |
-| QA-23 | Instalación limpia | Arranque según README | Manual: base vacía → `prisma:migrate:deploy` (50 migraciones) → `prisma:seed` (10 cuentas y matrícula de ejemplo), 07/12/2026 | Superado |
+| QA-23 | Instalación limpia | Arranque según README | Manual: base vacía → `prisma:migrate:deploy` (55 migraciones en `apps/backend/prisma/migrations`) → `prisma:seed` (10 cuentas y matrícula de ejemplo), 07/12/2026 | Superado |
 | QA-24 | Una oferta de vacante vence sin respuesta | Pasa a vencida y el coordinador continúa con la siguiente persona sin alterar el orden de la lista | `admisiones/admisiones.spec.ts`, `notificaciones/eventos-admisiones.integracion.spec.ts` | Superado |
 | QA-25 | El postulante acepta o rechaza una oferta vigente | Se registra la respuesta | `admisiones/admisiones.spec.ts` (servicio; el backend no tiene pruebas de controladores para esta ruta) | Superado |
 | QA-26 | Calificaciones de 69 y de 70 puntos en la escala de 0 a 100 | 69 no alcanza la nota mínima y 70 sí | `calificaciones/reglas.spec.ts`, `seguimiento/reglas.spec.ts`, `frontend/tests/decisiones.test.ts` | Superado |

@@ -489,6 +489,8 @@ El tema deberá ser compatible con los modos claro y oscuro.
 
 Se permitirá restaurar los colores predeterminados mediante confirmación. No será obligatorio mostrar una vista previa antes de guardar los colores.
 
+> Nota: implementado como color principal y color de acento opcional (D-368, D-386).
+
 ## 3.4. Idioma y formato
 
 - El sistema estará disponible inicialmente en español.
@@ -2440,7 +2442,7 @@ Los siguientes puntos no deben resolverse mediante suposiciones del equipo de de
 |Nota mínima de aprobación|La nota mínima institucional es de 70 puntos (D-015). Confirmar si puede variar por programa o asignatura (P3; abierta).|
 |Redistribución de ponderaciones|Definir el detalle matemático de la distribución dinámica dentro de cada categoría (P1; abierta).|
 |~~Promedio final del curso~~|**Resuelto el 07/12/2026 (P2):** promedio simple de las notas finales publicadas; curso aprobado solo si todas las asignaturas llegan a 70 (D-387, D-418; ver §12.8).|
-|Tamaño máximo de archivos|Establecer el límite técnico institucional.|
+|~~Tamaño máximo de archivos~~|**Resuelto:** 20 MB (D-049, §15.2).|
 |~~Riesgo académico~~|**Resuelto el 07/12/2026:** criterios v1 por puntos alcanzables, recálculo al publicar o cambiar notas y visibilidad por rol (D-389…D-393, D-415…D-417, D-421…D-424; ver §13). Siguen abiertos el alcance de la coordinación (P4) y los umbrales configurables por institución (aplazados).|
 |~~Retención de información~~|**Resuelto el 07/12/2026 para esta versión:** retención configurable, apagada por defecto, con plazos sugeridos y sin purga de auditoría (D-394, D-400…D-414; ver §15.6). Los plazos legales definitivos los valida la institución antes de activarla.|
 |Rendimiento|Definir objetivos cuantitativos de respuesta y capacidad.|

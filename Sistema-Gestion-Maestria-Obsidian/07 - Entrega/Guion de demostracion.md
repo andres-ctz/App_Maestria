@@ -17,7 +17,7 @@
 - [x] Datos seed (`pnpm prisma:seed`).
 - [ ] Archivos ficticios.
 - [x] Escenario reproducible de promedio final, reporte final y riesgo: `cd apps/backend && pnpm build && pnpm escenario-demo` (idempotente; tutora `lquishpe@posgrado.example`, cuentas `@correo.example` con la contraseña `SEED_CONTRASENA_DEMO`; ver README del backend).
-- [ ] Reportes probados.
+- [x] Reportes probados (07/12/2026, en el navegador con los cuatro roles).
 - [x] Aplicación local funcionando (instalación limpia probada el 07/12/2026).
 
 No editar manualmente la base durante la demostración.

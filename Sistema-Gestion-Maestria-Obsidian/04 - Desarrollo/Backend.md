@@ -2,7 +2,7 @@
 
 Responsabilidad: API, reglas de negocio, validaciones, autorización y persistencia.
 
-Módulos previstos: autenticación, usuarios y roles, asignaciones, gestión institucional, facultades, programas, períodos, convocatorias, postulaciones, admisiones, matrículas, cursos, grupos, actividades, evaluaciones, calificaciones, seguimiento, riesgos, notificaciones, archivos, auditoría, reportes y configuración inicial.
+Módulos: autenticación, usuarios y roles, asignaciones, gestión institucional, facultades, programas, períodos, convocatorias, postulaciones, admisiones, matrículas, cursos, grupos, actividades, evaluaciones, calificaciones, seguimiento, riesgos, notificaciones, archivos, auditoría, reportes y configuración inicial.
 
 Validar entradas, aplicar permisos por rol y asignación (ver [[Matriz de permisos]]), usar transacciones en operaciones sensibles (por ejemplo, asignación de cupos) y proteger las descargas.
 
@@ -138,7 +138,7 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - **Catálogo público (§5.4, D-025):** `GET /catalogo/convocatorias` sin sesión y con límite de 60 solicitudes por minuto. Muestra Programada («Próximamente»), Abierta, Preparación, En curso y Cerrada durante 30 días. No expone motivos ni datos internos.
 - **Seed:** 5 tipos de documento y 3 convocatorias del período 2026-II (MGP abierta, MIS programada y MES en borrador).
 - **Verificado:** 80 pruebas con Jest; curl con 21 escenarios (alcance del coordinador, fechas, transiciones, permisos de D-036, catálogo, D-029, quitar período y cambio de fechas del período).
-- **Pendiente:** documentos adjuntos de la convocatoria (§5.3, requieren el módulo de archivos), el cupo frente a las asignaciones (D-031, hecho en admisiones con D-060) y el rechazo automático al final de la revisión (D-034, hecho en postulaciones).
+- **Pendiente:** documentos adjuntos de la convocatoria (§5.3, requieren el módulo de archivos; resuelto en el módulo 15), el cupo frente a las asignaciones (D-031, hecho en admisiones con D-060) y el rechazo automático al final de la revisión (D-034, hecho en postulaciones).
 
 ### Postulaciones y archivos — 30/11/2026
 - **Migración `postulaciones_archivos`:**
@@ -167,7 +167,7 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
   - las descargas de los revisores quedan auditadas.
 - **D-034:** cada minuto, las postulaciones pendientes de convocatorias cuya revisión adicional venció pasan a No admitida con el motivo «Revisión no completada al cierre». La notificación llegará con el módulo de notificaciones.
 - **Verificado:** 96 pruebas con Jest; curl con 24 escenarios (formato no permitido, contenido disfrazado, EICAR dentro de un ZIP, 21 MB, envío incompleto, edición tras el envío, alcance del coordinador, descarga idéntica, rechazo, corrección, validación e historial).
-- **Pendiente:** las notificaciones de §6.6. Admitida y En lista de espera ya están en el módulo de admisiones (§7).
+- **Pendiente:** las notificaciones de §6.6 (el módulo 14 de notificaciones ya está hecho). Admitida y En lista de espera ya están en el módulo de admisiones (§7).
 
 ### Admisiones, lista de espera y ofertas de vacante — 30/11/2026
 - **Migración `admisiones_ofertas_cupos`:**
@@ -199,7 +199,7 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - **Desviaciones y pendientes:**
   - las que pasan a No admitida automáticamente (D-034, D-058) no generan fila en `decisiones_admision` (no hay responsable): quedan en el historial y la auditoría;
   - una persona de la lista con una oferta pendiente no se pasa a No admitida al terminar la revisión: se espera su respuesta o el vencimiento, y entonces el proceso automático la alcanza;
-  - las notificaciones a los afectados por D-034 y D-058 siguen pendientes del módulo de notificaciones.
+  - las notificaciones a los afectados por D-034 y D-058 siguen pendientes del módulo de notificaciones (el módulo 14 ya está hecho).
 
 **Mejora opcional (admisiones):** que los rechazos automáticos (D-034, D-058) también queden en `decisiones_admision`, con un `responsable_id` anulable para las decisiones del sistema.
 

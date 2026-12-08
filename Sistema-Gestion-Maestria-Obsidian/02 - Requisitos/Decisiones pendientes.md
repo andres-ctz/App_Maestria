@@ -1,7 +1,7 @@
 # Decisiones pendientes
 
 > [!warning] No resolver por suposición
-> Mientras no exista una decisión formal, el sistema debe evitar asumir valores definitivos (v0.3 §23). Cada decisión cerrada se pasa a [[Registro de decisiones]]. Que el v0.3 no mencione algo no significa que se excluya.
+> Mientras no exista una decisión formal, el sistema debe evitar asumir valores definitivos (Documento Maestro v0.4.0, §23). Cada decisión cerrada se pasa a [[Registro de decisiones]]. Que el v0.3 no mencione algo no significa que se excluya.
 
 > [!info] Ya confirmadas (15/11/2026) y retiradas de esta lista
 > Correo simulado en el desarrollo local (D-013), escala de 0 a 100 (D-014), nota mínima de 70 puntos (D-015), los ocho estados de postulación (D-016), formularios de estructura fija (D-017), nivelación fuera de la primera versión (D-018) y ofertas de vacantes con plazo (D-019). El detalle está en [[Registro de decisiones]].
@@ -9,7 +9,7 @@
 > [!info] Ya decididas (24/11/2026) y retiradas de esta lista
 > Aprobación de D-001 a D-008, stack (D-022), catálogos (D-023), programas (D-024), visibilidad de convocatorias en el catálogo (D-025), flujo, suspensión y cancelación de convocatorias (D-026), duplicación (D-027), período adicional de revisión (D-028), convocatorias solo de programas activos (D-029), retiro de la postulación (D-030), cálculo de cupos (D-031), ofertas de vacante (D-032), comprobante y retiro de matrícula (D-033), rechazo automático al cierre (D-034) quién registra el retiro de matrícula (D-035), quién suspende, cancela y duplica (D-036) y el acceso global del administrador (D-037).
 
-Ninguno de los pendientes de abajo bloquea el desarrollo actual: se resuelven cuando se implementa el módulo que indica la última columna.
+Los 18 módulos están construidos. Ninguno de los pendientes de abajo bloquea lo hecho: la última columna («Se resuelve en») indica dónde se aplicaría la decisión.
 
 ## A. Pendientes declarados en el v0.3 (§23)
 | Tema | Pendiente | Se resuelve en |
@@ -27,7 +27,7 @@ Detectadas al comparar ambos documentos. «No lo menciona» significa que el v0.
 
 | Tema | v0.2 | v0.3 | Acción | Se resuelve en |
 |---|---|---|---|---|
-| Recuperaciones y cierre de curso | §8.5 y §13 | No los menciona (sí reapertura y cierre de calificaciones) | ¿Se mantienen? | Módulos 10 a 12 |
+| Recuperaciones y cierre de curso | §8.5 y §13 | No los menciona (sí reapertura y cierre de calificaciones) | Aplazado (sección F, P5). Hoy no existen recuperaciones (D-424) | Módulos 10 a 12 |
 | Prioridad y lectura de notificaciones | §10.3: prioridades y marcado automático como leída | No lo menciona | ¿Se mantiene? | Módulo 14, Notificaciones |
 
 ## C. Vacíos detectados en el v0.3
@@ -55,7 +55,7 @@ Los tres pendientes del curso (Suspendida, ediciones En curso y nombre según el
 | Base de datos aparte para las pruebas | Las pruebas de integración escriben en la base local y la auditoría inalterable conserva sus filas | Las pruebas usan fechas pasadas para no ensuciar la consulta | Valorar una base de pruebas separada (`.env.test`) | Infraestructura |
 | ~~Identidad institucional en los reportes PDF (§17.3, §3)~~ | Resuelto el 07/12/2026 en el módulo 18: comprobante y reportes llevan logotipo, nombre y unidad vigentes (D-370) | — | — | — |
 | Límites de exportación (D-349) | 10 000 filas en Excel y 2 000 en PDF son límites técnicos provisionales | Por encima se pide acotar los filtros | Revisarlos con los objetivos de rendimiento (§23) | Rendimiento |
-| Colores institucionales (§3.3) | CLAUDE.md prohíbe cambiar los colores sin que el usuario lo pida | Aplazado; propuesta en D-368 (sin tocar globals.css, contraste 4,5:1) | Confirmar con el usuario | Módulo 18 |
+| ~~Colores institucionales (§3.3)~~ | Resuelto el 07/12/2026 (D-368, D-386): color principal y de acento en `/configuracion`; `globals.css` no cambia; el detalle es provisional (D-386) | — | — | — |
 
 ## D. Detectadas durante la Fase 1 (frontend)
 Surgieron al construir la navegación y las pantallas. No se resolvieron: el frontend las dejó pendientes o marcadas como ejemplo.
@@ -69,8 +69,8 @@ Surgieron al construir la navegación y las pantallas. No se resolvieron: el fro
 | Recordatorios | No hay anticipación definida | Se quitó del código la secuencia 15·10·5·3·1 | Definir | Módulo 14 |
 | ~~Reglas de riesgo~~ | Resuelto el 07/12/2026 (D-389…D-399). El tamaño máximo (20 MB, D-049) y los tipos de archivo (§15.2, D-309) ya están fijados | El riesgo se calcula y se muestra por rol | — | — |
 | ~~Nivel de riesgo visible para el estudiante~~ | Resuelto el 07/12/2026 con D-392 | «Mi curso» muestra progreso, nivel y orientación | — | — |
-| Alcance del coordinador por programa | La demostración no filtra por programas asignados | El coordinador ve todos los estudiantes | Definir el modelo de asignación | Módulos 1 y 9 |
-| Centro de notificaciones | Pertenece a una fase posterior | El botón de notificaciones indica «Próximamente» y no muestra avisos | Conectarlo con los tipos y preferencias del v0.3 | Módulo 14 |
+| Alcance del coordinador por programa | El backend limita a la coordinación a sus programas asignados; la demostración no filtra | Con backend, el coordinador ve solo los estudiantes de sus programas | Queda pendiente solo si cambia el modelo de asignación definitivo | Módulos 1 y 9 |
+| Centro de notificaciones | Con backend hay contador y bandeja (módulo 14) | En modo demostración el botón sigue en «Próximamente» | Pendientes: prioridad, «marcar todas» y recordatorios | Módulo 14 |
 
 ## F. Futuro: reglas configurables por institución
 > [!info] Aplazado por decisión del usuario el 07/12/2026
