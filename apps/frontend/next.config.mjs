@@ -29,6 +29,8 @@ const origenesDev = [
 const nextConfig = {
   allowedDevOrigins: origenesDev,
   devIndicators: { position: 'bottom-right' },
+  // Las Server Actions reenvían archivos de hasta 20 MB al backend (D-049); el margen cubre el multipart.
+  experimental: { serverActions: { bodySizeLimit: '21mb' } },
   images: {
     unoptimized: true,
   },
@@ -38,7 +40,8 @@ const nextConfig = {
       { source: '/postulantes', destination: '/estudiantes', permanent: false },
       { source: '/portal', destination: '/estudiante', permanent: false },
       { source: '/portal/actividades', destination: '/estudiante/actividades', permanent: false },
-      { source: '/tutor/evidencias', destination: '/tutor/entregas', permanent: false },
+      { source: '/tutor/evidencias', destination: '/tutor/por-revisar', permanent: false },
+      { source: '/tutor/entregas', destination: '/tutor/por-revisar', permanent: false },
     ]
   },
 }

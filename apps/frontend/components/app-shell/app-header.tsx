@@ -13,13 +13,14 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
-import { buscarRuta, titulosPorSegmento } from "@/lib/modules"
+import { RUTAS, buscarRuta, titulosPorSegmento } from "@/lib/modules"
+import { TITULOS_REPORTE } from "@/lib/reportes/tipos"
 import { useSesion } from "@/components/providers/sesion-provider"
 import { GlobalSearch } from "@/components/app-shell/global-search"
 import { Notifications } from "@/components/app-shell/notifications"
 import { ThemeToggle } from "@/components/app-shell/theme-toggle"
 
-export function AppHeader() {
+export function AppHeader({ notificaciones = false }: { notificaciones?: boolean }) {
   const pathname = usePathname()
   const { inicio } = useSesion()
   const segments = pathname.split("/").filter(Boolean)
@@ -27,7 +28,7 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur">
       <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="mr-2 h-4" />
+      <Separator orientation="vertical" className="mr-2 hidden h-4 data-vertical:self-center md:block" />
       <Breadcrumb className="hidden md:block">
         <BreadcrumbList>
           <BreadcrumbItem>
@@ -35,7 +36,7 @@ export function AppHeader() {
           </BreadcrumbItem>
           {segments.map((seg, i) => {
             const href = `/${segments.slice(0, i + 1).join("/")}`
-            const title = titulosPorSegmento[seg] ?? seg
+            const title = (segments[0] === "reportes" && i === 1 ? TITULOS_REPORTE[seg] : undefined) ?? RUTAS.find((r) => r.ruta === href)?.titulo ?? titulosPorSegmento[seg] ?? seg
             const isLast = i === segments.length - 1
             return (
               <Fragment key={href}>
@@ -56,7 +57,7 @@ export function AppHeader() {
       </Breadcrumb>
       <div className="ml-auto flex flex-1 items-center justify-end gap-1 md:flex-none">
         <GlobalSearch />
-        <Notifications />
+        <Notifications conBackend={notificaciones} />
         <ThemeToggle />
       </div>
     </header>

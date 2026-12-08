@@ -1,72 +1,87 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { AlertTriangle, FileClock, TrendingUp, Users, Download } from "lucide-react"
+import { FileText, FileClock, Handshake, Inbox, Info, ShieldAlert, Users } from "lucide-react"
+import { AvisoConfiguracionInicial } from "@/components/institucion/aviso-configuracion-inicial"
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
-import { RetentionChart } from "@/components/dashboard/retention-chart"
-import { RiskByProgramChart } from "@/components/dashboard/risk-by-program-chart"
-import { AlertsCard } from "@/components/dashboard/alerts-card"
-import { AtRiskCard } from "@/components/dashboard/at-risk-card"
-import { RiskRulesCard } from "@/components/dashboard/risk-rules-card"
-import { convocatorias, entregas, estudiantes, postulaciones, programas } from "@/lib/mock-data"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
+import { resumenSeguimientoGestion } from "@/lib/seguimiento/api"
+import { ETIQUETA_NIVEL_RIESGO } from "@/lib/seguimiento/tipos"
 
 export const metadata: Metadata = { title: "Panel ejecutivo" }
 
-/** Postulaciones que todavía requieren una acción del equipo de admisión. */
-const ESTADOS_EN_PROCESO = ["recibida", "en-revision", "pendiente-correccion"]
-
-export default function DashboardPage() {
-  const totalMatriculados = convocatorias.filter((c) => c.estado === "en-curso").reduce((s, c) => s + c.inscritos, 0)
-  const altoRiesgo = estudiantes.filter((e) => e.riesgo === "alto").length
-  const porRevisar = entregas.filter((e) => e.estado === "pendiente" || e.versiones[0].estado === "pendiente").length
-  const avanceGeneral = Math.round(estudiantes.reduce((s, e) => s + e.avance, 0) / estudiantes.length)
-  const enProceso = postulaciones.filter((p) => ESTADOS_EN_PROCESO.includes(p.estado)).length
-
-  // Solo programas activos con estudiantes matriculados: un programa sin estudiantes no tiene riesgo que mostrar.
-  const riskData = programas
-    .filter((p) => p.estado === "activo" && estudiantes.some((x) => x.programaId === p.id))
-    .map((p) => {
-      const list = estudiantes.filter((x) => x.programaId === p.id)
-      return {
-        programa: p.nombre.replace("Maestría en ", "").split(" ").slice(0, 2).join(" "),
-        bajo: list.filter((x) => x.riesgo === "bajo").length,
-        medio: list.filter((x) => x.riesgo === "medio").length,
-        alto: list.filter((x) => x.riesgo === "alto").length,
-      }
-    })
-
+/**
+ * Panel de gestión (§13.2): solo conteos reales de GET /gestion/seguimiento/resumen (administración todo; coordinación, sus
+ * programas). Con recuentos de riesgo por nivel (D-421); sin retención ni vencimientos de ejemplo: los indicadores institucionales siguen pendientes (§23).
+ * En modo demostración (sin backend), /dashboard, /estudiantes y /tutor muestran la pantalla provisional (se documentará en Frontend.md).
+ */
+export default async function DashboardPage() {
+  const contexto = await prepararPagina("/dashboard")
+  if (!contexto) return <Provisional ruta="/dashboard" />
+  const r = await resumenSeguimientoGestion()
+  // Administración ve todos los programas; coordinación, solo los suyos.
+  const alcance = contexto.sesion.rolActivo === "admin" ? "en todos los programas" : "en tus programas"
   return (
     <>
       <PageHeader
         title="Panel ejecutivo"
-        description="Visión consolidada de la convocatoria 2026-II: retención, riesgo académico y vencimientos próximos. Datos de demostración; los indicadores definitivos están por definir."
+        description={`Conteos reales de lo que hay hoy ${alcance}. Los indicadores institucionales están pendientes de definición.`}
         actions={
           <>
-            <Button variant="outline" render={<Link href="/reportes" />}>
-              <Download data-icon="inline-start" />
-              Exportar
+            <Button variant="outline" className="min-h-11" render={<Link href="/reportes" />}>
+              <FileText data-icon="inline-start" />
+              Reportes
             </Button>
-            <Button render={<Link href="/estudiantes" />}>Estudiantes y seguimiento</Button>
+            <Button className="min-h-11" render={<Link href="/estudiantes" />}>
+              Estudiantes y seguimiento
+            </Button>
           </>
         }
       />
-      <section aria-label="Indicadores clave" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Estudiantes matriculados" value={String(totalMatriculados)} hint="en convocatorias en curso" icon={Users} trend={{ value: "+12", positive: true }} />
-        <StatCard label="Avance general" value={`${avanceGeneral}%`} hint="promedio de actividades completadas" icon={TrendingUp} trend={{ value: "+6 pp", positive: true }} />
-        <StatCard label="Postulaciones en proceso" value={String(enProceso)} hint={`${porRevisar} entregas por revisar`} icon={FileClock} />
-        <StatCard label="En riesgo crítico" value={String(altoRiesgo)} hint="requieren intervención tutorial" icon={AlertTriangle} trend={{ value: "+1", positive: false }} />
-      </section>
-      <section className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3">
-        <RetentionChart />
-        <RiskByProgramChart data={riskData} />
-      </section>
-      <section className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3">
-        <AtRiskCard />
-        <div className="flex min-w-0 flex-col gap-4">
-          <AlertsCard />
-          <RiskRulesCard />
-        </div>
+      {contexto.sesion.rolActivo === "admin" && <AvisoConfiguracionInicial />}
+      {r.ok ? (
+        <>
+          <section aria-label="Indicadores clave" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Matrículas vigentes" value={String(r.datos.matriculasVigentes)} hint={`en cursos ${alcance}`} icon={Users} />
+            <StatCard label="Postulaciones en proceso" value={String(r.datos.postulacionesEnProceso)} hint="requieren una acción de admisión" icon={FileClock} />
+            <StatCard label="Entregas por revisar" value={String(r.datos.entregasPorRevisar)} hint="sin calificar o con un intento nuevo" icon={Inbox} />
+            <StatCard label="Compromisos vencidos" value={String(r.datos.compromisosVencidos)} hint="de la bitácora de tutoría" icon={Handshake} />
+          </section>
+          {r.datos.riesgo && (
+            <section aria-labelledby="riesgo-panel" className="flex min-w-0 flex-col gap-3">
+              <h2 id="riesgo-panel" className="flex items-center gap-2 text-base font-medium">
+                <ShieldAlert className="size-4 text-muted-foreground" aria-hidden />
+                Riesgo académico de las matrículas vigentes
+              </h2>
+              <div className="grid min-w-0 grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
+                <StatCard label={`Riesgo ${ETIQUETA_NIVEL_RIESGO.alto.toLowerCase()}`} value={String(r.datos.riesgo.alto)} hint="matrículas; en alguna asignatura ya no alcanza la nota mínima" icon={ShieldAlert} />
+                <StatCard label={`Riesgo ${ETIQUETA_NIVEL_RIESGO.medio.toLowerCase()}`} value={String(r.datos.riesgo.medio)} hint="matrículas; aún pueden aprobar, con rendimiento bajo el mínimo" icon={ShieldAlert} />
+                <StatCard label={`Riesgo ${ETIQUETA_NIVEL_RIESGO.bajo.toLowerCase()}`} value={String(r.datos.riesgo.bajo)} hint="matrículas con rendimiento al nivel del mínimo" icon={ShieldAlert} />
+                <StatCard label={ETIQUETA_NIVEL_RIESGO["sin-calcular"]} value={String(r.datos.riesgo.sinCalcular)} hint="matrículas sin base suficiente (plan incompleto o sin evaluación)" icon={Info} />
+              </div>
+              <Button variant="outline" className="min-h-11 self-start" render={<Link href="/estudiantes?riesgo=alto" />}>
+                Ver estudiantes en riesgo alto
+              </Button>
+            </section>
+          )}
+          {r.datos.calculadoEn && <p className="text-xs text-muted-foreground">Calculado el {r.datos.calculadoEn.texto}.</p>}
+        </>
+      ) : (
+        <ErrorCarga mensaje={r.mensaje} />
+      )}
+      <section aria-label="Pendientes de definición" className="grid min-w-0 grid-cols-1 gap-4">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Info className="size-4 text-muted-foreground" aria-hidden />
+              <h2>Indicadores institucionales pendientes de definición</h2>
+            </CardTitle>
+            <CardDescription>Retención, graduación y otros indicadores de gestión.</CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm text-muted-foreground">Se mostrarán cuando la institución defina qué medir y cómo (Pendientes D). Hasta entonces no hay cifras de ejemplo en este panel.</CardContent>
+        </Card>
       </section>
     </>
   )

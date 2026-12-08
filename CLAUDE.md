@@ -3,8 +3,8 @@
 Sistema de gestión de cursos preparatorios para maestrías. Todo se escribe en **español**: código de dominio, interfaz y documentación.
 
 ## Fuente de verdad
-- `Sistema-Gestion-Maestria-Obsidian/02 - Requisitos/Documento_Maestro_Requisitos_App_Maestria.md` (v0.3.2).
-- `02 - Requisitos/Registro de decisiones.md` (D-001…D-019) y `02 - Requisitos/Decisiones pendientes.md`.
+- `Sistema-Gestion-Maestria-Obsidian/02 - Requisitos/Documento_Maestro_Requisitos_App_Maestria.md` (v0.4.0).
+- `02 - Requisitos/Registro de decisiones.md` (D-001…D-424) y `02 - Requisitos/Decisiones pendientes.md`.
 - Estado del frontend: `04 - Desarrollo/Frontend.md`. Entregas e informes: `07 - Entrega/`.
 
 Antes de cambiar algo, comprueba en el código si ya está hecho; no lo supongas.
@@ -45,6 +45,13 @@ AUTH_DEMO=true pnpm start   # producción local con la sesión de demostración
 - **Rutas nuevas:** se registran en `lib/modules.ts`. Las pruebas fallan si una página queda fuera del registro.
 
 ## Subagentes (`.claude/agents/`)
-- `explorador` (haiku): lectura, búsqueda y resúmenes de salidas largas.
-- `implementador` (sonnet): cambios de código y pruebas, mínimos y acotados.
-- `revisor` (opus): planificación y revisión del diff (autenticación, permisos, accesibilidad, coherencia con el Documento Maestro).
+El trabajo se reparte entre agentes dedicados:
+- **Organiza** · `organizador` (opus): divide cada módulo o arreglo en pasos verificables, asigna cada paso a un agente y señala las decisiones pendientes que lo bloquean.
+- **Lee y ejecuta** · `explorador` (haiku): lectura, búsqueda, ejecución de pruebas y resúmenes de salidas largas.
+- **Desarrolla** · `implementador` (sonnet): cambios de código y pruebas, mínimos y acotados, un paso cada vez.
+- **Evalúa** · `evaluador` (opus): revisa el diff de cada paso (autenticación, permisos, accesibilidad, coherencia con el Documento Maestro), ejecuta las verificaciones y mide el avance contra el plan.
+- **Apoyo** · `investigador` (sonnet): documentación oficial, librerías y opciones técnicas, con fuentes.
+
+Flujo: `organizador` (plan) → `explorador` (qué existe) → `implementador` (paso) → `evaluador` (veredicto) → se repite hasta cerrar el plan. Los subagentes no se lanzan entre sí: el hilo principal sigue el plan y los invoca.
+
+Skills de diseño: `impeccable`, `ui-ux-pro-max` y `playwright-cli` (pruebas en el navegador). La CLI `skillui` (en `~/.local/bin`) extrae un sistema de diseño de una web a una skill.

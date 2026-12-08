@@ -12,8 +12,8 @@ export const institucion = {
     "Plataforma de gestión de programas, convocatorias, postulaciones, matrículas, cursos y seguimiento académico para cursos preparatorios de programas de maestría.",
 } as const
 
-/** Zona horaria del sistema: hora de Ecuador (Quito, GMT-5), decidida por el equipo el 14/11/2026. */
-export const ZONA_HORARIA = "America/Guayaquil"
+/** Zona horaria del sistema (por defecto la hora de Ecuador, decidida el 14/11/2026): se define en `region.ts`. */
+export { ZONA_HORARIA } from "./region"
 
 /** Formato de fecha pedido en el v0.3: DD/MM/AAAA. */
 export const FORMATO_FECHA = "dd/MM/yyyy"

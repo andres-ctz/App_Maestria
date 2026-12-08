@@ -1,8 +1,10 @@
 import {
+  Archive,
   Award,
   Bell,
   BookOpen,
   BookOpenCheck,
+  CalendarClock,
   Building2,
   CalendarRange,
   ClipboardList,
@@ -25,7 +27,6 @@ import {
 } from "lucide-react"
 import { puedeAcceder } from "@/lib/access"
 import { RUTAS } from "@/lib/modules"
-import { entregas, estudiantes, postulaciones } from "@/lib/mock-data"
 import type { Role, Usuario } from "@/lib/types"
 
 export interface NavItem {
@@ -44,14 +45,18 @@ export interface NavSection {
 export const ICONOS_NAVEGACION: Record<string, LucideIcon> = {
   usuarios: Users,
   configuracion: Settings,
+  "configuracion-inicial": ListChecks,
+  "configuracion-retencion": Archive,
   facultades: Building2,
   programas: GraduationCap,
   periodos: CalendarRange,
   convocatorias: Megaphone,
+  "tipos-documento": FileText,
   postulaciones: Inbox,
   admisiones: UserCheck,
   matriculas: ClipboardList,
   cursos: BookOpen,
+  "solicitudes-plazo": CalendarClock,
   tutores: UserCog,
   calificaciones: Award,
   dashboard: LayoutDashboard,
@@ -59,7 +64,7 @@ export const ICONOS_NAVEGACION: Record<string, LucideIcon> = {
   reportes: FileText,
   auditoria: ShieldCheck,
   tutor: Users,
-  "tutor-entregas": FileCheck2,
+  "tutor-por-revisar": FileCheck2,
   "tutor-cursos": BookOpen,
   "tutor-actividades": ClipboardList,
   "tutor-evaluaciones": ListChecks,
@@ -78,19 +83,19 @@ export const ICONOS_NAVEGACION: Record<string, LucideIcon> = {
 /** Secciones de cada rol. Cada elemento se filtra después por permisos y por el estado de la cuenta. */
 export const ESTRUCTURA_NAVEGACION: Record<Role, { label: string; ids: string[] }[]> = {
   admin: [
-    { label: "Administración", ids: ["usuarios", "configuracion"] },
+    { label: "Administración", ids: ["usuarios", "configuracion", "configuracion-inicial", "configuracion-retencion"] },
     { label: "Estructura académica", ids: ["facultades", "programas", "periodos"] },
-    { label: "Procesos", ids: ["convocatorias", "postulaciones", "admisiones", "matriculas"] },
-    { label: "Gestión académica", ids: ["cursos", "tutores", "calificaciones"] },
+    { label: "Procesos", ids: ["convocatorias", "tipos-documento", "postulaciones", "admisiones", "matriculas"] },
+    { label: "Gestión académica", ids: ["cursos", "solicitudes-plazo", "tutores", "calificaciones"] },
     { label: "Seguimiento y control", ids: ["dashboard", "estudiantes", "reportes", "auditoria"] },
   ],
   coordinador: [
-    { label: "Gestión académica", ids: ["dashboard", "programas", "convocatorias", "cursos", "tutores"] },
+    { label: "Gestión académica", ids: ["dashboard", "programas", "convocatorias", "cursos", "solicitudes-plazo", "tutores"] },
     { label: "Admisión", ids: ["postulaciones", "admisiones", "matriculas"] },
     { label: "Seguimiento y control", ids: ["estudiantes", "reportes", "auditoria"] },
   ],
   tutor: [
-    { label: "Tutoría", ids: ["tutor", "tutor-entregas"] },
+    { label: "Tutoría", ids: ["tutor", "tutor-por-revisar"] },
     { label: "Docencia", ids: ["tutor-cursos", "tutor-actividades", "tutor-evaluaciones", "tutor-calificaciones", "tutor-grupos"] },
     { label: "Reportes", ids: ["reportes"] },
   ],
@@ -102,19 +107,6 @@ export const ESTRUCTURA_NAVEGACION: Record<Role, { label: string; ids: string[] 
 
 export const IDS_CUENTA_COMUN = ["notificaciones", "perfil"]
 
-function insignia(id: string, cuenta: Usuario): string | undefined {
-  if (id === "postulaciones") {
-    const n = postulaciones.filter((p) => ["recibida", "en-revision", "pendiente-correccion"].includes(p.estado)).length
-    return n > 0 ? String(n) : undefined
-  }
-  if (id === "tutor-entregas") {
-    const suyos = new Set(estudiantes.filter((e) => e.tutorId === cuenta.id).map((e) => e.id))
-    const n = entregas.filter((e) => suyos.has(e.estudianteId) && e.estado === "pendiente").length
-    return n > 0 ? String(n) : undefined
-  }
-  return undefined
-}
-
 /** Construye el menú de un rol para una cuenta. Solo incluye rutas a las que realmente puede entrar. */
 export function construirNavegacion(rol: Role, cuenta: Usuario): NavSection[] {
   const secciones = [...ESTRUCTURA_NAVEGACION[rol], { label: "Mi cuenta", ids: IDS_CUENTA_COMUN }]
@@ -124,7 +116,7 @@ export function construirNavegacion(rol: Role, cuenta: Usuario): NavSection[] {
       items: s.ids.flatMap((id): NavItem[] => {
         const ruta = RUTAS.find((r) => r.id === id)
         if (!ruta || !puedeAcceder(ruta.ruta, rol, cuenta)) return []
-        return [{ title: ruta.titulo, href: ruta.ruta, icon: ICONOS_NAVEGACION[id], badge: insignia(id, cuenta) }]
+        return [{ title: ruta.titulo, href: ruta.ruta, icon: ICONOS_NAVEGACION[id] }]
       }),
     }))
     .filter((s) => s.items.length > 0)

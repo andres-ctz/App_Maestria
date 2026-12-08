@@ -2,20 +2,24 @@
 
 import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
+import { ipVisitante } from "@/lib/api/servidor"
 import { destinoSeguro, rutaInicial } from "@/lib/access"
+import { cerrarSesionBackend } from "@/lib/auth/backend"
 import { listarCuentasDemo, mensajesError, obtenerAuthService } from "@/lib/auth/auth-service"
-import { COOKIE_SESION, demoHabilitado } from "@/lib/auth/constants"
+import { COOKIE_ROL, COOKIE_SESION, COOKIE_SESION_BACKEND, demoHabilitado, modoAuth } from "@/lib/auth/constants"
 import { rolInicial, serializarSesion } from "@/lib/auth/sesion"
 import { leerSesion } from "@/lib/auth/session"
 import type { Role } from "@/lib/types"
 
 export interface EstadoLogin {
   error?: string
+  /** Código del error, para ofrecer la acción adecuada (por ejemplo, reenviar la verificación del correo). */
+  codigo?: string
 }
 
 /**
- * La cookie solo se marca Secure cuando la conexión es HTTPS (o producción sin demostración),
- * para que la compilación local (`next start` con AUTH_DEMO=true sobre http) siga funcionando.
+ * Cookies httpOnly y SameSite=Lax. Secure cuando la conexión es HTTPS o en producción (salvo la
+ * compilación local de demostración sobre http con AUTH_DEMO=true).
  */
 async function opcionesCookie() {
   const encabezados = await headers()
@@ -24,8 +28,22 @@ async function opcionesCookie() {
     httpOnly: true,
     sameSite: "lax" as const,
     path: "/",
-    secure: https || (process.env.NODE_ENV === "production" && process.env.AUTH_DEMO !== "true"),
+    secure: https || (process.env.NODE_ENV === "production" && !demoHabilitado()),
   }
+}
+
+/** IP y navegador de quien inicia sesión, para el límite de intentos y el registro de sesiones del backend. */
+async function contextoCliente() {
+  const encabezados = await headers()
+  const ip = await ipVisitante()
+  return { ip, agenteUsuario: encabezados.get("user-agent") }
+}
+
+async function borrarCookiesSesion() {
+  const almacen = await cookies()
+  almacen.delete(COOKIE_SESION)
+  almacen.delete(COOKIE_SESION_BACKEND)
+  almacen.delete(COOKIE_ROL)
 }
 
 export async function iniciarSesionAction(_previo: EstadoLogin, datos: FormData): Promise<EstadoLogin> {
@@ -34,14 +52,23 @@ export async function iniciarSesionAction(_previo: EstadoLogin, datos: FormData)
   const siguiente = String(datos.get("next") ?? "")
 
   if (!email.trim()) return { error: "Escribe tu correo electrónico." }
+  if (modoAuth() === "backend" && !contrasena) return { error: "Escribe tu contraseña." }
 
-  const resultado = await obtenerAuthService().iniciarSesion({ email, contrasena })
-  if (!resultado.ok) return { error: mensajesError[resultado.error] }
+  const resultado = await obtenerAuthService().iniciarSesion({ email, contrasena }, await contextoCliente())
+  if (!resultado.ok) return { error: mensajesError[resultado.error], codigo: resultado.error }
 
   const { cuenta } = resultado
   const rol = rolInicial(cuenta)
   const almacen = await cookies()
-  almacen.set(COOKIE_SESION, serializarSesion(cuenta.id, rol), await opcionesCookie())
+  const opciones = await opcionesCookie()
+  if (resultado.token) {
+    // Modo backend: la cookie guarda el token opaco; la validación real la hace la API en cada petición.
+    almacen.delete(COOKIE_SESION)
+    almacen.set(COOKIE_SESION_BACKEND, resultado.token, opciones)
+    almacen.set(COOKIE_ROL, rol, opciones)
+  } else {
+    almacen.set(COOKIE_SESION, serializarSesion(cuenta.id, rol), opciones)
+  }
   redirect(destinoSeguro(siguiente, rol, cuenta) ?? rutaInicial(rol, cuenta))
 }
 
@@ -64,12 +91,17 @@ export async function cambiarRolAction(rol: Role): Promise<void> {
   const sesion = await leerSesion()
   if (!sesion || !sesion.cuenta.roles.includes(rol)) redirect("/login")
   const almacen = await cookies()
-  almacen.set(COOKIE_SESION, serializarSesion(sesion.cuenta.id, rol), await opcionesCookie())
+  if (modoAuth() === "backend") {
+    almacen.set(COOKIE_ROL, rol, await opcionesCookie())
+  } else {
+    almacen.set(COOKIE_SESION, serializarSesion(sesion.cuenta.id, rol), await opcionesCookie())
+  }
   redirect(rutaInicial(rol, sesion.cuenta))
 }
 
 export async function cerrarSesionAction(): Promise<void> {
   const almacen = await cookies()
-  almacen.delete(COOKIE_SESION)
+  await cerrarSesionBackend(almacen.get(COOKIE_SESION_BACKEND)?.value)
+  await borrarCookiesSesion()
   redirect("/login")
 }

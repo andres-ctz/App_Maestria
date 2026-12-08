@@ -1,4 +1,5 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import { cloneElement, isValidElement, type ReactNode } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
@@ -47,6 +48,20 @@ function Button({
   nativeButton,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  // Un enlace con aspecto de botón (render={<Link href=… />} o <a href=…>) se queda como enlace:
+  // Base UI le pondría role="button" y los lectores de pantalla lo anunciarían como botón.
+  if (isValidElement<{ href?: unknown; className?: string }>(render) && render.props.href !== undefined) {
+    const { children, focusableWhenDisabled: _f, ...resto } = props as typeof props & { focusableWhenDisabled?: boolean }
+    return cloneElement(
+      render,
+      {
+        ...(resto as Record<string, unknown>),
+        "data-slot": "button",
+        className: cn(buttonVariants({ variant, size, className }), render.props.className),
+      } as Record<string, unknown>,
+      children as ReactNode,
+    )
+  }
   return (
     <ButtonPrimitive
       data-slot="button"

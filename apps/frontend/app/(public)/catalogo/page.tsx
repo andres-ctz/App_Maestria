@@ -1,12 +1,35 @@
 import type { Metadata } from "next"
+import { connection } from "next/server"
 import { notFound } from "next/navigation"
 import { ModulePlaceholder } from "@/components/module-placeholder"
+import { CatalogoPublico } from "@/components/convocatorias/catalogo-publico"
+import { modoAuth } from "@/lib/auth/constants"
+import { leerSesion } from "@/lib/auth/session"
+import { listarCatalogo } from "@/lib/convocatorias/api"
+import { ErrorCarga } from "@/lib/institucional/pagina"
 import { buscarRuta } from "@/lib/modules"
 
 export const metadata: Metadata = { title: "Convocatorias disponibles" }
 
-export default function Page() {
-  const ruta = buscarRuta("/catalogo")
-  if (!ruta) notFound()
-  return <ModulePlaceholder ruta={ruta} />
+/** Catálogo público (§5.4, D-025). Se consulta sin iniciar sesión. */
+export default async function CatalogoPage() {
+  await connection()
+  if (modoAuth() !== "backend") {
+    const ruta = buscarRuta("/catalogo")
+    if (!ruta) notFound()
+    return <ModulePlaceholder ruta={ruta} />
+  }
+  const [r, sesion] = await Promise.all([listarCatalogo(), leerSesion()])
+  // Los documentos públicos (D-314) vienen en la lista: una sola llamada, sin una por convocatoria.
+  const documentos = r.ok ? Object.fromEntries(r.datos.convocatorias.map((c) => [c.id, c.documentos ?? []] as const)) : {}
+  const visitante = !sesion ? "anonimo" : sesion.rolActivo === "postulante" ? "postulante" : "otro"
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">Convocatorias disponibles</h1>
+        <p className="text-muted-foreground">Cursos preparatorios para las maestrías: fechas, cupos y documentos que se piden.</p>
+      </div>
+      {r.ok ? <CatalogoPublico convocatorias={r.datos.convocatorias} facultades={r.datos.facultades} visitante={visitante} documentos={documentos} /> : <ErrorCarga mensaje={r.mensaje} />}
+    </>
+  )
 }

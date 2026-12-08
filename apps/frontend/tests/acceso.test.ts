@@ -10,8 +10,8 @@ describe("control de acceso por rol", () => {
     expect(puedeAcceder("/usuarios", "admin")).toBe(true)
     expect(puedeAcceder("/usuarios", "coordinador")).toBe(false)
     expect(puedeAcceder("/dashboard", "tutor")).toBe(false)
-    expect(puedeAcceder("/tutor/entregas", "tutor")).toBe(true)
-    expect(puedeAcceder("/tutor/entregas", "postulante", estudiante)).toBe(false)
+    expect(puedeAcceder("/tutor/por-revisar", "tutor")).toBe(true)
+    expect(puedeAcceder("/tutor/por-revisar", "postulante", estudiante)).toBe(false)
   })
 
   it("donde la matriz de permisos dice «Por definir», la ruta no se habilita para ese rol", () => {
@@ -36,7 +36,7 @@ describe("control de acceso por rol", () => {
   it("la pantalla inicial depende del rol y de la situación", () => {
     expect(rutaInicial("admin")).toBe("/usuarios")
     expect(rutaInicial("coordinador")).toBe("/dashboard")
-    expect(rutaInicial("tutor")).toBe("/tutor")
+    expect(rutaInicial("tutor")).toBe("/tutor/cursos")
     expect(rutaInicial("postulante", estudiante)).toBe("/estudiante")
     expect(rutaInicial("postulante", postulante)).toBe("/postulante/postulaciones")
     expect(rutaInicial("postulante", nuevo)).toBe("/catalogo")
@@ -54,7 +54,7 @@ describe("destino seguro tras iniciar sesión", () => {
   })
 
   it("acepta una ruta interna permitida", () => {
-    expect(destinoSeguro("/tutor/entregas", "tutor")).toBe("/tutor/entregas")
-    expect(destinoSeguro("/tutor/entregas/", "tutor")).toBe("/tutor/entregas")
+    expect(destinoSeguro("/tutor/por-revisar", "tutor")).toBe("/tutor/por-revisar")
+    expect(destinoSeguro("/tutor/por-revisar/", "tutor")).toBe("/tutor/por-revisar")
   })
 })

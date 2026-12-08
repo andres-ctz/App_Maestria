@@ -1,342 +1,277 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import {
-  ArrowUpDown,
-  Eye,
-  FilterX,
-  MessageSquarePlus,
-  MoreHorizontal,
-  Search,
-  UserCog,
-  UserRoundX,
-} from "lucide-react"
+import { usePathname, useRouter } from "next/navigation"
+import { Eye, FilterX, Search, UserRoundX } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
-import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { RiskBadge } from "@/components/status/risk-badge"
-import { CumplimientoBadge } from "@/components/status/status-badge"
 import { EstudianteSheet } from "@/components/estudiantes/estudiante-sheet"
-import { AssignTutorDialog } from "@/components/estudiantes/assign-tutor-dialog"
-import { convocatorias, getConvocatoria, getTutor } from "@/lib/mock-data"
-import { relativeDays } from "@/lib/format"
-import type { EstadoCumplimiento, Estudiante, RiskLevel } from "@/lib/types"
+import { ChipsIndicadores } from "@/components/seguimiento/indicadores"
+import { Paginacion } from "@/components/seguimiento/paginacion"
+import { VencidosInsignia } from "@/components/seguimiento/tutor-estudiantes"
+import { EstadoCursoBadge } from "@/components/cursos/cursos-lista"
+import { NivelRiesgo, OPCIONES_FILTRO_RIESGO } from "@/components/seguimiento/riesgo"
+import { ToneBadge } from "@/components/status/status-badge"
+import { etiquetaEstadoMatricula, hayVencidos, nombreEstudiante, textoRango, tieneAlertas, type FilaSeguimientoApi, type NivelFiltroRiesgo } from "@/lib/seguimiento/tipos"
 
-type RiskFilter = RiskLevel | "todos"
-const riskOrder: Record<RiskLevel, number> = { alto: 0, medio: 1, bajo: 2 }
+export interface OpcionesGestion {
+  programas: { id: string; nombre: string }[]
+  convocatorias: { id: string; nombre: string; programaId: string }[]
+  cursos: { id: string; nombre: string; convocatoriaId: string }[]
+}
+export interface FiltrosGestionVista {
+  programaId: string
+  convocatoriaId: string
+  cursoId: string
+  incluirRetiradas: boolean
+  riesgo: NivelFiltroRiesgo | ""
+}
+const TODOS = "todos"
+const iniciales = (f: FilaSeguimientoApi) => `${f.estudiante.nombres.charAt(0)}${f.estudiante.apellidos.charAt(0)}`.toUpperCase() || "?"
 
-const convItems = [{ label: "Todas las convocatorias", value: "todas" }, ...convocatorias.map((c) => ({ label: c.nombre, value: c.id }))]
-const entregaItems = [
-  { label: "Todo estado de entrega", value: "todos" },
-  { label: "Al día", value: "al-dia" },
-  { label: "Atrasado", value: "atrasado" },
-  { label: "Sin entregas", value: "sin-entregas" },
-]
-
-export function EstudiantesTable({
-  data,
-  mode,
-  initialRisk = "todos",
-  initialQuery = "",
-}: {
-  data: Estudiante[]
-  mode: "coordinador" | "tutor"
-  initialRisk?: RiskFilter
-  initialQuery?: string
-}) {
-  const [rows, setRows] = useState(data)
+/** Estudiantes y seguimiento (gestión, solo lectura, D-278). Filtro por nivel de riesgo en el servidor (D-415). */
+export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", pagina }: { filas: FilaSeguimientoApi[]; opciones: OpcionesGestion; filtros: FiltrosGestionVista; initialQuery?: string; pagina: { numero: number; total: number; tamano: number } }) {
+  const router = useRouter()
+  const ruta = usePathname()
   const [query, setQuery] = useState(initialQuery)
-  const [risk, setRisk] = useState<RiskFilter>(initialRisk)
-  const [conv, setConv] = useState("todas")
-  const [entrega, setEntrega] = useState<EstadoCumplimiento | "todos">("todos")
-  const [sort, setSort] = useState<{ key: "riesgo" | "avance"; dir: 1 | -1 }>({ key: "riesgo", dir: 1 })
-  const [selected, setSelected] = useState<Estudiante | null>(null)
+  const [selected, setSelected] = useState<FilaSeguimientoApi | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [assignOpen, setAssignOpen] = useState(false)
+  const [soloAlertas, setSoloAlertas] = useState(false)
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return rows
-      .filter((p) => (risk === "todos" ? true : p.riesgo === risk))
-      .filter((p) => (conv === "todas" ? true : p.convocatoriaId === conv))
-      .filter((p) => (entrega === "todos" ? true : p.estadoEntrega === entrega))
-      .filter((p) => (q ? p.nombre.toLowerCase().includes(q) || p.identificacion.numero.includes(q) || p.email.includes(q) : true))
-      .sort((a, b) =>
-        sort.key === "riesgo"
-          ? (riskOrder[a.riesgo] - riskOrder[b.riesgo]) * sort.dir || a.avance - b.avance
-          : (a.avance - b.avance) * sort.dir,
-      )
-  }, [rows, query, risk, conv, entrega, sort])
+  const convocatorias = opciones.convocatorias.filter((c) => !filtros.programaId || c.programaId === filtros.programaId)
+  const cursos = opciones.cursos.filter((c) => !filtros.convocatoriaId || c.convocatoriaId === filtros.convocatoriaId)
+  const itemsPrograma = [{ value: TODOS, label: "Todos los programas" }, ...opciones.programas.map((p) => ({ value: p.id, label: p.nombre }))]
+  const itemsConvocatoria = [{ value: TODOS, label: "Todas las convocatorias" }, ...convocatorias.map((c) => ({ value: c.id, label: c.nombre }))]
+  const itemsCurso = [{ value: TODOS, label: "Todos los cursos" }, ...cursos.map((c) => ({ value: c.id, label: c.nombre }))]
 
-  const counts = useMemo(
-    () => ({
-      todos: rows.length,
-      alto: rows.filter((p) => p.riesgo === "alto").length,
-      medio: rows.filter((p) => p.riesgo === "medio").length,
-      bajo: rows.filter((p) => p.riesgo === "bajo").length,
-    }),
-    [rows],
-  )
-
-  const hasFilters = query || risk !== "todos" || conv !== "todas" || entrega !== "todos"
-
-  function resetFilters() {
-    setQuery("")
-    setRisk("todos")
-    setConv("todas")
-    setEntrega("todos")
+  function aplicar(cambio: Partial<FiltrosGestionVista>) {
+    // Al subir de nivel, los filtros de abajo dejan de valer.
+    const f = { ...filtros, ...cambio }
+    if (cambio.programaId !== undefined) (f.convocatoriaId = ""), (f.cursoId = "")
+    if (cambio.convocatoriaId !== undefined) f.cursoId = ""
+    const p = new URLSearchParams()
+    if (f.programaId) p.set("programaId", f.programaId)
+    if (f.convocatoriaId) p.set("convocatoriaId", f.convocatoriaId)
+    if (f.cursoId) p.set("cursoId", f.cursoId)
+    if (f.incluirRetiradas) p.set("incluirRetiradas", "true")
+    if (f.riesgo) p.set("riesgo", f.riesgo)
+    router.push(p.size ? `${ruta}?${p}` : ruta)
   }
+  const elegir = (v: unknown) => (typeof v === "string" && v !== TODOS ? v : "")
+  const elegirNivel = (v: unknown): NivelFiltroRiesgo | "" => (v === "alto" || v === "medio" || v === "bajo" || v === "sin-calcular" ? v : "")
 
-  function openSheet(p: Estudiante) {
-    setSelected(p)
+  const filtradas = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const base = soloAlertas ? filas.filter((f) => tieneAlertas(f.indicadores, f.conteos)) : filas
+    return q ? base.filter((f) => nombreEstudiante(f.estudiante).toLowerCase().includes(q) || f.estudiante.correo.toLowerCase().includes(q)) : base
+  }, [filas, query, soloAlertas])
+
+  const hayFiltros = Boolean(query || soloAlertas || filtros.programaId || filtros.convocatoriaId || filtros.cursoId || filtros.incluirRetiradas || filtros.riesgo)
+  function limpiar() {
+    setQuery("")
+    setSoloAlertas(false)
+    if (filtros.programaId || filtros.convocatoriaId || filtros.cursoId || filtros.incluirRetiradas || filtros.riesgo) router.push(ruta)
+  }
+  function abrir(f: FilaSeguimientoApi) {
+    setSelected(f)
     setSheetOpen(true)
   }
 
-  function toggleSort(key: "riesgo" | "avance") {
-    setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }))
-  }
+  const selector = (etiqueta: string, items: { value: string; label: string }[], valor: string, onChange: (v: string) => void) => (
+    <Select items={items} value={valor || TODOS} onValueChange={(v) => onChange(elegir(v))}>
+      <SelectTrigger className="min-h-11 w-full sm:w-56" aria-label={etiqueta}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {items.map((c) => (
+            <SelectItem key={c.value} value={c.value}>
+              {c.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  )
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-        <InputGroup className="xl:max-w-xs">
+      <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center">
+        <InputGroup className="min-h-11 xl:max-w-xs">
           <InputGroupAddon>
             <Search />
           </InputGroupAddon>
-          <InputGroupInput
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar por nombre, identificación o correo"
-            aria-label="Buscar estudiantes"
-          />
+          <InputGroupInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por nombre o correo" aria-label="Buscar estudiantes" />
         </InputGroup>
-        <ToggleGroup
-          variant="outline"
-          value={[risk]}
-          onValueChange={(v) => setRisk((v[0] as RiskFilter) ?? "todos")}
-          aria-label="Filtrar por nivel de riesgo"
-          className="flex-wrap"
-        >
-          <ToggleGroupItem value="todos">Todos · {counts.todos}</ToggleGroupItem>
-          <ToggleGroupItem value="alto">Alto · {counts.alto}</ToggleGroupItem>
-          <ToggleGroupItem value="medio">Medio · {counts.medio}</ToggleGroupItem>
-          <ToggleGroupItem value="bajo">Bajo · {counts.bajo}</ToggleGroupItem>
-        </ToggleGroup>
-        <div className="flex flex-wrap gap-2 xl:ml-auto">
-          <Select items={convItems} value={conv} onValueChange={(v) => setConv((v as string) ?? "todas")}>
-            <SelectTrigger className="w-full sm:w-56" aria-label="Convocatoria">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {convItems.map((c) => (
-                  <SelectItem key={c.value} value={c.value}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <Select
-            items={entregaItems}
-            value={entrega}
-            onValueChange={(v) => setEntrega((v as EstadoCumplimiento | "todos") ?? "todos")}
-          >
-            <SelectTrigger className="w-full sm:w-48" aria-label="Estado de entrega">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {entregaItems.map((c) => (
-                  <SelectItem key={c.value} value={c.value}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          {hasFilters && (
-            <Button variant="ghost" onClick={resetFilters}>
-              <FilterX data-icon="inline-start" />
-              Limpiar
-            </Button>
-          )}
-        </div>
+        {selector("Programa", itemsPrograma, filtros.programaId, (v) => aplicar({ programaId: v }))}
+        {selector("Convocatoria", itemsConvocatoria, filtros.convocatoriaId, (v) => aplicar({ convocatoriaId: v }))}
+        {selector("Curso", itemsCurso, filtros.cursoId, (v) => aplicar({ cursoId: v }))}
+        <Select items={OPCIONES_FILTRO_RIESGO} value={filtros.riesgo || TODOS} onValueChange={(v) => aplicar({ riesgo: elegirNivel(v) })}>
+          <SelectTrigger className="min-h-11 w-full sm:w-56" aria-label="Nivel de riesgo">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {OPCIONES_FILTRO_RIESGO.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-5" checked={filtros.incluirRetiradas} onChange={(e) => aplicar({ incluirRetiradas: e.target.checked })} />
+          Incluir matrículas retiradas
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-5" checked={soloAlertas} onChange={(e) => setSoloAlertas(e.target.checked)} />
+          Solo con alertas
+        </label>
+        {hayFiltros && (
+          <Button variant="ghost" className="min-h-11" onClick={limpiar}>
+            <FilterX data-icon="inline-start" />
+            Limpiar
+          </Button>
+        )}
       </div>
 
-      <Card className="py-0">
-        {filtered.length === 0 ? (
+      {filtradas.length === 0 ? (
+        <Card className="py-0">
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <UserRoundX />
               </EmptyMedia>
               <EmptyTitle>No hay estudiantes con estos filtros</EmptyTitle>
-              <EmptyDescription>Ajusta la búsqueda o limpia los filtros para ver toda la matriz.</EmptyDescription>
+              <EmptyDescription>{filas.length === 0 && !hayFiltros ? "Todavía no hay estudiantes matriculados en cursos." : "Ajusta la búsqueda o limpia los filtros."}</EmptyDescription>
             </EmptyHeader>
-            <EmptyContent>
-              <Button variant="outline" onClick={resetFilters}>
-                Limpiar filtros
-              </Button>
-            </EmptyContent>
+            {hayFiltros && (
+              <EmptyContent>
+                <Button variant="outline" className="min-h-11" onClick={limpiar}>
+                  Limpiar filtros
+                </Button>
+              </EmptyContent>
+            )}
           </Empty>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-4">Estudiante</TableHead>
-                <TableHead className="hidden lg:table-cell">Convocatoria</TableHead>
-                {mode === "coordinador" && <TableHead className="hidden md:table-cell">Tutor asignado</TableHead>}
-                <TableHead>
-                  <Button variant="ghost" size="sm" className="-ml-2" onClick={() => toggleSort("avance")}>
-                    Avance
-                    <ArrowUpDown data-icon="inline-end" />
-                  </Button>
-                </TableHead>
-                <TableHead>
-                  <Button variant="ghost" size="sm" className="-ml-2" onClick={() => toggleSort("riesgo")}>
-                    Riesgo
-                    <ArrowUpDown data-icon="inline-end" />
-                  </Button>
-                </TableHead>
-                <TableHead className="hidden xl:table-cell">Estado</TableHead>
-                <TableHead className="w-12 pr-4">
-                  <span className="sr-only">Acciones</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((p) => {
-                const tutor = getTutor(p.tutorId)
-                return (
-                  <TableRow key={p.id} className="cursor-pointer" onClick={() => openSheet(p)}>
+        </Card>
+      ) : (
+        <>
+          <ul className="flex flex-col gap-3 md:hidden" aria-label="Estudiantes">
+            {filtradas.map((f) => (
+              <li key={f.matriculaId} className="flex flex-col gap-2 rounded-lg border p-3">
+                <span className="font-medium break-words">{nombreEstudiante(f.estudiante)}</span>
+                <span className="text-xs break-all text-muted-foreground">{f.estudiante.correo}</span>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="break-words">{f.curso.nombre}</span>
+                  <EstadoCursoBadge estado={f.curso.estado} etiqueta={f.curso.estadoEtiqueta} />
+                  {f.estado === "retirada" && <ToneBadge tone="warning">{etiquetaEstadoMatricula.retirada}</ToneBadge>}
+                </div>
+                <dl className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Registros</dt>
+                    <dd className="tabular-nums">{f.conteos.registros}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Pendientes</dt>
+                    <dd className="tabular-nums">{f.conteos.compromisosPendientes}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Vencidos</dt>
+                    <dd>
+                      <VencidosInsignia n={f.conteos.compromisosVencidos} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Riesgo</dt>
+                    <dd>
+                      <NivelRiesgo riesgo={f.riesgo} />
+                    </dd>
+                  </div>
+                </dl>
+                <ChipsIndicadores indicadores={f.indicadores} />
+                <Button variant="outline" className="min-h-11" onClick={() => abrir(f)}>
+                  <Eye data-icon="inline-start" />
+                  Ver ficha de {nombreEstudiante(f.estudiante)}
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Card className="hidden py-0 md:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-4">Estudiante</TableHead>
+                  <TableHead className="hidden lg:table-cell">Convocatoria</TableHead>
+                  <TableHead>Curso</TableHead>
+                  <TableHead className="text-right">Registros</TableHead>
+                  <TableHead className="text-right">Pendientes</TableHead>
+                  <TableHead>Vencidos</TableHead>
+                  <TableHead>Indicadores</TableHead>
+                  <TableHead>Riesgo</TableHead>
+                  <TableHead className="pr-4">
+                    <span className="sr-only">Acciones</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtradas.map((f) => (
+                  <TableRow key={f.matriculaId} className={hayVencidos(f.conteos) ? "bg-destructive/5" : undefined}>
                     <TableCell className="pl-4">
                       <div className="flex items-center gap-3">
                         <Avatar className="size-8">
-                          <AvatarFallback className="text-xs">{p.iniciales}</AvatarFallback>
+                          <AvatarFallback className="text-xs">{iniciales(f)}</AvatarFallback>
                         </Avatar>
                         <div className="flex min-w-0 flex-col">
-                          <span className="truncate font-medium">{p.nombre}</span>
-                          <span className="truncate text-xs text-muted-foreground">
-                            Activo {relativeDays(p.ultimaActividad).toLowerCase()}
-                          </span>
+                          <span className="font-medium">{nombreEstudiante(f.estudiante)}</span>
+                          <span className="text-xs text-muted-foreground">{f.estudiante.correo}</span>
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="hidden text-muted-foreground lg:table-cell">
-                      {getConvocatoria(p.convocatoriaId)?.nombre}
-                    </TableCell>
-                    {mode === "coordinador" && (
-                      <TableCell className="hidden md:table-cell">
-                        {tutor ? (
-                          tutor.nombre
-                        ) : (
-                          <span className="text-muted-foreground italic">Sin asignar</span>
-                        )}
-                      </TableCell>
-                    )}
+                    <TableCell className="hidden text-muted-foreground lg:table-cell">{f.convocatoria?.nombre ?? "—"}</TableCell>
                     <TableCell>
-                      <div className="flex min-w-28 items-center gap-2">
-                        <Progress value={p.avance} className="w-20" aria-label={`Avance ${p.avance}%`} />
-                        <span className="text-xs tabular-nums text-muted-foreground">
-                          {p.actividadesCompletadas}/{p.actividadesTotales}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{f.curso.nombre}</span>
+                        <EstadoCursoBadge estado={f.curso.estado} etiqueta={f.curso.estadoEtiqueta} />
+                        {f.estado === "retirada" && <ToneBadge tone="warning">{etiquetaEstadoMatricula.retirada}</ToneBadge>}
                       </div>
                     </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <RiskBadge level={p.riesgo} reasons={p.motivosRiesgo} />
+                    <TableCell className="text-right tabular-nums">{f.conteos.registros}</TableCell>
+                    <TableCell className="text-right tabular-nums">{f.conteos.compromisosPendientes}</TableCell>
+                    <TableCell>
+                      <VencidosInsignia n={f.conteos.compromisosVencidos} />
                     </TableCell>
-                    <TableCell className="hidden xl:table-cell">
-                      <div className="flex gap-1.5">
-                        <CumplimientoBadge estado={p.estadoEntrega} />
-                      </div>
+                    <TableCell className="max-w-64">
+                      <ChipsIndicadores indicadores={f.indicadores} />
                     </TableCell>
-                    <TableCell className="pr-4" onClick={(e) => e.stopPropagation()}>
-                      <RowActions
-                        mode={mode}
-                        estudiante={p}
-                        onView={() => openSheet(p)}
-                        onAssign={() => {
-                          setSelected(p)
-                          setAssignOpen(true)
-                        }}
-                      />
+                    <TableCell>
+                      <NivelRiesgo riesgo={f.riesgo} />
+                    </TableCell>
+                    <TableCell className="pr-4">
+                      <Button variant="outline" className="min-h-11" aria-label={`Ver ficha de ${nombreEstudiante(f.estudiante)}`} onClick={() => abrir(f)}>
+                        <Eye data-icon="inline-start" />
+                        Ver ficha
+                      </Button>
                     </TableCell>
                   </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
-      <p className="text-xs text-muted-foreground">
-        Mostrando {filtered.length} de {rows.length} estudiantes
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+        </>
+      )}
+      <p className="text-xs text-muted-foreground" aria-live="polite">
+        {textoRango(pagina.numero, pagina.total, pagina.tamano, filas.length)}
+        {filtradas.length !== filas.length ? ` · ${filtradas.length} de esta página coinciden con la búsqueda` : ""}
       </p>
+      <Paginacion ruta={ruta} filtros={filtros} pagina={pagina.numero} total={pagina.total} tamano={pagina.tamano} />
 
-      <EstudianteSheet estudiante={selected} open={sheetOpen} onOpenChange={setSheetOpen} />
-      <AssignTutorDialog
-        estudiante={selected}
-        open={assignOpen}
-        onOpenChange={setAssignOpen}
-        onAssign={(id, tutorId) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, tutorId } : r)))}
-      />
+      <EstudianteSheet fila={selected} open={sheetOpen} onOpenChange={setSheetOpen} />
     </div>
-  )
-}
-
-function RowActions({
-  mode,
-  estudiante,
-  onView,
-  onAssign,
-}: {
-  mode: "coordinador" | "tutor"
-  estudiante: Estudiante
-  onView: () => void
-  onAssign: () => void
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Acciones para ${estudiante.nombre}`} />}>
-        <MoreHorizontal />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={onView}>
-            <Eye />
-            Ver ficha
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={onView}>
-            <MessageSquarePlus />
-            Registrar contacto
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-        {mode === "coordinador" && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={onAssign}>
-                <UserCog />
-                {estudiante.tutorId ? "Reasignar tutor" : "Asignar tutor"}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }

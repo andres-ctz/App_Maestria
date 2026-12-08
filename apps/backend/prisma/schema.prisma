@@ -1,0 +1,2693 @@
+// Esquema de App Maestría (PostgreSQL 16 + Prisma 7).
+// Fuente: Documento Maestro v0.3.2 y nota «Modelo de datos».
+//
+// Primer incremento: usuarios, roles, contactos de emergencia, sesiones y tokens de cuenta (§2.1–2.10).
+// Las asignaciones académicas (§2.4) se añadirán cuando existan programas, cursos y asignaturas,
+// porque cada asignación apunta a uno de ellos.
+//
+// Convención: modelos y campos en español (camelCase en Prisma); tablas y columnas en snake_case.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Cuatro roles fijos (§2.1, D-001 a D-003). Postulante y Estudiante son el mismo rol (D-002).
+enum Rol {
+  administrador
+  coordinador
+  tutor
+  postulante
+
+  @@map("rol")
+}
+
+enum TipoIdentificacion {
+  cedula
+  pasaporte
+
+  @@map("tipo_identificacion")
+}
+
+/// Desactivar no elimina: bloquea el acceso y conserva el historial (§2.10).
+enum EstadoUsuario {
+  activo
+  inactivo
+
+  @@map("estado_usuario")
+}
+
+enum TipoTokenCuenta {
+  /// Registro público: el postulante verifica su correo (§2.6).
+  verificacion_correo
+  /// Recuperación ordinaria de contraseña (§2.8). No aplica a las cuentas protegidas (§2.9).
+  recuperacion_contrasena
+  /// Usuario institucional creado por el administrador: fija su primera contraseña,
+  /// porque el administrador no puede establecerla (§2.6, §2.8).
+  establecer_contrasena
+
+  @@map("tipo_token_cuenta")
+}
+
+model Usuario {
+  id                   String             @id @default(cuid())
+  tipoIdentificacion   TipoIdentificacion @map("tipo_identificacion")
+  numeroIdentificacion String             @map("numero_identificacion")
+  nombres              String
+  apellidos            String
+  /// Identificador de acceso (§2.7). Se guarda en minúsculas y sin espacios; lo normaliza el servicio.
+  correo               String             @unique
+  telefono             String
+  fechaNacimiento      DateTime?          @map("fecha_nacimiento") @db.Date
+  direccion            String?
+  // La fotografía de perfil (§2.7) se enlazará con la entidad central de archivos (D-007, §15).
+
+  /// Hash Argon2id (D-005). Nulo mientras la cuenta no tenga contraseña: usuarios institucionales
+  /// recién creados y cuentas protegidas antes de su configuración técnica (§2.9).
+  contrasenaHash     String?       @map("contrasena_hash")
+  correoVerificadoEn DateTime?     @map("correo_verificado_en") @db.Timestamptz(3)
+  estado             EstadoUsuario @default(activo)
+  /// Cuenta administrativa protegida (§2.9): no se elimina, no se desactiva y no cambia de correo.
+  protegida          Boolean       @default(false)
+  ultimoAccesoEn     DateTime?     @map("ultimo_acceso_en") @db.Timestamptz(3)
+  /// Cuándo se anonimizó la cuenta (retención, D-405, D-411). Una cuenta anonimizada no vuelve a activarse.
+  anonimizadoEn      DateTime?     @map("anonimizado_en") @db.Timestamptz(3)
+  creadoEn           DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn      DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  auditorias                    Auditoria[]
+  notificaciones                Notificacion[]                       @relation("notificacionUsuario")
+  preferenciasNotificacion      PreferenciaNotificacion[]            @relation("preferenciaUsuario")
+  configuracionesNotificacion   ConfiguracionTipoNotificacion[]      @relation("configuracionNotificacionUsuario")
+  configuracionInstitucional    ConfiguracionInstitucional[]         @relation("configuracionInstitucionalUsuario")
+  configuracionRetencion        ConfiguracionRetencion[]             @relation("configuracionRetencionUsuario")
+  asignacionesCoordinador       AsignacionCoordinador[]              @relation("coordinadorAsignado")
+  asignacionesHechas            AsignacionCoordinador[]              @relation("asignacionHechaPor")
+  asignacionesTutor             AsignacionTutor[]                    @relation("tutorAsignado")
+  asignacionesTutorHechas       AsignacionTutor[]                    @relation("asignacionTutorHechaPor")
+  conjuntosGruposCreados        ConjuntoGrupos[]                     @relation("conjuntoCreadoPor")
+  pertenenciasGrupo             PertenenciaGrupo[]                   @relation("pertenenciaEstudiante")
+  pertenenciasRegistradas       PertenenciaGrupo[]                   @relation("pertenenciaRegistradaPor")
+  pertenenciasFinalizadas       PertenenciaGrupo[]                   @relation("pertenenciaFinalizadaPor")
+  conjuntosGruposArchivados     ConjuntoGrupos[]                     @relation("conjuntoArchivadoPor")
+  gruposArchivados              Grupo[]                              @relation("grupoArchivadoPor")
+  roles                         UsuarioRol[]                         @relation("rolesDelUsuario")
+  rolesAsignados                UsuarioRol[]                         @relation("rolesAsignadosPor")
+  contactosEmergencia           ContactoEmergencia[]
+  sesiones                      Sesion[]
+  tokens                        TokenCuenta[]
+  postulaciones                 Postulacion[]                        @relation("postulante")
+  archivosSubidos               Archivo[]                            @relation("archivoSubidoPor")
+  docsConvCreados               DocumentoConvocatoria[]              @relation("documentoConvocatoriaCreadoPor")
+  docsConvArchivados            DocumentoConvocatoria[]              @relation("documentoConvocatoriaArchivadoPor")
+  versionesDocConv              VersionDocumentoConvocatoria[]       @relation("versionDocumentoConvocatoriaPor")
+  revisionesDocumento           RevisionDocumento[]                  @relation("revisor")
+  historialPostulaciones        HistorialPostulacion[]               @relation("historialActor")
+  decisionesAdmision            DecisionAdmision[]                   @relation("decisionResponsable")
+  ofertasCreadas                OfertaVacante[]                      @relation("ofertaCreadaPor")
+  ofertasAnuladas               OfertaVacante[]                      @relation("ofertaAnuladaPor")
+  asignacionesCupoHechas        AsignacionCupo[]                     @relation("cupoAsignadoPor")
+  matriculas                    Matricula[]                          @relation("matriculaEstudiante")
+  matriculasRegistradas         Matricula[]                          @relation("matriculaResponsable")
+  matriculasRetiradas           Matricula[]                          @relation("matriculaRetiradaPor")
+  historialMatriculas           HistorialMatricula[]                 @relation("historialMatriculaActor")
+  actividadesCreadas            Actividad[]                          @relation("actividadCreadaPor")
+  versionesActividad            VersionActividad[]                   @relation("versionActividadPor")
+  adjuntosActividad             ArchivoActividad[]                   @relation("adjuntoAgregadoPor")
+  cambiosDisponibilidad         CambioDisponibilidadActividad[]      @relation("cambioDisponibilidadActor")
+  intentosEnviados              IntentoEntrega[]                     @relation("intentoEnviadoPor")
+  calificacionesHechas          Calificacion[]                       @relation("calificacionPor")
+  versionesCalificacion         VersionCalificacion[]                @relation("versionCalificacionPor")
+  retroalimentacionAgregada     ArchivoRetroalimentacion[]           @relation("retroalimentacionAgregadaPor")
+  calificacionesPublicadas      Actividad[]                          @relation("calificacionesPublicadasPor")
+  solicitudesPlazo              SolicitudPlazo[]                     @relation("solicitudPlazoSolicitadaPor")
+  solicitudesPlazoResueltas     SolicitudPlazo[]                     @relation("solicitudPlazoResueltaPor")
+  solicitudesPlazoCanceladas    SolicitudPlazo[]                     @relation("solicitudPlazoCanceladaPor")
+  preguntasCreadas              Pregunta[]                           @relation("preguntaCreadaPor")
+  versionesPregunta             VersionPregunta[]                    @relation("versionPreguntaAutor")
+  evaluacionesCreadas           Evaluacion[]                         @relation("evaluacionCreadaPor")
+  evaluacionesCalifPublicadas   Evaluacion[]                         @relation("evaluacionCalificacionesPublicadasPor")
+  evaluacionesInvalidadas       Evaluacion[]                         @relation("evaluacionInvalidadaPor")
+  registrosSeguimiento          RegistroSeguimiento[]                @relation("registroSeguimientoAutor")
+  registrosSeguimientoAnulados  RegistroSeguimiento[]                @relation("registroSeguimientoAnuladoPor")
+  compromisosCreados            Compromiso[]                         @relation("compromisoAutor")
+  cambiosCompromiso             HistorialCompromiso[]                @relation("historialCompromisoActor")
+  versionesEvaluacion           VersionEvaluacion[]                  @relation("versionEvaluacionPor")
+  cambiosDisponibilidadEval     CambioDisponibilidadEvaluacion[]     @relation("cambioDisponibilidadEvaluacionActor")
+  intentosEvaluacion            IntentoEvaluacion[]                  @relation("intentoEvaluacionEstudiante")
+  puntuacionesRevisadas         PuntuacionPregunta[]                 @relation("puntuacionRevisadaPor")
+  versionesPuntuacion           VersionPuntuacionPregunta[]          @relation("versionPuntuacionPor")
+  calificacionesEvaluacion      CalificacionEvaluacion[]             @relation("calificacionEvaluacionPor")
+  versionesCalifEvaluacion      VersionCalificacionEvaluacion[]      @relation("versionCalificacionEvaluacionPor")
+  retroEvaluacionAgregada       ArchivoRetroalimentacionEvaluacion[] @relation("retroalimentacionEvaluacionAgregadaPor")
+  plantillasCalificacion        PlantillaCalificacion[]              @relation("plantillaCalificacionCreadaPor")
+  planesCalificacionCreados     PlanCalificacion[]                   @relation("planCalificacionCreadoPor")
+  ponderacionesCreadas          Ponderacion[]                        @relation("ponderacionCreadaPor")
+  ponderacionesRetiradas        Ponderacion[]                        @relation("ponderacionRetiradaPor")
+  versionesPonderacion          VersionPonderacion[]                 @relation("versionPonderacionPor")
+  cierresCalificacionCerrados   CierreCalificacion[]                 @relation("cierreCalificacionCerradoPor")
+  cierresCalificacionReabiertos CierreCalificacion[]                 @relation("cierreCalificacionReabiertoPor")
+  cierresCalificacionPublicados CierreCalificacion[]                 @relation("cierreCalificacionPublicadoPor")
+
+  @@unique([tipoIdentificacion, numeroIdentificacion])
+  @@index([estado])
+  @@index([apellidos, nombres])
+  @@map("usuarios")
+}
+
+/// Roles de cada cuenta (§2.2). Sin permisos individuales: el rol define las capacidades.
+model UsuarioRol {
+  usuarioId     String   @map("usuario_id")
+  rol           Rol
+  /// Administrador que asignó el rol. Nulo en el registro público y en la instalación inicial.
+  asignadoPorId String?  @map("asignado_por_id")
+  asignadoEn    DateTime @default(now()) @map("asignado_en") @db.Timestamptz(3)
+
+  usuario     Usuario  @relation("rolesDelUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  asignadoPor Usuario? @relation("rolesAsignadosPor", fields: [asignadoPorId], references: [id], onDelete: Restrict)
+
+  @@id([usuarioId, rol])
+  @@index([rol])
+  @@index([asignadoPorId])
+  @@map("usuario_roles")
+}
+
+/// Contactos de emergencia, aparte del perfil principal (§2.7).
+model ContactoEmergencia {
+  id            String   @id @default(cuid())
+  usuarioId     String   @map("usuario_id")
+  nombre        String
+  parentesco    String?
+  telefono      String
+  correo        String?
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId])
+  @@map("contactos_emergencia")
+}
+
+/// Sesión del lado del servidor. Caduca tras 30 minutos de inactividad (D-005) y se revoca
+/// al desactivar la cuenta (§2.8, §2.10). Solo se guarda el hash del token, nunca el token.
+model Sesion {
+  id                String    @id @default(cuid())
+  usuarioId         String    @map("usuario_id")
+  tokenHash         String    @unique @map("token_hash")
+  creadaEn          DateTime  @default(now()) @map("creada_en") @db.Timestamptz(3)
+  ultimaActividadEn DateTime  @default(now()) @map("ultima_actividad_en") @db.Timestamptz(3)
+  revocadaEn        DateTime? @map("revocada_en") @db.Timestamptz(3)
+  direccionIp       String?   @map("direccion_ip")
+  agenteUsuario     String?   @map("agente_usuario")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, revocadaEn])
+  @@map("sesiones")
+}
+
+/// Tokens de un solo uso para verificar el correo, recuperar o establecer la contraseña.
+/// Solo se guarda el hash. La vigencia la fija el servicio.
+model TokenCuenta {
+  id        String          @id @default(cuid())
+  usuarioId String          @map("usuario_id")
+  tipo      TipoTokenCuenta
+  tokenHash String          @unique @map("token_hash")
+  expiraEn  DateTime        @map("expira_en") @db.Timestamptz(3)
+  usadoEn   DateTime?       @map("usado_en") @db.Timestamptz(3)
+  creadoEn  DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, tipo])
+  @@map("tokens_cuenta")
+}
+
+/// Registro de auditoría de operaciones críticas (§16). No se edita ni se borra por operaciones
+/// ordinarias: el servicio solo inserta. Guarda quién hizo qué, sobre qué recurso, cuándo,
+/// los valores anterior y nuevo, el motivo y el contexto de la petición.
+model Auditoria {
+  id            String   @id @default(cuid())
+  /// Usuario que ejecutó la acción. Nulo en procesos del sistema.
+  actorId       String?  @map("actor_id")
+  /// Acción en forma verbo_objeto, por ejemplo «usuario.roles_actualizados».
+  accion        String
+  recurso       String
+  recursoId     String?  @map("recurso_id")
+  valorAnterior Json?    @map("valor_anterior")
+  valorNuevo    Json?    @map("valor_nuevo")
+  motivo        String?
+  direccionIp   String?  @map("direccion_ip")
+  /// Agente de usuario del navegador (hasta 512 caracteres). Nulo en procesos del sistema (D-329).
+  agenteUsuario String?  @map("agente_usuario")
+  /// Programa al que pertenece el evento, guardado al escribir. Sin clave foránea: el historial sobrevive
+  /// al borrado del recurso y del programa. Nulo en recursos globales y en eventos anteriores (D-327, D-328).
+  programaId    String?  @map("programa_id")
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  actor Usuario? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([recurso, recursoId, creadoEn])
+  @@index([actorId, creadoEn])
+  @@index([creadoEn(sort: Desc), id(sort: Desc)])
+  @@index([programaId, creadoEn(sort: Desc)])
+  @@index([accion, creadoEn(sort: Desc)])
+  @@index([recursoId, creadoEn(sort: Desc)])
+  @@map("auditorias")
+}
+
+// ---------------------------------------------------------------- Facultades, programas y períodos (§4)
+
+/// Estado de los catálogos institucionales. No se eliminan desde el panel (§4.1–4.3).
+enum EstadoCatalogo {
+  activo
+  inactivo
+
+  @@map("estado_catalogo")
+}
+
+/// Modalidades fijas, no configurables (§4.2, D-023).
+enum Modalidad {
+  presencial
+  virtual
+  hibrida
+
+  @@map("modalidad")
+}
+
+/// La duración del programa se expresa en meses o en períodos (§4.2, D-044).
+enum UnidadDuracion {
+  meses
+  periodos
+
+  @@map("unidad_duracion")
+}
+
+/// Estados de una asignación académica (§2.4).
+enum EstadoAsignacion {
+  activa
+  suspendida
+  finalizada
+
+  @@map("estado_asignacion")
+}
+
+/// Catálogo de facultades (§4.1, D-023).
+model Facultad {
+  id            String         @id @default(cuid())
+  codigo        String         @unique
+  nombre        String
+  descripcion   String?
+  estado        EstadoCatalogo @default(activo)
+  creadoEn      DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  programas Programa[]
+
+  @@index([estado])
+  @@map("facultades")
+}
+
+/// Programa de maestría (§4.2). Solo el administrador lo crea, activa y desactiva (D-024).
+model Programa {
+  id                   String          @id @default(cuid())
+  /// Código institucional único; solo el administrador lo edita y el cambio se audita (§4.2).
+  codigo               String          @unique
+  nombre               String
+  facultadId           String          @map("facultad_id")
+  modalidad            Modalidad
+  descripcion          String?
+  informacionAcademica String?         @map("informacion_academica")
+  duracionValor        Int?            @map("duracion_valor")
+  duracionUnidad       UnidadDuracion? @map("duracion_unidad")
+  estado               EstadoCatalogo  @default(activo)
+  creadoEn             DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn        DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  facultad      Facultad                @relation(fields: [facultadId], references: [id], onDelete: Restrict)
+  periodos      ProgramaPeriodo[]
+  coordinadores AsignacionCoordinador[]
+  convocatorias Convocatoria[]
+
+  @@index([facultadId, estado])
+  @@index([estado])
+  @@map("programas")
+}
+
+/// Período académico (§4.3).
+model PeriodoAcademico {
+  id            String         @id @default(cuid())
+  codigo        String         @unique
+  nombre        String
+  fechaInicio   DateTime       @map("fecha_inicio") @db.Date
+  fechaFin      DateTime       @map("fecha_fin") @db.Date
+  estado        EstadoCatalogo @default(activo)
+  creadoEn      DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  programas     ProgramaPeriodo[]
+  convocatorias Convocatoria[]
+
+  @@index([estado, fechaInicio])
+  @@map("periodos_academicos")
+}
+
+/// Relación N:M programa–período, administrada por el administrador (§4.4).
+model ProgramaPeriodo {
+  programaId    String   @map("programa_id")
+  periodoId     String   @map("periodo_id")
+  asignadoPorId String?  @map("asignado_por_id")
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  programa      Programa         @relation(fields: [programaId], references: [id], onDelete: Restrict)
+  periodo       PeriodoAcademico @relation(fields: [periodoId], references: [id], onDelete: Restrict)
+  /// Una convocatoria exige que el programa y el período estén asociados (§4.4, §5.1).
+  convocatorias Convocatoria[]
+
+  @@id([programaId, periodoId])
+  @@index([periodoId])
+  @@map("programas_periodos")
+}
+
+/// Coordinador asignado a un programa (§2.4). Revocar no borra: la asignación pasa a Finalizada
+/// y conserva fechas, responsable y motivo. Solo puede haber una asignación vigente (activa o
+/// suspendida) por coordinador y programa: lo garantiza un índice único parcial en la migración.
+model AsignacionCoordinador {
+  id            String           @id @default(cuid())
+  coordinadorId String           @map("coordinador_id")
+  programaId    String           @map("programa_id")
+  estado        EstadoAsignacion @default(activa)
+  fechaInicio   DateTime         @default(now()) @map("fecha_inicio") @db.Timestamptz(3)
+  fechaFin      DateTime?        @map("fecha_fin") @db.Timestamptz(3)
+  /// Administrador que hizo el último cambio. El historial completo está en la auditoría.
+  asignadoPorId String           @map("asignado_por_id")
+  motivo        String?
+  creadoEn      DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  coordinador Usuario  @relation("coordinadorAsignado", fields: [coordinadorId], references: [id], onDelete: Restrict)
+  asignadoPor Usuario  @relation("asignacionHechaPor", fields: [asignadoPorId], references: [id], onDelete: Restrict)
+  programa    Programa @relation(fields: [programaId], references: [id], onDelete: Restrict)
+
+  @@index([coordinadorId, estado])
+  @@index([programaId, estado])
+  @@map("asignaciones_coordinador")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Convocatorias (§5) y tipos de documento (D-023)
+// ---------------------------------------------------------------------------------------------
+
+/// Flujo de D-026: borrador → programada → abierta → preparacion → en_curso → cerrada.
+/// Suspendida guarda el estado anterior; cancelada es definitiva.
+enum EstadoConvocatoria {
+  borrador
+  programada
+  abierta
+  preparacion
+  en_curso
+  cerrada
+  suspendida
+  cancelada
+}
+
+/// Catálogo de tipos de documento que gestiona el administrador (D-023). No se eliminan; se desactivan.
+model TipoDocumento {
+  id            String         @id @default(cuid())
+  codigo        String         @unique
+  nombre        String
+  descripcion   String?
+  estado        EstadoCatalogo @default(activo)
+  creadoEn      DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  requisitos RequisitoConvocatoria[]
+
+  @@index([estado])
+  @@map("tipos_documento")
+}
+
+model Convocatoria {
+  id                    String              @id @default(cuid())
+  nombre                String
+  descripcion           String?
+  /// Texto que se muestra en el catálogo público (§5.1, §5.4).
+  informacionPublica    String?             @map("informacion_publica")
+  programaId            String              @map("programa_id")
+  periodoId             String              @map("periodo_id")
+  /// Fechas de calendario (zona America/Guayaquil). Pueden faltar solo en Borrador o Cancelada (D-027).
+  fechaInicio           DateTime?           @map("fecha_inicio") @db.Date
+  fechaFin              DateTime?           @map("fecha_fin") @db.Date
+  aperturaPostulaciones DateTime?           @map("apertura_postulaciones") @db.Date
+  cierrePostulaciones   DateTime?           @map("cierre_postulaciones") @db.Date
+  /// Período adicional de revisión al cierre de postulaciones (D-028).
+  diasRevision          Int                 @default(7) @map("dias_revision")
+  cupos                 Int
+  estado                EstadoConvocatoria  @default(borrador)
+  /// Estado al que vuelve al reanudar una convocatoria suspendida (D-026).
+  estadoAnterior        EstadoConvocatoria? @map("estado_anterior")
+  /// Motivo de la suspensión o la cancelación vigente.
+  motivoEstado          String?             @map("motivo_estado")
+  cerradaEn             DateTime?           @map("cerrada_en") @db.Timestamptz(3)
+  /// Cuándo se canceló (D-403): el plazo de retención cuenta desde aquí. En las anteriores se rellenó desde la auditoría.
+  canceladaEn           DateTime?           @map("cancelada_en") @db.Timestamptz(3)
+  /// Convocatoria de la que se duplicó (D-027).
+  origenId              String?             @map("origen_id")
+  creadoEn              DateTime            @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn         DateTime            @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  programa      Programa                @relation(fields: [programaId], references: [id], onDelete: Restrict)
+  periodo       PeriodoAcademico        @relation(fields: [periodoId], references: [id], onDelete: Restrict)
+  oferta        ProgramaPeriodo         @relation(fields: [programaId, periodoId], references: [programaId, periodoId], onDelete: Restrict)
+  origen        Convocatoria?           @relation("duplicadas", fields: [origenId], references: [id], onDelete: SetNull)
+  duplicadas    Convocatoria[]          @relation("duplicadas")
+  requisitos    RequisitoConvocatoria[]
+  postulaciones Postulacion[]
+  matriculas    Matricula[]
+  curso         Curso?
+  documentos    DocumentoConvocatoria[]
+
+  @@index([programaId, estado])
+  @@index([periodoId])
+  @@index([estado, aperturaPostulaciones])
+  @@index([estado, cierrePostulaciones])
+  @@map("convocatorias")
+}
+
+enum VisibilidadDocumento {
+  publico
+  privado
+}
+
+enum EstadoDocumentoConvocatoria {
+  activo
+  archivado
+}
+
+/// Documento que la convocatoria ofrece (§5.3): bases, cronograma, instructivos… Público (catálogo) o privado (gestión), D-310.
+model DocumentoConvocatoria {
+  id             String                      @id @default(cuid())
+  convocatoriaId String                      @map("convocatoria_id")
+  titulo         String
+  descripcion    String?
+  visibilidad    VisibilidadDocumento
+  estado         EstadoDocumentoConvocatoria @default(activo)
+  orden          Int                         @default(0)
+  creadoPorId    String                      @map("creado_por_id")
+  creadoEn       DateTime                    @default(now()) @map("creado_en") @db.Timestamptz(3)
+  archivadoEn    DateTime?                   @map("archivado_en") @db.Timestamptz(3)
+  archivadoPorId String?                     @map("archivado_por_id")
+  motivoArchivo  String?                     @map("motivo_archivo")
+
+  convocatoria Convocatoria                   @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  creadoPor    Usuario                        @relation("documentoConvocatoriaCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  archivadoPor Usuario?                       @relation("documentoConvocatoriaArchivadoPor", fields: [archivadoPorId], references: [id], onDelete: Restrict)
+  versiones    VersionDocumentoConvocatoria[]
+
+  @@index([convocatoriaId, estado, visibilidad])
+  @@map("documentos_convocatoria")
+}
+
+/// Versión de un documento de convocatoria: una sola vigente; las anteriores se conservan (§15.5).
+model VersionDocumentoConvocatoria {
+  id          String    @id @default(cuid())
+  documentoId String    @map("documento_id")
+  archivoId   String    @unique @map("archivo_id")
+  numero      Int
+  vigente     Boolean   @default(true)
+  subidoPorId String    @map("subido_por_id")
+  creadoEn    DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  retiradoEn  DateTime? @map("retirado_en") @db.Timestamptz(3)
+  motivo      String?
+
+  documento DocumentoConvocatoria @relation(fields: [documentoId], references: [id], onDelete: Restrict)
+  archivo   Archivo               @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+  subidoPor Usuario               @relation("versionDocumentoConvocatoriaPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([documentoId, numero])
+  @@map("versiones_documento_convocatoria")
+}
+
+/// Documento que pide una convocatoria (§6.2). El formulario es fijo; los requisitos se configuran (D-017).
+model RequisitoConvocatoria {
+  id              String  @id @default(cuid())
+  convocatoriaId  String  @map("convocatoria_id")
+  tipoDocumentoId String  @map("tipo_documento_id")
+  obligatorio     Boolean @default(true)
+  /// Admite varios archivos para cumplir el mismo requisito (§6.2).
+  variosArchivos  Boolean @default(false) @map("varios_archivos")
+  indicaciones    String?
+  orden           Int     @default(0)
+
+  convocatoria  Convocatoria           @relation(fields: [convocatoriaId], references: [id], onDelete: Cascade)
+  tipoDocumento TipoDocumento          @relation(fields: [tipoDocumentoId], references: [id], onDelete: Restrict)
+  documentos    DocumentoPostulacion[]
+
+  @@unique([convocatoriaId, tipoDocumentoId])
+  @@index([tipoDocumentoId])
+  @@map("requisitos_convocatoria")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Archivos (§15, D-007, D-049, D-050)
+// ---------------------------------------------------------------------------------------------
+
+enum EstadoArchivo {
+  activo
+  archivado
+  en_cuarentena
+  /// Contenido borrado por la política de retención (D-404): la fila se conserva y la descarga responde 404.
+  eliminado
+}
+
+/// Entidad central de archivos: solo metadatos. El contenido vive en el almacenamiento (§15.1).
+model Archivo {
+  id                  String        @id @default(cuid())
+  claveAlmacenamiento String        @unique @map("clave_almacenamiento")
+  nombreOriginal      String        @map("nombre_original")
+  tamano              Int
+  /// Extensión en minúsculas (pdf, docx, png…).
+  formato             String
+  tipoMime            String        @map("tipo_mime")
+  /// SHA-256 en hexadecimal.
+  checksum            String
+  subidoPorId         String        @map("subido_por_id")
+  subidoEn            DateTime      @default(now()) @map("subido_en") @db.Timestamptz(3)
+  estado              EstadoArchivo @default(activo)
+  /// Cuándo se borró el contenido por retención (D-404). Nulo mientras el estado no sea `eliminado`.
+  eliminadoEn         DateTime?     @map("eliminado_en") @db.Timestamptz(3)
+
+  subidoPor          Usuario                             @relation("archivoSubidoPor", fields: [subidoPorId], references: [id], onDelete: Restrict)
+  usos               ArchivoDocumento[]
+  matricula          Matricula?
+  adjuntoActividad   ArchivoActividad?
+  archivoIntento     ArchivoIntento?
+  retroalimentacion  ArchivoRetroalimentacion?
+  archivoRespuesta   ArchivoRespuesta?
+  retroEvaluacion    ArchivoRetroalimentacionEvaluacion?
+  versionDocConv     VersionDocumentoConvocatoria?
+  logotipoDe         ConfiguracionInstitucional?         @relation("logotipoInstitucional")
+  logotipoOriginalDe ConfiguracionInstitucional?         @relation("logotipoOriginalInstitucional")
+
+  @@index([subidoPorId])
+  @@map("archivos")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Postulaciones (§6, D-016, D-017, D-030, D-034, D-051)
+// ---------------------------------------------------------------------------------------------
+
+enum EstadoPostulacion {
+  borrador
+  recibida
+  en_revision
+  pendiente_correccion
+  validada
+  admitida
+  no_admitida
+  lista_espera
+}
+
+enum EstadoDocumento {
+  pendiente
+  aprobado
+  rechazado
+}
+
+/// Una postulación por persona y convocatoria (§6.1).
+model Postulacion {
+  id               String            @id @default(cuid())
+  convocatoriaId   String            @map("convocatoria_id")
+  postulanteId     String            @map("postulante_id")
+  estado           EstadoPostulacion @default(borrador)
+  /// Datos personales tal como se enviaron (formulario fijo, D-017). Nulo en Borrador.
+  datosEnviados    Json?             @map("datos_enviados")
+  enviadaEn        DateTime?         @map("enviada_en") @db.Timestamptz(3)
+  /// Motivo de la corrección solicitada vigente (§6.4).
+  motivoCorreccion String?           @map("motivo_correccion")
+  /// Cuándo se validó (D-053): ordena la lista de espera. Se fija una sola vez (un disparador impide cambiarla).
+  validadaEn       DateTime?         @map("validada_en") @db.Timestamptz(3)
+  creadoEn         DateTime          @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn    DateTime          @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  convocatoria Convocatoria           @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  postulante   Usuario                @relation("postulante", fields: [postulanteId], references: [id], onDelete: Restrict)
+  documentos   DocumentoPostulacion[]
+  historial    HistorialPostulacion[]
+  decisiones   DecisionAdmision[]
+  ofertas      OfertaVacante[]
+  asignaciones AsignacionCupo[]
+  matricula    Matricula?
+
+  @@unique([convocatoriaId, postulanteId])
+  /// Destino de las claves foráneas compuestas de ofertas y asignaciones: la postulación es de esa convocatoria.
+  @@unique([id, convocatoriaId])
+  /// Destino de la clave foránea compuesta de la matrícula: la postulación es de esa persona y esa convocatoria.
+  @@unique([id, convocatoriaId, postulanteId])
+  @@index([postulanteId])
+  @@index([convocatoriaId, estado])
+  @@index([convocatoriaId, estado, validadaEn])
+  @@map("postulaciones")
+}
+
+/// Historial de estados (§6.3). Solo se inserta.
+model HistorialPostulacion {
+  id             String             @id @default(cuid())
+  postulacionId  String             @map("postulacion_id")
+  estadoAnterior EstadoPostulacion? @map("estado_anterior")
+  estadoNuevo    EstadoPostulacion  @map("estado_nuevo")
+  /// Nulo en los cambios automáticos (D-034).
+  actorId        String?            @map("actor_id")
+  motivo         String?
+  creadoEn       DateTime           @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  postulacion Postulacion @relation(fields: [postulacionId], references: [id], onDelete: Cascade)
+  actor       Usuario?    @relation("historialActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([postulacionId, creadoEn])
+  @@map("historial_postulaciones")
+}
+
+/// Documento presentado para un requisito (§6.2): puede tener varios archivos y versiones.
+model DocumentoPostulacion {
+  id            String          @id @default(cuid())
+  postulacionId String          @map("postulacion_id")
+  requisitoId   String          @map("requisito_id")
+  estado        EstadoDocumento @default(pendiente)
+  /// Habilitado para corregir mientras la postulación está en Pendiente de corrección (§6.4).
+  enCorreccion  Boolean         @default(false) @map("en_correccion")
+
+  postulacion Postulacion           @relation(fields: [postulacionId], references: [id], onDelete: Cascade)
+  requisito   RequisitoConvocatoria @relation(fields: [requisitoId], references: [id], onDelete: Restrict)
+  archivos    ArchivoDocumento[]
+  revisiones  RevisionDocumento[]
+
+  @@unique([postulacionId, requisitoId])
+  @@map("documentos_postulacion")
+}
+
+/// Archivo físico asociado a un documento. Al reemplazarlo, el anterior deja de estar vigente (versiones, §15.5).
+model ArchivoDocumento {
+  id          String    @id @default(cuid())
+  documentoId String    @map("documento_id")
+  archivoId   String    @unique @map("archivo_id")
+  vigente     Boolean   @default(true)
+  creadoEn    DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  retiradoEn  DateTime? @map("retirado_en") @db.Timestamptz(3)
+
+  documento DocumentoPostulacion @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  archivo   Archivo              @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+
+  @@index([documentoId, vigente])
+  @@map("archivos_documento")
+}
+
+/// Resultado de cada revisión de un documento (§6.5): quién, cuándo y qué.
+model RevisionDocumento {
+  id          String          @id @default(cuid())
+  documentoId String          @map("documento_id")
+  resultado   EstadoDocumento
+  observacion String?
+  revisorId   String          @map("revisor_id")
+  creadoEn    DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  documento DocumentoPostulacion @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  revisor   Usuario              @relation("revisor", fields: [revisorId], references: [id], onDelete: Restrict)
+
+  @@index([documentoId, creadoEn])
+  @@map("revisiones_documento")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Admisiones, lista de espera y ofertas de vacante (§7, D-031, D-032, D-052 a D-062)
+// ---------------------------------------------------------------------------------------------
+
+enum ResultadoAdmision {
+  admitida
+  no_admitida
+  lista_espera
+
+  @@map("resultado_admision")
+}
+
+/// Decisión de admisión (§7.1). Solo se inserta: un cambio de decisión es una fila nueva (D-056).
+model DecisionAdmision {
+  id            String            @id @default(cuid())
+  postulacionId String            @map("postulacion_id")
+  resultado     ResultadoAdmision
+  responsableId String            @map("responsable_id")
+  observaciones String?
+  creadoEn      DateTime          @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  postulacion Postulacion @relation(fields: [postulacionId], references: [id], onDelete: Restrict)
+  responsable Usuario     @relation("decisionResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
+
+  @@index([postulacionId, creadoEn])
+  @@index([responsableId])
+  @@map("decisiones_admision")
+}
+
+/// Estados de la oferta de vacante (D-032).
+enum EstadoOferta {
+  pendiente
+  aceptada
+  rechazada
+  vencida
+  anulada
+
+  @@map("estado_oferta")
+}
+
+/// Oferta de vacante a alguien de la lista de espera (§7.4, D-019, D-032). Mientras está Pendiente reserva un cupo.
+/// La fecha límite es el instante en que vence: el fin del día elegido, hora de Ecuador (D-059).
+model OfertaVacante {
+  id              String       @id @default(cuid())
+  postulacionId   String       @map("postulacion_id")
+  convocatoriaId  String       @map("convocatoria_id")
+  creadaPorId     String       @map("creada_por_id")
+  enviadaEn       DateTime     @default(now()) @map("enviada_en") @db.Timestamptz(3)
+  fechaLimite     DateTime     @map("fecha_limite") @db.Timestamptz(3)
+  estado          EstadoOferta @default(pendiente)
+  respondidaEn    DateTime?    @map("respondida_en") @db.Timestamptz(3)
+  motivoAnulacion String?      @map("motivo_anulacion")
+  anuladaPorId    String?      @map("anulada_por_id")
+  /// Por qué se ofreció a alguien que no era el primero de la lista (D-053).
+  motivoSalto     String?      @map("motivo_salto")
+
+  postulacion Postulacion     @relation(fields: [postulacionId, convocatoriaId], references: [id, convocatoriaId], onDelete: Restrict)
+  creadaPor   Usuario         @relation("ofertaCreadaPor", fields: [creadaPorId], references: [id], onDelete: Restrict)
+  anuladaPor  Usuario?        @relation("ofertaAnuladaPor", fields: [anuladaPorId], references: [id], onDelete: Restrict)
+  asignacion  AsignacionCupo?
+
+  @@index([convocatoriaId, estado])
+  @@index([postulacionId])
+  @@index([creadaPorId])
+  @@index([anuladaPorId])
+  @@map("ofertas_vacante")
+}
+
+/// Cupo ocupado por una postulación (§7.2, D-031). Liberar no borra: guarda cuándo y por qué.
+model AsignacionCupo {
+  id               String    @id @default(cuid())
+  convocatoriaId   String    @map("convocatoria_id")
+  postulacionId    String    @map("postulacion_id")
+  /// Oferta que originó la asignación; nula si se admitió directamente.
+  ofertaId         String?   @unique @map("oferta_id")
+  asignadoPorId    String?   @map("asignado_por_id")
+  creadoEn         DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  liberadaEn       DateTime? @map("liberada_en") @db.Timestamptz(3)
+  motivoLiberacion String?   @map("motivo_liberacion")
+
+  postulacion Postulacion    @relation(fields: [postulacionId, convocatoriaId], references: [id, convocatoriaId], onDelete: Restrict)
+  oferta      OfertaVacante? @relation(fields: [ofertaId], references: [id], onDelete: Restrict)
+  asignadoPor Usuario?       @relation("cupoAsignadoPor", fields: [asignadoPorId], references: [id], onDelete: Restrict)
+  matricula   Matricula?
+
+  @@index([convocatoriaId, liberadaEn])
+  @@index([postulacionId])
+  @@index([asignadoPorId])
+  @@map("asignaciones_cupo")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Matrículas (§8, D-065 a D-074)
+// ---------------------------------------------------------------------------------------------
+
+/// Estados de la matrícula (D-065). Finalizada y Retirada son definitivas.
+enum EstadoMatricula {
+  vigente
+  finalizada
+  retirada
+
+  @@map("estado_matricula")
+}
+
+/// Matrícula de una persona admitida en una convocatoria (§8, D-068). Una por postulación (D-071):
+/// retirarla no libera el cupo ni cambia la postulación. El código del comprobante es público solo para verificar.
+model Matricula {
+  id               String          @id @default(cuid())
+  /// Código aleatorio del comprobante (D-066), 16 caracteres Crockford en mayúsculas, sin guiones.
+  codigo           String          @unique
+  postulacionId    String          @unique @map("postulacion_id")
+  convocatoriaId   String          @map("convocatoria_id")
+  /// La persona matriculada (la cuenta que se postuló).
+  estudianteId     String          @map("estudiante_id")
+  asignacionCupoId String          @unique @map("asignacion_cupo_id")
+  estado           EstadoMatricula @default(vigente)
+  matriculadaEn    DateTime        @default(now()) @map("matriculada_en") @db.Timestamptz(3)
+  responsableId    String          @map("responsable_id")
+  comprobanteId    String          @unique @map("comprobante_id")
+  /// Fecha del retiro = momento del registro (D-073).
+  retiradaEn       DateTime?       @map("retirada_en") @db.Timestamptz(3)
+  motivoRetiro     String?         @map("motivo_retiro")
+  retiradaPorId    String?         @map("retirada_por_id")
+  finalizadaEn     DateTime?       @map("finalizada_en") @db.Timestamptz(3)
+  creadoEn         DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn    DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  postulacion              Postulacion              @relation(fields: [postulacionId, convocatoriaId, estudianteId], references: [id, convocatoriaId, postulanteId], onDelete: Restrict)
+  convocatoria             Convocatoria             @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  estudiante               Usuario                  @relation("matriculaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  asignacionCupo           AsignacionCupo           @relation(fields: [asignacionCupoId], references: [id], onDelete: Restrict)
+  responsable              Usuario                  @relation("matriculaResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
+  comprobante              Archivo                  @relation(fields: [comprobanteId], references: [id], onDelete: Restrict)
+  retiradaPor              Usuario?                 @relation("matriculaRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
+  historial                HistorialMatricula[]
+  pertenenciasGrupo        PertenenciaGrupo[]
+  entregas                 Entrega[]
+  intentosEnviados         IntentoEntrega[]
+  integrantesIntento       IntegranteIntento[]
+  integrantesCalificacion  IntegranteCalificacion[]
+  destinatariosPlazo       DestinatarioPlazo[]
+  intentosEvaluacion       IntentoEvaluacion[]
+  calificacionesEvaluacion CalificacionEvaluacion[]
+  resultadosCierre         ResultadoCierre[]
+  registrosSeguimiento     RegistroSeguimiento[]
+  compromisos              Compromiso[]
+  /// Historial de riesgo (solo inserción, §13.4) y la evaluación vigente (D-399).
+  evaluacionesRiesgo       EvaluacionRiesgo[]       @relation("historialRiesgo")
+  riesgoActualId           String?                  @unique @map("riesgo_actual_id")
+  riesgoActual             EvaluacionRiesgo?        @relation("riesgoActual", fields: [riesgoActualId], references: [id], onDelete: SetNull)
+
+  /// Exigido por Prisma para la relación uno a uno con la clave compuesta (redundante con postulacionId).
+  @@unique([postulacionId, convocatoriaId, estudianteId])
+  /// Necesario para la clave foránea compuesta de las pertenencias a grupos (la persona de la pertenencia es la de la matrícula).
+  @@unique([id, estudianteId])
+  @@index([convocatoriaId, estado])
+  @@index([estudianteId, estado])
+  @@index([responsableId])
+  @@index([retiradaPorId])
+  @@map("matriculas")
+}
+
+/// Historial de estados de la matrícula. Solo se inserta (un disparador impide modificarlo).
+model HistorialMatricula {
+  id             String           @id @default(cuid())
+  matriculaId    String           @map("matricula_id")
+  estadoAnterior EstadoMatricula? @map("estado_anterior")
+  estadoNuevo    EstadoMatricula  @map("estado_nuevo")
+  /// Nulo en los cambios automáticos (cierre de la convocatoria, D-069).
+  actorId        String?          @map("actor_id")
+  motivo         String?
+  creadoEn       DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  matricula Matricula @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  actor     Usuario?  @relation("historialMatriculaActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([matriculaId, creadoEn])
+  @@index([actorId])
+  @@map("historial_matriculas")
+}
+
+/// Curso de una convocatoria (§9.1, D-076): uno por convocatoria. Programa, período, fechas y estado se derivan de ella.
+model Curso {
+  id             String   @id @default(cuid())
+  convocatoriaId String   @unique @map("convocatoria_id")
+  nombre         String
+  descripcion    String?
+  /// Curso del que se duplicó la estructura (D-079).
+  origenId       String?  @map("origen_id")
+  creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  convocatoria         Convocatoria          @relation(fields: [convocatoriaId], references: [id], onDelete: Restrict)
+  origen               Curso?                @relation("cursosDuplicados", fields: [origenId], references: [id], onDelete: Restrict)
+  duplicados           Curso[]               @relation("cursosDuplicados")
+  modulos              ModuloCurso[]
+  asignaturas          Asignatura[]
+  tutores              AsignacionTutor[]
+  registrosSeguimiento RegistroSeguimiento[]
+
+  @@index([origenId])
+  @@map("cursos")
+}
+
+/// Módulo de un curso (§9.1). Agrupa asignaturas; el nombre es único dentro del curso (D-081).
+model ModuloCurso {
+  id            String   @id @default(cuid())
+  cursoId       String   @map("curso_id")
+  nombre        String
+  descripcion   String?
+  orden         Int      @default(0)
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  curso       Curso        @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  asignaturas Asignatura[]
+
+  /// Necesario para la clave foránea compuesta de las asignaturas (§19, regla 6).
+  @@unique([id, cursoId])
+  /// El nombre es único por curso sin distinguir mayúsculas: índice único sobre (curso_id, lower(nombre)) creado por SQL en la migración
+  /// 20261201210000 (Prisma no modela índices de expresión; `migrate diff` los ignora).
+  @@index([cursoId, orden])
+  @@map("modulos_curso")
+}
+
+/// Asignatura de un curso (§9.2): dentro de un módulo del mismo curso o directa del curso (módulo vacío).
+model Asignatura {
+  id            String   @id @default(cuid())
+  cursoId       String   @map("curso_id")
+  moduloId      String?  @map("modulo_id")
+  nombre        String
+  descripcion   String?
+  orden         Int      @default(0)
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  curso                Curso                 @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  modulo               ModuloCurso?          @relation(fields: [moduloId, cursoId], references: [id, cursoId], onDelete: Restrict)
+  tutores              AsignacionTutor[]
+  conjuntosGrupos      ConjuntoGrupos[]
+  actividades          Actividad[]
+  temasPregunta        TemaPregunta[]
+  preguntas            Pregunta[]
+  evaluaciones         Evaluacion[]
+  plan                 PlanCalificacion?
+  cierres              CierreCalificacion[]
+  registrosSeguimiento RegistroSeguimiento[]
+
+  /// Necesario para la clave foránea compuesta de las asignaciones de tutor (D-085).
+  @@unique([id, cursoId])
+  /// Único por curso sin distinguir mayúsculas: índice de expresión creado por SQL (ver ModuloCurso).
+  @@index([cursoId, moduloId, orden])
+  @@map("asignaturas")
+}
+
+/// Tutor asignado a un curso completo (`asignaturaId` nulo) o a una asignatura concreta (D-085). Cambiar no
+/// borra: la asignación pasa a Finalizada y conserva fechas, responsable y motivo (D-093). Reglas en la migración
+/// 20261202120000: CHECK (finalizada ⇔ fecha_fin), único vigente (activa o suspendida) por tutor y curso completo,
+/// y por tutor y asignatura (índices únicos parciales). La clave compuesta (asignatura_id, curso_id) garantiza que
+/// la asignatura sea del mismo curso (§19, regla 6).
+model AsignacionTutor {
+  id            String           @id @default(cuid())
+  tutorId       String           @map("tutor_id")
+  cursoId       String           @map("curso_id")
+  asignaturaId  String?          @map("asignatura_id")
+  estado        EstadoAsignacion @default(activa)
+  fechaInicio   DateTime         @default(now()) @map("fecha_inicio") @db.Timestamptz(3)
+  fechaFin      DateTime?        @map("fecha_fin") @db.Timestamptz(3)
+  /// Administrador que hizo el último cambio. El historial completo está en la auditoría.
+  asignadoPorId String           @map("asignado_por_id")
+  motivo        String?
+  creadoEn      DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  tutor       Usuario     @relation("tutorAsignado", fields: [tutorId], references: [id], onDelete: Restrict)
+  asignadoPor Usuario     @relation("asignacionTutorHechaPor", fields: [asignadoPorId], references: [id], onDelete: Restrict)
+  curso       Curso       @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  asignatura  Asignatura? @relation(fields: [asignaturaId, cursoId], references: [id, cursoId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([cursoId, estado])
+  @@index([tutorId, estado])
+  @@map("asignaciones_tutor")
+}
+
+/// Cómo se forma un conjunto de grupos (D-104). Fijo una vez creado (D-116).
+enum ModoConjunto {
+  manual
+  inscripcion
+
+  @@map("modo_conjunto")
+}
+
+/// Quién puso al estudiante en el grupo.
+enum OrigenPertenencia {
+  inscripcion
+  tutor
+  reparto
+
+  @@map("origen_pertenencia")
+}
+
+/// Por qué terminó una pertenencia (D-108, D-114).
+enum CausaFinPertenencia {
+  movido
+  retiro_matricula
+  quitado
+
+  @@map("causa_fin_pertenencia")
+}
+
+/// Conjunto de grupos de una asignatura (D-102), p. ej. «Grupos del ensayo final». Reglas en la migración 20261202180000:
+/// nombre único por asignatura sin distinguir mayúsculas (D-120, índice de expresión) y CHECK de que solo el modo
+/// «inscripcion» puede tener la inscripción abierta. `fechaLimiteInscripcion` es una fecha: vence al terminar el día en
+/// Ecuador (D-117). Una futura `Actividad.conjuntoGruposId` (§10.8) apuntará aquí con FK RESTRICT.
+model ConjuntoGrupos {
+  id                     String       @id @default(cuid())
+  asignaturaId           String       @map("asignatura_id")
+  nombre                 String
+  descripcion            String?
+  modo                   ModoConjunto
+  inscripcionAbierta     Boolean      @default(false) @map("inscripcion_abierta")
+  fechaLimiteInscripcion DateTime?    @map("fecha_limite_inscripcion") @db.Date
+  creadoPorId            String       @map("creado_por_id")
+  /// D-127: archivado = no admite integrantes y deja de mostrarse; conserva su historial. Se restaura.
+  archivadoEn            DateTime?    @map("archivado_en") @db.Timestamptz(3)
+  archivadoPorId         String?      @map("archivado_por_id")
+  creadoEn               DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn          DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  asignatura         Asignatura          @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  creadoPor          Usuario             @relation("conjuntoCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  archivadoPor       Usuario?            @relation("conjuntoArchivadoPor", fields: [archivadoPorId], references: [id], onDelete: Restrict)
+  grupos             Grupo[]
+  pertenencias       PertenenciaGrupo[]
+  actividades        Actividad[]
+  entregas           Entrega[]
+  destinatariosPlazo DestinatarioPlazo[]
+
+  /// Necesario para la clave foránea compuesta de las actividades (el conjunto es de la misma asignatura, §10.8).
+  @@unique([id, asignaturaId])
+  @@index([asignaturaId])
+  @@map("conjuntos_grupos")
+}
+
+/// Grupo de un conjunto con su capacidad (D-106, D-113). `integrantes` es un contador que mantiene un disparador de la
+/// base a partir de las pertenencias vigentes; el CHECK `integrantes <= capacidad_maxima` lo hace cumplir.
+model Grupo {
+  id              String    @id @default(cuid())
+  conjuntoId      String    @map("conjunto_id")
+  nombre          String
+  orden           Int       @default(0)
+  capacidadMaxima Int       @map("capacidad_maxima")
+  capacidadMinima Int?      @map("capacidad_minima")
+  integrantes     Int       @default(0)
+  /// D-127: ver `ConjuntoGrupos.archivadoEn`.
+  archivadoEn     DateTime? @map("archivado_en") @db.Timestamptz(3)
+  archivadoPorId  String?   @map("archivado_por_id")
+  creadoEn        DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn   DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  conjunto           ConjuntoGrupos      @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
+  archivadoPor       Usuario?            @relation("grupoArchivadoPor", fields: [archivadoPorId], references: [id], onDelete: Restrict)
+  pertenencias       PertenenciaGrupo[]
+  entregas           Entrega[]
+  destinatariosPlazo DestinatarioPlazo[]
+
+  /// Necesario para la clave foránea compuesta de las pertenencias.
+  @@unique([id, conjuntoId])
+  @@index([conjuntoId, orden])
+  @@map("grupos")
+}
+
+/// Pertenencia de una matrícula Vigente a un grupo, con historial (D-107, D-108): se cierra, no se borra. Reglas en la
+/// migración: único vigente por conjunto y matrícula (índice parcial), `fecha_fin` ⇔ `causa_fin`, y el conjunto y la
+/// persona copiados deben coincidir con los del grupo y la matrícula (claves compuestas).
+model PertenenciaGrupo {
+  id              String               @id @default(cuid())
+  grupoId         String               @map("grupo_id")
+  conjuntoId      String               @map("conjunto_id")
+  matriculaId     String               @map("matricula_id")
+  estudianteId    String               @map("estudiante_id")
+  fechaInicio     DateTime             @default(now()) @map("fecha_inicio") @db.Timestamptz(3)
+  fechaFin        DateTime?            @map("fecha_fin") @db.Timestamptz(3)
+  origen          OrigenPertenencia
+  causaFin        CausaFinPertenencia? @map("causa_fin")
+  motivoInicio    String?              @map("motivo_inicio")
+  motivoFin       String?              @map("motivo_fin")
+  registradoPorId String               @map("registrado_por_id")
+  finalizadoPorId String?              @map("finalizado_por_id")
+
+  grupo              Grupo               @relation(fields: [grupoId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
+  conjunto           ConjuntoGrupos      @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
+  matricula          Matricula           @relation(fields: [matriculaId, estudianteId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
+  estudiante         Usuario             @relation("pertenenciaEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  registradoPor      Usuario             @relation("pertenenciaRegistradaPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
+  finalizadoPor      Usuario?            @relation("pertenenciaFinalizadaPor", fields: [finalizadoPorId], references: [id], onDelete: Restrict)
+  integrantesIntento IntegranteIntento[]
+
+  /// Necesario para la clave foránea compuesta de la fotografía de integrantes de un intento (§10.8).
+  @@unique([id, matriculaId])
+  @@index([grupoId, fechaFin])
+  @@index([matriculaId])
+  @@index([conjuntoId, fechaFin])
+  @@map("pertenencias_grupo")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Actividades y entregas (§10, D-131…D-155). Fase A: sin calificación (fase B) ni extensiones y reaperturas (fase C).
+// ---------------------------------------------------------------------------------------------
+
+enum ModalidadActividad {
+  individual
+  grupal
+
+  @@map("modalidad_actividad")
+}
+
+enum EstadoActividad {
+  borrador
+  publicada
+
+  @@map("estado_actividad")
+}
+
+/// Fase C añadirá `reabierta` y `extendida`.
+enum TipoCambioDisponibilidad {
+  publicada
+  abierta
+  cerrada
+  publicacion_retirada
+  /// Fase C (D-172, D-174): plazo general alargado con la actividad ya cerrada; abre un ciclo nuevo.
+  reabierta
+  /// Fase C: plazo general alargado con la actividad todavía abierta (mismo ciclo; puede repetirse).
+  extendida
+
+  @@map("tipo_cambio_disponibilidad")
+}
+
+enum OrigenCambioDisponibilidad {
+  sistema
+  usuario
+
+  @@map("origen_cambio_disponibilidad")
+}
+
+/// La calificación vive en `calificaciones` (fase B): el intento enviado no cambia.
+enum EstadoIntento {
+  enviado
+
+  @@map("estado_intento")
+}
+
+/// Actividad de una asignatura (§10.1). Reglas en la migración: vencimiento posterior a la publicación, intentos de 1 a 10 (D-146)
+/// y `modalidad = grupal` ⇔ conjunto de grupos (de la misma asignatura, por clave compuesta). Sin ponderación (D-132).
+/// `fechaPublicacion` y `fechaVencimiento` son instantes (la API los interpreta en America/Guayaquil).
+model Actividad {
+  id                            String             @id @default(cuid())
+  asignaturaId                  String             @map("asignatura_id")
+  titulo                        String
+  descripcion                   String?
+  instrucciones                 String?
+  fechaPublicacion              DateTime           @map("fecha_publicacion") @db.Timestamptz(3)
+  fechaVencimiento              DateTime           @map("fecha_vencimiento") @db.Timestamptz(3)
+  /// Fase C: plazo general vigente. Nace igual que `fechaVencimiento` (el original, que no cambia tras publicar) y solo sube
+  /// con una extensión o reapertura «para todos» (CHECK: nunca por debajo del original).
+  vencimientoVigente            DateTime           @map("vencimiento_vigente") @db.Timestamptz(3)
+  intentosMaximos               Int                @map("intentos_maximos")
+  modalidad                     ModalidadActividad
+  conjuntoId                    String?            @map("conjunto_id")
+  estado                        EstadoActividad    @default(borrador)
+  creadoPorId                   String             @map("creado_por_id")
+  /// Sube con cada cambio (el historial está en `versiones_actividad`).
+  version                       Int                @default(1)
+  /// D-161: las calificaciones se publican por actividad y la publicación no se retira.
+  calificacionesPublicadasEn    DateTime?          @map("calificaciones_publicadas_en") @db.Timestamptz(3)
+  calificacionesPublicadasPorId String?            @map("calificaciones_publicadas_por_id")
+  creadoEn                      DateTime           @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn                 DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  asignatura                  Asignatura                      @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  conjunto                    ConjuntoGrupos?                 @relation(fields: [conjuntoId, asignaturaId], references: [id, asignaturaId], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor                   Usuario                         @relation("actividadCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  calificacionesPublicadasPor Usuario?                        @relation("calificacionesPublicadasPor", fields: [calificacionesPublicadasPorId], references: [id], onDelete: Restrict)
+  versiones                   VersionActividad[]
+  adjuntos                    ArchivoActividad[]
+  cambios                     CambioDisponibilidadActividad[]
+  entregas                    Entrega[]                       @relation("entregaDeActividad")
+  entregasDeConjunto          Entrega[]                       @relation("entregaConjuntoActividad")
+  solicitudesPlazo            SolicitudPlazo[]
+  destinatariosPlazo          DestinatarioPlazo[]             @relation("destinatarioDeActividad")
+  destinatariosPlazoConjunto  DestinatarioPlazo[]             @relation("destinatarioConjuntoActividad")
+  ponderaciones               Ponderacion[]
+
+  /// Claves compuestas de las entregas: la modalidad y el conjunto de la entrega son los de la actividad.
+  @@unique([id, modalidad])
+  @@unique([id, conjuntoId])
+  @@index([asignaturaId, estado])
+  @@index([conjuntoId])
+  @@map("actividades")
+}
+
+/// Historial de cambios de la actividad (D-143, D-153): una fila por versión, con el estado antes y después.
+model VersionActividad {
+  id            String   @id @default(cuid())
+  actividadId   String   @map("actividad_id")
+  version       Int
+  cambiadoPorId String   @map("cambiado_por_id")
+  cambiadoEn    DateTime @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo        String?
+  antes         Json?
+  despues       Json
+
+  actividad   Actividad @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  cambiadoPor Usuario   @relation("versionActividadPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([actividadId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_actividad")
+}
+
+/// Adjuntos del tutor (§10.1). Retirar no borra: queda `retirado_en`. Máximo 10 vigentes (D-146, lo comprueba el servicio).
+model ArchivoActividad {
+  id            String    @id @default(cuid())
+  actividadId   String    @map("actividad_id")
+  archivoId     String    @unique @map("archivo_id")
+  vigente       Boolean   @default(true)
+  agregadoPorId String    @map("agregado_por_id")
+  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  retiradoEn    DateTime? @map("retirado_en") @db.Timestamptz(3)
+
+  actividad   Actividad @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  archivo     Archivo   @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+  agregadoPor Usuario   @relation("adjuntoAgregadoPor", fields: [agregadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([actividadId, vigente])
+  @@index([agregadoPorId])
+  @@map("archivos_actividad")
+}
+
+/// Registro de disponibilidad (§10.2): cuándo quedó publicada, abierta o cerrada y por qué. El comportamiento no depende de él:
+/// la disponibilidad se calcula con las fechas. Una fila por (actividad, ciclo, tipo): el ciclo sube al volver a publicar.
+model CambioDisponibilidadActividad {
+  id           String                     @id @default(cuid())
+  actividadId  String                     @map("actividad_id")
+  tipo         TipoCambioDisponibilidad
+  ciclo        Int                        @default(1)
+  efectivoEn   DateTime                   @map("efectivo_en") @db.Timestamptz(3)
+  registradoEn DateTime                   @default(now()) @map("registrado_en") @db.Timestamptz(3)
+  origen       OrigenCambioDisponibilidad
+  actorId      String?                    @map("actor_id")
+  motivo       String?
+
+  actividad Actividad @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  actor     Usuario?  @relation("cambioDisponibilidadActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  /// La unicidad (actividad, ciclo, tipo) es un índice PARCIAL de la migración (excluye `extendida`, que puede repetirse en un ciclo).
+  @@index([actorId])
+  @@map("cambios_disponibilidad_actividad")
+}
+
+/// Quien entrega una actividad: una matrícula (individual) o un grupo (grupal). Se crea con el primer intento (D-138).
+/// Reglas en la migración: exactamente los campos de su modalidad; la modalidad y el conjunto son los de la actividad
+/// (claves compuestas); el grupo es del conjunto; la matrícula, de la convocatoria de la actividad (disparador).
+model Entrega {
+  id          String             @id @default(cuid())
+  actividadId String             @map("actividad_id")
+  modalidad   ModalidadActividad
+  matriculaId String?            @map("matricula_id")
+  grupoId     String?            @map("grupo_id")
+  conjuntoId  String?            @map("conjunto_id")
+  creadoEn    DateTime           @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  actividad         Actividad        @relation("entregaDeActividad", fields: [actividadId, modalidad], references: [id, modalidad], onDelete: Restrict, onUpdate: Restrict)
+  actividadConjunto Actividad?       @relation("entregaConjuntoActividad", fields: [actividadId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
+  matricula         Matricula?       @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  grupo             Grupo?           @relation(fields: [grupoId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
+  conjunto          ConjuntoGrupos?  @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
+  intentos          IntentoEntrega[]
+  calificacion      Calificacion?
+
+  @@unique([actividadId, matriculaId])
+  @@unique([actividadId, grupoId])
+  @@index([matriculaId])
+  @@index([grupoId])
+  @@map("entregas")
+}
+
+/// Un envío (D-136): inmutable (disparador). `enviadoEn` es el instante en que el servidor terminó de recibir (D-149) y
+/// `plazoAplicado` el plazo vigente en ese momento (en la fase A, el vencimiento; las extensiones lo cambiarán en la fase C).
+model IntentoEntrega {
+  id               String        @id @default(cuid())
+  entregaId        String        @map("entrega_id")
+  numero           Int
+  enviadoEn        DateTime      @map("enviado_en") @db.Timestamptz(3)
+  enviadoPorId     String        @map("enviado_por_id")
+  matriculaEnviaId String        @map("matricula_envia_id")
+  comentario       String?
+  plazoAplicado    DateTime      @map("plazo_aplicado") @db.Timestamptz(3)
+  estado           EstadoIntento @default(enviado)
+
+  entrega        Entrega             @relation(fields: [entregaId], references: [id], onDelete: Restrict)
+  enviadoPor     Usuario             @relation("intentoEnviadoPor", fields: [enviadoPorId], references: [id], onDelete: Restrict)
+  matriculaEnvia Matricula           @relation(fields: [matriculaEnviaId, enviadoPorId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
+  archivos       ArchivoIntento[]
+  integrantes    IntegranteIntento[]
+  calificaciones Calificacion[]
+
+  /// Clave compuesta de la calificación: el intento que cuenta es de su misma entrega.
+  @@unique([id, entregaId])
+  @@unique([entregaId, numero])
+  @@index([enviadoPorId])
+  @@index([matriculaEnviaId])
+  @@map("intentos_entrega")
+}
+
+/// Archivo de un intento (D-137): hasta 5 (CHECK de `orden` 1…5 y único por intento). Inmutable.
+model ArchivoIntento {
+  id        String @id @default(cuid())
+  intentoId String @map("intento_id")
+  archivoId String @unique @map("archivo_id")
+  orden     Int
+
+  intento IntentoEntrega @relation(fields: [intentoId], references: [id], onDelete: Restrict)
+  archivo Archivo        @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+
+  @@unique([intentoId, orden])
+  @@map("archivos_intento")
+}
+
+/// Fotografía de los integrantes del grupo al enviar un intento grupal (§10.8, D-138, D-145). Inmutable.
+model IntegranteIntento {
+  id            String @id @default(cuid())
+  intentoId     String @map("intento_id")
+  pertenenciaId String @map("pertenencia_id")
+  matriculaId   String @map("matricula_id")
+  estudianteId  String @map("estudiante_id")
+
+  intento     IntentoEntrega   @relation(fields: [intentoId], references: [id], onDelete: Restrict)
+  pertenencia PertenenciaGrupo @relation(fields: [pertenenciaId, matriculaId], references: [id, matriculaId], onDelete: Restrict, onUpdate: Restrict)
+  matricula   Matricula        @relation(fields: [matriculaId, estudianteId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([intentoId, pertenenciaId])
+  @@index([pertenenciaId])
+  @@index([matriculaId])
+  @@map("integrantes_intento")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Calificación de entregas (§10.6, §10.7, §10.8). Fase B de §10: D-160…D-167.
+// ---------------------------------------------------------------------------------------------
+
+enum TipoCambioCalificacion {
+  calificada
+  nota_modificada
+  intento_cambiado
+  retroalimentacion
+  penalizacion
+  ajuste_individual
+  sin_entrega
+  archivo_agregado
+  archivo_retirado
+
+  @@map("tipo_cambio_calificacion")
+}
+
+/// La calificación de una entrega (una por entrega). `sinEntrega` (D-162) ⇔ sin intento, con nota 0 y sin penalización.
+/// Reglas en la migración: notas de 0 a 100 con 2 decimales (D-163); `nota = GREATEST(notaOriginal − penalizacion, 0)`; la
+/// penalización lleva motivo; el intento es de la misma entrega (clave compuesta, D-164). No se borra.
+model Calificacion {
+  id                 String   @id @default(cuid())
+  entregaId          String   @unique @map("entrega_id")
+  intentoId          String?  @map("intento_id")
+  sinEntrega         Boolean  @default(false) @map("sin_entrega")
+  notaOriginal       Decimal  @map("nota_original") @db.Decimal(5, 2)
+  penalizacion       Decimal  @default(0) @db.Decimal(5, 2)
+  motivoPenalizacion String?  @map("motivo_penalizacion")
+  /// Nota resultante (§10.6).
+  nota               Decimal  @db.Decimal(5, 2)
+  retroalimentacion  String?
+  /// Sube con cada cambio (el historial está en `versiones_calificacion`).
+  version            Int      @default(1)
+  calificadoPorId    String   @map("calificado_por_id")
+  creadoEn           DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn      DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  entrega       Entrega                    @relation(fields: [entregaId], references: [id], onDelete: Restrict)
+  intento       IntentoEntrega?            @relation(fields: [intentoId, entregaId], references: [id, entregaId], onDelete: Restrict, onUpdate: Restrict)
+  calificadoPor Usuario                    @relation("calificacionPor", fields: [calificadoPorId], references: [id], onDelete: Restrict)
+  integrantes   IntegranteCalificacion[]
+  versiones     VersionCalificacion[]
+  archivos      ArchivoRetroalimentacion[]
+
+  @@index([intentoId])
+  @@index([calificadoPorId])
+  @@map("calificaciones")
+}
+
+/// A quién se aplica la calificación (§10.8, D-167): la matrícula de la entrega individual o los integrantes de la fotografía del
+/// intento que cuenta (o del grupo al registrar «Sin entrega»). `notaAjustada` es el ajuste individual, siempre con justificación.
+/// Se rehace al cambiar el intento; el historial queda en `versiones_calificacion`.
+model IntegranteCalificacion {
+  id             String   @id @default(cuid())
+  calificacionId String   @map("calificacion_id")
+  matriculaId    String   @map("matricula_id")
+  notaAjustada   Decimal? @map("nota_ajustada") @db.Decimal(5, 2)
+  justificacion  String?
+
+  calificacion Calificacion @relation(fields: [calificacionId], references: [id], onDelete: Restrict)
+  matricula    Matricula    @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+
+  @@unique([calificacionId, matriculaId])
+  @@index([matriculaId])
+  @@map("integrantes_calificacion")
+}
+
+/// Historial de la calificación (§10.7): cada cambio con su motivo y el estado antes y después. Inmutable.
+model VersionCalificacion {
+  id             String                 @id @default(cuid())
+  calificacionId String                 @map("calificacion_id")
+  version        Int
+  tipo           TipoCambioCalificacion
+  cambiadoPorId  String                 @map("cambiado_por_id")
+  cambiadoEn     DateTime               @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo         String?
+  antes          Json?
+  despues        Json
+
+  calificacion Calificacion @relation(fields: [calificacionId], references: [id], onDelete: Restrict)
+  cambiadoPor  Usuario      @relation("versionCalificacionPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([calificacionId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_calificacion")
+}
+
+/// Archivos de la retroalimentación (D-165): hasta 5 vigentes (lo comprueba el servicio). Retirar no borra.
+model ArchivoRetroalimentacion {
+  id             String    @id @default(cuid())
+  calificacionId String    @map("calificacion_id")
+  archivoId      String    @unique @map("archivo_id")
+  vigente        Boolean   @default(true)
+  agregadoPorId  String    @map("agregado_por_id")
+  creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  retiradoEn     DateTime? @map("retirado_en") @db.Timestamptz(3)
+
+  calificacion Calificacion @relation(fields: [calificacionId], references: [id], onDelete: Restrict)
+  archivo      Archivo      @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+  agregadoPor  Usuario      @relation("retroalimentacionAgregadaPor", fields: [agregadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([calificacionId, vigente])
+  @@index([agregadoPorId])
+  @@map("archivos_retroalimentacion")
+}
+
+// ================================================================================ plazos: extensiones y reaperturas (§10.4, §10.5)
+
+enum TipoSolicitudPlazo {
+  extension
+  reapertura
+  /// D-246: «más tiempo» por estudiante (minutos adicionales); solo en evaluaciones y solo para seleccionados.
+  tiempo
+
+  @@map("tipo_solicitud_plazo")
+}
+
+enum AlcanceSolicitudPlazo {
+  todos
+  seleccionados
+
+  @@map("alcance_solicitud_plazo")
+}
+
+enum EstadoSolicitudPlazo {
+  pendiente
+  aprobada
+  rechazada
+  cancelada
+
+  @@map("estado_solicitud_plazo")
+}
+
+enum OrigenCancelacionPlazo {
+  usuario
+  sistema
+
+  @@map("origen_cancelacion_plazo")
+}
+
+/// Solicitud (o concesión directa, `directa`) de un plazo mayor para una actividad O una evaluación (D-168…D-178, D-245). Solo cambia el plazo, nunca los
+/// intentos (D-170). Reglas en la migración: la resolución solo existe si se resolvió (y por alguien distinto de quien la pidió,
+/// D-173, salvo la directa), el rechazo lleva motivo, la extensión es solo para seleccionados (D-172) y lo resuelto no cambia.
+/// Exactamente un objeto (actividad o evaluación). `tiempo` lleva `minutosAdicionales` (1–480) y no fecha (D-246).
+model SolicitudPlazo {
+  id                  String                  @id @default(cuid())
+  actividadId         String?                 @map("actividad_id")
+  evaluacionId        String?                 @map("evaluacion_id")
+  tipo                TipoSolicitudPlazo
+  alcance             AlcanceSolicitudPlazo
+  /// Nulo solo en `tiempo`.
+  nuevaFecha          DateTime?               @map("nueva_fecha") @db.Timestamptz(3)
+  /// Solo en `tiempo`.
+  minutosAdicionales  Int?                    @map("minutos_adicionales")
+  motivo              String
+  /// Concesión directa del coordinador o administrador (nace aprobada, D-168).
+  directa             Boolean                 @default(false)
+  solicitadoPorId     String                  @map("solicitado_por_id")
+  solicitadoEn        DateTime                @default(now()) @map("solicitado_en") @db.Timestamptz(3)
+  estado              EstadoSolicitudPlazo    @default(pendiente)
+  resueltoPorId       String?                 @map("resuelto_por_id")
+  resueltoEn          DateTime?               @map("resuelto_en") @db.Timestamptz(3)
+  motivoResolucion    String?                 @map("motivo_resolucion")
+  /// Plazo general vigente justo antes de aprobar.
+  vencimientoAnterior DateTime?               @map("vencimiento_anterior") @db.Timestamptz(3)
+  canceladoPorId      String?                 @map("cancelado_por_id")
+  origenCancelacion   OrigenCancelacionPlazo? @map("origen_cancelacion")
+  canceladoEn         DateTime?               @map("cancelado_en") @db.Timestamptz(3)
+
+  actividad     Actividad?          @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  evaluacion    Evaluacion?         @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  solicitadoPor Usuario             @relation("solicitudPlazoSolicitadaPor", fields: [solicitadoPorId], references: [id], onDelete: Restrict)
+  resueltoPor   Usuario?            @relation("solicitudPlazoResueltaPor", fields: [resueltoPorId], references: [id], onDelete: Restrict)
+  canceladoPor  Usuario?            @relation("solicitudPlazoCanceladaPor", fields: [canceladoPorId], references: [id], onDelete: Restrict)
+  destinatarios DestinatarioPlazo[]
+
+  @@unique([id, actividadId])
+  @@index([actividadId, estado])
+  @@index([evaluacionId, estado])
+  @@index([estado, solicitadoEn])
+  @@index([solicitadoPorId])
+  @@index([resueltoPorId])
+  @@index([canceladoPorId])
+  @@map("solicitudes_plazo")
+}
+
+/// A quién alcanza una solicitud «seleccionados»: una matrícula (individual) o un grupo (grupal, D-169); en una evaluación, solo una
+/// matrícula (D-183). Con alcance «todos» no hay destinatarios. Inmutable (disparador). Que sea del mismo objeto que la solicitud y que la
+/// matrícula sea del curso lo comprueba el disparador de inserción.
+model DestinatarioPlazo {
+  id           String              @id @default(cuid())
+  solicitudId  String              @map("solicitud_id")
+  actividadId  String?             @map("actividad_id")
+  evaluacionId String?             @map("evaluacion_id")
+  modalidad    ModalidadActividad?
+  matriculaId  String?             @map("matricula_id")
+  grupoId      String?             @map("grupo_id")
+  conjuntoId   String?             @map("conjunto_id")
+
+  solicitud         SolicitudPlazo  @relation(fields: [solicitudId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actividad         Actividad?      @relation("destinatarioDeActividad", fields: [actividadId, modalidad], references: [id, modalidad], onDelete: Restrict, onUpdate: Restrict)
+  evaluacion        Evaluacion?     @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  actividadConjunto Actividad?      @relation("destinatarioConjuntoActividad", fields: [actividadId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
+  matricula         Matricula?      @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  grupo             Grupo?          @relation(fields: [grupoId, conjuntoId], references: [id, conjuntoId], onDelete: Restrict, onUpdate: Restrict)
+  conjunto          ConjuntoGrupos? @relation(fields: [conjuntoId], references: [id], onDelete: Restrict)
+
+  @@unique([solicitudId, matriculaId])
+  @@unique([solicitudId, grupoId])
+  @@index([actividadId, matriculaId])
+  @@index([actividadId, grupoId])
+  @@index([evaluacionId, matriculaId])
+  @@index([matriculaId])
+  @@index([grupoId])
+  @@index([conjuntoId])
+  @@map("destinatarios_plazo")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Evaluaciones en línea (§11, D-181…D-204). Fase A: banco, evaluación y rendición con preguntas cerradas y nota automática.
+// ---------------------------------------------------------------------------------------------
+
+/// `respuesta_corta` y `respuesta_larga` (fase B, D-194) son las preguntas abiertas: se revisan siempre a mano.
+enum TipoPregunta {
+  seleccion_unica
+  seleccion_multiple
+  verdadero_falso
+  respuesta_corta
+  respuesta_larga
+
+  @@map("tipo_pregunta")
+}
+
+enum EstadoEvaluacion {
+  borrador
+  publicada
+
+  @@map("estado_evaluacion")
+}
+
+enum NavegacionEvaluacion {
+  libre
+  secuencial
+
+  @@map("navegacion_evaluacion")
+}
+
+/// D-196: cuándo ve el estudiante sus respuestas, sus aciertos y las respuestas correctas. En la fase A `al_publicar` queda oculto.
+enum MomentoRevision {
+  al_enviar
+  al_cierre
+  al_publicar
+  nunca
+
+  @@map("momento_revision")
+}
+
+enum EstadoIntentoEvaluacion {
+  en_curso
+  finalizado
+
+  @@map("estado_intento_evaluacion")
+}
+
+enum OrigenFinIntento {
+  estudiante
+  tiempo
+  cierre_general
+  /// D-207: el curso pasó a Suspendido, Finalizado o Cancelado con el intento en curso.
+  sistema
+  /// D-251: la evaluación se invalidó con el intento en curso.
+  invalidacion
+
+  @@map("origen_fin_intento")
+}
+
+/// Tema del banco de una asignatura (D-186). Nombre único por asignatura sin distinguir mayúsculas: índice de expresión creado por SQL.
+model TemaPregunta {
+  id           String   @id @default(cuid())
+  asignaturaId String   @map("asignatura_id")
+  nombre       String
+  creadoEn     DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  asignatura Asignatura            @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  preguntas  Pregunta[]
+  grupos     GrupoAzarEvaluacion[]
+
+  @@unique([id, asignaturaId])
+  @@index([asignaturaId])
+  @@map("temas_pregunta")
+}
+
+/// Pregunta del banco (D-185, D-188). El contenido vive en sus versiones (inmutables); el tipo no cambia.
+model Pregunta {
+  id            String       @id @default(cuid())
+  asignaturaId  String       @map("asignatura_id")
+  temaId        String?      @map("tema_id")
+  tipo          TipoPregunta
+  versionActual Int          @default(1) @map("version_actual")
+  archivadaEn   DateTime?    @map("archivada_en") @db.Timestamptz(3)
+  creadoPorId   String       @map("creado_por_id")
+  creadoEn      DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  asignatura Asignatura        @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  tema       TemaPregunta?     @relation(fields: [temaId, asignaturaId], references: [id, asignaturaId], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor  Usuario           @relation("preguntaCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  versiones  VersionPregunta[]
+
+  @@unique([id, asignaturaId])
+  @@unique([id, tipo])
+  @@index([asignaturaId, archivadaEn])
+  @@index([temaId])
+  @@index([creadoPorId])
+  @@map("preguntas")
+}
+
+/// Versión exacta de una pregunta (D-187). Inmutable (disparador). Las reglas de sus opciones las comprueba un disparador diferido.
+model VersionPregunta {
+  id               String       @id @default(cuid())
+  preguntaId       String       @map("pregunta_id")
+  numero           Int
+  enunciado        String
+  tipo             TipoPregunta
+  motivo           String?
+  autorId          String       @map("autor_id")
+  creadoEn         DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// Solo en las abiertas (D-209): permite adjuntar archivos; formatos de D-137, de 1 a 20 MB y de 1 a 5 archivos. Fijos con la versión.
+  permiteAdjuntos  Boolean      @default(false) @map("permite_adjuntos")
+  formatosAdjuntos String[]     @default([]) @map("formatos_adjuntos")
+  tamanoMaximoMb   Int?         @map("tamano_maximo_mb")
+  maxAdjuntos      Int?         @map("max_adjuntos")
+  /// D-214: solo en las abiertas; el estudiante la ve según «ver las correctas».
+  respuestaModelo  String?      @map("respuesta_modelo")
+
+  pregunta       Pregunta                @relation(fields: [preguntaId, tipo], references: [id, tipo], onDelete: Restrict, onUpdate: Restrict)
+  autor          Usuario                 @relation("versionPreguntaAutor", fields: [autorId], references: [id], onDelete: Restrict)
+  opciones       OpcionVersionPregunta[]
+  enEvaluaciones PreguntaEvaluacion[]
+  enIntentos     PreguntaIntento[]
+
+  @@unique([preguntaId, numero])
+  @@unique([id, preguntaId])
+  @@index([autorId])
+  @@map("versiones_pregunta")
+}
+
+/// Opción de una versión (id estable). Inmutable.
+model OpcionVersionPregunta {
+  /// UUID aleatorio (no cuid): el id no revela el orden en que se crearon las opciones.
+  id        String  @id @default(uuid())
+  versionId String  @map("version_id")
+  orden     Int
+  texto     String
+  correcta  Boolean
+
+  version VersionPregunta @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@unique([versionId, orden])
+  @@map("opciones_version_pregunta")
+}
+
+/// Evaluación en línea de una asignatura (§11.1). Individual (D-183). Reglas en la migración: fechas (publicación ≤ apertura < cierre),
+/// duración 1–480 (D-190), intentos 1–10, cierre vigente ≥ cierre original y textos acotados.
+model Evaluacion {
+  id                            String               @id @default(cuid())
+  asignaturaId                  String               @map("asignatura_id")
+  titulo                        String
+  instrucciones                 String?
+  estado                        EstadoEvaluacion     @default(borrador)
+  fechaPublicacion              DateTime             @map("fecha_publicacion") @db.Timestamptz(3)
+  fechaApertura                 DateTime             @map("fecha_apertura") @db.Timestamptz(3)
+  fechaCierre                   DateTime             @map("fecha_cierre") @db.Timestamptz(3)
+  /// Cierre general vigente: nace igual que `fechaCierre`; solo sube con las reaperturas «para todos» (fase D). El cierre de cada
+  /// estudiante lo decide `cierreEfectivo` (`reglas.ts`).
+  cierreVigente                 DateTime             @map("cierre_vigente") @db.Timestamptz(3)
+  duracionMinutos               Int                  @map("duracion_minutos")
+  intentosMaximos               Int                  @map("intentos_maximos")
+  navegacion                    NavegacionEvaluacion @default(libre)
+  ordenAleatorioPreguntas       Boolean              @default(false) @map("orden_aleatorio_preguntas")
+  ordenAleatorioOpciones        Boolean              @default(false) @map("orden_aleatorio_opciones")
+  verRespuestas                 MomentoRevision      @default(al_publicar) @map("ver_respuestas")
+  verAciertos                   MomentoRevision      @default(al_publicar) @map("ver_aciertos")
+  verCorrectas                  MomentoRevision      @default(al_publicar) @map("ver_correctas")
+  version                       Int                  @default(1)
+  creadoPorId                   String               @map("creado_por_id")
+  /// D-197: se publican una vez, todas a la vez, y no se retiran.
+  calificacionesPublicadasEn    DateTime?            @map("calificaciones_publicadas_en") @db.Timestamptz(3)
+  calificacionesPublicadasPorId String?              @map("calificaciones_publicadas_por_id")
+  /// D-250…D-253: invalidada = solo lectura, irreversible (trigger). Los tres campos van juntos (CHECK) y `sustituyeAId` apunta a una invalidada
+  /// de la misma asignatura (trigger).
+  invalidadaEn                  DateTime?            @map("invalidada_en") @db.Timestamptz(3)
+  invalidadaPorId               String?              @map("invalidada_por_id")
+  motivoInvalidacion            String?              @map("motivo_invalidacion")
+  sustituyeAId                  String?              @unique @map("sustituye_a_id")
+  creadoEn                      DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn                 DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  asignatura                  Asignatura                       @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  creadoPor                   Usuario                          @relation("evaluacionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  calificacionesPublicadasPor Usuario?                         @relation("evaluacionCalificacionesPublicadasPor", fields: [calificacionesPublicadasPorId], references: [id], onDelete: Restrict)
+  invalidadaPor               Usuario?                         @relation("evaluacionInvalidadaPor", fields: [invalidadaPorId], references: [id], onDelete: Restrict)
+  sustituyeA                  Evaluacion?                      @relation("evaluacionSustituta", fields: [sustituyeAId], references: [id], onDelete: Restrict)
+  sustituidaPor               Evaluacion?                      @relation("evaluacionSustituta")
+  versiones                   VersionEvaluacion[]
+  cambios                     CambioDisponibilidadEvaluacion[]
+  preguntas                   PreguntaEvaluacion[]
+  grupos                      GrupoAzarEvaluacion[]
+  intentos                    IntentoEvaluacion[]
+  calificaciones              CalificacionEvaluacion[]
+  solicitudesPlazo            SolicitudPlazo[]
+  destinatariosPlazo          DestinatarioPlazo[]
+  ponderaciones               Ponderacion[]
+
+  @@index([asignaturaId, estado])
+  @@index([creadoPorId])
+  @@index([calificacionesPublicadasPorId])
+  @@index([invalidadaPorId])
+  @@map("evaluaciones")
+}
+
+/// Historial de cambios de la evaluación (como `versiones_actividad`). Inmutable.
+model VersionEvaluacion {
+  id            String   @id @default(cuid())
+  evaluacionId  String   @map("evaluacion_id")
+  version       Int
+  cambiadoPorId String   @map("cambiado_por_id")
+  cambiadoEn    DateTime @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo        String?
+  antes         Json?
+  despues       Json
+
+  evaluacion  Evaluacion @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  cambiadoPor Usuario    @relation("versionEvaluacionPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([evaluacionId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_evaluacion")
+}
+
+/// Registro de disponibilidad de la evaluación (como `cambios_disponibilidad_actividad`): informativo, el comportamiento sale de las fechas.
+/// Único (evaluación, ciclo, tipo): índice parcial de la migración.
+model CambioDisponibilidadEvaluacion {
+  id           String                     @id @default(cuid())
+  evaluacionId String                     @map("evaluacion_id")
+  tipo         TipoCambioDisponibilidad
+  ciclo        Int                        @default(1)
+  efectivoEn   DateTime                   @map("efectivo_en") @db.Timestamptz(3)
+  registradoEn DateTime                   @default(now()) @map("registrado_en") @db.Timestamptz(3)
+  origen       OrigenCambioDisponibilidad
+  actorId      String?                    @map("actor_id")
+  motivo       String?
+
+  evaluacion Evaluacion @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  actor      Usuario?   @relation("cambioDisponibilidadEvaluacionActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([evaluacionId])
+  @@index([actorId])
+  @@map("cambios_disponibilidad_evaluacion")
+}
+
+/// Pregunta de una evaluación, fijada a una versión exacta (D-187). Fija: con `orden` (posición entre los elementos, 1…100, D-190) y
+/// `puntos`. De un grupo al azar (fase C, D-233): sin `orden` ni `puntos` propios (son los del grupo) y nunca obligatoria por sí sola.
+model PreguntaEvaluacion {
+  id                String   @id @default(cuid())
+  evaluacionId      String   @map("evaluacion_id")
+  preguntaId        String   @map("pregunta_id")
+  versionPreguntaId String   @map("version_pregunta_id")
+  orden             Int?
+  puntos            Decimal? @db.Decimal(6, 2)
+  obligatoria       Boolean  @default(false)
+  grupoId           String?  @map("grupo_id")
+
+  evaluacion      Evaluacion           @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  versionPregunta VersionPregunta      @relation(fields: [versionPreguntaId, preguntaId], references: [id, preguntaId], onDelete: Restrict, onUpdate: Restrict)
+  grupo           GrupoAzarEvaluacion? @relation(fields: [grupoId, evaluacionId], references: [id, evaluacionId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([evaluacionId, orden])
+  @@unique([evaluacionId, preguntaId])
+  @@index([versionPreguntaId])
+  @@index([grupoId])
+  @@map("preguntas_evaluacion")
+}
+
+/// Grupo de preguntas al azar (fase C, §11.13, D-233…D-238): cada intento sortea `cantidad` de las preguntas del grupo, con los mismos
+/// `puntos` cada una. Comparte la numeración de `orden` con las preguntas fijas. `temaId` solo dice de dónde salió la lista (D-234).
+model GrupoAzarEvaluacion {
+  id           String  @id @default(cuid())
+  evaluacionId String  @map("evaluacion_id")
+  orden        Int
+  nombre       String?
+  temaId       String? @map("tema_id")
+  cantidad     Int
+  puntos       Decimal @db.Decimal(6, 2)
+  obligatoria  Boolean @default(false)
+
+  evaluacion Evaluacion           @relation(fields: [evaluacionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tema       TemaPregunta?        @relation(fields: [temaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  preguntas  PreguntaEvaluacion[]
+  enIntentos PreguntaIntento[]
+
+  @@unique([id, evaluacionId])
+  @@unique([evaluacionId, orden])
+  @@index([temaId])
+  @@map("grupos_azar_evaluacion")
+}
+
+/// Un intento de rendición (§11.5). Un solo `en_curso` por (evaluación, matrícula): índice único parcial de la migración.
+/// Finalizado, no se modifica (disparador).
+model IntentoEvaluacion {
+  id                String                  @id @default(cuid())
+  evaluacionId      String                  @map("evaluacion_id")
+  matriculaId       String                  @map("matricula_id")
+  estudianteId      String                  @map("estudiante_id")
+  numero            Int
+  iniciadoEn        DateTime                @map("iniciado_en") @db.Timestamptz(3)
+  /// min(inicio + duración, cierre general vigente al iniciar).
+  limiteEn          DateTime                @map("limite_en") @db.Timestamptz(3)
+  estado            EstadoIntentoEvaluacion @default(en_curso)
+  /// Navegación secuencial: posición (desde 1) de la pregunta que toca responder.
+  preguntaActual    Int                     @default(1) @map("pregunta_actual")
+  finalizadoEn      DateTime?               @map("finalizado_en") @db.Timestamptz(3)
+  origenFin         OrigenFinIntento?       @map("origen_fin")
+  puntosObtenidos   Decimal?                @map("puntos_obtenidos") @db.Decimal(8, 2)
+  puntosPosibles    Decimal                 @map("puntos_posibles") @db.Decimal(8, 2)
+  /// Puntos automáticos: las abiertas sin revisar cuentan 0 (la nota final sale de los puntos efectivos, D-195, D-199).
+  /// Nota automática de 0 a 100 con 2 decimales (D-195): parcial mientras haya abiertas por revisar.
+  notaAutomatica    Decimal?                @map("nota_automatica") @db.Decimal(5, 2)
+  /// Dato del cierre: tenía abiertas respondidas por revisar. El estado actual se calcula al leer.
+  pendienteRevision Boolean                 @default(false) @map("pendiente_revision")
+
+  evaluacion     Evaluacion               @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  matricula      Matricula                @relation(fields: [matriculaId, estudianteId], references: [id, estudianteId], onDelete: Restrict, onUpdate: Restrict)
+  estudiante     Usuario                  @relation("intentoEvaluacionEstudiante", fields: [estudianteId], references: [id], onDelete: Restrict)
+  preguntas      PreguntaIntento[]
+  calificaciones CalificacionEvaluacion[]
+
+  @@unique([evaluacionId, matriculaId, numero])
+  /// Clave compuesta de la calificación: el intento que cuenta es de la misma evaluación y matrícula.
+  @@unique([id, evaluacionId, matriculaId])
+  @@index([matriculaId])
+  @@index([estudianteId])
+  @@index([estado, limiteEn])
+  @@map("intentos_evaluacion")
+}
+
+/// Fotografía de una pregunta en un intento: versión, orden mostrado, puntos y orden de las opciones. Inmutable.
+model PreguntaIntento {
+  id                String   @id @default(cuid())
+  intentoId         String   @map("intento_id")
+  versionPreguntaId String   @map("version_pregunta_id")
+  ordenMostrado     Int      @map("orden_mostrado")
+  puntos            Decimal  @db.Decimal(6, 2)
+  obligatoria       Boolean
+  /// Ids de las opciones de la versión, en el orden mostrado.
+  ordenOpciones     String[] @default([]) @map("orden_opciones")
+  /// Fase C: el grupo al azar del que salió la pregunta en este intento (nulo = fija).
+  grupoAzarId       String?  @map("grupo_azar_id")
+
+  intento         IntentoEvaluacion    @relation(fields: [intentoId], references: [id], onDelete: Restrict)
+  versionPregunta VersionPregunta      @relation(fields: [versionPreguntaId], references: [id], onDelete: Restrict)
+  grupoAzar       GrupoAzarEvaluacion? @relation(fields: [grupoAzarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  respuesta       RespuestaIntento?
+  puntuacion      PuntuacionPregunta?
+
+  @@unique([intentoId, ordenMostrado])
+  @@unique([intentoId, versionPreguntaId])
+  @@index([versionPreguntaId])
+  @@index([grupoAzarId])
+  @@map("preguntas_intento")
+}
+
+/// Respuesta del estudiante. Sin opciones elegidas = no respondida. No se escribe con el intento finalizado (disparador).
+model RespuestaIntento {
+  id                String   @id @default(cuid())
+  preguntaIntentoId String   @unique @map("pregunta_intento_id")
+  opcionesElegidas  String[] @default([]) @map("opciones_elegidas")
+  guardadoEn        DateTime @map("guardado_en") @db.Timestamptz(3)
+  /// Respuesta de una abierta (corta hasta 500, larga hasta 20 000 caracteres, D-210). Las cerradas no llevan texto.
+  texto             String?
+  /// Puntos automáticos: nulo en una abierta respondida (queda por revisar a mano, D-194).
+  puntosObtenidos   Decimal? @map("puntos_obtenidos") @db.Decimal(6, 2)
+  correcta          Boolean?
+
+  preguntaIntento PreguntaIntento    @relation(fields: [preguntaIntentoId], references: [id], onDelete: Restrict)
+  archivos        ArchivoRespuesta[]
+
+  @@map("respuestas_intento")
+}
+
+/// Adjunto de la respuesta a una abierta (D-200, D-209). Retirarlo (D-217) no lo borra. Solo con el intento en curso (disparador).
+model ArchivoRespuesta {
+  id                 String    @id @default(cuid())
+  respuestaIntentoId String    @map("respuesta_intento_id")
+  archivoId          String    @unique @map("archivo_id")
+  vigente            Boolean   @default(true)
+  subidoEn           DateTime  @default(now()) @map("subido_en") @db.Timestamptz(3)
+  retiradoEn         DateTime? @map("retirado_en") @db.Timestamptz(3)
+
+  respuesta RespuestaIntento @relation(fields: [respuestaIntentoId], references: [id], onDelete: Restrict)
+  archivo   Archivo          @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+
+  @@index([respuestaIntentoId, vigente])
+  @@map("archivos_respuesta")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fase B de §11: revisión, calificación y publicación (D-196…D-199, D-211…D-216).
+// El intento finalizado y sus respuestas no cambian: la revisión y la nota final viven en estas tablas.
+// ---------------------------------------------------------------------------------------------
+
+/// `revision`: puntos de una pregunta abierta (D-194). `ajuste`: corrección manual de una cerrada (D-199, siempre con motivo).
+enum TipoPuntuacion {
+  revision
+  ajuste
+
+  @@map("tipo_puntuacion")
+}
+
+enum TipoCambioCalificacionEvaluacion {
+  calificada
+  intento_cambiado
+  nota_recalculada
+  retroalimentacion
+  no_rendida
+  archivo_agregado
+  archivo_retirado
+
+  @@map("tipo_cambio_calificacion_evaluacion")
+}
+
+/// Puntos manuales de una pregunta de un intento finalizado (uno por pregunta). Entre 0 y los puntos de la pregunta; el tipo es
+/// coherente con la versión (disparador). Cada cambio deja su versión en `versiones_puntuacion_pregunta`.
+model PuntuacionPregunta {
+  id                String         @id @default(cuid())
+  preguntaIntentoId String         @unique @map("pregunta_intento_id")
+  puntos            Decimal        @db.Decimal(6, 2)
+  tipo              TipoPuntuacion
+  /// D-215: comentario opcional por pregunta (hasta 2000), visible al publicar.
+  comentario        String?
+  version           Int            @default(1)
+  revisadoPorId     String         @map("revisado_por_id")
+  creadoEn          DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn     DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  preguntaIntento PreguntaIntento             @relation(fields: [preguntaIntentoId], references: [id], onDelete: Restrict)
+  revisadoPor     Usuario                     @relation("puntuacionRevisadaPor", fields: [revisadoPorId], references: [id], onDelete: Restrict)
+  versiones       VersionPuntuacionPregunta[]
+
+  @@index([revisadoPorId])
+  @@map("puntuaciones_pregunta")
+}
+
+/// Historial de la puntuación manual. Inmutable. Un ajuste (D-199) siempre lleva motivo.
+model VersionPuntuacionPregunta {
+  id            String         @id @default(cuid())
+  puntuacionId  String         @map("puntuacion_id")
+  version       Int
+  tipo          TipoPuntuacion
+  cambiadoPorId String         @map("cambiado_por_id")
+  cambiadoEn    DateTime       @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo        String?
+  antes         Json?
+  despues       Json
+
+  puntuacion  PuntuacionPregunta @relation(fields: [puntuacionId], references: [id], onDelete: Restrict)
+  cambiadoPor Usuario            @relation("versionPuntuacionPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([puntuacionId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_puntuacion_pregunta")
+}
+
+/// Calificación de un estudiante en una evaluación (una por evaluación y matrícula). Con intento: la nota es la final de ese intento
+/// (D-195, D-198). `noRendida` (D-216) ⇔ sin intento, nota 0. El intento es de la misma evaluación y matrícula (clave compuesta).
+model CalificacionEvaluacion {
+  id                String   @id @default(cuid())
+  evaluacionId      String   @map("evaluacion_id")
+  matriculaId       String   @map("matricula_id")
+  intentoId         String?  @map("intento_id")
+  noRendida         Boolean  @default(false) @map("no_rendida")
+  nota              Decimal  @db.Decimal(5, 2)
+  retroalimentacion String?
+  version           Int      @default(1)
+  calificadoPorId   String   @map("calificado_por_id")
+  creadoEn          DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn     DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  evaluacion    Evaluacion                           @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  matricula     Matricula                            @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  intento       IntentoEvaluacion?                   @relation(fields: [intentoId, evaluacionId, matriculaId], references: [id, evaluacionId, matriculaId], onDelete: Restrict, onUpdate: Restrict)
+  calificadoPor Usuario                              @relation("calificacionEvaluacionPor", fields: [calificadoPorId], references: [id], onDelete: Restrict)
+  versiones     VersionCalificacionEvaluacion[]
+  archivos      ArchivoRetroalimentacionEvaluacion[]
+
+  @@unique([evaluacionId, matriculaId])
+  @@index([intentoId])
+  @@index([matriculaId])
+  @@index([calificadoPorId])
+  @@map("calificaciones_evaluacion")
+}
+
+/// Historial de la calificación de la evaluación. Inmutable.
+model VersionCalificacionEvaluacion {
+  id             String                           @id @default(cuid())
+  calificacionId String                           @map("calificacion_id")
+  version        Int
+  tipo           TipoCambioCalificacionEvaluacion
+  cambiadoPorId  String                           @map("cambiado_por_id")
+  cambiadoEn     DateTime                         @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo         String?
+  antes          Json?
+  despues        Json
+
+  calificacion CalificacionEvaluacion @relation(fields: [calificacionId], references: [id], onDelete: Restrict)
+  cambiadoPor  Usuario                @relation("versionCalificacionEvaluacionPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([calificacionId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_calificacion_evaluacion")
+}
+
+/// Archivos de la retroalimentación de la evaluación (D-215, como D-165): hasta 5 vigentes (lo comprueba el servicio). Retirar no borra.
+model ArchivoRetroalimentacionEvaluacion {
+  id             String    @id @default(cuid())
+  calificacionId String    @map("calificacion_id")
+  archivoId      String    @unique @map("archivo_id")
+  vigente        Boolean   @default(true)
+  agregadoPorId  String    @map("agregado_por_id")
+  creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  retiradoEn     DateTime? @map("retirado_en") @db.Timestamptz(3)
+
+  calificacion CalificacionEvaluacion @relation(fields: [calificacionId], references: [id], onDelete: Restrict)
+  archivo      Archivo                @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+  agregadoPor  Usuario                @relation("retroalimentacionEvaluacionAgregadaPor", fields: [agregadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([calificacionId, vigente])
+  @@index([agregadoPorId])
+  @@map("archivos_retroalimentacion_evaluacion")
+}
+
+enum EstadoPlantillaCalificacion {
+  activa
+  inactiva
+
+  @@map("estado_plantilla_calificacion")
+}
+
+/// Plantilla institucional de calificación (§12.1): categorías con puntos que suman 100 para poder activarla. `version` sube con cada edición (D-263: los planes copiarán las categorías).
+model PlantillaCalificacion {
+  id            String                      @id @default(cuid())
+  nombre        String
+  estado        EstadoPlantillaCalificacion @default(inactiva)
+  version       Int                         @default(1)
+  creadoPorId   String                      @map("creado_por_id")
+  creadoEn      DateTime                    @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime                    @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  creadoPor  Usuario              @relation("plantillaCalificacionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  categorias CategoriaPlantilla[]
+  planes     PlanCalificacion[]
+
+  @@index([estado])
+  @@map("plantillas_calificacion")
+}
+
+/// Categoría de una plantilla: nombre único por plantilla (sin distinguir mayúsculas) y puntos (0,01 a 100,00).
+model CategoriaPlantilla {
+  id          String   @id @default(cuid())
+  plantillaId String   @map("plantilla_id")
+  nombre      String
+  puntos      Decimal  @db.Decimal(5, 2)
+  orden       Int      @default(0)
+  creadoEn    DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  plantilla PlantillaCalificacion @relation(fields: [plantillaId], references: [id], onDelete: Cascade)
+
+  @@index([plantillaId, orden])
+  @@map("categorias_plantilla")
+}
+
+/// Plan de calificación de una asignatura (§12.2): uno por asignatura, basado en una plantilla activa. Guarda la versión de la plantilla
+/// usada; las categorías se copian (D-263), así que editar la plantilla después no cambia el plan.
+model PlanCalificacion {
+  id               String   @id @default(cuid())
+  asignaturaId     String   @unique @map("asignatura_id")
+  plantillaId      String   @map("plantilla_id")
+  versionPlantilla Int      @map("version_plantilla")
+  creadoPorId      String   @map("creado_por_id")
+  creadoEn         DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  asignatura    Asignatura            @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  plantilla     PlantillaCalificacion @relation(fields: [plantillaId], references: [id], onDelete: Restrict)
+  creadoPor     Usuario               @relation("planCalificacionCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  categorias    CategoriaPlan[]
+  ponderaciones Ponderacion[]
+
+  @@index([plantillaId])
+  @@index([creadoPorId])
+  @@map("planes_calificacion")
+}
+
+/// Categoría del plan: copia de la categoría de la plantilla (nombre, puntos, orden).
+model CategoriaPlan {
+  id            String    @id @default(cuid())
+  planId        String    @map("plan_id")
+  nombre        String
+  puntos        Decimal   @db.Decimal(5, 2)
+  orden         Int       @default(0)
+  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// D-264: al cambiar de plantilla (sin ponderaciones vigentes) las categorías anteriores se conservan como reemplazadas, porque las
+  /// ponderaciones retiradas las referencian.
+  reemplazadaEn DateTime? @map("reemplazada_en") @db.Timestamptz(3)
+
+  plan          PlanCalificacion @relation(fields: [planId], references: [id], onDelete: Restrict)
+  ponderaciones Ponderacion[]
+
+  /// Necesario para la clave foránea compuesta de las ponderaciones (la categoría es del plan de la ponderación).
+  @@unique([id, planId])
+  @@index([planId, orden])
+  @@map("categorias_plan")
+}
+
+/// Puntos que un elemento (actividad O evaluación, §19 punto 7) aporta a una categoría del plan. Reglas en la migración
+/// 20261205100000: CHECK num_nonnulls(actividad_id, evaluacion_id) = 1, puntos > 0, retiro coherente, únicos parciales por elemento entre
+/// las vigentes (retirada_en nulo) y trigger `elemento-ajeno` (el elemento es de la asignatura del plan).
+model Ponderacion {
+  id              String    @id @default(cuid())
+  planId          String    @map("plan_id")
+  categoriaPlanId String    @map("categoria_plan_id")
+  actividadId     String?   @map("actividad_id")
+  evaluacionId    String?   @map("evaluacion_id")
+  puntos          Decimal   @db.Decimal(5, 2)
+  version         Int       @default(1)
+  creadoPorId     String    @map("creado_por_id")
+  creadoEn        DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn   DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  retiradaEn      DateTime? @map("retirada_en") @db.Timestamptz(3)
+  retiradaPorId   String?   @map("retirada_por_id")
+  motivoRetiro    String?   @map("motivo_retiro")
+
+  plan        PlanCalificacion     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  categoria   CategoriaPlan        @relation(fields: [categoriaPlanId, planId], references: [id, planId], onDelete: Restrict, onUpdate: Restrict)
+  actividad   Actividad?           @relation(fields: [actividadId], references: [id], onDelete: Restrict)
+  evaluacion  Evaluacion?          @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  creadoPor   Usuario              @relation("ponderacionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  retiradaPor Usuario?             @relation("ponderacionRetiradaPor", fields: [retiradaPorId], references: [id], onDelete: Restrict)
+  versiones   VersionPonderacion[]
+
+  @@index([planId, retiradaEn])
+  @@index([categoriaPlanId])
+  @@index([actividadId])
+  @@index([evaluacionId])
+  @@index([creadoPorId])
+  @@index([retiradaPorId])
+  @@map("ponderaciones")
+}
+
+enum TipoCambioPonderacion {
+  creada
+  modificada
+  retirada
+
+  @@map("tipo_cambio_ponderacion")
+}
+
+/// Historial de la ponderación: solo inserciones (trigger).
+model VersionPonderacion {
+  id            String                @id @default(cuid())
+  ponderacionId String                @map("ponderacion_id")
+  version       Int
+  tipo          TipoCambioPonderacion
+  cambiadoPorId String                @map("cambiado_por_id")
+  cambiadoEn    DateTime              @default(now()) @map("cambiado_en") @db.Timestamptz(3)
+  motivo        String?
+  antes         Json?
+  despues       Json
+
+  ponderacion Ponderacion @relation(fields: [ponderacionId], references: [id], onDelete: Restrict)
+  cambiadoPor Usuario     @relation("versionPonderacionPor", fields: [cambiadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([ponderacionId, version])
+  @@index([cambiadoPorId])
+  @@map("versiones_ponderacion")
+}
+
+enum EstadoCierreCalificacion {
+  cerrado
+  reabierto
+  publicado
+
+  @@map("estado_cierre_calificacion")
+}
+
+/// Cierre de las calificaciones de una asignatura (§12.5, D-262). Cada cierre es una versión (`numero`, de 1 en adelante). Reglas en la
+/// migración 20261205110000: índice único parcial (como máximo un cierre en estado cerrado o publicado por asignatura), CHECK de
+/// coherencia de estado y motivo, y disparadores: un cierre publicado es inmutable, nadie borra cierres y reabrir solo se hace desde cerrado.
+/// `notaMinima` guarda la nota mínima usada (P3) y `foto` el plan y las ponderaciones del momento.
+model CierreCalificacion {
+  id               String                   @id @default(cuid())
+  asignaturaId     String                   @map("asignatura_id")
+  numero           Int
+  estado           EstadoCierreCalificacion @default(cerrado)
+  cerradoPorId     String                   @map("cerrado_por_id")
+  cerradoEn        DateTime                 @default(now()) @map("cerrado_en") @db.Timestamptz(3)
+  reabiertoPorId   String?                  @map("reabierto_por_id")
+  reabiertoEn      DateTime?                @map("reabierto_en") @db.Timestamptz(3)
+  motivoReapertura String?                  @map("motivo_reapertura")
+  publicadoPorId   String?                  @map("publicado_por_id")
+  publicadoEn      DateTime?                @map("publicado_en") @db.Timestamptz(3)
+  notaMinima       Decimal                  @map("nota_minima") @db.Decimal(5, 2)
+  foto             Json
+
+  asignatura   Asignatura        @relation(fields: [asignaturaId], references: [id], onDelete: Restrict)
+  cerradoPor   Usuario           @relation("cierreCalificacionCerradoPor", fields: [cerradoPorId], references: [id], onDelete: Restrict)
+  reabiertoPor Usuario?          @relation("cierreCalificacionReabiertoPor", fields: [reabiertoPorId], references: [id], onDelete: Restrict)
+  publicadoPor Usuario?          @relation("cierreCalificacionPublicadoPor", fields: [publicadoPorId], references: [id], onDelete: Restrict)
+  resultados   ResultadoCierre[]
+
+  @@unique([asignaturaId, numero])
+  @@index([cerradoPorId])
+  @@index([reabiertoPorId])
+  @@index([publicadoPorId])
+  @@map("cierres_calificacion")
+}
+
+/// Nota final de una matrícula en un cierre. Inmutable y sin borrado (disparadores).
+model ResultadoCierre {
+  id          String   @id @default(cuid())
+  cierreId    String   @map("cierre_id")
+  matriculaId String   @map("matricula_id")
+  notaFinal   Decimal  @map("nota_final") @db.Decimal(5, 2)
+  aprobado    Boolean
+  detalle     Json
+  creadoEn    DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  cierre    CierreCalificacion @relation(fields: [cierreId], references: [id], onDelete: Restrict)
+  matricula Matricula          @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+
+  @@unique([cierreId, matriculaId])
+  @@index([matriculaId])
+  @@map("resultados_cierre")
+}
+
+/// Tipo de registro de seguimiento (§13.1, D-279).
+enum TipoRegistroSeguimiento {
+  contacto_tutoria
+  seguimiento
+  observacion
+
+  @@map("tipo_registro_seguimiento")
+}
+
+enum MedioContacto {
+  presencial
+  videollamada
+  llamada
+  correo
+  mensaje
+
+  @@map("medio_contacto")
+}
+
+enum ResultadoContacto {
+  contactado
+  no_contesta
+
+  @@map("resultado_contacto")
+}
+
+enum EstadoCompromiso {
+  pendiente
+  cumplido
+  no_cumplido
+  cancelado
+
+  @@map("estado_compromiso")
+}
+
+/// Registro de seguimiento de una matrícula (§13.1, D-278…D-284). Migración 20261205140000: CHECK de coherencia y disparadores; solo admite
+/// el UPDATE que lo anula (una vez, con motivo; D-280) y nunca se borra. `reemplazaAId` enlaza la corrección con el registro anulado.
+/// El contacto de tutoría exige medio y resultado; los demás tipos no los llevan. `observacion` es interna: el estudiante no la ve (D-283).
+model RegistroSeguimiento {
+  id              String                  @id @default(cuid())
+  matriculaId     String                  @map("matricula_id")
+  cursoId         String                  @map("curso_id")
+  asignaturaId    String?                 @map("asignatura_id")
+  autorId         String                  @map("autor_id")
+  tipo            TipoRegistroSeguimiento
+  medio           MedioContacto?
+  resultado       ResultadoContacto?
+  fechaContacto   DateTime                @map("fecha_contacto") @db.Timestamptz(3)
+  descripcion     String
+  anuladoPorId    String?                 @map("anulado_por_id")
+  anuladoEn       DateTime?               @map("anulado_en") @db.Timestamptz(3)
+  motivoAnulacion String?                 @map("motivo_anulacion")
+  reemplazaAId    String?                 @unique @map("reemplaza_a_id")
+  creadoEn        DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  matricula   Matricula            @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  curso       Curso                @relation(fields: [cursoId], references: [id], onDelete: Restrict)
+  asignatura  Asignatura?          @relation(fields: [asignaturaId, cursoId], references: [id, cursoId], onDelete: Restrict, onUpdate: Restrict)
+  autor       Usuario              @relation("registroSeguimientoAutor", fields: [autorId], references: [id], onDelete: Restrict)
+  anuladoPor  Usuario?             @relation("registroSeguimientoAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict)
+  reemplazaA  RegistroSeguimiento? @relation("registroReemplazo", fields: [reemplazaAId], references: [id], onDelete: Restrict)
+  reemplazo   RegistroSeguimiento? @relation("registroReemplazo")
+  compromisos Compromiso[]
+
+  /// Clave compuesta para que un compromiso enlace solo registros de su misma matrícula.
+  @@unique([id, matriculaId])
+  @@index([matriculaId, fechaContacto])
+  @@index([cursoId])
+  @@index([autorId])
+  @@index([anuladoPorId])
+  @@index([asignaturaId, cursoId])
+  @@map("registros_seguimiento")
+}
+
+/// Compromiso de seguimiento (§13.1, D-281). Solo cambia `estado` (desde «pendiente», una vez) y no se borra; cada cambio deja una fila
+/// en `HistorialCompromiso`. «Vencido» no se guarda: se deriva de la fecha límite (fin del día en America/Guayaquil).
+model Compromiso {
+  id          String           @id @default(cuid())
+  matriculaId String           @map("matricula_id")
+  registroId  String?          @map("registro_id")
+  autorId     String           @map("autor_id")
+  descripcion String
+  fechaLimite DateTime         @map("fecha_limite") @db.Date
+  estado      EstadoCompromiso @default(pendiente)
+  creadoEn    DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  matricula Matricula             @relation(fields: [matriculaId], references: [id], onDelete: Restrict)
+  registro  RegistroSeguimiento?  @relation(fields: [registroId, matriculaId], references: [id, matriculaId], onDelete: Restrict, onUpdate: Restrict)
+  autor     Usuario               @relation("compromisoAutor", fields: [autorId], references: [id], onDelete: Restrict)
+  historial HistorialCompromiso[]
+
+  @@index([matriculaId, estado])
+  @@index([autorId])
+  @@index([registroId, matriculaId])
+  @@map("compromisos")
+}
+
+/// Cambios de estado de un compromiso: solo inserciones (D-281). El primero (sin estado anterior) es la creación.
+model HistorialCompromiso {
+  id             String            @id @default(cuid())
+  compromisoId   String            @map("compromiso_id")
+  estadoAnterior EstadoCompromiso? @map("estado_anterior")
+  estadoNuevo    EstadoCompromiso  @map("estado_nuevo")
+  actorId        String            @map("actor_id")
+  motivo         String?
+  creadoEn       DateTime          @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  compromiso Compromiso @relation(fields: [compromisoId], references: [id], onDelete: Restrict)
+  actor      Usuario    @relation("historialCompromisoActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([compromisoId, creadoEn])
+  @@index([actorId])
+  @@map("historial_compromisos")
+}
+
+enum NivelRiesgo {
+  bajo
+  medio
+  alto
+
+  @@map("nivel_riesgo")
+}
+
+/// Evaluación de riesgo académico (§13.3, §13.4): solo inserción (historial). Criterios «v1-puntos-alcanzables» (D-389…D-399): se inserta una
+/// fila solo si cambia el nivel, los indicadores o la versión; `nivel` nulo es «Sin calcular». `Matricula.riesgoActualId` apunta a la vigente.
+model EvaluacionRiesgo {
+  id               String       @id @default(cuid())
+  matriculaId      String       @map("matricula_id")
+  nivel            NivelRiesgo?
+  indicadores      Json
+  explicacion      String
+  versionCriterios String       @map("version_criterios")
+  calculadoEn      DateTime     @default(now()) @map("calculado_en") @db.Timestamptz(3)
+
+  matricula Matricula  @relation("historialRiesgo", fields: [matriculaId], references: [id], onDelete: Restrict)
+  vigenteDe Matricula? @relation("riesgoActual")
+
+  @@index([matriculaId, calculadoEn])
+  @@map("evaluaciones_riesgo")
+}
+
+/// Categorías de notificación (§14.2). La institución las activa o desactiva (D-290) y cada persona fija sus preferencias por categoría.
+enum CategoriaNotificacion {
+  postulaciones_nuevas
+  documentos_pendientes
+  solicitudes_correccion
+  cambios_estado_postulacion
+  admisiones
+  matriculas
+  vencimientos
+  actividades_nuevas
+  entregas_pendientes
+  calificaciones
+  publicacion_resultados
+  seguimiento_academico
+  compromisos
+  eventos_relevantes_curso
+
+  @@map("categoria_notificacion")
+}
+
+/// Tipos de notificación (módulo 14, D-290…D-305). El catálogo (`notificaciones/catalogo.ts`) declara categoría, canales y plantilla de cada uno.
+enum TipoNotificacion {
+  postulacion_recibida
+  documentos_pendientes
+  correccion_solicitada
+  estado_postulacion_cambiado
+  admision_resuelta
+  matricula_registrada
+  compromiso_vencido
+  recordatorio_plazo
+  actividad_publicada
+  entregas_por_revisar
+  calificacion_publicada
+  resultados_publicados
+  seguimiento_registrado
+  compromiso_asignado
+  evaluacion_invalidada
+  curso_suspendido
+  oferta_vacante_enviada
+  oferta_vacante_vencida
+  evaluacion_publicada
+  calificacion_actualizada
+  compromiso_estado_cambiado
+  tutor_asignado
+  grupo_cambiado
+  curso_reanudado
+  curso_cancelado
+  correccion_reenviada
+  riesgo_alto_estudiante
+  riesgo_alto_seguimiento
+  convocatoria_cerrada
+
+  @@map("tipo_notificacion")
+}
+
+enum CanalNotificacion {
+  interna
+  correo
+
+  @@map("canal_notificacion")
+}
+
+enum EstadoEnvioNotificacion {
+  pendiente
+  enviado
+  fallido
+  omitido
+
+  @@map("estado_envio_notificacion")
+}
+
+/// Bandeja de salida (outbox, D-305): se escribe en la misma transacción que el cambio y un procesador la convierte en notificaciones.
+/// Los destinatarios se resuelven al procesar, con el alcance vigente. `datos` guarda solo identificadores (D-297).
+model EventoNotificacion {
+  id          String           @id @default(cuid())
+  tipo        TipoNotificacion
+  /// Idempotencia: p. ej. `evaluacion.invalidada:<id>`.
+  claveEvento String           @unique @map("clave_evento")
+  recurso     String
+  recursoId   String           @map("recurso_id")
+  datos       Json
+  creadoEn    DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+  procesadoEn DateTime?        @map("procesado_en") @db.Timestamptz(3)
+  intentos    Int              @default(0)
+  error       String?
+
+  notificaciones Notificacion[]
+
+  @@index([procesadoEn, creadoEn])
+  @@map("eventos_notificacion")
+}
+
+/// Notificación interna de una persona. Sin duplicados por evento + destinatario + tipo (§14.5).
+model Notificacion {
+  id         String           @id @default(cuid())
+  eventoId   String           @map("evento_id")
+  usuarioId  String           @map("usuario_id")
+  tipo       TipoNotificacion
+  titulo     String
+  cuerpo     String
+  /// Ruta interna de la aplicación (empieza por «/», no por «//»).
+  enlace     String?
+  creadaEn   DateTime         @default(now()) @map("creada_en") @db.Timestamptz(3)
+  leidaEn    DateTime?        @map("leida_en") @db.Timestamptz(3)
+  /// D-317: canal interno apagado y correo activo. No se lista ni cuenta en la bandeja; solo existe para enviar el correo.
+  soloCorreo Boolean          @default(false) @map("solo_correo")
+
+  evento  EventoNotificacion  @relation(fields: [eventoId], references: [id], onDelete: Restrict)
+  usuario Usuario             @relation("notificacionUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  envios  EnvioNotificacion[]
+
+  @@unique([eventoId, usuarioId, tipo])
+  @@index([usuarioId, creadaEn])
+  @@index([usuarioId, leidaEn])
+  @@index([creadaEn, id])
+  @@map("notificaciones")
+}
+
+/// Envío por un canal externo (correo, fase C). La notificación interna no necesita fila: la propia `Notificacion` es su entrega.
+model EnvioNotificacion {
+  id                 String                  @id @default(cuid())
+  notificacionId     String                  @map("notificacion_id")
+  canal              CanalNotificacion
+  estado             EstadoEnvioNotificacion @default(pendiente)
+  intentos           Int                     @default(0)
+  ultimoIntentoEn    DateTime?               @map("ultimo_intento_en") @db.Timestamptz(3)
+  siguienteIntentoEn DateTime?               @map("siguiente_intento_en") @db.Timestamptz(3)
+  /// Mensaje truncado y sin la dirección del destinatario.
+  error              String?
+
+  notificacion Notificacion @relation(fields: [notificacionId], references: [id], onDelete: Restrict)
+
+  @@unique([notificacionId, canal])
+  @@index([estado, siguienteIntentoEn])
+  @@map("envios_notificacion")
+}
+
+/// Interruptor institucional por categoría (§14.3, D-290). Sin fila = activa (D-291).
+model ConfiguracionTipoNotificacion {
+  categoria        CategoriaNotificacion @id
+  activo           Boolean
+  actualizadoPorId String?               @map("actualizado_por_id")
+  actualizadoEn    DateTime              @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  actualizadoPor Usuario? @relation("configuracionNotificacionUsuario", fields: [actualizadoPorId], references: [id], onDelete: Restrict)
+
+  @@map("configuraciones_notificacion")
+}
+
+/// Preferencia personal por categoría y canal (§14.4). Sin fila = activa (D-291); no activa lo que la institución desactivó.
+model PreferenciaNotificacion {
+  usuarioId     String                @map("usuario_id")
+  categoria     CategoriaNotificacion
+  canal         CanalNotificacion
+  activo        Boolean
+  actualizadoEn DateTime              @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  usuario Usuario @relation("preferenciaUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@id([usuarioId, categoria, canal])
+  @@map("preferencias_notificacion")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Configuración institucional (módulo 18, §3, §18; D-360…D-377). La personalización de colores (§3.3, D-368) está aplazada.
+// ---------------------------------------------------------------------------------------------
+
+/// Fila única (id = 'institucion', CHECK en la migración). `version` sube con cada cambio y las escrituras la exigen (D-375);
+/// `logotipoVersion` solo sube al cambiar o retirar el logotipo y es la `?v=` de la URL pública inmutable (D-365).
+model ConfiguracionInstitucional {
+  id                 String    @id @default("institucion")
+  version            Int       @default(1)
+  nombre             String
+  unidad             String?
+  correoContacto     String?   @map("correo_contacto")
+  telefonoContacto   String?   @map("telefono_contacto")
+  direccion          String?
+  sitioWeb           String?   @map("sitio_web")
+  textoDocumentos    String?   @map("texto_documentos")
+  /// Color principal #rrggbb en minúsculas (D-386). Nulo = tema predeterminado.
+  colorPrincipal     String?   @map("color_principal")
+  /// Color de acento #rrggbb en minúsculas (D-386). Nulo = el del tema.
+  colorAcento        String?   @map("color_acento")
+  /// PNG derivado (máx. 512×512) que se sirve y se usa en los PDF.
+  logotipoId         String?   @unique @map("logotipo_id")
+  /// Archivo subido, solo para trazabilidad: no se sirve.
+  logotipoOriginalId String?   @unique @map("logotipo_original_id")
+  logotipoAncho      Int?      @map("logotipo_ancho")
+  logotipoAlto       Int?      @map("logotipo_alto")
+  logotipoVersion    Int       @default(0) @map("logotipo_version")
+  /// Primera vez que un administrador guardó los datos (§18, D-373). Nulo = solo hay valores predeterminados.
+  confirmadaEn       DateTime? @map("confirmada_en") @db.Timestamptz(3)
+  actualizadoPorId   String?   @map("actualizado_por_id")
+  actualizadoEn      DateTime  @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  logotipo         Archivo? @relation("logotipoInstitucional", fields: [logotipoId], references: [id], onDelete: Restrict)
+  logotipoOriginal Archivo? @relation("logotipoOriginalInstitucional", fields: [logotipoOriginalId], references: [id], onDelete: Restrict)
+  actualizadoPor   Usuario? @relation("configuracionInstitucionalUsuario", fields: [actualizadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([actualizadoPorId])
+  @@map("configuracion_institucional")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Retención de datos (§15.6, §23; D-394, D-400…D-414)
+// ---------------------------------------------------------------------------------------------
+
+/// Fila única (id = 'retencion', CHECK en la migración). Plazo nulo = conservar siempre. `aplicar` está apagado por defecto (D-401):
+/// mientras lo esté, la tarea diaria no borra nada. `version` sube con cada cambio y las escrituras la exigen (como D-375).
+model ConfiguracionRetencion {
+  id                  String    @id @default("retencion")
+  version             Int       @default(1)
+  aplicar             Boolean   @default(false)
+  /// Documentos de postulaciones no admitidas o desistidas (D-402), en años (1–20).
+  documentosAnios     Int?      @map("documentos_anios")
+  /// Anonimización de los datos personales de esas personas (D-405), en años (1–20, nunca antes que los documentos).
+  anonimizacionAnios  Int?      @map("anonimizacion_anios")
+  /// Auditoría, en años (5–50). Solo se guarda y se muestra: la auditoría no se purga en esta versión (D-409).
+  auditoriaAnios      Int?      @map("auditoria_anios")
+  /// Sesiones y tokens de cuenta, en días (30–3650).
+  sesionesDias        Int?      @map("sesiones_dias")
+  /// Notificaciones, en meses (1–120).
+  notificacionesMeses Int?      @map("notificaciones_meses")
+  /// Día local (zona institucional) en que ya se reclamó la tarea: evita que dos instancias la ejecuten el mismo día (D-406).
+  ultimoDiaEjecutado  DateTime? @map("ultimo_dia_ejecutado") @db.Date
+  /// Resumen de la última ejecución (inicio, fin, resultado y conteos).
+  ultimaEjecucion     Json?     @map("ultima_ejecucion")
+  actualizadoPorId    String?   @map("actualizado_por_id")
+  actualizadoEn       DateTime  @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  actualizadoPor Usuario? @relation("configuracionRetencionUsuario", fields: [actualizadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([actualizadoPorId])
+  @@map("configuracion_retencion")
+}

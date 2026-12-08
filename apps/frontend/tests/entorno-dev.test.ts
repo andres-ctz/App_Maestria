@@ -33,16 +33,20 @@ describe("origenes permitidos del servidor de desarrollo", () => {
 describe("campana de notificaciones (comprobación estática del código)", () => {
   const fuente = readFileSync(join(process.cwd(), "components/app-shell/notifications.tsx"), "utf-8")
 
-  it("no navega a /notificaciones ni usa enlaces: es un panel flotante", () => {
-    expect(fuente).not.toMatch(/next\/link/)
-    expect(fuente).not.toMatch(/href=/)
-    expect(fuente).not.toMatch(/router|useRouter|redirect/)
-    expect(fuente).not.toMatch(/\/notificaciones/)
+  it("con backend usa «Ver todas» hacia /notificaciones y el contador por sondeo GET, sin acciones de servidor (D-303)", () => {
+    expect(fuente).toContain('href="/notificaciones"')
+    expect(fuente).toContain("Ver todas")
+    expect(fuente).toMatch(/INTERVALO_SONDEO_MS/)
+    expect(fuente).toMatch(/addEventListener\("focus"/)
+    expect(fuente).toMatch(/consultarContador/)
+    expect(fuente).not.toMatch(/contadorNotificacionesAction/)
+    expect(fuente).toMatch(/aria-live="polite"/)
   })
 
-  it("indica «Próximamente» y no muestra notificaciones inventadas ni contadores", () => {
+  it("en modo demostración conserva el panel «Próximamente», sin contador ni avisos inventados", () => {
     expect(fuente).toContain("Próximamente")
-    expect(fuente).toContain("El centro de notificaciones se habilitará en una fase posterior. Por ahora no hay avisos que mostrar.")
-    expect(fuente).not.toMatch(/mock-data|alertas|Badge count|\bcount\b/)
+    expect(fuente).toContain("Notificaciones (próximamente)")
+    expect(fuente).not.toMatch(/mock-data|alertas/)
+    expect(fuente).toMatch(/conBackend \? <CampanaConBackend \/> : <CampanaDemostracion \/>/)
   })
 })

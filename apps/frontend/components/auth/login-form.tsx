@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { ToneBadge } from "@/components/status/status-badge"
 import { etiquetaRol } from "@/lib/access"
 import { cambiarCuentaDemoAction, cerrarSesionAction, iniciarSesionAction, type EstadoLogin } from "@/lib/auth/actions"
+import type { ModoAuth } from "@/lib/auth/constants"
 import type { Role, Usuario } from "@/lib/types"
 
 interface SesionActual {
@@ -22,17 +23,19 @@ interface SesionActual {
 
 export function LoginForm({
   siguiente,
-  demo,
+  modo,
   cuentas,
   sesionActual,
 }: {
   siguiente?: string
-  demo: boolean
+  modo: ModoAuth
   cuentas: Usuario[]
   sesionActual: SesionActual | null
 }) {
   const [estado, accion, pendiente] = useActionState<EstadoLogin, FormData>(iniciarSesionAction, {})
   const [email, setEmail] = useState("")
+  const demo = modo === "demo"
+  const disponible = modo !== "no-disponible"
 
   return (
     <>
@@ -66,7 +69,7 @@ export function LoginForm({
         </CardHeader>
         <form action={accion}>
           <CardContent className="flex flex-col gap-4">
-            {demo ? (
+            {modo === "backend" ? null : demo ? (
               <Alert>
                 <FlaskConical />
                 <AlertTitle>Modo demostración</AlertTitle>
@@ -94,20 +97,34 @@ export function LoginForm({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   aria-invalid={Boolean(estado.error)}
-                  disabled={!demo}
+                  disabled={!disponible}
                   required
                 />
                 {estado.error && <FieldError>{estado.error}</FieldError>}
+                {estado.codigo === "correo-no-verificado" && (
+                  <FieldDescription>
+                    <Link href="/verificar-correo" className="text-foreground underline underline-offset-4">
+                      Reenviar el correo de confirmación
+                    </Link>
+                  </FieldDescription>
+                )}
               </Field>
               <Field>
                 <FieldLabel htmlFor="contrasena">Contraseña</FieldLabel>
-                <Input id="contrasena" name="contrasena" type="password" autoComplete="current-password" disabled={!demo} />
+                <Input
+                  id="contrasena"
+                  name="contrasena"
+                  type="password"
+                  autoComplete="current-password"
+                  disabled={!disponible}
+                  required={modo === "backend"}
+                />
                 {demo && <FieldDescription>No se valida en modo demostración.</FieldDescription>}
               </Field>
             </FieldGroup>
           </CardContent>
           <CardFooter className="flex flex-col items-stretch gap-3">
-            <Button type="submit" disabled={!demo || pendiente}>
+            <Button type="submit" disabled={!disponible || pendiente}>
               {pendiente ? "Ingresando…" : "Ingresar"}
             </Button>
             <div className="flex flex-wrap justify-between gap-2 text-sm">

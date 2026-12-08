@@ -4,7 +4,6 @@ import type {
   Convocatoria,
   Curso,
   Entrega,
-  EventoAuditoria,
   Estudiante,
   Postulacion,
   Programa,
@@ -53,11 +52,11 @@ export const convocatorias: Convocatoria[] = [
 ]
 
 export const cursos: Curso[] = [
-  { id: "c-1", convocatoriaId: "cv-1", nombre: "Redacción Académica", docente: "Dra. Elena Campos", creditos: 2, actividades: 4 },
-  { id: "c-2", convocatoriaId: "cv-1", nombre: "Metodología de la Investigación", docente: "Dr. Raúl Medina", creditos: 3, actividades: 5 },
-  { id: "c-3", convocatoriaId: "cv-2", nombre: "Estadística Aplicada", docente: "Mg. Sofía Lara", creditos: 3, actividades: 4 },
-  { id: "c-4", convocatoriaId: "cv-3", nombre: "Fundamentos de Arquitectura de Software", docente: "Dr. Iván Torres", creditos: 2, actividades: 3 },
-  { id: "c-5", convocatoriaId: "cv-2", nombre: "Pensamiento Crítico", docente: "Dra. Elena Campos", creditos: 2, actividades: 3 },
+  { id: "c-1", convocatoriaId: "cv-1", nombre: "Redacción Académica", actividades: 4 },
+  { id: "c-2", convocatoriaId: "cv-1", nombre: "Metodología de la Investigación", actividades: 5 },
+  { id: "c-3", convocatoriaId: "cv-2", nombre: "Estadística Aplicada", actividades: 4 },
+  { id: "c-4", convocatoriaId: "cv-3", nombre: "Fundamentos de Arquitectura de Software", actividades: 3 },
+  { id: "c-5", convocatoriaId: "cv-2", nombre: "Pensamiento Crítico", actividades: 3 },
 ]
 
 export const estudiantes: Estudiante[] = [
@@ -267,21 +266,6 @@ export const tendenciaRetencion = [
   { semana: "Sem 6", retencion: 91, desercion: 9 },
   { semana: "Sem 7", retencion: 90, desercion: 10 },
   { semana: "Sem 8", retencion: 89, desercion: 11 },
-]
-
-export const auditoria: EventoAuditoria[] = [
-  { id: "ev-1", fecha: "2026-10-27T10:42:13", actor: "Mg. Jorge Paredes", rol: "tutor", accion: "Aprobó entrega v2", entidad: "Entrega", entidadId: "E-0006", estado: "exito", ip: "10.20.4.118" },
-  { id: "ev-2", fecha: "2026-10-27T10:15:02", actor: "Dra. Marisol Herrera", rol: "coordinador", accion: "Modificó tutor asignado", entidad: "Estudiante", entidadId: "P-0013", estado: "exito", ip: "10.20.1.32" },
-  { id: "ev-3", fecha: "2026-10-27T09:58:44", actor: "Valeria Gutiérrez Ramos", rol: "postulante", accion: "Subió entrega v1", entidad: "Entrega", entidadId: "E-0002", estado: "exito", ip: "203.0.113.4" },
-  { id: "ev-4", fecha: "2026-10-27T09:31:20", actor: "Sistema", rol: "admin", accion: "Recalculó niveles de riesgo", entidad: "Motor de riesgo", entidadId: "JOB-221", estado: "advertencia", ip: "127.0.0.1" },
-  { id: "ev-5", fecha: "2026-10-27T08:12:09", actor: "Ricardo Salazar", rol: "admin", accion: "Asignó rol Tutor", entidad: "Usuario", entidadId: "U-0045", estado: "exito", ip: "10.20.1.10" },
-  { id: "ev-6", fecha: "2026-10-26T19:04:51", actor: "Diego Fernández Castro", rol: "postulante", accion: "Intento de carga fallido (formato no permitido)", entidad: "Entrega", entidadId: "E-0001", estado: "error", ip: "198.51.100.9" },
-  { id: "ev-7", fecha: "2026-10-26T17:20:33", actor: "Mg. Jorge Paredes", rol: "tutor", accion: "Rechazó entrega v2", entidad: "Entrega", entidadId: "E-0001", estado: "exito", ip: "10.20.4.118" },
-  { id: "ev-8", fecha: "2026-10-26T15:48:00", actor: "Dra. Marisol Herrera", rol: "coordinador", accion: "Registró decisión de admisión", entidad: "Postulación", entidadId: "PO-0128", estado: "exito", ip: "10.20.1.32" },
-  { id: "ev-9", fecha: "2026-10-26T12:30:17", actor: "Mg. Lucía Quishpe", rol: "tutor", accion: "Registró contacto (llamada)", entidad: "Seguimiento", entidadId: "S-0342", estado: "exito", ip: "10.20.4.77" },
-  { id: "ev-10", fecha: "2026-10-26T09:02:45", actor: "Dra. Marisol Herrera", rol: "coordinador", accion: "Creó convocatoria SP 2027-I", entidad: "Convocatoria", entidadId: "CV-0004", estado: "exito", ip: "10.20.1.32" },
-  { id: "ev-11", fecha: "2026-10-25T22:14:10", actor: "Sistema", rol: "admin", accion: "Envió recordatorio (3 días)", entidad: "Notificación", entidadId: "N-1882", estado: "exito", ip: "127.0.0.1" },
-  { id: "ev-12", fecha: "2026-10-25T16:40:29", actor: "Ricardo Salazar", rol: "admin", accion: "Desactivó usuario", entidad: "Usuario", entidadId: "U-0031", estado: "advertencia", ip: "10.20.1.10" },
 ]
 
 export function getPrograma(id: string) {

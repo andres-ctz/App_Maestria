@@ -26,6 +26,17 @@ export function puedeAcceder(pathname: string, rol: Role, cuenta?: Pick<Usuario,
   return true
 }
 
+/**
+ * Comprobación optimista para `proxy.ts` en el modo backend: solo mira si la ruta es del rol.
+ * La situación del postulante (matrícula o postulaciones) se comprueba después en el servidor,
+ * porque el proxy no consulta la API (Next 16: el proxy no debe hacer llamadas lentas).
+ */
+export function rutaPermitidaParaRol(pathname: string, rol: Role): boolean {
+  if (esRutaPublica(pathname)) return true
+  const ruta = buscarRuta(pathname)
+  return Boolean(ruta && ruta.roles.includes(rol))
+}
+
 /** Primera pantalla de cada rol. Para Postulante/Estudiante depende de su situación. */
 export function rutaInicial(rol: Role, cuenta?: Pick<Usuario, "situacion">): string {
   switch (rol) {
@@ -34,7 +45,7 @@ export function rutaInicial(rol: Role, cuenta?: Pick<Usuario, "situacion">): str
     case "coordinador":
       return "/dashboard"
     case "tutor":
-      return "/tutor"
+      return "/tutor/cursos"
     case "postulante":
       if (cuenta?.situacion?.tieneMatricula) return "/estudiante"
       if (cuenta?.situacion?.tienePostulaciones) return "/postulante/postulaciones"

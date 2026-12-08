@@ -1,51 +1,47 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { AlertTriangle, CalendarClock, FileClock, Users } from "lucide-react"
+import { BookOpen } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/page-header"
-import { StatCard } from "@/components/stat-card"
-import { EstudiantesTable } from "@/components/estudiantes/estudiantes-table"
-import { requerirSesion } from "@/lib/auth/session"
-import { entregas, estudiantes, seguimientos } from "@/lib/mock-data"
-import { daysUntil } from "@/lib/format"
+import { TutorEstudiantes } from "@/components/seguimiento/tutor-estudiantes"
+import { indiceGruposDeTutor } from "@/lib/grupos/api"
+import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
+import { NIVELES_FILTRO_RIESGO, idValido, listarSeguimientoTutor, type NivelFiltroRiesgo } from "@/lib/seguimiento/api"
 
 export const metadata: Metadata = { title: "Mis estudiantes" }
 
-export default async function TutorPage() {
-  const { cuenta } = await requerirSesion()
-  const mine = estudiantes.filter((e) => e.tutorId === cuenta.id)
-  const ids = new Set(mine.map((e) => e.id))
-  const alto = mine.filter((e) => e.riesgo === "alto").length
-  const convocatorias = new Set(mine.map((e) => e.convocatoriaId)).size
-  const compromisos = seguimientos.filter(
-    (s) =>
-      s.tutorId === cuenta.id &&
-      s.compromiso &&
-      !s.compromiso.cumplido &&
-      daysUntil(s.compromiso.fechaLimite) >= 0 &&
-      daysUntil(s.compromiso.fechaLimite) <= 7,
-  ).length
-  const porRevisar = entregas.filter((e) => ids.has(e.estudianteId) && e.estado === "pendiente").length
+type Consulta = { cursoId?: string; asignaturaId?: string; incluirRetiradas?: string; riesgo?: string }
+const nivelONada = (v: unknown): NivelFiltroRiesgo | "" => NIVELES_FILTRO_RIESGO.find((n) => n === v) ?? ""
+const idONada = (v: unknown) => (idValido(v) ? v : "")
 
+/**
+ * Estudiantes de los cursos y asignaturas que alcanza el tutor (D-085); no hay un tutor personal por estudiante (D-087).
+ * En modo demostración (sin backend), /dashboard, /estudiantes y /tutor muestran la pantalla provisional (se documentará en Frontend.md).
+ */
+export default async function TutorPage({ searchParams }: { searchParams: Promise<Consulta> }) {
+  const contexto = await prepararPagina("/tutor")
+  if (!contexto) return <Provisional ruta="/tutor" />
+  const q = await searchParams
+  const cursoId = idONada(q.cursoId)
+  const asignaturaId = idONada(q.asignaturaId)
+  const incluirRetiradas = q.incluirRetiradas === "true"
+  const riesgo = nivelONada(q.riesgo)
+  const [lista, indice] = await Promise.all([listarSeguimientoTutor({ cursoId, asignaturaId, incluirRetiradas, riesgo }), indiceGruposDeTutor()])
+  const opciones = { cursos: indice.ok ? (indice.datos.cursos ?? []).map((c) => ({ id: c.id, nombre: c.nombre, asignaturas: (c.asignaturas ?? []).map((a) => ({ id: a.id, nombre: a.nombre })) })) : [] }
   return (
     <>
       <PageHeader
-        title="Mis estudiantes asignados"
-        description="Prioriza el seguimiento según el nivel de riesgo y registra cada contacto en la bitácora."
+        title="Mis estudiantes"
+        description="Estudiantes matriculados en los cursos y asignaturas que tienes asignados: bitácora de contactos y compromisos."
         actions={
-          <Button render={<Link href="/tutor/entregas" />}>
-            <FileClock data-icon="inline-start" />
-            Revisar entregas
+          <Button variant="outline" className="min-h-11" render={<Link href="/tutor/cursos" />}>
+            <BookOpen data-icon="inline-start" />
+            Ver mis cursos
           </Button>
         }
       />
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen">
-        <StatCard label="Asignados" value={String(mine.length)} hint={`en ${convocatorias} ${convocatorias === 1 ? "convocatoria" : "convocatorias"}`} icon={Users} />
-        <StatCard label="Riesgo alto" value={String(alto)} hint="requieren seguimiento prioritario" icon={AlertTriangle} />
-        <StatCard label="Compromisos esta semana" value={String(compromisos)} hint="vencen en 7 días o menos" icon={CalendarClock} />
-        <StatCard label="Entregas por revisar" value={String(porRevisar)} hint="en tu bandeja" icon={FileClock} />
-      </section>
-      <EstudiantesTable data={mine} mode="tutor" />
+      {!indice.ok && <ErrorCarga mensaje={indice.mensaje} />}
+      {lista.ok ? <TutorEstudiantes filas={lista.datos} opciones={opciones} cursoId={cursoId} asignaturaId={asignaturaId} incluirRetiradas={incluirRetiradas} riesgo={riesgo} /> : <ErrorCarga mensaje={lista.mensaje} />}
     </>
   )
 }
