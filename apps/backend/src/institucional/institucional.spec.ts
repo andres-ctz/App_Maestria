@@ -26,7 +26,15 @@ function prismaBase(extra: Record<string, unknown> = {}) {
     facultad: { create: jest.fn(async () => ({ id: 'f1' })), update: jest.fn() },
     programa: { create: jest.fn(async () => ({ id: 'p1' })), update: jest.fn() },
     periodoAcademico: { create: jest.fn(async () => ({ id: 'pe1' })), update: jest.fn() },
-    asignacionCoordinador: { create: jest.fn(async () => ({ id: 'a1' })), update: jest.fn() },
+    asignacionCoordinador: {
+      create: jest.fn(async () => ({ id: 'a2' })),
+      update: jest.fn(),
+      updateMany: jest.fn(async () => ({ count: 1 })),
+      findUniqueOrThrow: jest.fn(async ({ where }: { where: { id: string } }) => ({
+        id: where.id, estado: where.id === 'a1' ? 'finalizada' : 'activa', fechaInicio: new Date('2026-12-08T10:00:00Z'), fechaFin: null, motivo: null,
+        coordinador: { id: 'u', nombres: 'N', apellidos: 'A', correo: 'c@x.example' },
+      })),
+    },
     programaPeriodo: { create: jest.fn(), delete: jest.fn() },
   };
   return {
@@ -171,6 +179,36 @@ describe('ProgramasService', () => {
     await expect(codigo(s.cambiarAsignacion(admin, 'a1', 'reactivar', 'Error'))).resolves.toBe('cambio-no-permitido');
     prisma.asignacionCoordinador.findUnique.mockResolvedValueOnce(asignacion('activa'));
     await expect(codigo(s.cambiarAsignacion(admin, 'a1', 'suspender', '  '))).resolves.toBe('motivo-obligatorio');
+  });
+
+  it('reasignar finaliza la vigente y crea la nueva en una transacción, con auditoría (D-429)', async () => {
+    const { s, prisma, tx, a } = servicio();
+    prisma.asignacionCoordinador.findUnique.mockResolvedValue({ id: 'a1', estado: 'suspendida', programaId: 'p1', coordinadorId: 'u-coord', programa: { codigo: 'MGP' } });
+    prisma.usuario.findUnique.mockResolvedValue({ estado: 'activo', correo: 'n@x.example', roles: [{ rol: 'coordinador' }] });
+    const r = await s.reasignarCoordinador(admin, 'a1', 'u-nuevo', ' Relevo ');
+    expect(tx.asignacionCoordinador.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'a1', estado: { in: ['activa', 'suspendida'] } }, data: expect.objectContaining({ estado: 'finalizada', motivo: 'Relevo' }) }),
+    );
+    expect(tx.asignacionCoordinador.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ coordinadorId: 'u-nuevo', programaId: 'p1', motivo: 'Relevo' }) }));
+    expect(a.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'programa.coordinador_reasignado', recursoId: 'a2' }), tx);
+    expect(r.anterior.id).toBe('a1');
+    expect(r.nueva.id).toBe('a2');
+  });
+
+  it('reasignar exige asignación vigente, coordinador distinto, activo y con el rol', async () => {
+    const { s, prisma } = servicio();
+    const fila = (estado: string, coordinadorId = 'u-coord') => ({ id: 'a1', estado, programaId: 'p1', coordinadorId, programa: { codigo: 'MGP' } });
+    prisma.asignacionCoordinador.findUnique.mockResolvedValueOnce(null);
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2'))).resolves.toBe('no-encontrado');
+    prisma.asignacionCoordinador.findUnique.mockResolvedValueOnce(fila('finalizada'));
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2'))).resolves.toBe('asignacion-no-vigente');
+    prisma.asignacionCoordinador.findUnique.mockResolvedValueOnce(fila('activa'));
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u-coord'))).resolves.toBe('mismo-coordinador');
+    prisma.asignacionCoordinador.findUnique.mockResolvedValue(fila('activa'));
+    prisma.usuario.findUnique.mockResolvedValueOnce({ estado: 'activo', correo: 't@x.example', roles: [{ rol: 'tutor' }] });
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2'))).resolves.toBe('sin-rol-coordinador');
+    prisma.usuario.findUnique.mockResolvedValueOnce({ estado: 'inactivo', correo: 'c@x.example', roles: [{ rol: 'coordinador' }] });
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u3'))).resolves.toBe('cuenta-inactiva');
   });
 
   it('el coordinador edita sus programas, pero no el código ni la facultad (D-045)', async () => {

@@ -16,3 +16,6 @@ node_modules
 .DS_Store
 # TypeScript
 *.tsbuildinfo
+
+# Next lo reescribe en cada dev/build (D-432)
+next-env.d.ts

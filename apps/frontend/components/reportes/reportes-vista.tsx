@@ -154,7 +154,9 @@ export function FormularioReporte({ tipo, titulo, filtrosDef, filtros, errores, 
   )
 }
 
-export function ResultadoReporte({ tipo, datos, filtros }: { tipo: string; datos: PaginaReporteApi; filtros: FiltrosReporte }) {
+/** `hrefPagina` permite paginar en otra ruta distinta de /reportes/[tipo] (por ejemplo /tutores). */
+export function ResultadoReporte({ tipo, datos, filtros, hrefPagina }: { tipo: string; datos: PaginaReporteApi; filtros: FiltrosReporte; hrefPagina?: (pagina: number) => string }) {
+  const enlace = hrefPagina ?? ((n: number) => hrefReporte(tipo, filtros, n))
   const { columnas, filas, total, pagina, tamano } = datos
   const ultima = totalPaginas(total, tamano)
   const { anterior, siguiente } = vecinas(pagina, total, tamano)
@@ -230,7 +232,7 @@ export function ResultadoReporte({ tipo, datos, filtros }: { tipo: string; datos
       {ultima > 1 && (
         <nav aria-label="Paginación del reporte" className="flex flex-wrap items-center justify-between gap-3">
           {anterior ? (
-            <Button variant="outline" className="min-h-11" render={<Link href={hrefReporte(tipo, filtros, anterior)} />}>
+            <Button variant="outline" className="min-h-11" render={<Link href={enlace(anterior)} />}>
               <ChevronLeft data-icon="inline-start" />
               Anterior
             </Button>
@@ -241,7 +243,7 @@ export function ResultadoReporte({ tipo, datos, filtros }: { tipo: string; datos
             Página {pagina} de {ultima}
           </span>
           {siguiente ? (
-            <Button variant="outline" className="min-h-11" render={<Link href={hrefReporte(tipo, filtros, siguiente)} />}>
+            <Button variant="outline" className="min-h-11" render={<Link href={enlace(siguiente)} />}>
               Siguiente
               <ChevronRight data-icon="inline-end" />
             </Button>

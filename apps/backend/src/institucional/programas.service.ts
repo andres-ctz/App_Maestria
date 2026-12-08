@@ -331,6 +331,90 @@ export class ProgramasService {
   }
 
   /**
+   * Reasignar (D-429): finaliza la asignación vigente y crea la del nuevo coordinador en una sola transacción.
+   * El nuevo debe ser una cuenta activa con el rol de coordinador y distinta de la actual.
+   */
+  async reasignarCoordinador(
+    actor: Actor,
+    asignacionId: string,
+    coordinadorId: string,
+    motivo?: string,
+  ): Promise<{ anterior: AsignacionVista; nueva: AsignacionVista }> {
+    const actual = await this.prisma.asignacionCoordinador.findUnique({
+      where: { id: asignacionId },
+      select: { id: true, estado: true, programaId: true, coordinadorId: true, programa: { select: { codigo: true } } },
+    });
+    if (!actual) throw noEncontrado('La asignación no existe.');
+    if (actual.estado === 'finalizada') throw conflicto('asignacion-no-vigente', 'Solo se puede reasignar una asignación vigente.');
+    if (actual.coordinadorId === coordinadorId) throw conflicto('mismo-coordinador', 'Elige un coordinador distinto del actual.');
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id: coordinadorId },
+      select: { estado: true, correo: true, roles: { select: { rol: true } } },
+    });
+    if (!usuario) throw noEncontrado('La cuenta no existe.');
+    if (usuario.estado !== 'activo') throw conflicto('cuenta-inactiva', 'La cuenta está desactivada.');
+    if (!usuario.roles.some((r) => r.rol === 'coordinador')) {
+      throw conflicto('sin-rol-coordinador', 'La cuenta no tiene el rol de coordinador. Asígnaselo primero en Usuarios y roles.');
+    }
+
+    const texto = motivo?.trim() || null;
+    const seleccionAsignacion = {
+      id: true,
+      estado: true,
+      fechaInicio: true,
+      fechaFin: true,
+      motivo: true,
+      coordinador: { select: { id: true, nombres: true, apellidos: true, correo: true } },
+    } as const;
+    const vista = (a: Prisma.AsignacionCoordinadorGetPayload<{ select: typeof seleccionAsignacion }>): AsignacionVista => ({
+      id: a.id,
+      coordinador: a.coordinador,
+      estado: a.estado,
+      fechaInicio: a.fechaInicio.toISOString(),
+      fechaFin: a.fechaFin?.toISOString() ?? null,
+      motivo: a.motivo,
+    });
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // La condición sobre el estado evita que dos reasignaciones simultáneas finalicen la misma asignación.
+        const { count } = await tx.asignacionCoordinador.updateMany({
+          where: { id: asignacionId, estado: { in: ['activa', 'suspendida'] } },
+          data: { estado: 'finalizada', fechaFin: new Date(), asignadoPorId: actor.id, motivo: texto },
+        });
+        if (count === 0) throw conflicto('asignacion-no-vigente', 'Solo se puede reasignar una asignación vigente.');
+        const nueva = await tx.asignacionCoordinador.create({
+          data: { coordinadorId, programaId: actual.programaId, asignadoPorId: actor.id, motivo: texto },
+          select: { id: true },
+        });
+        await this.auditoria.registrar(
+          {
+            actorId: actor.id,
+            accion: 'programa.coordinador_reasignado',
+            recurso: 'asignacion_coordinador',
+            recursoId: nueva.id,
+            valorAnterior: { asignacionId, coordinadorId: actual.coordinadorId, estado: actual.estado },
+            valorNuevo: { asignacionId: nueva.id, coordinadorId, correo: usuario.correo, programaId: actual.programaId, programa: actual.programa.codigo },
+            motivo: texto,
+            direccionIp: actor.direccionIp,
+          },
+          tx,
+        );
+        const [anterior, creada] = await Promise.all([
+          tx.asignacionCoordinador.findUniqueOrThrow({ where: { id: asignacionId }, select: seleccionAsignacion }),
+          tx.asignacionCoordinador.findUniqueOrThrow({ where: { id: nueva.id }, select: seleccionAsignacion }),
+        ]);
+        return { anterior: vista(anterior), nueva: vista(creada) };
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw conflicto('ya-asignado', 'Esta persona ya tiene una asignación vigente en el programa.');
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Suspender (activa → suspendida), reactivar (suspendida → activa) o finalizar (vigente →
    * finalizada, sin vuelta atrás). Siempre con motivo; queda el historial (§2.4).
    */

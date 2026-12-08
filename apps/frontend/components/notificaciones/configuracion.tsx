@@ -6,7 +6,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { guardarConfiguracionAction } from "@/lib/notificaciones/actions"
-import { textoActualizacion, type ConfiguracionCategoriaApi } from "@/lib/notificaciones/tipos"
+import { CATEGORIA_SIN_INTERRUPTOR, MOTIVO_SIN_INTERRUPTOR, textoActualizacion, type ConfiguracionCategoriaApi } from "@/lib/notificaciones/tipos"
 
 /** Configuración institucional por categoría (§14.3, §14.4, D-304). Guardar pide confirmación. */
 export function ConfiguracionNotificaciones({ categorias }: { categorias: ConfiguracionCategoriaApi[] }) {
@@ -44,10 +44,14 @@ export function ConfiguracionNotificaciones({ categorias }: { categorias: Config
                 <span className="text-sm font-medium">{c.etiqueta}</span>
                 <span className="text-xs text-muted-foreground">{textoActualizacion(c)}</span>
               </div>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3">
-                <Switch aria-label={`${c.etiqueta} — categoría`} checked={activo} disabled={pendiente} onCheckedChange={(v) => setValores((a) => ({ ...a, [c.categoria]: v }))} />
-                <span className="w-24 text-sm">{activo ? "Activa" : "Desactivada"}</span>
-              </label>
+              {c.categoria === CATEGORIA_SIN_INTERRUPTOR ? (
+                <p className="text-sm text-muted-foreground sm:max-w-xs">{MOTIVO_SIN_INTERRUPTOR}</p>
+              ) : (
+                <label className="flex min-h-11 cursor-pointer items-center gap-3">
+                  <Switch aria-label={`${c.etiqueta} — categoría`} checked={activo} disabled={pendiente} onCheckedChange={(v) => setValores((a) => ({ ...a, [c.categoria]: v }))} />
+                  <span className="w-24 text-sm">{activo ? "Activa" : "Desactivada"}</span>
+                </label>
+              )}
             </li>
           )
         })}

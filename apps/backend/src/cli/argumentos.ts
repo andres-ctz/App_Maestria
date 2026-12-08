@@ -62,3 +62,18 @@ export function parsearArgumentos(argv: string[]): ResultadoArgumentos {
 
   return { ok: true, datos: { correo, nombres, apellidos, tipoIdentificacion: tipo, numeroIdentificacion, telefono, otro } };
 }
+
+export const USO_RESTABLECER_CONTRASENA_PROTEGIDA =
+  'Uso: pnpm restablecer-contrasena-protegida --correo <correo> (la nueva contraseña se lee por la entrada estándar, p. ej. `pnpm restablecer-contrasena-protegida --correo <correo> < archivo`)';
+
+export type ResultadoArgumentosRestablecer = { ok: true; correo: string } | { ok: false; error: string };
+
+/** Valida los argumentos de `restablecer-contrasena-protegida` (D-427): solo `--correo`. La contraseña nunca va en los argumentos. */
+export function parsearArgumentosRestablecer(argv: string[]): ResultadoArgumentosRestablecer {
+  if (argv.length !== 2 || argv[0] !== '--correo' || argv[1].startsWith('--')) {
+    return { ok: false, error: argv.some((a) => a !== '--correo' && a.startsWith('--')) ? `Argumento no reconocido.` : 'Falta el correo (--correo).' };
+  }
+  const correo = normalizarCorreo(argv[1]);
+  if (!REGEX_CORREO.test(correo) || correo.length > 254) return { ok: false, error: 'Escribe un correo electrónico válido.' };
+  return { ok: true, correo };
+}

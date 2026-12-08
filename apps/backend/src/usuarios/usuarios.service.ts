@@ -38,6 +38,9 @@ export interface Actor {
   direccionIp?: string | null;
 }
 
+/** §2.9: como mucho dos cuentas administrativas protegidas (D-428). */
+export const MAXIMO_CUENTAS_PROTEGIDAS = 2;
+
 const ORDEN_ROLES: Rol[] = ['administrador', 'coordinador', 'tutor', 'postulante'];
 
 const seleccion = {
@@ -170,6 +173,10 @@ export class UsuariosService {
    * activación de siempre. Sin actor: la auditoría la registra como acción del sistema. Se niega si ya hay un administrador activo, salvo `otro`.
    */
   async crearAdministradorInicial(datos: DatosAdministradorInicial): Promise<UsuarioAdmin> {
+    // D-428: como mucho dos cuentas protegidas (§2.9); `--otro` no lo salta.
+    if ((await this.prisma.usuario.count({ where: { protegida: true } })) >= MAXIMO_CUENTAS_PROTEGIDAS) {
+      throw conflicto('maximo-cuentas-protegidas', `Ya existen ${MAXIMO_CUENTAS_PROTEGIDAS} cuentas protegidas: no se pueden crear más.`);
+    }
     if (!datos.otro) {
       const existente = await this.prisma.usuario.count({ where: { estado: 'activo', roles: { some: { rol: 'administrador' } } } });
       if (existente > 0) {

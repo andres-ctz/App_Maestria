@@ -9,10 +9,12 @@ import {
   agruparPreferencias,
   clavePreferencia,
   CANALES,
+  CATEGORIA_SIN_INTERRUPTOR,
   cuerpoPreferencias,
   etiquetaCanal,
   MOTIVO_INSTITUCION,
   MOTIVO_RECORDATORIOS,
+  MOTIVO_SIN_INTERRUPTOR,
   nombreInterruptor,
   preferenciaEditable,
   type PreferenciaApi,
@@ -64,27 +66,33 @@ export function PreferenciasNotificaciones({ preferencias }: { preferencias: Pre
                 <span className="text-sm font-medium">{f.etiqueta}</span>
                 {f.pendienteDefinicion && <span className="text-xs text-muted-foreground">{MOTIVO_RECORDATORIOS}</span>}
               </div>
-              {CANALES.map((canal) => {
-                const p = f.canales[canal]
-                if (!p) return <span key={canal} />
-                const editable = preferenciaEditable(p)
-                const activo = valores[clavePreferencia(p.categoria, p.canal)] ?? p.activo
-                return (
-                  <label key={canal} className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
-                    <Switch
-                      aria-label={nombreInterruptor(p.etiqueta, canal)}
-                      checked={editable ? activo : false}
-                      disabled={!editable || pendiente}
-                      onCheckedChange={(v) => setValores((a) => ({ ...a, [clavePreferencia(p.categoria, p.canal)]: v }))}
-                    />
-                    <span className="text-sm">
-                      <span className="md:sr-only">{etiquetaCanal[canal]}: </span>
-                      {editable ? (activo ? "Activada" : "Desactivada") : p.pendienteDefinicion ? "No disponible" : "No editable"}
-                    </span>
-                    {!editable && !p.pendienteDefinicion && !p.activoInstitucion && <span className="basis-full text-xs text-muted-foreground">{MOTIVO_INSTITUCION}</span>}
-                  </label>
-                )
-              })}
+              {f.categoria === CATEGORIA_SIN_INTERRUPTOR ? (
+                <p className="text-sm text-muted-foreground md:col-span-2">{MOTIVO_SIN_INTERRUPTOR}</p>
+              ) : (
+                <>
+                  {CANALES.map((canal) => {
+                    const p = f.canales[canal]
+                    if (!p) return <span key={canal} />
+                    const editable = preferenciaEditable(p)
+                    const activo = valores[clavePreferencia(p.categoria, p.canal)] ?? p.activo
+                    return (
+                      <label key={canal} className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
+                        <Switch
+                          aria-label={nombreInterruptor(p.etiqueta, canal)}
+                          checked={editable ? activo : false}
+                          disabled={!editable || pendiente}
+                          onCheckedChange={(v) => setValores((a) => ({ ...a, [clavePreferencia(p.categoria, p.canal)]: v }))}
+                        />
+                        <span className="text-sm">
+                          <span className="md:sr-only">{etiquetaCanal[canal]}: </span>
+                          {editable ? (activo ? "Activada" : "Desactivada") : p.pendienteDefinicion ? "No disponible" : "No editable"}
+                        </span>
+                        {!editable && !p.pendienteDefinicion && !p.activoInstitucion && <span className="basis-full text-xs text-muted-foreground">{MOTIVO_INSTITUCION}</span>}
+                      </label>
+                    )
+                  })}
+                </>
+              )}
             </li>
           ))}
         </ul>

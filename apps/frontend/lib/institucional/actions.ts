@@ -8,6 +8,7 @@ import {
   asignarCoordinador,
   asociarPeriodo,
   cambiarAsignacion,
+  reasignarCoordinador,
   cambiarEstado,
   guardarFacultad,
   guardarPeriodo,
@@ -92,6 +93,11 @@ export async function quitarPeriodoAction(programaId: string, periodoId: string)
 export async function asignarCoordinadorAction(programaId: string, coordinadorId: string, motivo: string): Promise<ResultadoAccion> {
   if (!coordinadorId) return { ok: false, mensaje: "Elige un coordinador." }
   return ejecutar(() => asignarCoordinador(programaId, coordinadorId, motivo.trim().slice(0, 500) || undefined))
+}
+
+export async function reasignarCoordinadorAction(asignacionId: string, coordinadorId: string, motivo: string): Promise<ResultadoAccion> {
+  if (!coordinadorId) return { ok: false, mensaje: "Elige el nuevo coordinador." }
+  return ejecutar(() => reasignarCoordinador(asignacionId, coordinadorId, motivo.trim().slice(0, 500) || undefined))
 }
 
 export async function cambiarAsignacionAction(asignacionId: string, cambio: CambioAsignacion, motivo: string): Promise<ResultadoAccion> {

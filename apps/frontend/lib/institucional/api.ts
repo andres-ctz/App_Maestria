@@ -51,5 +51,8 @@ export const quitarPeriodo = (programaId: string, periodoId: string) =>
   enviarApi(`/programas/${id(programaId)}/periodos/${id(periodoId)}/quitar`, "POST")
 export const asignarCoordinador = (programaId: string, coordinadorId: string, motivo?: string) =>
   enviarApi(`/programas/${id(programaId)}/coordinadores`, "POST", { coordinadorId, ...(motivo ? { motivo } : {}) })
+/** Reasignación (D-429): finaliza la asignación vigente y crea la nueva en una sola operación. */
+export const reasignarCoordinador = (asignacionId: string, coordinadorId: string, motivo?: string) =>
+  enviarApi(`/asignaciones-coordinador/${id(asignacionId)}/reasignar`, "POST", { coordinadorId, ...(motivo ? { motivo } : {}) })
 export const cambiarAsignacion = (asignacionId: string, cambio: CambioAsignacion, motivo: string) =>
   enviarApi(`/asignaciones-coordinador/${id(asignacionId)}/${cambio}`, "POST", { motivo })

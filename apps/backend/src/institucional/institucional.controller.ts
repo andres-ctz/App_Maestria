@@ -133,6 +133,12 @@ export class ProgramasController {
 export class AsignacionesController {
   constructor(private readonly programas: ProgramasService) {}
 
+  @Post(':id/reasignar')
+  @HttpCode(200)
+  async reasignar(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Body() dto: AsignarCoordinadorDto) {
+    return this.programas.reasignarCoordinador(actor(s), id, dto.coordinadorId, dto.motivo);
+  }
+
   @Post(':id/suspender')
   @HttpCode(200)
   async suspender(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Body() dto: MotivoObligatorioDto) {

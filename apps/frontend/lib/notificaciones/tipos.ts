@@ -198,6 +198,7 @@ export const TIPOS = {
   curso_cancelado: "Curso cancelado",
   riesgo_alto_estudiante: "Riesgo académico en una asignatura",
   riesgo_alto_seguimiento: "Estudiante en riesgo alto",
+  convocatoria_cerrada: "Cierre de la convocatoria",
 } as const
 export type TipoApi = keyof typeof TIPOS
 export const textoTipo = (t: string): string => (Object.hasOwn(TIPOS, t) ? TIPOS[t as TipoApi] : "Notificación")
@@ -210,6 +211,9 @@ const esEstadoEnvio = (x: unknown): x is EstadoEnvioApi => typeof x === "string"
 export const CATEGORIA_RECORDATORIOS = "recordatorios"
 export const MOTIVO_INSTITUCION = "Desactivada por la institución"
 export const MOTIVO_RECORDATORIOS = "Pendiente de definición institucional"
+/** D-431: «Documentos pendientes» no tiene interruptor propio; se avisa junto con las solicitudes de corrección (D-308). */
+export const CATEGORIA_SIN_INTERRUPTOR = "documentos_pendientes"
+export const MOTIVO_SIN_INTERRUPTOR = "Se avisa junto con las solicitudes de corrección"
 
 export interface PreferenciaApi {
   categoria: string
@@ -222,7 +226,7 @@ export interface PreferenciaApi {
 }
 
 /** Una fila es editable solo si el backend lo dice, la institución la mantiene activa y no está pendiente de definición. */
-export const preferenciaEditable = (p: PreferenciaApi): boolean => p.editable && p.activoInstitucion && !p.pendienteDefinicion && esCategoria(p.categoria)
+export const preferenciaEditable = (p: PreferenciaApi): boolean => p.editable && p.activoInstitucion && !p.pendienteDefinicion && p.categoria !== CATEGORIA_SIN_INTERRUPTOR && esCategoria(p.categoria)
 
 export function aPreferencia(x: unknown): PreferenciaApi | null {
   if (!esObjeto(x) || typeof x.categoria !== "string" || !x.categoria || !esCanal(x.canal)) return null

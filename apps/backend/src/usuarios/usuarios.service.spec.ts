@@ -273,4 +273,16 @@ describe('UsuariosService', () => {
       await expect(error(servicio.reenviarActivacion(admin, 'u2'))).resolves.toBe('cuenta-desactivada');
     });
   });
+
+  describe('crearAdministradorInicial (D-428)', () => {
+    const datos = { correo: 'a@b.example', nombres: 'A', apellidos: 'B', tipoIdentificacion: 'cedula' as const, numeroIdentificacion: '9900000050', telefono: '', otro: true };
+
+    it.each([[true], [false]])('se niega con dos cuentas protegidas (otro=%s) sin crear nada', async (otro) => {
+      const { prisma, tx, servicio } = crear();
+      prisma.usuario.count.mockResolvedValue(2);
+      await expect(error(servicio.crearAdministradorInicial({ ...datos, otro }))).resolves.toBe('maximo-cuentas-protegidas');
+      expect(prisma.usuario.count).toHaveBeenCalledWith({ where: { protegida: true } });
+      expect(tx.usuario.create).not.toHaveBeenCalled();
+    });
+  });
 });

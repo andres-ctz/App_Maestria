@@ -241,7 +241,7 @@ Los correos usan el dominio reservado `.example`. Todas las cuentas están sin c
   - sin desbordes a 320, 360 y 390 px;
   - tema oscuro correcto.
 - **Pendientes menores:**
-  - a 360 px, el icono del menú lateral se solapa con «Buscar…» en la barra superior; es anterior a este módulo y no es de matrículas.
+  - el solapamiento a 360 px del icono del menú lateral con «Buscar…» en la barra superior se corrigió el 02/12/2026 (commit 7cdc479).
 
 ## Cursos y «Mi curso» (fase A) — 01/12/2026
 - **`/cursos` (administrador y coordinador):** lista real de cursos con su estado derivado (D-077).

@@ -2506,6 +2506,7 @@ enum TipoNotificacion {
   correccion_reenviada
   riesgo_alto_estudiante
   riesgo_alto_seguimiento
+  convocatoria_cerrada
 
   @@map("tipo_notificacion")
 }

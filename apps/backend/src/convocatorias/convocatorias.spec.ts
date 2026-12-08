@@ -63,6 +63,7 @@ function servicio(ahora = '2026-11-30') {
     asignacionTutor: { findMany: jest.fn(async () => [] as unknown[]), updateMany: jest.fn(async () => ({ count: 1 })) },
     intentoEvaluacion: { findMany: jest.fn(async () => [] as unknown[]) },
     solicitudPlazo: { findMany: jest.fn(async () => [] as unknown[]), updateMany: jest.fn(async () => ({ count: 1 })) },
+    postulacion: { findMany: jest.fn(async () => [] as { id: string; estado: string }[]) },
   };
   const prisma = {
     convocatoria: { findUnique: jest.fn(), findMany: jest.fn(async () => [] as { id: string }[]) },
@@ -75,9 +76,10 @@ function servicio(ahora = '2026-11-30') {
   const auditoria = { registrar: jest.fn() };
   const config = { get: () => 'America/Guayaquil' } as unknown as ConfigService;
   const matriculas = { finalizarVigentes: jest.fn(async () => 0), retirarVigentesPorCancelacion: jest.fn(async () => 0) };
-  const s = new ConvocatoriasService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, config, matriculas as unknown as MatriculasService, SIN_AVISOS);
+  const emitir = jest.fn(async () => undefined);
+  const s = new ConvocatoriasService(prisma as unknown as PrismaService, auditoria as unknown as AuditoriaService, config, matriculas as unknown as MatriculasService, { emitir } as unknown as NotificacionesService);
   s.hoy = () => f(ahora);
-  return { s, prisma, tx, auditoria, matriculas };
+  return { s, prisma, tx, auditoria, matriculas, emitir };
 }
 
 const dto = (extra: Record<string, unknown> = {}) => ({
@@ -341,6 +343,31 @@ describe('ConvocatoriasService', () => {
     expect(where[1]).toEqual({ estado: 'abierta', cierrePostulaciones: { lt: f('2026-12-21') } });
     expect(tx.convocatoria.updateMany).toHaveBeenCalledWith({ where: { id: 'c2', estado: 'abierta' }, data: { estado: 'preparacion' } });
     expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({ actorId: null, accion: 'convocatoria.preparacion_automatica' }), tx);
+  });
+
+  it('al pasar a Preparación avisa una vez a cada postulación recibida, en revisión, por corregir o borrador (D-426)', async () => {
+    const { s, prisma, tx, emitir } = servicio('2026-12-21');
+    prisma.convocatoria.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'c2' }]);
+    tx.postulacion.findMany.mockResolvedValue([
+      { id: 'p1', estado: 'recibida' },
+      { id: 'p2', estado: 'borrador' },
+    ]);
+    await s.sincronizar();
+    expect(tx.postulacion.findMany).toHaveBeenCalledWith({
+      where: { convocatoriaId: 'c2', estado: { in: ['borrador', 'recibida', 'en_revision', 'pendiente_correccion'] } },
+      select: { id: true, estado: true },
+    });
+    expect(emitir).toHaveBeenCalledTimes(2);
+    expect(emitir).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'convocatoria_cerrada', claveEvento: 'convocatoria.cerrada:p1', datos: { postulacionId: 'p1', borrador: false } }), tx);
+    expect(emitir).toHaveBeenCalledWith(expect.objectContaining({ claveEvento: 'convocatoria.cerrada:p2', datos: { postulacionId: 'p2', borrador: true } }), tx);
+  });
+
+  it('abrir una convocatoria no emite avisos de cierre', async () => {
+    const { s, prisma, tx, emitir } = servicio('2026-12-21');
+    prisma.convocatoria.findMany.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([]);
+    await s.sincronizar();
+    expect(tx.postulacion.findMany).not.toHaveBeenCalled();
+    expect(emitir).not.toHaveBeenCalled();
   });
 });
 

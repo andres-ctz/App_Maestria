@@ -8,7 +8,7 @@ import type { DefinicionRuta } from "@/lib/modules"
 
 /**
  * Pantalla provisional de un módulo que aún no se desarrolla.
- * Muestra el estado y lo que incluirá, tomado del registro de rutas (Documento Maestro v0.3).
+ * Muestra el estado y lo que incluirá, tomado del registro de rutas (Documento Maestro v0.4.0).
  */
 export function ModulePlaceholder({ ruta, volver }: { ruta: DefinicionRuta; volver?: { href: string; etiqueta: string } }) {
   return (
@@ -27,7 +27,7 @@ export function ModulePlaceholder({ ruta, volver }: { ruta: DefinicionRuta; volv
         <CardHeader>
           <CardTitle>Esta sección aún no está desarrollada</CardTitle>
           <CardDescription>
-            {ruta.modulo ? `Módulo ${ruta.modulo} del Documento Maestro v0.3.` : "Se implementará en una fase posterior."}
+            {ruta.modulo ? `Módulo ${ruta.modulo} del Documento Maestro v0.4.0.` : "Se implementará en una fase posterior."}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">

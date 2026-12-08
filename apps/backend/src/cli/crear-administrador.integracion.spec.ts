@@ -29,7 +29,18 @@ describeBd('crearAdministradorInicial (PostgreSQL local)', () => {
     dotenv.config({ path: '.env', override: true, quiet: true });
     const config = { getOrThrow: () => process.env.DATABASE_URL, get: (_: string, d: string) => d } as unknown as ConfigService;
     prisma = new PrismaService(config);
-    servicio = new UsuariosService(prisma, new AuditoriaService(prisma), new TokensCuentaService(prisma, config), { enviar } as unknown as CorreoService);
+    // El seed ya deja las dos cuentas protegidas que admite D-428: para probar el alta se oculta ese recuento (la negativa se prueba aparte).
+    const sinTope = new Proxy(prisma, {
+      get: (destino, clave) => {
+        const valor = Reflect.get(destino, clave, destino) as unknown;
+        if (clave !== 'usuario') return typeof valor === 'function' ? valor.bind(destino) : valor;
+        const usuario = valor as PrismaService['usuario'];
+        return new Proxy(usuario, {
+          get: (u, c) => (c === 'count' ? (args?: { where?: { protegida?: boolean } }) => (args?.where?.protegida ? Promise.resolve(0) : u.count(args as never)) : Reflect.get(u, c, u) as unknown),
+        });
+      },
+    });
+    servicio = new UsuariosService(sinTope, new AuditoriaService(prisma), new TokensCuentaService(prisma, config), { enviar } as unknown as CorreoService);
   });
 
   afterAll(async () => {
@@ -54,6 +65,13 @@ describeBd('crearAdministradorInicial (PostgreSQL local)', () => {
     await expect(servicio.crearAdministradorInicial(datos({ correo: `otro.${sufijo}@posgrado.example` }))).rejects.toMatchObject({
       response: { error: 'identificacion-registrada' },
     });
+  });
+
+  it('se niega, con o sin --otro, si ya hay dos cuentas protegidas (D-428)', async () => {
+    const real = new UsuariosService(prisma, new AuditoriaService(prisma), {} as TokensCuentaService, { enviar } as unknown as CorreoService);
+    const protegidas = await prisma.usuario.count({ where: { protegida: true } });
+    if (protegidas < 2) return;
+    await expect(real.crearAdministradorInicial(datos({ correo: `y.${sufijo}@posgrado.example` }))).rejects.toMatchObject({ response: { error: 'maximo-cuentas-protegidas' } });
   });
 
   it('sin --otro se niega si ya hay un administrador activo', async () => {

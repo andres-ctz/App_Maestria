@@ -67,7 +67,8 @@ pnpm crear-administrador --correo admin@institucion.example --nombres "Nombres" 
 
 - Crea una cuenta protegida con rol administrador y **sin contraseña**, y envía el correo de activación (enlace de un solo uso, 72 horas, D-041). El enlace solo llega por correo: el comando nunca imprime el token.
 - Valida con las mismas reglas que el alta de cuentas (cédula de 10 dígitos o pasaporte, correo en minúsculas, correo e identificación únicos). Se ejecuta compilado (`node dist/cli/crear-administrador.js`), también en producción, y lee `DATABASE_URL`, `SMTP_*` y `URL_FRONTEND` del `.env`.
-- Se niega con código de salida 1 si ya existe un administrador activo; `--otro` lo permite. Queda en la auditoría como acción del sistema (sin actor).
+- Se niega con código de salida 1 si ya existe un administrador activo; `--otro` lo permite. Queda en la auditoría como acción del sistema (sin actor). También se niega si ya hay dos cuentas protegidas (D-428), con o sin `--otro`.
+- Si se pierde el acceso a una cuenta protegida: `pnpm restablecer-contrasena-protegida --correo admin@institucion.example < archivo-con-la-contraseña` (D-427). Lee la contraseña por la entrada estándar, aplica la política de contraseñas, cierra las sesiones de la cuenta, solo vale para cuentas protegidas y no deja registro interno.
 
 ## Escenario de demostración
 

@@ -77,8 +77,8 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Un curso por convocatoria, con módulos opcionales y asignaturas", "La estructura se edita según el estado del curso: libre antes de empezar, parcial En curso y de solo lectura al cerrar (D-080)"] },
   { id: "solicitudes-plazo", ruta: "/solicitudes-plazo", titulo: "Extensiones y reaperturas", descripcion: "Solicitudes de más plazo de los tutores para actividades y evaluaciones: aprobar o rechazar.", roles: GESTION, estado: "implementada", modulo: "10. Actividades y entregas",
     incluira: ["Bandeja de solicitudes de los programas que alcanzas, filtrable por estado", "Concesión directa desde la página de cada actividad o evaluación (reapertura, extensión o, en evaluaciones, más tiempo)"] },
-  { id: "tutores", ruta: "/tutores", titulo: "Tutores y asignaciones", descripcion: "Asignación y seguimiento de tutores.", roles: GESTION, estado: "provisional", modulo: "9. Tutores, coordinadores y grupos",
-    incluira: ["Vista general de las asignaciones de tutores de todos los cursos (después de la fase B, D-097)", "Por ahora las asignaciones se gestionan en el detalle de cada curso: el administrador las cambia y el coordinador las consulta (D-084)"] },
+  { id: "tutores", ruta: "/tutores", titulo: "Tutores y asignaciones", descripcion: "Consulta de los tutores asignados a los cursos.", roles: GESTION, estado: "implementada", modulo: "9. Tutores, coordinadores y grupos",
+    incluira: ["Consulta de solo lectura del reporte «Tutores» con el alcance de tu rol (D-430)", "Las asignaciones se gestionan en el detalle de cada curso: el administrador las cambia y el coordinador las consulta (D-084)", "La exportación a Excel y PDF está en Reportes"] },
   { id: "calificaciones", ruta: "/calificaciones", titulo: "Calificaciones", descripcion: "Plantillas institucionales de calificación y cierre y publicación de calificaciones por curso.", roles: ["admin"], estado: "implementada", modulo: "12. Calificaciones y ponderaciones",
     incluira: [TEXTO_ESCALA, "Plantillas institucionales con categorías cuya suma es de cien puntos", "Activación y desactivación de plantillas", "Cierre y publicación de las calificaciones de todas las asignaturas de un curso"],
     pendientes: ["Si la nota mínima puede variar por programa o asignatura", "Detalle de la redistribución de ponderaciones (v0.3 §23)", "Papel del coordinador en el cierre y la publicación (la matriz de permisos dice «Por definir»)"] },
@@ -114,8 +114,8 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "notificaciones", ruta: "/notificaciones", titulo: "Notificaciones", descripcion: "Tus notificaciones, tus preferencias por canal y, para administración, la configuración y el historial de envíos.", roles: TODOS, estado: "implementada", modulo: "14. Notificaciones",
     incluira: ["Notificaciones internas de la plataforma", "Preferencias por categoría y canal, dentro de lo que habilita la institución", "Configuración institucional por categoría y historial de envíos (administración)", "Notificaciones internas y correos simulados en el entorno local; no se envían correos reales en esta etapa"],
     pendientes: ["Recordatorios de plazo: anticipación y frecuencia (pendiente de definición institucional)"] },
-  { id: "perfil", ruta: "/perfil", titulo: "Mi perfil", descripcion: "Tus datos personales y de contacto.", roles: TODOS, estado: "provisional", modulo: "1. Usuarios, autenticación y permisos",
-    incluira: ["Datos personales", "Contactos de emergencia"] },
+  { id: "perfil", ruta: "/perfil", titulo: "Mi perfil", descripcion: "Tus datos personales y de contacto.", roles: TODOS, estado: "implementada", modulo: "1. Usuarios, autenticación y permisos",
+    incluira: ["Nombres, apellidos, identificación y correo de solo lectura", "Teléfono, fecha de nacimiento y dirección editables", "Hasta tres contactos de emergencia (D-425)"] },
 
   // ---------------------------------------------------------------- públicas
   { id: "login", ruta: "/login", titulo: "Iniciar sesión", descripcion: "Accede a tu cuenta.", roles: [], estado: "implementada", publica: true },

@@ -67,6 +67,8 @@ export interface DefinicionTipo {
   /** Plantillas genéricas, sin datos sensibles (D-297): ni notas, ni motivos, ni contenido de mensajes. */
   titulo: string;
   cuerpo: string;
+  /** Cuerpo que depende de los datos del evento (D-426); sin él se usa `cuerpo`. Sigue siendo genérico, sin datos sensibles. */
+  cuerpoDe?: (datos: DatosEvento) => string;
   /** Ruta interna de la lista cerrada de `ENLACES`; `null` si el aviso no lleva enlace. */
   enlace: (datos: DatosEvento) => string | null;
   /** Personas a notificar, con el alcance vigente al procesar el evento (D-305). */
@@ -399,6 +401,12 @@ const aPostulaciones = () => ENLACES.postulaciones();
  */
 export const CATALOGO: Record<TipoNotificacion, DefinicionTipo> = {
   postulacion_recibida: { ...declarado('postulaciones_nuevas', 'Nueva postulación', 'Hay una nueva postulación para revisar.'), enlace: () => ENLACES.revisionPostulaciones(), destinatarios: coordinadoresDelPrograma },
+  convocatoria_cerrada: {
+    ...declarado('cambios_estado_postulacion', 'Cerró la convocatoria', 'La convocatoria cerró; tu postulación sigue en revisión.'),
+    cuerpoDe: (datos) => (datos.borrador === true ? 'La convocatoria cerró y ya no se puede enviar tu postulación.' : 'La convocatoria cerró; tu postulación sigue en revisión.'),
+    enlace: aPostulaciones,
+    destinatarios: postulanteDeLaPostulacion,
+  },
   correccion_reenviada: { ...declarado('postulaciones_nuevas', 'Corrección reenviada', 'Un postulante reenvió su corrección para revisar.'), enlace: () => ENLACES.revisionPostulaciones(), destinatarios: coordinadoresDelPrograma },
   documentos_pendientes: declarado('documentos_pendientes', 'Documentos pendientes', 'Tu postulación tiene documentos pendientes.'),
   correccion_solicitada: { ...declarado('solicitudes_correccion', 'Corrección solicitada', 'Se solicitó una corrección en tu postulación.'), enlace: aPostulaciones, destinatarios: postulanteDeLaPostulacion },

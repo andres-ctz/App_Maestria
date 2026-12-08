@@ -54,6 +54,10 @@ export const ACCIONES_AUDITORIA = {
   'usuario.reactivado': a('cuentas', 'Cuenta reactivada'),
   'usuario.roles_actualizados': a('roles', 'Roles actualizados'),
   'usuario.anonimizado': a('cuentas', 'Cuenta anonimizada'),
+  'usuario.perfil_actualizado': a('cuentas', 'Perfil actualizado por la persona'),
+  'usuario.contacto_emergencia_creado': a('cuentas', 'Contacto de emergencia agregado'),
+  'usuario.contacto_emergencia_actualizado': a('cuentas', 'Contacto de emergencia actualizado'),
+  'usuario.contacto_emergencia_quitado': a('cuentas', 'Contacto de emergencia quitado'),
   // Facultades, programas, períodos y tipos de documento
   'facultad.creada': a('estructura', 'Facultad creada'),
   'facultad.editada': a('estructura', 'Facultad editada'),
@@ -79,6 +83,7 @@ export const ACCIONES_AUDITORIA = {
   'asignacion.suspendida': a('responsables', 'Responsable suspendido'),
   'asignacion.reactivada': a('responsables', 'Responsable reactivado'),
   'asignacion.finalizada': a('responsables', 'Responsable finalizado'),
+  'programa.coordinador_reasignado': a('responsables', 'Coordinador del programa reasignado'),
   'asignacion_tutor.creada': a('asignaciones', 'Tutor asignado'),
   'asignacion_tutor.reasignada': a('asignaciones', 'Tutor reasignado'),
   'asignacion_tutor.suspendida': a('asignaciones', 'Asignación de tutor suspendida'),

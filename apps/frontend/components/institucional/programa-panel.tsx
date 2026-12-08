@@ -16,6 +16,7 @@ import {
   quitarPeriodoAction,
 } from "@/lib/institucional/actions"
 import { etiquetaModalidad, type Asignacion, type CambioAsignacion, type Periodo, type Programa } from "@/lib/institucional/tipos"
+import { ReasignarCoordinador } from "./reasignar-coordinador"
 import { ConfirmarCambio, EstadoBadge, useAccion, type Confirmacion } from "./comun"
 
 export interface CoordinadorDisponible {
@@ -226,6 +227,7 @@ function Contenido({
                       <Button size="sm" variant="ghost" className="text-destructive" onClick={() => cambiarAsignacion(a, "finalizar")}>
                         Finalizar
                       </Button>
+                      <ReasignarCoordinador asignacion={a} candidatos={asignables} />
                     </div>
                   )}
                 </li>

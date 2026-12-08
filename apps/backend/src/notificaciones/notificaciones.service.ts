@@ -193,7 +193,7 @@ export class NotificacionesService implements OnModuleInit, OnModuleDestroy {
         const filas = activos
           .map((usuarioId) => ({ usuarioId, interna: debeNotificar(institucion?.activo, preferencia.get(usuarioId)) }))
           .filter((f) => f.interna || conCorreo.has(f.usuarioId))
-          .map((f) => ({ eventoId, usuarioId: f.usuarioId, tipo: evento.tipo, titulo: definicion.titulo, cuerpo: definicion.cuerpo, enlace, soloCorreo: !f.interna }));
+          .map((f) => ({ eventoId, usuarioId: f.usuarioId, tipo: evento.tipo, titulo: definicion.titulo, cuerpo: definicion.cuerpoDe?.(datos) ?? definicion.cuerpo, enlace, soloCorreo: !f.interna }));
         if (filas.length) {
           await tx.notificacion.createMany({ data: filas, skipDuplicates: true });
           creadas = filas.filter((f) => !f.soloCorreo).length;

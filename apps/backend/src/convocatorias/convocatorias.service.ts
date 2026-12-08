@@ -639,6 +639,19 @@ export class ConvocatoriasService implements OnModuleInit, OnModuleDestroy {
             },
             tx,
           );
+          // D-426: un aviso por postulación (recibidas, en revisión, pendientes de corrección y borradores), sin motivo (D-297).
+          if (paso.hasta === 'preparacion') {
+            const postulaciones = await tx.postulacion.findMany({
+              where: { convocatoriaId: id, estado: { in: ['borrador', 'recibida', 'en_revision', 'pendiente_correccion'] } },
+              select: { id: true, estado: true },
+            });
+            for (const p of postulaciones) {
+              await this.notificaciones.emitir(
+                { tipo: 'convocatoria_cerrada', claveEvento: `convocatoria.cerrada:${p.id}`, recurso: 'postulacion', recursoId: p.id, datos: { postulacionId: p.id, borrador: p.estado === 'borrador' } },
+                tx,
+              );
+            }
+          }
         });
       }
     }
