@@ -391,6 +391,9 @@ El correo electrónico será el identificador de acceso.
 
 ## 2.9. Cuentas administrativas protegidas
 
+> [!note] Aclaración del 08/12/2026 (D-425, opción A)
+> «Únicamente permitirán modificar la contraseña» se refiere a la cuenta: correo, rol, estado y contraseña. La persona titular sí edita en «Mi perfil» su teléfono, fecha de nacimiento, dirección y contactos de emergencia; nombres e identificación no se editan.
+
 Existirán dos cuentas administrativas protegidas.
 
 Estas cuentas:

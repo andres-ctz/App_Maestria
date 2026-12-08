@@ -86,13 +86,23 @@ Sin `AUTH_BACKEND_URL`, el frontend usa el **inicio de sesión de demostración*
 |---|---|---|
 | `apps/backend` | `pnpm build` | Compila (incluye la comprobación de tipos) |
 | `apps/backend` | `pnpm test --runInBand` | Pruebas unitarias; las de integración se saltan |
-| `apps/backend` | `PRUEBAS_BD=true pnpm test --runInBand` | Suite completa contra PostgreSQL (crea y limpia sus propios datos) |
+| `apps/backend` | `pnpm test:bd` | Suite completa contra PostgreSQL, en una base aparte (`DATABASE_URL_PRUEBAS`): migra esa base y ejecuta `PRUEBAS_BD=true … --runInBand` |
 | `apps/frontend` | `pnpm typecheck` | Comprobación de tipos |
 | `apps/frontend` | `pnpm test` | Pruebas automáticas (Vitest) |
 | `apps/frontend` | `pnpm build` | Compilación de producción |
 
-- No ejecutes la suite con BD mientras el backend está en marcha: el backend procesa la cola de notificaciones y las pruebas fallan.
-- La suite con BD debería ir contra una base aparte. La auditoría es inalterable, así que sus eventos de prueba quedan en la base.
+- La suite con BD **nunca escribe en la base de la app**: con `PRUEBAS_BD=true` Jest sustituye `DATABASE_URL` por `DATABASE_URL_PRUEBAS` y se niega a arrancar si falta o es la misma base. Con el backend en marcha contra `app_maestria` ya no interfiere (procesa su propia cola).
+- Primera vez: crea la base y siémbrala (la suite necesita el seed: cuentas protegidas, programa MGP, período 2026-II):
+
+  ```bash
+  docker exec app-maestria-postgres createdb -U app_maestria app_maestria_pruebas
+  # añade DATABASE_URL_PRUEBAS al .env de la raíz (ver .env.example)
+  cd apps/backend
+  DATABASE_URL="<la URL de DATABASE_URL_PRUEBAS>" pnpm prisma:migrate:deploy
+  DATABASE_URL="<la URL de DATABASE_URL_PRUEBAS>" pnpm prisma:seed
+  pnpm test:bd            # después, solo esto (migra la base de pruebas y ejecuta la suite)
+  ```
+- La auditoría es inalterable, así que los eventos de prueba se quedan en la base de pruebas, no en la de la app. Para empezar de cero, elimina y vuelve a crear `app_maestria_pruebas`.
 
 ## Respaldo y restauración
 Los datos viven en dos sitios: **PostgreSQL** y la carpeta de **archivos subidos** (`apps/backend/storage/`, o la de `ALMACENAMIENTO_DIR`). Un respaldo útil necesita los dos, tomados a la vez y con el backend detenido.

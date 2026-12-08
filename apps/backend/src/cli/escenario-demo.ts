@@ -28,6 +28,11 @@ async function main(): Promise<number> {
   const app = await NestFactory.createApplicationContext(EscenarioDemoModule, { logger: ['error'] });
   try {
     const config = app.get(ConfigService);
+    // Se repite tras cargar los .env: NODE_ENV=production puede venir solo del archivo.
+    if (config.get<string>('NODE_ENV') === 'production') {
+      console.error('escenario-demo se niega a ejecutarse con NODE_ENV=production: crea cuentas y datos ficticios solo para el entorno local.');
+      return 1;
+    }
     const prisma = app.get(PrismaService);
     const contrasena = process.env.SEED_CONTRASENA_DEMO?.trim();
     if (contrasena && !cumplePoliticaContrasena(contrasena)) throw new Error('SEED_CONTRASENA_DEMO no cumple la política: 8 caracteres, mayúsculas, minúsculas y números.');

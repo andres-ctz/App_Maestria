@@ -5,7 +5,7 @@
 
 Las decisiones D-001 a D-008 figuran en el [[Documento_Maestro_Requisitos_App_Maestria]] v0.3; el equipo las aprobó el 24/11/2026. Las decisiones D-009 a D-012 las definió el equipo el 14/11/2026. Las decisiones D-013 a D-019 las confirmó el equipo el 15/11/2026 y ya están incorporadas en el Documento Maestro (v0.3.1). Las decisiones D-020 a D-037 las tomó el equipo el 24/11/2026. Las decisiones D-022 a D-037 están incorporadas al Documento Maestro v0.3.2. Las decisiones D-038 a D-064 las aprobó el equipo el 30/11/2026 durante la Fase 2 y aún no están incorporadas al Documento Maestro.
 
-El 07/12/2026 el usuario confirmó las decisiones D-290…D-385; quedan como «Definida». La D-368 (colores institucionales) se decidió y se construyó (D-386). El 08/12/2026 confirmó D-386, D-388, D-390 y D-395…D-432; todas quedan como «Definida». Solo queda por aclarar si las cuentas protegidas editan sus datos de contacto (D-425 frente a §2.9; ver «Decisiones pendientes»).
+El 07/12/2026 el usuario confirmó las decisiones D-290…D-385; quedan como «Definida». La D-368 (colores institucionales) se decidió y se construyó (D-386). El 08/12/2026 confirmó D-386, D-388, D-390 y D-395…D-432; todas quedan como «Definida». El mismo día eligió la opción A para las cuentas protegidas: editan sus datos de contacto en «Mi perfil» (D-425); el §2.9 se entiende referido a la cuenta, el correo, el rol y la contraseña.
 
 | ID | Fecha | Decisión | Fuente | Aprobada por | Estado |
 |---|---|---|---|---|---|

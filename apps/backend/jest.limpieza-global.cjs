@@ -3,7 +3,7 @@
  * con ello, eventos de notificación que ellas no borran. Al terminar todas las suites (solo con PRUEBAS_BD=true) se eliminan los eventos
  * cuyo recurso ya no existe, junto con sus avisos y envíos. Un evento de un recurso que sigue existiendo no se toca.
  */
-const dotenv = require('dotenv');
+const { prepararEntornoPruebas } = require('./jest.entorno-pruebas.cjs');
 const { Client } = require('pg');
 
 // Recurso del evento -> tabla donde vive (solo los recursos que emite el módulo 14).
@@ -27,8 +27,7 @@ const TABLAS = {
 
 module.exports = async function limpiezaGlobal() {
   if (process.env.PRUEBAS_BD !== 'true') return;
-  dotenv.config({ path: '../../.env' });
-  dotenv.config({ path: '.env', override: true });
+  prepararEntornoPruebas();
   const cliente = new Client({ connectionString: process.env.DATABASE_URL });
   await cliente.connect();
   try {

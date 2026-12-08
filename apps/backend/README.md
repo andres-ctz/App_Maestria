@@ -86,6 +86,17 @@ pnpm escenario-demo [--recrear]
 - Se niega con `NODE_ENV=production`. Genera los avisos normales de las publicaciones y los de riesgo Alto de Paola (son parte de la demo); no envía nada más.
 - Prueba de integración: `PRUEBAS_BD=true pnpm test -- escenario-demo.integracion` (usa su propio programa y cuentas y los borra al terminar).
 
+## Simulación para pruebas manuales
+
+`pnpm build && pnpm simulacion` prepara en la base local un escenario **rico** con datos ficticios para recorrer a mano **todos los roles** (después de `pnpm prisma:seed`; es compatible con `pnpm escenario-demo`). Como el escenario de demostración, crea los datos **a través de los servicios de la aplicación** (reglas, auditoría y notificaciones normales). Solo escribe directo con Prisma las cuentas ficticias, el calendario ya vivido de las convocatorias (cierre y paso a «En preparación») y el vencimiento de las actividades que ya tienen entregas y notas.
+
+- **A · «Simulación · Ingeniería de Software (postulaciones abiertas)»** (coordina `frojas@`): convocatoria **abierta**, cierra en 14 días, con 11 postulaciones: 2 borradores (uno con un documento), 2 recibidas, 2 en revisión, 2 pendientes de corrección (una es `isabella.chavez@correo.example`), 2 validadas y 1 no admitida. Los documentos son PDF pequeños generados y se suben por el servicio, así que **necesita ClamAV** (`docker compose up -d`).
+- **B · «Simulación · Gestión Pública (admisiones en curso)»** (coordinan `jparedes@` y `mherrera@`): postulaciones cerradas (en «En preparación»), 5 cupos: 4 admitidos, lista de espera ordenada de 3 con una **oferta de vacante vigente** para el primero (vence en 5 días), 1 no admitido y 1 validado sin decisión.
+- **C · «Simulación · Gestión Pública (curso en marcha)»**: curso **En curso** con 8 estudiantes (entre ellos `valeria.gutierrez@correo.example`), 2 asignaturas y plan «Tareas 60 / Proyecto 40». «Razonamiento cuantitativo» (`lquishpe@`): Tarea 1 calificada y publicada, Tarea 2 con 5 entregas por revisar, proyecto futuro, **Quiz 1** abierto (dos intentos ya rendidos, uno con pregunta abierta por corregir), 2 grupos de estudio y una **extensión de plazo pendiente** de aprobar. «Escritura académica» (`avillacis@`): Ensayo 1 calificado y publicado, Ensayo 2 con 3 entregas por revisar y ensayo final futuro. Un estudiante queda en riesgo Alto (sin entrega en la Tarea 1) y dos en Medio.
+- Las cuentas nuevas son `<nombre.apellido>@correo.example`, cédulas `9905000001…9905000026`, teléfonos `+593…` y la contraseña `SEED_CONTRASENA_DEMO` del `.env` (sin ella se crean sin contraseña). Al terminar imprime la tabla «cuenta → qué probar» (también en `07 - Entrega/Guion de demostracion.md`).
+- **Idempotente**: se identifica por el nombre de las tres convocatorias; si ya existen no crea nada. No se puede borrar (la base lo impide): para empezar de cero hay que recrear la base. Si una ejecución anterior se interrumpió, avisa de que quedó incompleta. Se niega con `NODE_ENV=production`. Las fechas son relativas a hoy (`America/Guayaquil`), así que lo creado hoy está vigente esta semana.
+- Prueba de integración: `pnpm test:bd -- simulacion.integracion` (contra la base de pruebas; no borra lo que crea, es idempotente).
+
 ## Retención de datos
 
 La retención (§15.6, §23; D-394, D-400…D-414) **viene apagada y sin plazos**: instalar la migración no borra nada. Solo un administrador la activa desde la configuración (`/retencion`), con un plazo por tipo de dato; un plazo vacío significa conservar siempre.
@@ -112,7 +123,9 @@ La retención (§15.6, §23; D-394, D-400…D-414) **viene apagada y sin plazos*
 ```bash
 pnpm build
 pnpm test
+pnpm test:bd          # suite completa con BD, contra DATABASE_URL_PRUEBAS (ver «Subidas de archivos y pruebas de integración»)
 pnpm test:cov
+pnpm simulacion       # datos de simulación para probar todos los roles a mano (después de pnpm build)
 pnpm prisma:generate
 pnpm prisma:migrate:dev -- --name nombre_migracion
 pnpm prisma:migrate:deploy
@@ -155,4 +168,4 @@ Autorización por rol y asignación en cada ruta, auditoría inalterable (dispar
 ## Subidas de archivos y pruebas de integración
 
 - **Cuerpo de las peticiones con archivos:** las subidas de actividades y entregas (hasta 5 archivos de `ARCHIVO_TAMANO_MAXIMO_MB`) se guardan primero en un directorio temporal del sistema y se borran al terminar la petición, también si falla. Multer limita por archivo, no el flujo completo: el proxy inverso debe limitar el cuerpo total (por ejemplo, `client_max_body_size` de nginx en unos 5 × el tamaño máximo + 1 MB).
-- **Protección contra borrado de lo enviado:** los intentos, las entregas y el registro de disponibilidad no se borran (disparadores en la base). Solo las pruebas de integración (`PRUEBAS_BD=true`) lo levantan con `app.limpieza_pruebas`, fijado dentro de su propia transacción. Ese parámetro **nunca** debe fijarse a nivel de sesión, de rol (`ALTER ROLE … SET`), de base ni en la URL de conexión. Las pruebas con `PRUEBAS_BD=true` deberían ejecutarse contra una base aparte, no contra una con datos reales.
+- **Protección contra borrado de lo enviado:** los intentos, las entregas y el registro de disponibilidad no se borran (disparadores en la base). Solo las pruebas de integración (`PRUEBAS_BD=true`) lo levantan con `app.limpieza_pruebas`, fijado dentro de su propia transacción. Ese parámetro **nunca** debe fijarse a nivel de sesión, de rol (`ALTER ROLE … SET`), de base ni en la URL de conexión. Las pruebas con `PRUEBAS_BD=true` se ejecutan contra una **base aparte**: `pnpm test:bd` aplica las migraciones a `DATABASE_URL_PRUEBAS` (por ejemplo `app_maestria_pruebas`, en el `.env` de la raíz) y corre la suite en serie. `jest.configurar-entorno.cjs` (`setupFiles`) y `jest.limpieza-global.cjs` fijan `DATABASE_URL` a esa base antes de cargar nada y abortan con un mensaje claro si `DATABASE_URL_PRUEBAS` falta o apunta a la misma base que `DATABASE_URL`; ninguna prueba escribe en la base de la app. La base de pruebas necesita el seed (`DATABASE_URL=<la de pruebas> pnpm prisma:seed`); ver el README de la raíz, «Comprobaciones». `pnpm test:bd -- <filtro>` ejecuta solo las suites que coincidan.
