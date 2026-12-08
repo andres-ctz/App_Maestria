@@ -8,7 +8,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { guardarPerfilAction } from "@/lib/perfil/actions"
-import { formularioPerfil, hoyIso, MAX_DIRECCION, validarPerfil, type DatosPerfil, type ErroresPerfil, type UsuarioPerfil } from "@/lib/perfil/tipos"
+import { fechaVista, formularioPerfil, hoyIso, MAX_DIRECCION, validarPerfil, type DatosPerfil, type ErroresPerfil, type UsuarioPerfil } from "@/lib/perfil/tipos"
 
 const ORDEN: (keyof DatosPerfil)[] = ["telefono", "fechaNacimiento", "direccion"]
 const idCampo = (c: keyof DatosPerfil) => `perfil-${c}`
@@ -17,6 +17,13 @@ const idCampo = (c: keyof DatosPerfil) => `perfil-${c}`
 export function FormularioPerfil({ usuario }: { usuario: UsuarioPerfil }) {
   const router = useRouter()
   const [valores, setValores] = useState<DatosPerfil>(() => formularioPerfil(usuario))
+  // Si cambian los datos guardados (tras guardar, o un cambio hecho en otra pestaña) se resincroniza sin remontar el formulario.
+  const claveGuardada = JSON.stringify([usuario.telefono, usuario.fechaNacimiento, usuario.direccion])
+  const [claveVista, setClaveVista] = useState(claveGuardada)
+  if (claveVista !== claveGuardada) {
+    setClaveVista(claveGuardada)
+    setValores(formularioPerfil(usuario))
+  }
   const [errores, setErrores] = useState<ErroresPerfil>({})
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [exito, setExito] = useState(false)
@@ -84,7 +91,7 @@ export function FormularioPerfil({ usuario }: { usuario: UsuarioPerfil }) {
         <Field data-invalid={errores.fechaNacimiento ? true : undefined}>
           <FieldLabel htmlFor={idCampo("fechaNacimiento")}>Fecha de nacimiento</FieldLabel>
           <Input id={idCampo("fechaNacimiento")} name="fechaNacimiento" type="date" autoComplete="bday" max={hoyIso()} value={valores.fechaNacimiento} className="min-h-11" onChange={(e) => cambiar("fechaNacimiento", e.target.value)} {...campoError("fechaNacimiento")} />
-          <FieldDescription id={`${idCampo("fechaNacimiento")}-ayuda`}>Opcional. Formato DD/MM/AAAA; no puede ser una fecha futura.</FieldDescription>
+          <FieldDescription id={`${idCampo("fechaNacimiento")}-ayuda`}>Opcional; no puede ser una fecha futura.{usuario.fechaNacimiento ? ` Guardada: ${fechaVista(usuario.fechaNacimiento)}.` : ""}</FieldDescription>
           {mensaje("fechaNacimiento")}
         </Field>
         <Field data-invalid={errores.direccion ? true : undefined}>

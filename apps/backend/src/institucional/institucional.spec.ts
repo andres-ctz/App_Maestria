@@ -183,7 +183,7 @@ describe('ProgramasService', () => {
 
   it('reasignar finaliza la vigente y crea la nueva en una transacción, con auditoría (D-429)', async () => {
     const { s, prisma, tx, a } = servicio();
-    prisma.asignacionCoordinador.findUnique.mockResolvedValue({ id: 'a1', estado: 'suspendida', programaId: 'p1', coordinadorId: 'u-coord', programa: { codigo: 'MGP' } });
+    prisma.asignacionCoordinador.findUnique.mockResolvedValue({ id: 'a1', estado: 'suspendida', programaId: 'p1', coordinadorId: 'u-coord', programa: { codigo: 'MGP', estado: 'activo' } });
     prisma.usuario.findUnique.mockResolvedValue({ estado: 'activo', correo: 'n@x.example', roles: [{ rol: 'coordinador' }] });
     const r = await s.reasignarCoordinador(admin, 'a1', 'u-nuevo', ' Relevo ');
     expect(tx.asignacionCoordinador.updateMany).toHaveBeenCalledWith(
@@ -197,18 +197,22 @@ describe('ProgramasService', () => {
 
   it('reasignar exige asignación vigente, coordinador distinto, activo y con el rol', async () => {
     const { s, prisma } = servicio();
-    const fila = (estado: string, coordinadorId = 'u-coord') => ({ id: 'a1', estado, programaId: 'p1', coordinadorId, programa: { codigo: 'MGP' } });
+    const fila = (estado: string, coordinadorId = 'u-coord') => ({ id: 'a1', estado, programaId: 'p1', coordinadorId, programa: { codigo: 'MGP', estado: 'activo' } });
     prisma.asignacionCoordinador.findUnique.mockResolvedValueOnce(null);
-    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2'))).resolves.toBe('no-encontrado');
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2', 'Relevo'))).resolves.toBe('no-encontrado');
     prisma.asignacionCoordinador.findUnique.mockResolvedValueOnce(fila('finalizada'));
-    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2'))).resolves.toBe('asignacion-no-vigente');
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2', 'Relevo'))).resolves.toBe('asignacion-no-vigente');
+    prisma.asignacionCoordinador.findUnique.mockResolvedValueOnce({ ...fila('activa'), programa: { codigo: 'MGP', estado: 'inactivo' } });
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2', 'Relevo'))).resolves.toBe('programa-inactivo');
     prisma.asignacionCoordinador.findUnique.mockResolvedValueOnce(fila('activa'));
-    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u-coord'))).resolves.toBe('mismo-coordinador');
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u-coord', 'Relevo'))).resolves.toBe('mismo-coordinador');
     prisma.asignacionCoordinador.findUnique.mockResolvedValue(fila('activa'));
     prisma.usuario.findUnique.mockResolvedValueOnce({ estado: 'activo', correo: 't@x.example', roles: [{ rol: 'tutor' }] });
-    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2'))).resolves.toBe('sin-rol-coordinador');
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2', 'Relevo'))).resolves.toBe('sin-rol-coordinador');
     prisma.usuario.findUnique.mockResolvedValueOnce({ estado: 'inactivo', correo: 'c@x.example', roles: [{ rol: 'coordinador' }] });
-    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u3'))).resolves.toBe('cuenta-inactiva');
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u3', 'Relevo'))).resolves.toBe('cuenta-inactiva');
+    prisma.usuario.findUnique.mockResolvedValueOnce({ estado: 'activo', correo: 'c@x.example', roles: [{ rol: 'coordinador' }] });
+    await expect(codigo(s.reasignarCoordinador(admin, 'a1', 'u2', '   '))).resolves.toBe('motivo-obligatorio');
   });
 
   it('el coordinador edita sus programas, pero no el código ni la facultad (D-045)', async () => {

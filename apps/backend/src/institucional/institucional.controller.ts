@@ -4,7 +4,7 @@ import type { SolicitudAutenticada } from '../auth/auth.types.js';
 import { RequiereRoles, RolesGuard } from '../auth/roles.guard.js';
 import { SesionGuard } from '../auth/sesion.guard.js';
 import type { Actor } from '../usuarios/usuarios.service.js';
-import { AsignarCoordinadorDto, FacultadDto, FiltroEstadoDto, MotivoDto, MotivoObligatorioDto, PeriodoDto, ProgramaDto } from './dto.js';
+import { AsignarCoordinadorDto, FacultadDto, FiltroEstadoDto, MotivoDto, MotivoObligatorioDto, PeriodoDto, ProgramaDto, ReasignarCoordinadorDto } from './dto.js';
 import { FacultadesService } from './facultades.service.js';
 import { PeriodosService } from './periodos.service.js';
 import { ProgramasService } from './programas.service.js';
@@ -135,7 +135,7 @@ export class AsignacionesController {
 
   @Post(':id/reasignar')
   @HttpCode(200)
-  async reasignar(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Body() dto: AsignarCoordinadorDto) {
+  async reasignar(@Req() s: SolicitudAutenticada, @Param('id') id: string, @Body() dto: ReasignarCoordinadorDto) {
     return this.programas.reasignarCoordinador(actor(s), id, dto.coordinadorId, dto.motivo);
   }
 

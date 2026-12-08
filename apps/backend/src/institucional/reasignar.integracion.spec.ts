@@ -20,7 +20,7 @@ describeBd('Reasignar coordinador (base local)', () => {
     const correo = `${clave}.reasignar@correo.example`;
     const u = await prisma.usuario.upsert({
       where: { correo },
-      create: { tipoIdentificacion: 'cedula', numeroIdentificacion: `99000088${String(numero).padStart(2, '0')}`, nombres: clave, apellidos: 'Pruebas de reasignación', correo, telefono: '+593990000105', roles: { create: [{ rol }] } },
+      create: { tipoIdentificacion: 'cedula', numeroIdentificacion: `99000302${String(numero).padStart(2, '0')}`, nombres: clave, apellidos: 'Pruebas de reasignación', correo, telefono: '+593990000105', roles: { create: [{ rol }] } },
       update: { estado: 'activo' },
       select: { id: true },
     });
@@ -55,10 +55,14 @@ describeBd('Reasignar coordinador (base local)', () => {
     await servicio.asignarCoordinador(admin, base.programa, a);
     const vigente = await prisma.asignacionCoordinador.findFirstOrThrow({ where: { programaId: base.programa, coordinadorId: a, estado: 'activa' } });
 
-    await expect(servicio.reasignarCoordinador(admin, vigente.id, a)).rejects.toMatchObject({ response: { error: 'mismo-coordinador' } });
-    await expect(servicio.reasignarCoordinador(admin, vigente.id, tutor)).rejects.toMatchObject({ response: { error: 'sin-rol-coordinador' } });
+    await expect(servicio.reasignarCoordinador(admin, vigente.id, a, 'Relevo')).rejects.toMatchObject({ response: { error: 'mismo-coordinador' } });
+    await expect(servicio.reasignarCoordinador(admin, vigente.id, b, '  ')).rejects.toMatchObject({ response: { error: 'motivo-obligatorio' } });
+    await prisma.programa.update({ where: { id: base.programa }, data: { estado: 'inactivo' } });
+    await expect(servicio.reasignarCoordinador(admin, vigente.id, b, 'Relevo')).rejects.toMatchObject({ response: { error: 'programa-inactivo' } });
+    await prisma.programa.update({ where: { id: base.programa }, data: { estado: 'activo' } });
+    await expect(servicio.reasignarCoordinador(admin, vigente.id, tutor, 'Relevo')).rejects.toMatchObject({ response: { error: 'sin-rol-coordinador' } });
     await prisma.usuario.update({ where: { id: c }, data: { estado: 'inactivo' } });
-    await expect(servicio.reasignarCoordinador(admin, vigente.id, c)).rejects.toMatchObject({ response: { error: 'cuenta-inactiva' } });
+    await expect(servicio.reasignarCoordinador(admin, vigente.id, c, 'Relevo')).rejects.toMatchObject({ response: { error: 'cuenta-inactiva' } });
     expect((await prisma.asignacionCoordinador.findUniqueOrThrow({ where: { id: vigente.id } })).estado).toBe('activa');
 
     const r = await servicio.reasignarCoordinador(admin, vigente.id, b, 'Relevo de la coordinación');
@@ -71,10 +75,10 @@ describeBd('Reasignar coordinador (base local)', () => {
     expect(evento.valorNuevo).toMatchObject({ asignacionId: r.nueva.id, coordinadorId: b });
 
     // La asignación ya finalizada no se reasigna otra vez, y la nueva no se puede repetir en un coordinador que ya está vigente.
-    await expect(servicio.reasignarCoordinador(admin, vigente.id, c)).rejects.toMatchObject({ response: { error: 'asignacion-no-vigente' } });
+    await expect(servicio.reasignarCoordinador(admin, vigente.id, c, 'Relevo')).rejects.toMatchObject({ response: { error: 'asignacion-no-vigente' } });
     await prisma.usuario.update({ where: { id: c }, data: { estado: 'activo' } });
     await servicio.asignarCoordinador(admin, base.programa, c);
-    await expect(servicio.reasignarCoordinador(admin, r.nueva.id, c)).rejects.toMatchObject({ response: { error: 'ya-asignado' } });
+    await expect(servicio.reasignarCoordinador(admin, r.nueva.id, c, 'Relevo')).rejects.toMatchObject({ response: { error: 'ya-asignado' } });
     expect((await prisma.asignacionCoordinador.findUniqueOrThrow({ where: { id: r.nueva.id } })).estado).toBe('activa');
   });
 });

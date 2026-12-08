@@ -29,7 +29,7 @@ describeBd('Notificaciones: convocatoria cerrada (base local)', () => {
         where: { correo: `postulante${n}.convocatoria-cerrada@correo.example` },
         create: {
           tipoIdentificacion: 'cedula',
-          numeroIdentificacion: `99000087${String(n).padStart(2, '0')}`,
+          numeroIdentificacion: `99000301${String(n).padStart(2, '0')}`,
           nombres: `Postulante ${n}`,
           apellidos: 'Pruebas de convocatoria cerrada',
           correo: `postulante${n}.convocatoria-cerrada@correo.example`,

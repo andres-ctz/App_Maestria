@@ -86,8 +86,7 @@ export default async function PerfilPage() {
             <CardDescription>Los campos marcados con * son obligatorios.</CardDescription>
           </CardHeader>
           <CardContent>
-            {/* Se vuelve a montar si cambian los datos guardados (recarga o cambio hecho en otra pestaña). */}
-            <FormularioPerfil key={JSON.stringify([usuario.telefono, usuario.fechaNacimiento, usuario.direccion])} usuario={usuario} />
+            <FormularioPerfil usuario={usuario} />
           </CardContent>
         </Card>
         <Card>

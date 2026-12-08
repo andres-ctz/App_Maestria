@@ -216,18 +216,18 @@ function Contenido({
                   {puedeEditar && a.estado !== "finalizada" && (
                     <div className="flex flex-wrap gap-2">
                       {a.estado === "activa" ? (
-                        <Button size="sm" variant="outline" onClick={() => cambiarAsignacion(a, "suspender")}>
+                        <Button size="sm" variant="outline" aria-label={`Suspender a ${a.coordinador.nombres} ${a.coordinador.apellidos}`} onClick={() => cambiarAsignacion(a, "suspender")}>
                           Suspender
                         </Button>
                       ) : (
-                        <Button size="sm" variant="outline" onClick={() => cambiarAsignacion(a, "reactivar")}>
+                        <Button size="sm" variant="outline" aria-label={`Reactivar a ${a.coordinador.nombres} ${a.coordinador.apellidos}`} onClick={() => cambiarAsignacion(a, "reactivar")}>
                           Reactivar
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" className="text-destructive" onClick={() => cambiarAsignacion(a, "finalizar")}>
+                      <Button size="sm" variant="ghost" className="text-destructive" aria-label={`Finalizar la asignación de ${a.coordinador.nombres} ${a.coordinador.apellidos}`} onClick={() => cambiarAsignacion(a, "finalizar")}>
                         Finalizar
                       </Button>
-                      <ReasignarCoordinador asignacion={a} candidatos={asignables} />
+                      {p.estado === "activo" && <ReasignarCoordinador asignacion={a} candidatos={asignables} />}
                     </div>
                   )}
                 </li>

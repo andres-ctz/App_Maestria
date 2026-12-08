@@ -16,12 +16,15 @@ export async function restablecerContrasenaProtegida(prisma: Pick<PrismaService,
   if (!cumplePoliticaContrasena(contrasena)) {
     throw new ErrorRestablecer('La contraseña debe tener al menos 8 caracteres, con mayúsculas, minúsculas y números.');
   }
-  const cuenta = await prisma.usuario.findUnique({ where: { correo }, select: { id: true, protegida: true } });
+  const cuenta = await prisma.usuario.findUnique({ where: { correo }, select: { id: true, protegida: true, correoVerificadoEn: true } });
   if (!cuenta?.protegida) throw new ErrorRestablecer('No existe una cuenta protegida con ese correo. No se cambió nada.');
   const contrasenaHash = await hashContrasena(contrasena);
   return prisma.$transaction(async (tx) => {
-    await tx.usuario.update({ where: { id: cuenta.id }, data: { contrasenaHash } });
-    const { count } = await tx.sesion.updateMany({ where: { usuarioId: cuenta.id, revocadaEn: null }, data: { revocadaEn: new Date() } });
+    const ahora = new Date();
+    await tx.usuario.update({ where: { id: cuenta.id }, data: { contrasenaHash, ...(cuenta.correoVerificadoEn ? {} : { correoVerificadoEn: ahora }) } });
+    // Un enlace de activación o de recuperación pendiente no debe poder pisar la contraseña recién restablecida.
+    await tx.tokenCuenta.updateMany({ where: { usuarioId: cuenta.id, usadoEn: null }, data: { usadoEn: ahora } });
+    const { count } = await tx.sesion.updateMany({ where: { usuarioId: cuenta.id, revocadaEn: null }, data: { revocadaEn: ahora } });
     return count;
   });
 }

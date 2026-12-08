@@ -338,13 +338,14 @@ export class ProgramasService {
     actor: Actor,
     asignacionId: string,
     coordinadorId: string,
-    motivo?: string,
+    motivo: string,
   ): Promise<{ anterior: AsignacionVista; nueva: AsignacionVista }> {
     const actual = await this.prisma.asignacionCoordinador.findUnique({
       where: { id: asignacionId },
-      select: { id: true, estado: true, programaId: true, coordinadorId: true, programa: { select: { codigo: true } } },
+      select: { id: true, estado: true, programaId: true, coordinadorId: true, programa: { select: { codigo: true, estado: true } } },
     });
     if (!actual) throw noEncontrado('La asignación no existe.');
+    if (actual.programa.estado !== 'activo') throw conflicto('programa-inactivo', 'El programa está inactivo; actívalo antes de reasignar su coordinación.');
     if (actual.estado === 'finalizada') throw conflicto('asignacion-no-vigente', 'Solo se puede reasignar una asignación vigente.');
     if (actual.coordinadorId === coordinadorId) throw conflicto('mismo-coordinador', 'Elige un coordinador distinto del actual.');
     const usuario = await this.prisma.usuario.findUnique({
@@ -357,7 +358,8 @@ export class ProgramasService {
       throw conflicto('sin-rol-coordinador', 'La cuenta no tiene el rol de coordinador. Asígnaselo primero en Usuarios y roles.');
     }
 
-    const texto = motivo?.trim() || null;
+    const texto = motivo?.trim();
+    if (!texto) throw solicitudIncorrecta('motivo-obligatorio', 'Escribe el motivo de la reasignación.');
     const seleccionAsignacion = {
       id: true,
       estado: true,

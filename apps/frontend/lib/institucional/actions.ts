@@ -97,7 +97,8 @@ export async function asignarCoordinadorAction(programaId: string, coordinadorId
 
 export async function reasignarCoordinadorAction(asignacionId: string, coordinadorId: string, motivo: string): Promise<ResultadoAccion> {
   if (!coordinadorId) return { ok: false, mensaje: "Elige el nuevo coordinador." }
-  return ejecutar(() => reasignarCoordinador(asignacionId, coordinadorId, motivo.trim().slice(0, 500) || undefined))
+  if (motivo.trim().length < 3) return { ok: false, mensaje: "Escribe el motivo." }
+  return ejecutar(() => reasignarCoordinador(asignacionId, coordinadorId, motivo.trim().slice(0, 500)))
 }
 
 export async function cambiarAsignacionAction(asignacionId: string, cambio: CambioAsignacion, motivo: string): Promise<ResultadoAccion> {

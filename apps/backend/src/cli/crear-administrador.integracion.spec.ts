@@ -70,8 +70,10 @@ describeBd('crearAdministradorInicial (PostgreSQL local)', () => {
   it('se niega, con o sin --otro, si ya hay dos cuentas protegidas (D-428)', async () => {
     const real = new UsuariosService(prisma, new AuditoriaService(prisma), {} as TokensCuentaService, { enviar } as unknown as CorreoService);
     const protegidas = await prisma.usuario.count({ where: { protegida: true } });
-    if (protegidas < 2) return;
+    // El seed deja las dos cuentas protegidas; si faltan, la prueba debe fallar y no pasar en vacío.
+    expect(protegidas).toBeGreaterThanOrEqual(2);
     await expect(real.crearAdministradorInicial(datos({ correo: `y.${sufijo}@posgrado.example` }))).rejects.toMatchObject({ response: { error: 'maximo-cuentas-protegidas' } });
+    await expect(real.crearAdministradorInicial(datos({ otro: false, correo: `z.${sufijo}@posgrado.example` }))).rejects.toMatchObject({ response: { error: 'maximo-cuentas-protegidas' } });
   });
 
   it('sin --otro se niega si ya hay un administrador activo', async () => {

@@ -32,6 +32,18 @@ export class MotivoObligatorioDto {
   motivo!: string;
 }
 
+/** Reasignar el coordinador de un programa exige el motivo (§2.5). */
+export class ReasignarCoordinadorDto {
+  @IsString()
+  @MinLength(1)
+  coordinadorId!: string;
+
+  @IsString()
+  @MinLength(3, { message: 'Escribe el motivo.' })
+  @MaxLength(500)
+  motivo!: string;
+}
+
 export class FacultadDto {
   @Matches(CODIGO, { message: MENSAJE_CODIGO })
   codigo!: string;

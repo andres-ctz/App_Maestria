@@ -8,8 +8,8 @@ import { ErrorRestablecer, limpiarContrasenaLeida, restablecerContrasenaProtegid
 const jest = import.meta.jest;
 
 describe('restablecerContrasenaProtegida (sin base)', () => {
-  const prismaFalso = (cuenta: { id: string; protegida: boolean } | null) => {
-    const tx = { usuario: { update: jest.fn() }, sesion: { updateMany: jest.fn(async () => ({ count: 2 })) } };
+  const prismaFalso = (cuenta: { id: string; protegida: boolean; correoVerificadoEn?: Date | null } | null) => {
+    const tx = { usuario: { update: jest.fn() }, tokenCuenta: { updateMany: jest.fn() }, sesion: { updateMany: jest.fn(async () => ({ count: 2 })) } };
     const prisma = { usuario: { findUnique: jest.fn(async () => cuenta) }, sesion: {}, $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)) };
     return { prisma: prisma as unknown as PrismaService, tx };
   };
@@ -39,6 +39,21 @@ describe('restablecerContrasenaProtegida (sin base)', () => {
     const datos = (tx.usuario.update.mock.calls[0] as unknown as [{ data: { contrasenaHash: string } }])[0].data;
     expect(datos.contrasenaHash.startsWith('$argon2id$')).toBe(true);
     expect(tx.sesion.updateMany).toHaveBeenCalledWith({ where: { usuarioId: 'u1', revocadaEn: null }, data: { revocadaEn: expect.any(Date) } });
+  });
+
+  it('verifica el correo si no lo estaba y anula los tokens pendientes', async () => {
+    const { prisma, tx } = prismaFalso({ id: 'u1', protegida: true, correoVerificadoEn: null });
+    await restablecerContrasenaProtegida(prisma, 'a@b.example', 'Abcdefg1');
+    const datos = (tx.usuario.update.mock.calls[0] as unknown as [{ data: { correoVerificadoEn?: Date } }])[0].data;
+    expect(datos.correoVerificadoEn).toBeInstanceOf(Date);
+    expect(tx.tokenCuenta.updateMany).toHaveBeenCalledWith({ where: { usuarioId: 'u1', usadoEn: null }, data: { usadoEn: expect.any(Date) } });
+  });
+
+  it('no cambia la verificación de correo si ya estaba verificado', async () => {
+    const { prisma, tx } = prismaFalso({ id: 'u1', protegida: true, correoVerificadoEn: new Date() });
+    await restablecerContrasenaProtegida(prisma, 'a@b.example', 'Abcdefg1');
+    const datos = (tx.usuario.update.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data;
+    expect(datos).not.toHaveProperty('correoVerificadoEn');
   });
 });
 

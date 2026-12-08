@@ -65,11 +65,11 @@ describe("D-429: reasignar coordinador", () => {
     expect(JSON.parse(String(init.body))).toEqual({ coordinadorId: "u2", motivo: "Licencia" })
   })
 
-  it("el motivo es opcional", async () => {
-    const f = vi.fn(async (..._a: unknown[]) => Response.json({}))
+  it("el motivo es obligatorio y no llama sin él", async () => {
+    const f = vi.fn()
     vi.stubGlobal("fetch", f)
-    await reasignarCoordinadorAction("a1", "u2", "")
-    expect(JSON.parse(String((f.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({ coordinadorId: "u2" })
+    expect(await reasignarCoordinadorAction("a1", "u2", "  ")).toEqual({ ok: false, mensaje: "Escribe el motivo." })
+    expect(f).not.toHaveBeenCalled()
   })
 
   it("exige elegir coordinador y no llama sin hacerlo", async () => {
@@ -89,6 +89,6 @@ describe("D-429: reasignar coordinador", () => {
 
   it("muestra el error del backend (asignación no vigente)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "conflicto", mensaje: "La asignación ya no está vigente." }, { status: 409 })))
-    expect(await reasignarCoordinadorAction("a1", "u2", "")).toEqual({ ok: false, mensaje: "La asignación ya no está vigente." })
+    expect(await reasignarCoordinadorAction("a1", "u2", "Relevo")).toEqual({ ok: false, mensaje: "La asignación ya no está vigente." })
   })
 })

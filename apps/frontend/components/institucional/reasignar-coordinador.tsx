@@ -31,7 +31,7 @@ export function ReasignarCoordinador({ asignacion: a, candidatos }: { asignacion
 
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setAbierto(true)}>
+      <Button size="sm" variant="outline" aria-label={`Reasignar la coordinación de ${nombre}`} onClick={() => setAbierto(true)}>
         <UserRoundCog data-icon="inline-start" />
         Reasignar
       </Button>
@@ -59,15 +59,15 @@ export function ReasignarCoordinador({ asignacion: a, candidatos }: { asignacion
             </Select>
           </Field>
           <Field>
-            <FieldLabel htmlFor={idMotivo}>Motivo (opcional)</FieldLabel>
-            <Textarea id={idMotivo} value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} aria-describedby={`${idMotivo}-ayuda`} />
+            <FieldLabel htmlFor={idMotivo}>Motivo <span aria-hidden="true">*</span></FieldLabel>
+            <Textarea id={idMotivo} required value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} aria-describedby={`${idMotivo}-ayuda`} />
             <FieldDescription id={`${idMotivo}-ayuda`}>Queda registrado en la auditoría.</FieldDescription>
           </Field>
           <DialogFooter>
             <Button variant="outline" disabled={pendiente} onClick={cerrar}>
               Cancelar
             </Button>
-            <Button disabled={!nuevo || pendiente} onClick={() => nuevo && ejecutar(() => reasignarCoordinadorAction(a.id, nuevo, motivo), "Coordinación reasignada", cerrar)}>
+            <Button disabled={!nuevo || motivo.trim().length < 3 || pendiente} onClick={() => nuevo && ejecutar(() => reasignarCoordinadorAction(a.id, nuevo, motivo), "Coordinación reasignada", cerrar)}>
               {pendiente ? "Reasignando…" : "Reasignar"}
             </Button>
           </DialogFooter>
