@@ -34,8 +34,8 @@ Basado en los criterios de aceptación del v0.3 §22. Estado al 07/12/2026; la e
 - El detalle de varias de estas decisiones sigue provisional a la espera del usuario (ver [[Registro de decisiones]]).
 
 ## Resuelto el 08/12/2026
-- Auditoría de cierre: «Mi perfil» (QA-31), aviso al cerrar la convocatoria (QA-32), reasignación del coordinador (QA-33), cuentas protegidas (QA-34), consulta `/tutores` y «Documentos pendientes» sin interruptor (D-425…D-432, provisionales).
-- Prueba en el navegador de esta ronda: la hace el usuario.
+- Auditoría de cierre: «Mi perfil» (QA-31), aviso al cerrar la convocatoria (QA-32), reasignación del coordinador (QA-33), cuentas protegidas (QA-34), consulta `/tutores` y «Documentos pendientes» sin interruptor (D-425…D-432, confirmadas por el usuario).
+- Prueba en el navegador de esta ronda: hecha por el usuario el 08/12/2026, sin incidencias.
 
 ## Bloqueado por decisiones institucionales
 No se puede marcar hasta que la institución decida (ver [[Decisiones pendientes]]):

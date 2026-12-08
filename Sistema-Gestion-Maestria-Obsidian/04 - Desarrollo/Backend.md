@@ -259,7 +259,7 @@ La rama `feature/fase-2-backend` incorpora la base técnica inicial en `apps/bac
 - **Verificado:** pruebas de integración en `seguimiento.integracion.spec.ts`, `retencion.integracion.spec.ts` y `escenario-demo.integracion.spec.ts`; los conteos de la última suite completa están en los informes de los commits (1316 con base de datos tras el riesgo).
 
 ## Ronda de cierre — 08/12/2026
-Decisiones D-425…D-432 (provisionales). Commits d11715c y dc19286.
+Decisiones D-425…D-432 (confirmadas por el usuario el 08/12/2026). Commits d11715c y dc19286.
 - **«Mi perfil» (D-425):** `usuarios/mi-cuenta/`. `GET` y `PUT /mi-cuenta` (teléfono, fecha de nacimiento no futura, dirección) y `/mi-cuenta/contactos-emergencia` (máximo 3, `FOR UPDATE` sobre la cuenta; ajeno → 404). La persona sale siempre de la sesión. Auditoría `usuario.perfil_actualizado` y `usuario.contacto_emergencia_*` con los nombres de los campos, nunca los valores.
 - **Aviso al cerrar la convocatoria (D-426):** migración `20261208100000_notificaciones_convocatoria_cerrada`. `convocatorias.service.ts` `sincronizar()` (cada minuto) emite, en la misma transacción del cambio Abierta → Preparación, un aviso por postulación en borrador, recibida, en revisión o pendiente de corrección (`claveEvento` `convocatoria.cerrada:{postulacionId}`). El catálogo admite `cuerpoDe(datos)` para variar el texto.
 - **Reasignar coordinador (D-429):** `POST /asignaciones-coordinador/:id/reasignar` (solo administrador), `ReasignarCoordinadorDto` con motivo obligatorio (§2.5). Exige programa activo y asignación vigente; finaliza la anterior con ese motivo y crea la nueva en una transacción; auditoría `programa.coordinador_reasignado`.

@@ -462,13 +462,13 @@ Decisiones D-378…D-385 (confirmadas el 07/12/2026). Ver [[Adaptación a otra i
 - **Colores verificados en el navegador** (07/12/2026, administrador): sin colores no se inyecta nada; un amarillo claro muestra «Contraste insuficiente» y no deja guardar; un verde (#1b5e20 con acento #a5d6a7) se guarda y se aplica en el tema claro y en el oscuro (botón verde claro con texto oscuro legible); «Restablecer» vuelve al tema predeterminado; la auditoría registra `institucion.tema_actualizado` y `institucion.tema_restaurado`; a 320 px sin desborde. Pulido tras la prueba: las muestras y la vista previa enseñan el tema predeterminado cuando no hay color y los botones ocupan el ancho en móvil.
 
 ## Ronda de cierre — 08/12/2026
-Decisiones D-425…D-432 (provisionales). Commits d11715c y dc19286.
+Decisiones D-425…D-432 (confirmadas por el usuario el 08/12/2026). Commits d11715c y dc19286.
 - **`/perfil` (todos los roles):** datos personales de solo lectura (nombres, identificación, correo) y formulario de teléfono, fecha de nacimiento y dirección; contactos de emergencia (hasta 3). El formulario no se remonta al guardar: conserva el foco y «Datos guardados.».
 - **`/tutores` (administración y coordinación):** consulta de solo lectura sobre el reporte «Tutores» (D-430); las asignaciones se gestionan en el curso.
 - **Reasignar coordinador:** botón en el panel del programa, solo con el programa activo; motivo obligatorio. Los botones del panel llevan el nombre del coordinador en su nombre accesible.
 - **Notificaciones:** tipo «Cierre de la convocatoria»; «Documentos pendientes» se muestra sin interruptor (D-431).
 - `next-env.d.ts` fuera del repositorio (D-432).
-- **Verificado:** typecheck, 808/808 pruebas y build. **Navegador: pendiente, lo hace el usuario.**
+- **Verificado:** typecheck, 808/808 pruebas y build. **Navegador:** probado por el usuario el 08/12/2026.
 
 ## Pantallas por módulo
 Desde el 07/12/2026 todas las pantallas de los 18 módulos están desarrolladas y conectadas a la API. La pantalla provisional solo aparece en el modo demostración (sin backend) y en lo que sigue pendiente de decisión institucional (ver «Decisiones pendientes»). <!-- PENDIENTE-PERFIL-TUTORES -->
