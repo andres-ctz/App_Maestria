@@ -30,7 +30,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA_HORARIA }).format(new Date())
 
   return (
-    <main className="relative flex min-h-svh flex-col overflow-x-clip">
+    <main className="relative flex min-h-svh flex-col overflow-clip">
       <CausticasPortada />
       <div aria-hidden className="acceso-reticula pointer-events-none fixed inset-0 -z-10 hidden lg:block" />
       <header className="mx-auto flex w-full max-w-[76rem] items-center justify-between gap-3 px-4 pt-4 md:px-8 md:pt-6">

@@ -57,10 +57,10 @@ export function TarjetaViva({ children }: { children: React.ReactNode }) {
               "radial-gradient(closest-side at 38% 40%, var(--caustica-2), transparent 72%), radial-gradient(closest-side at 66% 64%, var(--caustica-1), transparent 72%)",
           }}
         />
-        <div className="acceso-orbita absolute -inset-16 hidden rounded-full border border-foreground/[0.07] lg:block">
+        <div className="acceso-orbita absolute top-1/2 left-1/2 -mt-[18.5rem] -ml-[18.5rem] hidden size-[37rem] rounded-full border border-foreground/[0.07] lg:block">
           <span className="absolute top-1/2 -left-1 size-2 rounded-full bg-primary shadow-[0_0_14px_3px_oklch(from_var(--primary)_l_c_h/0.55)]" />
         </div>
-        <div className="acceso-orbita acceso-orbita-inversa absolute -inset-32 hidden rounded-full border border-foreground/[0.05] lg:block">
+        <div className="acceso-orbita acceso-orbita-inversa absolute top-1/2 left-1/2 -mt-[22.5rem] -ml-[22.5rem] hidden size-[45rem] rounded-full border border-foreground/[0.05] lg:block">
           <span className="absolute -top-1 left-1/3 size-1.5 rounded-full bg-(--agua) shadow-[0_0_12px_3px_oklch(from_var(--agua)_l_c_h/0.5)]" />
         </div>
       </div>
