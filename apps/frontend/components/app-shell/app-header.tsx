@@ -4,7 +4,6 @@ import { Fragment } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { SidebarTrigger } from "@/components/ui/sidebar"
-import { Separator } from "@/components/ui/separator"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -19,6 +18,7 @@ import { useSesion } from "@/components/providers/sesion-provider"
 import { GlobalSearch } from "@/components/app-shell/global-search"
 import { Notifications } from "@/components/app-shell/notifications"
 import { ThemeToggle } from "@/components/app-shell/theme-toggle"
+import { UserMenu } from "@/components/app-shell/user-menu"
 
 export function AppHeader({ notificaciones = false }: { notificaciones?: boolean }) {
   const pathname = usePathname()
@@ -26,9 +26,8 @@ export function AppHeader({ notificaciones = false }: { notificaciones?: boolean
   const segments = pathname.split("/").filter(Boolean)
 
   return (
-    <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur">
-      <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="mr-2 hidden h-4 data-vertical:self-center md:block" />
+    <header className="flex shrink-0 items-center gap-2 px-4 pt-4 max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-background/90 max-md:pb-2 md:gap-3 md:pr-6 md:pl-2">
+      <SidebarTrigger className="esmerilado size-10 rounded-full max-md:size-11" />
       <Breadcrumb className="hidden md:block">
         <BreadcrumbList>
           <BreadcrumbItem>
@@ -55,10 +54,11 @@ export function AppHeader({ notificaciones = false }: { notificaciones?: boolean
           })}
         </BreadcrumbList>
       </Breadcrumb>
-      <div className="ml-auto flex flex-1 items-center justify-end gap-1 md:flex-none">
+      <div className="ml-auto flex flex-1 items-center justify-end gap-2 md:gap-3">
         <GlobalSearch />
         <Notifications conBackend={notificaciones} />
         <ThemeToggle />
+        <UserMenu />
       </div>
     </header>
   )
