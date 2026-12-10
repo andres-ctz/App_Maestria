@@ -75,7 +75,7 @@ function TablaProvisional({ calculo }: { calculo: VistaCalculoApi }) {
                   </span>
                 </TableHead>
               ))}
-              <TableHead scope="col" className="min-w-40">
+              <TableHead scope="col" className="min-w-56">
                 Nota provisional
               </TableHead>
             </TableRow>
@@ -83,7 +83,7 @@ function TablaProvisional({ calculo }: { calculo: VistaCalculoApi }) {
           <TableBody>
             {estudiantes.map((s) => (
               <TableRow key={s.matriculaId}>
-                <TableHead scope="row" className="whitespace-normal font-medium">
+                <TableHead scope="row" className="min-w-44 whitespace-normal font-medium">
                   <Nombre s={s} />
                 </TableHead>
                 {elementos.map((e, i) => (
@@ -91,7 +91,7 @@ function TablaProvisional({ calculo }: { calculo: VistaCalculoApi }) {
                     <Celda celda={s.elementos[i]} />
                   </TableCell>
                 ))}
-                <TableCell>
+                <TableCell className="min-w-56 whitespace-normal">
                   <NotaFinal s={s} notaMinima={calculo.notaMinima} />
                 </TableCell>
               </TableRow>
@@ -102,7 +102,7 @@ function TablaProvisional({ calculo }: { calculo: VistaCalculoApi }) {
 
       <ul className="flex flex-col gap-3 md:hidden" aria-label="Calificaciones provisionales por estudiante">
         {estudiantes.map((s) => (
-          <li key={s.matriculaId} className="flex flex-col gap-3 rounded-lg border p-3">
+          <li key={s.matriculaId} className="flex flex-col gap-3 rounded-tarjeta esmerilado p-3">
             <span className="text-sm font-medium break-words">
               <Nombre s={s} />
             </span>

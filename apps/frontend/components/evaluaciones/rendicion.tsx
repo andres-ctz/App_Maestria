@@ -449,10 +449,10 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
         </p>
       </div>
       {/* Hijo directo del artículo: así el `sticky` sigue visible mientras se desplaza toda la pregunta. */}
-      <div className="sticky top-2 z-10 flex items-center gap-2 self-end rounded-lg border bg-card px-3 py-2 shadow-sm">
+      <div className="sticky top-2 z-10 flex items-center gap-2 self-end rounded-capsula esmerilado px-4 py-2">
         <Clock className={`size-4 shrink-0 ${urgente ? "text-destructive" : ""}`} aria-hidden />
         <span className="text-xs text-muted-foreground">Tiempo restante</span>
-        <span role="timer" aria-live="off" aria-label={`Tiempo restante: ${textoTiempoRestante(restante)}`} className={`text-lg font-semibold tabular-nums ${urgente ? "text-destructive" : ""}`}>
+        <span role="timer" aria-live="off" aria-label={`Tiempo restante: ${textoTiempoRestante(restante)}`} className={`text-xl font-semibold cifras ${urgente ? "text-destructive" : ""}`}>
           {formatoTemporizador(restante)}
         </span>
       </div>
@@ -533,7 +533,7 @@ function Rendicion({ vista, onVista }: { vista: VistaIntentoApi; onVista: (v: Vi
                   const inputId = `${idBase}-${pregunta.id}-${o.id}`
                   return (
                     <li key={o.id}>
-                      <label htmlFor={inputId} className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm break-words has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${marcada ? "border-primary bg-primary/5" : ""}`}>
+                      <label htmlFor={inputId} className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-tarjeta border p-3 text-sm break-words has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${marcada ? "border-primary bg-primary/5" : ""}`}>
                         <input
                           id={inputId}
                           type={pregunta.tipo === "seleccion_multiple" ? "checkbox" : "radio"}

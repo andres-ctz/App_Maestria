@@ -126,7 +126,7 @@ export function CursoDetalle({ curso, verPlan = false }: { curso: CursoVistaApi;
         </div>
 
         {vacia && (
-          <p className="flex items-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+          <p className="flex items-center gap-2 rounded-tarjeta border border-dashed p-4 text-sm text-muted-foreground">
             <FolderTree className="size-4 shrink-0" aria-hidden />
             Este curso todavía no tiene módulos ni asignaturas.
           </p>
@@ -135,7 +135,7 @@ export function CursoDetalle({ curso, verPlan = false }: { curso: CursoVistaApi;
         {curso.modulos.length > 0 && (
           <ul className="flex flex-col gap-4">
             {curso.modulos.map((m) => (
-              <li key={m.id} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+              <li key={m.id} className="flex flex-col gap-3 rounded-tarjeta esmerilado p-4">
                 <div className="flex flex-col gap-2">
                   <h3 className="font-medium break-words">
                     {m.nombre} <span className="text-xs font-normal text-muted-foreground">· Módulo · orden {m.orden}</span>
@@ -167,7 +167,7 @@ export function CursoDetalle({ curso, verPlan = false }: { curso: CursoVistaApi;
         )}
 
         {curso.asignaturasDirectas.length > 0 && (
-          <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+          <div className="flex flex-col gap-3 rounded-tarjeta esmerilado p-4">
             <h3 className="font-medium">Asignaturas directas del curso</h3>
             <p className="text-xs text-muted-foreground">No pertenecen a ningún módulo.</p>
             <ListaAsignaturas asignaturas={curso.asignaturasDirectas} permisos={permisos} abrir={abrir} mostrarPlan={verPlan} />

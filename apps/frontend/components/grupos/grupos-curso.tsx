@@ -12,7 +12,7 @@ export function GruposCurso({ datos }: { datos: GruposDeCursoApi }) {
       </h2>
       <p className="text-xs text-muted-foreground">Solo consulta: los grupos los gestionan los tutores de cada asignatura. Aquí ves integrantes, historial y motivos.</p>
       {datos.asignaturas.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Ninguna asignatura de este curso tiene conjuntos de grupos.</p>
+        <p className="rounded-tarjeta border border-dashed p-4 text-sm text-muted-foreground">Ninguna asignatura de este curso tiene conjuntos de grupos.</p>
       ) : (
         datos.asignaturas.map((a) => (
           <div key={a.id} className="flex flex-col gap-3">
