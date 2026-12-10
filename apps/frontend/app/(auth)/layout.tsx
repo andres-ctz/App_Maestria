@@ -17,10 +17,10 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <BrandServidor />
         <ThemeToggle />
       </header>
-      <div className="grid flex-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] lg:gap-16">
-        <div className="hidden max-w-xl flex-col gap-5 lg:flex">
-          <p className="font-display text-5xl leading-[1.08] font-semibold tracking-tight text-balance xl:text-6xl">Prepárate para tu maestría.</p>
-          <p className="max-w-md text-lg text-muted-foreground text-pretty">Postula, entrega tus documentos y sigue tu proceso en un solo lugar.</p>
+      <div className="grid flex-1 content-start items-start gap-6 lg:content-normal lg:items-center lg:gap-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
+        <div className="flex max-w-xl flex-col gap-5">
+          <p className="font-display text-[2.25rem] leading-[1.1] font-semibold tracking-tight text-balance lg:text-5xl lg:leading-[1.08] xl:text-6xl">Prepárate para tu maestría.</p>
+          <p className="hidden max-w-md text-lg text-muted-foreground text-pretty lg:block">Postula, entrega tus documentos y sigue tu proceso en un solo lugar.</p>
         </div>
         <div className={`flex w-full max-w-xl flex-col gap-4 justify-self-center lg:justify-self-end ${PLACA_DE_VIDRIO}`}>{children}</div>
       </div>

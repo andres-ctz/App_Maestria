@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { Inbox } from "lucide-react"
 import { SegmentadoEnlaces } from "@/components/filtros/segmentado-enlaces"
-import { Card, CardContent } from "@/components/ui/card"
+import { FilaPorRevisar, PanelPorRevisar } from "@/components/por-revisar/fila"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { ToneBadge } from "@/components/status/status-badge"
 import { EntregasPorRevisar } from "@/components/actividades/entregas-por-revisar"
@@ -60,17 +60,9 @@ export function BandejaPorRevisar({ datos, tipo }: { datos: PorRevisarApi; tipo:
               <h2 id="por-revisar-evaluaciones" className="text-lg font-semibold tracking-tight">
                 Evaluaciones
               </h2>
-              <ul aria-label="Evaluaciones por revisar" className="flex flex-col gap-2">
-                {evaluaciones.map((e) => (
-                  <li key={e.clave}>
-                    {e.clase === "sin-rendir" ? (
-                      <TarjetaSinRendir e={e} />
-                    ) : (
-                      <TarjetaEvaluacion item={e.item} />
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <PanelPorRevisar etiqueta="Evaluaciones por revisar">
+                {evaluaciones.map((e) => (e.clase === "sin-rendir" ? <TarjetaSinRendir key={e.clave} e={e} /> : <TarjetaEvaluacion key={e.clave} item={e.item} />))}
+              </PanelPorRevisar>
             </section>
           )}
         </>
@@ -82,47 +74,38 @@ export function BandejaPorRevisar({ datos, tipo }: { datos: PorRevisarApi; tipo:
 function TarjetaEvaluacion({ item: e }: { item: EvaluacionPorRevisarApi }) {
   const pendientes = e.pendientes > 0 ? `${e.pendientes} ${e.pendientes === 1 ? "pregunta abierta" : "preguntas abiertas"} por revisar` : null
   return (
-    <Card size="sm">
-      <CardContent className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1">
-          <Link href={e.intentoId ? rutaIntentoTutor(e.asignatura.id, e.evaluacion.id, e.intentoId) : rutaEvaluacionTutor(e.asignatura.id, e.evaluacion.id)} className={claseEnlace}>
-            {e.sujeto} · {e.evaluacion.titulo}
-          </Link>
-          <span className="text-xs break-words text-muted-foreground">
-            {e.asignatura.nombre} · {e.curso.nombre}
-          </span>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {e.ultimoEnvio ? `Último envío el ${e.ultimoEnvio.texto}` : "No rindió"} · {e.intentos} {e.intentos === 1 ? "intento" : "intentos"} · cierra el {e.evaluacion.cierre.texto}
-            {pendientes ? ` · ${pendientes}` : ""}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+    <FilaPorRevisar
+      titulo={
+        <Link href={e.intentoId ? rutaIntentoTutor(e.asignatura.id, e.evaluacion.id, e.intentoId) : rutaEvaluacionTutor(e.asignatura.id, e.evaluacion.id)} className={claseEnlace}>
+          {e.sujeto} · {e.evaluacion.titulo}
+        </Link>
+      }
+      linea2={`${e.asignatura.nombre} · ${e.curso.nombre} · ${e.ultimoEnvio ? `Último envío el ${e.ultimoEnvio.texto}` : "No rindió"} · ${e.intentos} ${e.intentos === 1 ? "intento" : "intentos"} · cierra el ${e.evaluacion.cierre.texto}${pendientes ? ` · ${pendientes}` : ""}`}
+      pastillas={
+        <>
           <ToneBadge tone={e.motivo === "intento-posterior" ? "info" : "warning"}>{etiquetaMotivoPorRevisar[e.motivo]}</ToneBadge>
           <ToneBadge tone="neutral">Evaluación</ToneBadge>
-        </div>
-      </CardContent>
-    </Card>
+        </>
+      }
+    />
   )
 }
 
 function TarjetaSinRendir({ e }: { e: Extract<ReturnType<typeof agruparPorRevisar>[number], { clase: "sin-rendir" }> }) {
   return (
-    <Card size="sm">
-      <CardContent className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1">
-          <Link href={`${rutaEvaluacionTutor(e.asignatura.id, e.evaluacion.id)}${ANCLA_CALIFICACIONES}`} className={claseEnlace}>
-            {textoSinRendir(e.estudiantes)} · {e.evaluacion.titulo}
-          </Link>
-          <span className="text-xs break-words text-muted-foreground">
-            {e.asignatura.nombre} · {e.curso.nombre}
-          </span>
-          <span className="text-xs text-muted-foreground tabular-nums">Cerró el {e.evaluacion.cierre.texto}. Regístralos como «No rendida» en las calificaciones.</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+    <FilaPorRevisar
+      titulo={
+        <Link href={`${rutaEvaluacionTutor(e.asignatura.id, e.evaluacion.id)}${ANCLA_CALIFICACIONES}`} className={claseEnlace}>
+          {textoSinRendir(e.estudiantes)} · {e.evaluacion.titulo}
+        </Link>
+      }
+      linea2={`${e.asignatura.nombre} · ${e.curso.nombre} · Cerró el ${e.evaluacion.cierre.texto}. Regístralos como «No rendida» en las calificaciones.`}
+      pastillas={
+        <>
           <ToneBadge tone="warning">{etiquetaMotivoPorRevisar["sin-rendir"]}</ToneBadge>
           <ToneBadge tone="neutral">Evaluación</ToneBadge>
-        </div>
-      </CardContent>
-    </Card>
+        </>
+      }
+    />
   )
 }
