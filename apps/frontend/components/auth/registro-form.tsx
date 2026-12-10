@@ -139,7 +139,7 @@ function RegistroEnviado({ correo, mensaje }: { correo: string; mensaje: string 
   return (
     <Card>
       <CardHeader>
-        <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <div className="mb-1 text-primary [&_svg]:size-8">
           <MailCheck aria-hidden />
         </div>
         <CardTitle>Revisa tu correo</CardTitle>

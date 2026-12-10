@@ -15,8 +15,8 @@ function Icono({ children, tono = "primary" }: { children: React.ReactNode; tono
     <div
       className={
         tono === "success"
-          ? "mb-2 flex size-10 items-center justify-center rounded-full bg-success/12 text-success"
-          : "mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary"
+          ? "mb-1 text-success [&_svg]:size-8"
+          : "mb-1 text-primary [&_svg]:size-8"
       }
     >
       {children}

@@ -160,7 +160,7 @@ export function LoginForm({
                     <form action={cambiarCuentaDemoAction.bind(null, c.id)}>
                       <button
                         type="submit"
-                        className="flex w-full flex-wrap items-center gap-2 py-2.5 text-left text-sm hover:bg-muted/50 focus-visible:outline-2 disabled:opacity-60"
+                        className="flex w-full flex-wrap items-center gap-2 py-2.5 text-left text-sm hover:bg-foreground/5 focus-visible:outline-2 disabled:opacity-60"
                         disabled={!activa}
                         aria-label={`Entrar como ${c.nombre}`}
                       >

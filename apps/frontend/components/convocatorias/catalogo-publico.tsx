@@ -2,15 +2,16 @@
 
 import Link from "next/link"
 import { useMemo, useState, useTransition } from "react"
+import { differenceInCalendarDays, parseISO } from "date-fns"
 import { toast } from "sonner"
-import { CalendarDays, Download, FileText, Megaphone, Search, Users } from "lucide-react"
+import { Download, FileText, Megaphone, Search } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ToneBadge } from "@/components/status/status-badge"
 import { coincide } from "@/components/institucional/comun"
 import { descripcionArchivo, type DocumentoPublico } from "@/lib/convocatorias/documentos"
@@ -25,6 +26,28 @@ const tono: Record<EstadoPublico, "success" | "info" | "warning" | "neutral"> = 
   preparacion: "warning",
   en_curso: "neutral",
   cerrada: "neutral",
+}
+
+/** Plazo grande de la fila: días hasta el cierre (abierta) o hasta la apertura (próximamente). */
+function plazoDe(c: ConvocatoriaPublica, hoy: string): { numero: number | null; texto: string; lectura: string } {
+  const dias = (fecha: string) => differenceInCalendarDays(parseISO(fecha.slice(0, 10)), parseISO(hoy))
+  if (c.estado === "abierta") {
+    const d = dias(c.cierrePostulaciones)
+    if (d === 0) return { numero: null, texto: "Cierra hoy", lectura: "Cierra hoy" }
+    if (d > 0) {
+      const texto = d === 1 ? "día para el cierre" : "días para el cierre"
+      return { numero: d, texto, lectura: `${d} ${texto}` }
+    }
+  }
+  if (c.estado === "proximamente") {
+    const d = dias(c.aperturaPostulaciones)
+    if (d === 0) return { numero: null, texto: "Abre hoy", lectura: "Abre hoy" }
+    if (d > 0) {
+      const texto = d === 1 ? "día para la apertura" : "días para la apertura"
+      return { numero: d, texto, lectura: `${d} ${texto}` }
+    }
+  }
+  return { numero: null, texto: etiquetaEstadoPublico[c.estado], lectura: etiquetaEstadoPublico[c.estado] }
 }
 
 function opciones(primera: string, pares: [string, string][]) {
@@ -79,12 +102,15 @@ export function CatalogoPublico({
   facultades,
   visitante = "anonimo",
   documentos = {},
+  hoy,
 }: {
   convocatorias: ConvocatoriaPublica[]
   facultades: { id: string; nombre: string }[]
   visitante?: Visitante
   /** Documentos públicos de cada convocatoria, por id (§5.3, D-314). */
   documentos?: Record<string, DocumentoPublico[]>
+  /** Fecha de hoy (AAAA-MM-DD, zona horaria configurada), calculada en el servidor para que el plazo no cambie al hidratar. */
+  hoy: string
 }) {
   const [busqueda, setBusqueda] = useState("")
   const [facultad, setFacultad] = useState("todos")
@@ -94,92 +120,107 @@ export function CatalogoPublico({
 
   const filas = useMemo(
     () =>
-      convocatorias.filter(
+      convocatorias
+        .filter(
         (c) =>
           (facultad === "todos" || c.programa.facultad.id === facultad) &&
           (modalidad === "todos" || c.programa.modalidad === modalidad) &&
           (estado === "todos" || c.estado === estado) &&
           coincide(busqueda, c.nombre, c.programa.nombre, c.programa.codigo),
-      ),
+        )
+        // Las abiertas primero y, entre ellas, la que cierra antes.
+        .sort((a, b) => Number(b.estado === "abierta") - Number(a.estado === "abierta") || (a.estado === "abierta" && b.estado === "abierta" ? a.cierrePostulaciones.localeCompare(b.cierrePostulaciones) : 0)),
     [convocatorias, busqueda, facultad, modalidad, estado],
   )
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <InputGroup className="sm:max-w-xs">
-          <InputGroupAddon>
-            <Search />
-          </InputGroupAddon>
-          <InputGroupInput
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Nombre o código del programa"
-            aria-label="Buscar convocatorias"
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <div className="-mx-1 overflow-x-auto px-1 pb-1">
+          <ToggleGroup
+            aria-label="Filtrar por estado"
+            value={[estado]}
+            onValueChange={(v) => setEstado(v[0] ?? "todos")}
+            className="bg-(--superficie-vidrio) backdrop-blur-md"
+          >
+            {opciones("Todas", Object.entries(etiquetaEstadoPublico) as [EstadoPublico, string][]).map((o) => (
+              <ToggleGroupItem key={o.value} value={o.value} className="px-3.5">
+                {o.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <InputGroup className="bg-(--superficie-vidrio) backdrop-blur-md sm:max-w-xs">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Nombre o código del programa"
+              aria-label="Buscar convocatorias"
+            />
+          </InputGroup>
+          <Filtro etiqueta="Filtrar por facultad" value={facultad} onChange={setFacultad} items={opciones("Todas las facultades", facultades.map((f) => [f.id, f.nombre]))} />
+          <Filtro
+            etiqueta="Filtrar por modalidad"
+            value={modalidad}
+            onChange={setModalidad}
+            items={opciones("Todas las modalidades", Object.entries(etiquetaModalidad) as [Modalidad, string][])}
           />
-        </InputGroup>
-        <Filtro etiqueta="Filtrar por facultad" value={facultad} onChange={setFacultad} items={opciones("Todas las facultades", facultades.map((f) => [f.id, f.nombre]))} />
-        <Filtro
-          etiqueta="Filtrar por modalidad"
-          value={modalidad}
-          onChange={setModalidad}
-          items={opciones("Todas las modalidades", Object.entries(etiquetaModalidad) as [Modalidad, string][])}
-        />
-        <Filtro
-          etiqueta="Filtrar por estado"
-          value={estado}
-          onChange={setEstado}
-          items={opciones("Todos los estados", Object.entries(etiquetaEstadoPublico) as [EstadoPublico, string][])}
-        />
+        </div>
       </div>
 
       {filas.length === 0 ? (
-        <Empty className="border">
+        <Empty className="esmerilado rounded-capa border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Megaphone />
             </EmptyMedia>
             <EmptyTitle>{convocatorias.length ? "No hay convocatorias con estos filtros" : "No hay convocatorias publicadas"}</EmptyTitle>
-            <EmptyDescription>Vuelve pronto: aquí se publican las convocatorias abiertas y las próximas.</EmptyDescription>
+            <EmptyDescription>
+              {convocatorias.length ? "Prueba con «Todas» en el estado o borra la búsqueda." : "Vuelve pronto: aquí se publican las convocatorias abiertas y las próximas."}
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="grid gap-4 md:grid-cols-2">
-          {filas.map((c) => (
-            <li key={c.id}>
-              <Card className="h-full">
-                <CardHeader>
+        <ul className="vidrio flex flex-col divide-y divide-foreground/10 overflow-hidden rounded-capa" aria-label="Tablero de convocatorias">
+          {filas.map((c) => {
+            const plazo = plazoDe(c, hoy)
+            return (
+              <li key={c.id} className="grid gap-4 p-5 md:grid-cols-[13rem_minmax(0,1fr)_auto] md:items-center md:gap-6 md:p-6">
+                <div className="flex flex-col gap-1">
+                  {plazo.numero !== null && <span className="font-display text-5xl leading-none font-semibold cifras">{plazo.numero}</span>}
+                  <span className={plazo.numero === null ? "font-display text-xl leading-tight font-semibold text-balance" : "text-sm text-muted-foreground"}>{plazo.texto}</span>
+                </div>
+                <div className="flex min-w-0 flex-col gap-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <ToneBadge tone={tono[c.estado]}>{etiquetaEstadoPublico[c.estado]}</ToneBadge>
                     <Badge variant="outline">{etiquetaModalidad[c.programa.modalidad]}</Badge>
                   </div>
-                  <CardTitle className="text-balance">{c.nombre}</CardTitle>
-                  <CardDescription>
+                  <h2 className="text-lg leading-snug font-semibold text-balance">{c.nombre}</h2>
+                  <p className="text-sm text-muted-foreground">
                     {c.programa.nombre} · {c.programa.facultad.nombre}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2 text-sm">
-                  <p className="flex items-center gap-2">
-                    <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
+                  </p>
+                  <p className="text-sm cifras">
                     {c.estado === "proximamente"
                       ? `Abre el ${formatDate(c.aperturaPostulaciones)}`
                       : `Postulaciones: ${formatDate(c.aperturaPostulaciones)} – ${formatDate(c.cierrePostulaciones)}`}
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <Users className="size-4 text-muted-foreground" aria-hidden />
+                    {" · "}
                     {c.cupos} cupos · Curso del {formatDate(c.fechaInicio)} al {formatDate(c.fechaFin)}
                   </p>
-                </CardContent>
-                <CardFooter className="mt-auto flex flex-wrap gap-2">
+                </div>
+                <div className="flex flex-wrap gap-2 md:flex-col md:items-stretch">
+                  {c.admitePostulaciones && <BotonPostular convocatoriaId={c.id} visitante={visitante} />}
                   <Button variant="outline" onClick={() => setDetalle(c)}>
                     <FileText data-icon="inline-start" />
                     Ver requisitos
                   </Button>
-                  {c.admitePostulaciones && <BotonPostular convocatoriaId={c.id} visitante={visitante} />}
-                </CardFooter>
-              </Card>
-            </li>
-          ))}
+                </div>
+              </li>
+            )
+          })}
         </ul>
       )}
 
