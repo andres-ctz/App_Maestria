@@ -19,17 +19,27 @@ export function plazoEnDias(dias: number, sufijo = ""): { valor: string; unidad:
   return { valor: String(dias), unidad: `${dias === 1 ? "día" : "días"}${sufijo}` }
 }
 
-/** Gestión: lo más urgente que muestra el resumen (solo hay conteos, sin plazos). */
-export function siguienteGestion(r: Pick<ResumenGestionApi, "postulacionesEnProceso" | "entregasPorRevisar" | "compromisosVencidos">): DatosSiguiente | null {
+/** Cierre de postulaciones más próximo (sin contar los ya vencidos), como plazo; null si no hay ninguno. */
+function plazoCierre(cierres: (string | null)[], ahora: Date): DatosSiguiente["plazo"] {
+  const dias = cierres.flatMap((c) => (c ? [diasHasta(c, ahora)] : [])).filter((d) => d >= 0)
+  return dias.length ? plazoEnDias(Math.min(...dias), " para el cierre") : null
+}
+
+/** Gestión: lo más urgente del resumen; la cifra es el plazo al cierre de la convocatoria abierta más próxima (el conteo ya está en los indicadores). */
+export function siguienteGestion(
+  r: Pick<ResumenGestionApi, "postulacionesEnProceso" | "entregasPorRevisar" | "compromisosVencidos">,
+  cierres: (string | null)[] = [],
+  ahora: Date = new Date(),
+): DatosSiguiente | null {
   if (r.postulacionesEnProceso > 0)
     return {
-      plazo: { valor: String(r.postulacionesEnProceso), unidad: r.postulacionesEnProceso === 1 ? "postulación en proceso" : "postulaciones en proceso" },
+      plazo: plazoCierre(cierres, ahora),
       tarea: `Lo siguiente: revisa ${plural(r.postulacionesEnProceso, "postulación que requiere", "postulaciones que requieren")} una acción de admisión`,
       accion: { href: "/postulaciones", etiqueta: "Revisar ahora" },
     }
   if (r.compromisosVencidos > 0)
     return {
-      plazo: { valor: String(r.compromisosVencidos), unidad: r.compromisosVencidos === 1 ? "compromiso vencido" : "compromisos vencidos" },
+      plazo: null,
       tarea: `Lo siguiente: da seguimiento a ${plural(r.compromisosVencidos, "compromiso vencido", "compromisos vencidos")} de la bitácora de tutoría`,
       accion: { href: "/estudiantes", etiqueta: "Ver seguimiento" },
     }
@@ -55,9 +65,9 @@ export function siguienteTutor(filas: { riesgo: { nivel: string | null } | null;
   return null
 }
 
-/** Estudiante: la próxima actividad abierta por vencimiento. */
+/** Estudiante: la próxima actividad abierta aún sin entregar, por vencimiento; si todas están entregadas, no hay banda. */
 export function siguienteEstudiante(cursos: MisActividadesApi["cursos"], ahora: Date): DatosSiguiente | null {
-  const p = proximasEntregas(cursos, 1)[0]
+  const p = proximasEntregas(cursos, Number.MAX_SAFE_INTEGER).find((x) => x.actividad.estado !== "entregada")
   if (!p) return null
   const a = p.actividad
   return {

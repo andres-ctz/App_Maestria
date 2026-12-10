@@ -235,7 +235,7 @@ describe("sin datos de ejemplo en seguimiento, panel, navegación y búsqueda", 
     expect(c).toContain("resumenSeguimientoGestion")
     expect(c).toContain("prepararPagina")
     expect(c).toContain("Indicadores institucionales pendientes de definición")
-    expect(c).toContain("Riesgo académico de las matrículas vigentes")
+    expect(leer("components/dashboard/franja-riesgo.tsx")).toContain("Riesgo académico de las matrículas vigentes")
     expect(c).not.toContain("TEXTO_RIESGO_PENDIENTE")
     expect(c).not.toMatch(/mock-data|RetentionChart|RiskByProgramChart|AtRiskCard|RiskRulesCard|AlertsCard/)
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { plazoEnDias, siguienteGestion, siguientePostulante, siguienteTutor } from "@/components/siguiente/logica"
+import { plazoEnDias, siguienteEstudiante, siguienteGestion, siguientePostulante, siguienteTutor } from "@/components/siguiente/logica"
 
 const ahora = new Date("2026-12-09T15:00:00-05:00")
 
@@ -10,8 +10,21 @@ describe("banda «Lo siguiente»", () => {
   it("gestión: prioriza postulaciones y el título incluye «Lo siguiente»", () => {
     const d = siguienteGestion({ postulacionesEnProceso: 2, entregasPorRevisar: 0, compromisosVencidos: 4 })
     expect(d?.tarea.startsWith("Lo siguiente:")).toBe(true)
-    expect(d?.plazo?.valor).toBe("2")
+    expect(d?.plazo).toBeNull()
     expect(d?.accion.href).toBe("/postulaciones")
+  })
+  it("gestión: la cifra es el plazo al cierre más próximo, sin contar los vencidos", () => {
+    const r = { postulacionesEnProceso: 2, entregasPorRevisar: 0, compromisosVencidos: 0 }
+    const d = siguienteGestion(r, ["2026-12-30T12:00:00-05:00", "2026-12-12T12:00:00-05:00", "2026-12-01T12:00:00-05:00", null], ahora)
+    expect(d?.plazo).toEqual({ valor: "3", unidad: "días para el cierre" })
+  })
+  it("estudiante: salta lo ya entregado y prioriza lo pendiente; si todo está entregado, no hay banda", () => {
+    const f = (iso: string) => ({ iso, texto: "x" })
+    const act = (id: string, estado: string, iso: string) => ({ id, titulo: id, disponibilidad: "abierta", estado, fechaVencimiento: f(iso) })
+    const cursos = (acts: unknown[]) => [{ asignaturas: [{ nombre: "A", actividades: acts }], nombre: "C" }] as never
+    const d = siguienteEstudiante(cursos([act("t2", "entregada", "2026-12-10T12:00:00-05:00"), act("final", "pendiente", "2026-12-20T12:00:00-05:00")]), ahora)
+    expect(d?.tarea).toContain("final")
+    expect(siguienteEstudiante(cursos([act("t2", "entregada", "2026-12-10T12:00:00-05:00")]), ahora)).toBeNull()
   })
   it("tutor: compromisos vencidos antes que riesgo alto", () => {
     const d = siguienteTutor([{ riesgo: { nivel: "alto" }, conteos: { compromisosVencidos: 1 } }])

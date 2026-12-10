@@ -18,7 +18,7 @@ export function BandaSiguiente({ datos }: { datos: DatosSiguiente | null }) {
     >
       {plazo && (
         <div className="flex min-w-0 flex-col">
-          <span className="font-display text-[2.5rem] leading-none font-medium tabular-nums min-[420px]:text-[2.75rem] md:text-[4rem]">{plazo.valor}</span>
+          <span className="font-display text-primary text-[2.5rem] leading-none font-medium tabular-nums min-[420px]:text-[2.75rem] md:text-[4rem]">{plazo.valor}</span>
           <span className="mt-2 max-w-32 text-[11px] leading-tight font-medium tracking-wide text-muted-foreground uppercase md:max-w-40">{plazo.unidad}</span>
         </div>
       )}
