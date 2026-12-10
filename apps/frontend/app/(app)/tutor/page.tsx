@@ -3,6 +3,8 @@ import Link from "next/link"
 import { BookOpen } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/page-header"
+import { BandaSiguiente } from "@/components/siguiente/banda-siguiente"
+import { siguienteTutor } from "@/components/siguiente/logica"
 import { TutorEstudiantes } from "@/components/seguimiento/tutor-estudiantes"
 import { indiceGruposDeTutor } from "@/lib/grupos/api"
 import { ErrorCarga, Provisional, prepararPagina } from "@/lib/institucional/pagina"
@@ -40,6 +42,7 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
           </Button>
         }
       />
+      {lista.ok && <BandaSiguiente datos={siguienteTutor(lista.datos)} />}
       {!indice.ok && <ErrorCarga mensaje={indice.mensaje} />}
       {lista.ok ? <TutorEstudiantes filas={lista.datos} opciones={opciones} cursoId={cursoId} asignaturaId={asignaturaId} incluirRetiradas={incluirRetiradas} riesgo={riesgo} /> : <ErrorCarga mensaje={lista.mensaje} />}
     </>

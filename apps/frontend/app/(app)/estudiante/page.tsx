@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { PageHeader } from "@/components/page-header"
+import { BandaSiguiente } from "@/components/siguiente/banda-siguiente"
+import { siguienteEstudiante } from "@/components/siguiente/logica"
 import { MiMatricula } from "@/components/matriculas/mi-matricula"
 import { MiCursoEstructura } from "@/components/cursos/mi-curso-estructura"
 import { MiSeguimiento } from "@/components/seguimiento/mi-seguimiento"
@@ -51,7 +53,7 @@ export default async function MiCursoPage() {
     return (
       <>
         <PageHeader title={`Hola, ${primerNombre(cuenta.nombre)}`} description="Este es el estado de tu matrícula." />
-        <Empty className="border">
+        <Empty className="esmerilado border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <GraduationCap />
@@ -68,6 +70,7 @@ export default async function MiCursoPage() {
     return (
       <>
         <PageHeader title={`Hola, ${primerNombre(cuenta.nombre)}`} description="Este es el estado de tu matrícula." />
+        {actividades?.ok && <BandaSiguiente datos={siguienteEstudiante(actividades.datos.cursos, new Date())} />}
         <div className="grid gap-4 lg:grid-cols-3">
           <MiMatricula matriculas={matriculas} className="lg:col-span-2" />
         </div>
@@ -106,6 +109,7 @@ export default async function MiCursoPage() {
       />
 
       {modoAuth() === "demo" && <AvisoEjemplo />}
+      {actividades?.ok && <BandaSiguiente datos={siguienteEstudiante(actividades.datos.cursos, new Date())} />}
 
       {errorEstructura && <ErrorCarga mensaje={errorEstructura} />}
       {errorGrupos && <ErrorCarga mensaje={errorGrupos} />}

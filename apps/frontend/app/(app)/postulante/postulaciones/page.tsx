@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { PageHeader } from "@/components/page-header"
+import { BandaSiguiente } from "@/components/siguiente/banda-siguiente"
+import { siguientePostulante } from "@/components/siguiente/logica"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { MisOfertas } from "@/components/admisiones/mis-ofertas"
 import { MisPostulaciones } from "@/components/postulaciones/mis-postulaciones"
@@ -26,6 +28,7 @@ export default async function MisPostulacionesPage({ searchParams }: { searchPar
           </Button>
         }
       />
+      {r.ok && <BandaSiguiente datos={siguientePostulante(r.datos, new Date())} />}
       {/* Si las ofertas no cargan, la página sigue funcionando: se vuelven a pedir al recargar. */}
       {ofertas.ok ? (
         <MisOfertas ofertas={ofertas.datos} />

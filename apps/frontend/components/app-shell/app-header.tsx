@@ -26,7 +26,7 @@ export function AppHeader({ notificaciones = false }: { notificaciones?: boolean
   const segments = pathname.split("/").filter(Boolean)
 
   return (
-    <header className="sticky top-0 z-10 flex shrink-0 items-center gap-2 bg-background px-4 pt-4 pb-2 md:gap-3 md:pr-6 md:pl-2">
+    <header className="sticky top-0 z-10 flex before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-background/70 before:backdrop-blur-xl before:[mask-image:linear-gradient(to_bottom,black_80%,transparent)] sin-transparencia:before:bg-background sin-transparencia:before:backdrop-blur-none shrink-0 items-center gap-2 px-4 pt-4 pb-2 md:gap-3 md:pr-6 md:pl-2">
       <SidebarTrigger className="esmerilado size-10 rounded-full max-md:size-11" />
       <Breadcrumb className="hidden lg:block">
         <BreadcrumbList>

@@ -6,7 +6,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
   return (
-    <Empty className="border">
+    <Empty className="esmerilado border">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <AlertTriangle />

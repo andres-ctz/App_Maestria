@@ -12,7 +12,7 @@ export default async function SinAccesoPage() {
   const { rolActivo, cuenta } = await requerirSesion()
 
   return (
-    <Empty className="border">
+    <Empty className="esmerilado border">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <ShieldAlert />

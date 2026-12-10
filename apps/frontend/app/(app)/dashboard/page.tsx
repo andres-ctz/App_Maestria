@@ -3,6 +3,8 @@ import Link from "next/link"
 import { FileText, FileClock, Handshake, Inbox, Info, ShieldAlert, Users } from "lucide-react"
 import { AvisoConfiguracionInicial } from "@/components/institucion/aviso-configuracion-inicial"
 import { PageHeader } from "@/components/page-header"
+import { BandaSiguiente } from "@/components/siguiente/banda-siguiente"
+import { siguienteGestion } from "@/components/siguiente/logica"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -43,6 +45,7 @@ export default async function DashboardPage() {
       {contexto.sesion.rolActivo === "admin" && <AvisoConfiguracionInicial />}
       {r.ok ? (
         <>
+          <BandaSiguiente datos={siguienteGestion(r.datos)} />
           <section aria-label="Indicadores clave" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Matrículas vigentes" value={String(r.datos.matriculasVigentes)} hint={`en cursos ${alcance}`} icon={Users} />
             <StatCard label="Postulaciones en proceso" value={String(r.datos.postulacionesEnProceso)} hint="requieren una acción de admisión" icon={FileClock} />
