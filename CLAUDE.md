@@ -17,7 +17,7 @@ Antes de cambiar algo, comprueba en el código si ya está hecho; no lo supongas
   - `main` recibe la rama de trabajo cuando el equipo lo aprueba.
 - **No versionar `apps/frontend/next-env.d.ts`:** Next lo reescribe en cada `pnpm dev` o `pnpm build`; no lo incluyas en los commits.
 - **Decisiones pendientes** (Documento Maestro §23 y la nota «Decisiones pendientes»): no se resuelven ni se inventan. Si algo depende de una, anótalo y pregunta.
-- **Identidad visual del boceto v0:** shadcn/ui con `@base-ui/react`, Tailwind 4, temas claro y oscuro. No cambies `app/globals.css` ni los colores sin pedirlo.
+- **Identidad visual «Mercurio líquido»** (D-433…D-442; sistema en `DESIGN.md`): shadcn/ui con `@base-ui/react`, Tailwind 4, temas claro y oscuro, vidrio solo en la capa superior y la gota como selección. Todo color derivado se calcula desde `var(--primary)` (marca blanca, D-386/D-434). No cambies `app/globals.css`, los tokens ni los colores sin pedirlo.
 - **Seguridad:**
   - sin credenciales ni secretos en el repositorio y sin despliegues;
   - el inicio de sesión de demostración va detrás del contrato `AuthService`, y sin `AUTH_DEMO=true` en producción no existe sesión;
