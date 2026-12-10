@@ -56,6 +56,10 @@ export function MatriculasGestion({
   const [dialogo, setDialogo] = useState<Dialogo | null>(null)
   const [registrando, setRegistrando] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // La pestaña inicial se elige una sola vez; después la controla el usuario (Base UI no admite cambiar defaultValue).
+  const [pestana, setPestana] = useState<"candidatas" | "matriculas">(() =>
+    candidatas.candidatas.length > 0 || matriculas.length === 0 ? "candidatas" : "matriculas",
+  )
   const [, startTransition] = useTransition()
   const opciones = convocatorias.map((c) => ({ value: c.id, label: `${c.nombre} · ${c.programa}` }))
   const { convocatoria, admiteRegistro } = candidatas
@@ -146,7 +150,7 @@ export function MatriculasGestion({
         </Alert>
       )}
 
-      <Tabs defaultValue={candidatas.candidatas.length > 0 || matriculas.length === 0 ? "candidatas" : "matriculas"}>
+      <Tabs value={pestana} onValueChange={(v) => setPestana(v as "candidatas" | "matriculas")}>
         <TabsList className="h-auto w-full flex-wrap justify-start sm:w-fit">
           <TabsTrigger value="candidatas">Por matricular ({candidatas.candidatas.length})</TabsTrigger>
           <TabsTrigger value="matriculas">Matrículas ({matriculas.length})</TabsTrigger>
