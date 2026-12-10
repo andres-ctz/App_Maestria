@@ -7,7 +7,7 @@ import { diferencias, programaVista, type EventoDetalleApi, type FilaDiferencia,
 function Valor({ v, campo, lado }: { v: ValorVista; campo: string; lado: string }) {
   if (v.tipo === "texto") return <span className="break-words whitespace-pre-wrap">{v.texto}</span>
   return (
-    <pre tabIndex={0} aria-label={`${lado} de ${campo}`} className="max-h-64 overflow-x-auto overflow-y-auto rounded-md bg-muted/50 p-2 text-xs">
+    <pre tabIndex={0} aria-label={`${lado} de ${campo}`} className="max-h-64 overflow-x-auto overflow-y-auto rounded-xl bg-muted/50 p-2 text-xs">
       {v.texto}
     </pre>
   )
@@ -20,7 +20,7 @@ export function TablaDiferencias({ anterior, nuevo }: { anterior: unknown; nuevo
   const cambiadas = filas.filter((f) => f.cambio)
   const iguales = filas.filter((f) => !f.cambio)
   const tabla = (items: FilaDiferencia[], etiqueta: string) => (
-    <div className="rounded-xl border">
+    <div className="rounded-tarjeta esmerilado">
       <Table>
         <caption className="sr-only">{etiqueta}</caption>
         <TableHeader>
@@ -91,7 +91,7 @@ function Dato({ titulo, children }: { titulo: string; children: React.ReactNode 
 
 export function CabeceraEvento({ evento: e }: { evento: EventoDetalleApi }) {
   return (
-    <dl className="grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
+    <dl className="grid gap-4 rounded-tarjeta esmerilado p-4 sm:grid-cols-2">
       <Dato titulo="Acción">
         <span className="font-medium">{e.accionEtiqueta}</span> <span className="text-muted-foreground">({e.categoriaEtiqueta})</span>
       </Dato>

@@ -270,7 +270,7 @@ export function ActividadDetalle({
       </Card>
 
       {a.historial.length > 0 && (
-        <details className="rounded-lg border p-3">
+        <details className="rounded-tarjeta esmerilado p-3">
           <summary className={claseResumen}>
             <History className="size-4 shrink-0" aria-hidden />
             Historial de cambios ({a.historial.length})
@@ -297,7 +297,7 @@ export function ActividadDetalle({
       )}
 
       {a.registroDisponibilidad.length > 0 && (
-        <details className="rounded-lg border p-3">
+        <details className="rounded-tarjeta esmerilado p-3">
           <summary className={claseResumen}>
             <CalendarClock className="size-4 shrink-0" aria-hidden />
             Registro de disponibilidad ({a.registroDisponibilidad.length})

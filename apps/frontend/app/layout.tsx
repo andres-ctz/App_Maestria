@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { connection } from 'next/server'
-import { Geist, Geist_Mono } from 'next/font/google'
+import { Geist_Mono, Onest, Unbounded } from 'next/font/google'
 import { ThemeProvider } from '@/components/providers/theme-provider'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
@@ -9,7 +9,8 @@ import { EstiloTema } from '@/components/institucion/estilo-tema'
 import { obtenerConfiguracionPublica } from '@/lib/institucion/publica'
 import './globals.css'
 
-const geistSans = Geist({ subsets: ['latin'], variable: '--font-geist-sans' })
+const onest = Onest({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-onest', display: 'swap' })
+const unbounded = Unbounded({ subsets: ['latin'], weight: ['500', '600'], variable: '--font-unbounded', display: 'swap' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 /** El título usa el nombre de la institución configurado (§3.1); sin backend, el predeterminado. */
@@ -45,8 +46,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   colorScheme: 'light dark',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f8f9fc' },
-    { media: '(prefers-color-scheme: dark)', color: '#141826' },
+    { media: '(prefers-color-scheme: light)', color: '#eef2f8' },
+    { media: '(prefers-color-scheme: dark)', color: '#0a1224' },
   ],
 }
 
@@ -56,7 +57,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="es" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="es" suppressHydrationWarning className={`${onest.variable} ${unbounded.variable} ${geistMono.variable}`}>
       <body className="font-sans antialiased">
         <EstiloTema />
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>

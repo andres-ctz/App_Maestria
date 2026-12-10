@@ -31,6 +31,7 @@ export function ThemeToggle() {
           <Button
             variant="ghost"
             size="icon"
+            className="esmerilado size-10 rounded-full max-md:size-11"
             aria-label={montado ? `${oscuro ? "Tema oscuro activo" : "Tema claro activo"}. ${accion}` : "Cambiar tema"}
             onClick={() => setTheme(oscuro ? "light" : "dark")}
           />

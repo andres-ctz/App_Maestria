@@ -21,7 +21,7 @@ export function VerificarCorreo({ token }: { token?: string }) {
     return (
       <Card>
         <CardHeader>
-          <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-success/12 text-success">
+          <div className="mb-1 text-success [&_svg]:size-8">
             <CircleCheck aria-hidden />
           </div>
           <CardTitle>Correo confirmado</CardTitle>
@@ -39,7 +39,7 @@ export function VerificarCorreo({ token }: { token?: string }) {
       {token && (
         <Card>
           <CardHeader>
-            <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <div className="mb-1 text-primary [&_svg]:size-8">
               <MailCheck aria-hidden />
             </div>
             <CardTitle>Confirma tu correo electrónico</CardTitle>

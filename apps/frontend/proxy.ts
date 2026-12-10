@@ -23,7 +23,8 @@ export function proxy(request: NextRequest) {
     const rolCookie = request.cookies.get(COOKIE_ROL)?.value as Role | undefined
     // Sin rol válido se deja pasar con el token: el layout valida la sesión y usa el rol inicial.
     const rol = token && rolCookie && ROLES.includes(rolCookie) ? rolCookie : null
-    if (pathname === "/") return ir(rol ? rutaInicial(rol) : "/login")
+    // Sin sesión, «/» muestra la portada pública; con sesión lleva al panel del rol.
+    if (pathname === "/") return rol ? ir(rutaInicial(rol)) : token ? ir("/login") : NextResponse.next()
     if (esRutaPublica(pathname)) return NextResponse.next()
     if (!token) return irAlLogin(request, pathname)
     if (!buscarRuta(pathname) || !rol) return NextResponse.next()
@@ -31,7 +32,7 @@ export function proxy(request: NextRequest) {
   }
 
   const sesion = resolverSesion(request.cookies.get(COOKIE_SESION)?.value)
-  if (pathname === "/") return ir(sesion ? rutaInicial(sesion.rolActivo, sesion.cuenta) : "/login")
+  if (pathname === "/") return sesion ? ir(rutaInicial(sesion.rolActivo, sesion.cuenta)) : NextResponse.next()
 
   // /login se puede abrir con sesión activa: en la demostración sirve para cambiar de cuenta.
   if (esRutaPublica(pathname)) return NextResponse.next()

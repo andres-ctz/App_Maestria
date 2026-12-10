@@ -470,6 +470,26 @@ Decisiones D-425…D-432 (confirmadas por el usuario el 08/12/2026). Commits d11
 - `next-env.d.ts` fuera del repositorio (D-432).
 - **Verificado:** typecheck, 808/808 pruebas y build. **Navegador:** probado por el usuario el 08/12/2026.
 
+## Rediseño «Mercurio líquido» — 09/12/2026
+
+Rediseño visual completo pedido por el usuario (neofuturismo y liquid glass), con la skill impeccable y el trabajo repartido entre agentes. Rama `worktree-rediseno-neofuturismo`; decisiones D-433…D-442; sistema de diseño en `DESIGN.md` (raíz) y `.impeccable/design.json`; contrato y capturas en `.impeccable/`.
+
+- **Base** (`app/globals.css`, `app/layout.tsx`): fondo perla / tinta azul profunda; cáusticas fijas derivadas de `--primary` y aguamarina; utilidades `vidrio` (solo capas superiores: banda «Lo siguiente», menús, diálogos), `esmerilado` (barra, tarjetas, campos) y `caustica`; radios `rounded-capa/tarjeta/capsula`; sombras con desplazamiento; Onest, Unbounded (cifras grandes y titulares públicos) y Geist Mono (códigos). Con `prefers-reduced-transparency` todo pasa a opaco.
+- **Gota** (`components/ui/gota.tsx`): la selección fluye entre opciones (barra lateral, pestañas con `Tabs.Indicator`, segmentados, filtros en la URL con `components/filtros/segmentado-enlaces.tsx`); sin animar la primera medida; con `prefers-reduced-motion` salta.
+- **Shell**: barra lateral flotante esmerilada, cabecera fija translúcida con cápsulas; migas sin ids crudos (`lib/migas.ts`).
+- **Componentes**: toda la familia `components/ui`, `status-badge` y `stat-card`.
+- **Pantallas**: banda «Lo siguiente» por rol (`components/siguiente/`, D-438), bandejas, configuración, cursos, rendición y páginas públicas (catálogo como tablero de convocatorias, D-440).
+- **Verificación**: typecheck, Vitest (827/827) y capturas por fase en claro y oscuro a 1440 y 390 px.
+- **Pendiente**: selector de fecha propio para garantizar DD/MM/AAAA (D-442); confirmar D-433…D-442.
+
+## Portada pública — 10/12/2026
+- **`/` sin sesión** muestra la portada (`app/(portada)/`); con sesión, `proxy.ts` sigue redirigiendo al panel del rol (D-443).
+- **Secciones:** barra propia con la gota en la sección visible; portada con tarjetas de vidrio flotantes de las convocatorias reales; cifras animadas reales; institución con carrusel de programas; carrusel de convocatorias («Postular» y «Ver requisitos» del catálogo); recorrido interactivo de 7 pasos (clic, botones, teclado y scroll); testimonios con pausa; preguntas frecuentes; cierre y pie.
+- **Contenido de muestra:** `lib/portada/contenido.ts` (sustituir al personalizar la institución). Lógica pura en `lib/portada/*` y `lib/convocatorias/plazo.ts` (compartido con el catálogo); componentes en `components/portada/`.
+- **Accesibilidad:** carruseles con teclado y `aria-roledescription`, sin movimiento con `prefers-reduced-motion`, opaco con `prefers-reduced-transparency`, sin desbordes a 320 px.
+- **Verificado:** typecheck, build, 858 pruebas (29 de la portada) y capturas en `.impeccable/review/portada/`.
+- **Pendiente:** campos de presentación pública en la configuración institucional para reemplazar el contenido de muestra.
+
 ## Pantallas por módulo
 Desde el 07/12/2026 todas las pantallas de los 18 módulos están desarrolladas y conectadas a la API. La pantalla provisional solo aparece en el modo demostración (sin backend) y en lo que sigue pendiente de decisión institucional (ver «Decisiones pendientes»). <!-- PENDIENTE-PERFIL-TUTORES -->
 

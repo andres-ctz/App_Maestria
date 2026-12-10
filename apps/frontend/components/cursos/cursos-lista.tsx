@@ -66,7 +66,7 @@ export function CursosLista({ cursos }: { cursos: CursoResumenApi[] }) {
         <>
           <ul className="flex flex-col gap-3 md:hidden">
             {filas.map((c) => (
-              <li key={c.id} className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+              <li key={c.id} className="flex flex-col gap-2 rounded-tarjeta esmerilado p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link href={`/cursos/${encodeURIComponent(c.id)}`} className="font-medium break-words underline-offset-4 hover:underline focus-visible:underline">
                     {c.nombre}

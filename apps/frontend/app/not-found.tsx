@@ -15,7 +15,7 @@ export default async function NoEncontrada() {
   const destino = sesion ? rutaInicial(sesion.rolActivo, sesion.cuenta) : "/login"
 
   return (
-    <Empty className="border bg-background">
+    <Empty className="esmerilado border">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <FileQuestion />

@@ -3,9 +3,14 @@
 @import 'shadcn/tailwind.css';
 
 @custom-variant dark (&:is(.dark *));
+/* Preferencias del sistema: sin transparencia (vidrio y esmerilado opacos) y sin movimiento (la gota salta). */
+@custom-variant sin-transparencia (@media (prefers-reduced-transparency: reduce));
+@custom-variant sin-movimiento (@media (prefers-reduced-motion: reduce));
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-unbounded), var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+  /* Geist Mono solo para códigos e identificadores. */
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
   --color-success: var(--success);
@@ -54,27 +59,37 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /* D-436: capas 28 px, tarjetas 22 px, cápsula para botones y campos. */
+  --radius-capa: 28px;
+  --radius-tarjeta: 22px;
+  --radius-capsula: 9999px;
+
+  --color-agua: var(--agua);
+  --shadow-1: var(--sombra-1);
+  --shadow-2: var(--sombra-2);
+  --shadow-3: var(--sombra-3);
 }
 
 :root {
   color-scheme: light;
-  --background: oklch(0.985 0.003 250);
-  --foreground: oklch(0.2 0.03 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.03 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.03 260);
+  /* Perla y tinta azul (boceto «Mercurio líquido»). */
+  --background: oklch(0.96 0.009 258);
+  --foreground: oklch(0.222 0.052 263);
+  --card: oklch(0.975 0.007 258);
+  --card-foreground: oklch(0.222 0.052 263);
+  --popover: oklch(0.985 0.005 258);
+  --popover-foreground: oklch(0.222 0.052 263);
   --primary: oklch(0.38 0.12 262);
-  --primary-foreground: oklch(0.985 0.005 250);
-  --secondary: oklch(0.955 0.01 255);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.935 0.014 258);
   --secondary-foreground: oklch(0.28 0.06 262);
-  --muted: oklch(0.955 0.008 255);
-  --muted-foreground: oklch(0.5 0.025 260);
-  --accent: oklch(0.94 0.02 258);
+  --muted: oklch(0.935 0.012 258);
+  --muted-foreground: oklch(0.431 0.054 264);
+  --accent: oklch(0.925 0.025 258);
   --accent-foreground: oklch(0.28 0.08 262);
   --destructive: oklch(0.56 0.21 25);
-  --border: oklch(0.91 0.01 255);
-  --input: oklch(0.89 0.012 255);
+  --border: oklch(0.222 0.052 263 / 0.1);
+  --input: oklch(0.222 0.052 263 / 0.18);
   --ring: oklch(0.55 0.12 262);
 
   --success: oklch(0.56 0.13 155);
@@ -86,37 +101,58 @@
   --risk-high: oklch(0.58 0.21 25);
 
   --chart-1: oklch(0.38 0.12 262);
-  --chart-2: oklch(0.6 0.12 230);
+  --chart-2: oklch(from var(--agua) 0.62 0.1 h);
   --chart-3: oklch(0.6 0.14 155);
   --chart-4: oklch(0.74 0.15 70);
   --chart-5: oklch(0.58 0.21 25);
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
-  --sidebar: oklch(0.975 0.005 255);
-  --sidebar-foreground: oklch(0.25 0.03 260);
+  /* Mundo «Mercurio líquido» (D-433…D-439). */
+  --agua: oklch(0.829 0.094 186);
+  --superficie-esmerilada: oklch(0.95 0.014 258 / 0.92);
+  --superficie-vidrio: oklch(1 0 0 / 0.58);
+  --superficie-opaca: oklch(0.975 0.007 258);
+  --borde-especular: oklch(1 0 0 / 0.85);
+  --brillo-especular: oklch(1 0 0 / 0.9);
+  --sombra-1: 0 1px 2px oklch(0.222 0.052 263 / 0.08), 0 4px 10px -6px oklch(0.222 0.052 263 / 0.18);
+  --sombra-2: 0 8px 22px -12px oklch(0.222 0.052 263 / 0.3);
+  --sombra-3: 0 30px 60px -35px oklch(from var(--primary) 0.3 c h / 0.55);
+  --caustica-1: oklch(from var(--primary) 0.8 0.09 h / 0.55);
+  --caustica-2: oklch(from var(--agua) l c h / 0.5);
+  --caustica-3: oklch(from var(--primary) 0.85 0.07 calc(h + 40) / 0.5);
+  /* La gota se oscurece hacia abajo: el texto claro nunca queda sobre un tono más claro. */
+  --gota-inicio: var(--primary);
+  --gota-fin: oklch(from var(--primary) calc(l - 0.1) c h);
+  /* La gota líquida (barra, pestañas, segmentados) y su texto; en oscuro se profundiza (ver .dark). */
+  --gota-liquido-inicio: var(--gota-inicio);
+  --gota-liquido-fin: var(--gota-fin);
+  --gota-texto: var(--primary-foreground);
+
+  --sidebar: oklch(0.95 0.014 258);
+  --sidebar-foreground: oklch(0.222 0.052 263);
   --sidebar-primary: oklch(0.38 0.12 262);
   --sidebar-primary-foreground: oklch(0.985 0.005 250);
-  --sidebar-accent: oklch(0.93 0.02 258);
+  --sidebar-accent: oklch(0.925 0.025 258);
   --sidebar-accent-foreground: oklch(0.25 0.08 262);
-  --sidebar-border: oklch(0.91 0.01 255);
+  --sidebar-border: oklch(0.222 0.052 263 / 0.1);
   --sidebar-ring: oklch(0.55 0.12 262);
 }
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.17 0.02 262);
-  --foreground: oklch(0.96 0.005 255);
-  --card: oklch(0.21 0.025 262);
-  --card-foreground: oklch(0.96 0.005 255);
-  --popover: oklch(0.21 0.025 262);
-  --popover-foreground: oklch(0.96 0.005 255);
+  --background: oklch(0.185 0.039 265);
+  --foreground: oklch(0.97 0.006 258);
+  --card: oklch(0.235 0.045 265);
+  --card-foreground: oklch(0.97 0.006 258);
+  --popover: oklch(0.255 0.045 265);
+  --popover-foreground: oklch(0.97 0.006 258);
   --primary: oklch(0.72 0.12 262);
   --primary-foreground: oklch(0.17 0.03 262);
-  --secondary: oklch(0.27 0.025 262);
+  --secondary: oklch(0.28 0.04 265);
   --secondary-foreground: oklch(0.94 0.01 255);
-  --muted: oklch(0.26 0.02 262);
-  --muted-foreground: oklch(0.7 0.02 258);
-  --accent: oklch(0.29 0.04 262);
+  --muted: oklch(0.27 0.04 265);
+  --muted-foreground: oklch(0.76 0.03 262);
+  --accent: oklch(0.3 0.05 265);
   --accent-foreground: oklch(0.95 0.01 255);
   --destructive: oklch(0.68 0.19 25);
   --border: oklch(1 0 0 / 10%);
@@ -132,13 +168,32 @@
   --risk-high: oklch(0.68 0.19 25);
 
   --chart-1: oklch(0.72 0.12 262);
-  --chart-2: oklch(0.7 0.11 230);
+  --chart-2: oklch(from var(--agua) 0.74 0.1 h);
   --chart-3: oklch(0.7 0.14 155);
   --chart-4: oklch(0.78 0.14 75);
   --chart-5: oklch(0.68 0.19 25);
 
-  --sidebar: oklch(0.19 0.022 262);
-  --sidebar-foreground: oklch(0.93 0.008 255);
+  --superficie-esmerilada: oklch(0.245 0.045 265 / 0.9);
+  --superficie-vidrio: oklch(0.32 0.055 265 / 0.5);
+  --superficie-opaca: oklch(0.255 0.045 265);
+  --borde-especular: oklch(1 0 0 / 0.16);
+  --brillo-especular: oklch(1 0 0 / 0.14);
+  --sombra-1: 0 1px 2px oklch(0.1 0.04 265 / 0.5), 0 4px 10px -6px oklch(0.1 0.04 265 / 0.6);
+  --sombra-2: 0 10px 26px -12px oklch(0.08 0.04 265 / 0.75);
+  --sombra-3: 0 30px 60px -30px oklch(0.06 0.04 265 / 0.9);
+  --caustica-1: oklch(from var(--primary) 0.45 0.12 h / 0.4);
+  --caustica-2: oklch(from var(--agua) 0.5 0.08 h / 0.28);
+  --caustica-3: oklch(from var(--primary) 0.4 0.1 calc(h + 40) / 0.35);
+  /* Botones, casillas e interruptores: tono claro con texto oscuro (primary-foreground). */
+  --gota-inicio: var(--primary);
+  --gota-fin: oklch(from var(--primary) calc(l + 0.05) c h);
+  /* La gota líquida en oscuro: azul medio-profundo derivado de --primary, con texto claro. */
+  --gota-liquido-inicio: oklch(from var(--primary) calc(l - 0.17) c h);
+  --gota-liquido-fin: oklch(from var(--primary) calc(l - 0.25) c h);
+  --gota-texto: oklch(0.985 0.005 258);
+
+  --sidebar: oklch(0.215 0.042 265);
+  --sidebar-foreground: oklch(0.95 0.008 258);
   --sidebar-primary: oklch(0.72 0.12 262);
   --sidebar-primary-foreground: oklch(0.17 0.03 262);
   --sidebar-accent: oklch(0.27 0.03 262);
@@ -151,7 +206,415 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    accent-color: var(--primary);
+    scrollbar-color: oklch(from var(--foreground) l c h / 0.3) transparent;
+    scrollbar-width: thin;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground caustica;
+    caret-color: var(--primary);
+  }
+  ::selection {
+    background: oklch(from var(--primary) l c h / 0.24);
+    color: inherit;
+  }
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  td,
+  th {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Cifras exactas en columnas y marcadores. */
+@utility cifras {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fondo fijo del cuerpo: cáusticas teñidas del color institucional y aguamarina.
+   Un pseudo-elemento fijo (sin filter ni animación) no se repinta al desplazar. */
+@utility caustica {
+  &::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 620px 520px at 42% -4%, var(--caustica-1), transparent 65%),
+      radial-gradient(ellipse 520px 460px at 100% 38%, var(--caustica-2), transparent 65%),
+      radial-gradient(ellipse 480px 420px at 12% 104%, var(--caustica-3), transparent 65%);
+  }
+}
+
+/* Capa superior: vidrio claro (desenfoque y saturación acotados, borde especular). */
+@utility vidrio {
+  background: var(--superficie-vidrio);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid var(--borde-especular);
+  box-shadow:
+    inset 0 1px 0 var(--brillo-especular),
+    var(--sombra-3);
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--superficie-opaca);
+    backdrop-filter: none;
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    background: var(--superficie-opaca);
+  }
+}
+
+/* Capas inferiores: esmerilado casi opaco. */
+@utility esmerilado {
+  background: var(--superficie-esmerilada);
+  border: 1px solid var(--borde-especular);
+  box-shadow:
+    inset 0 1px 0 var(--brillo-especular),
+    var(--sombra-1);
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--superficie-opaca);
+  }
+}
+
+/* La gota: vidrio líquido que se estira hacia el destino (D-437). Las variables
+   --g-l/--g-r/--g-t/--g-b son los márgenes a cada borde del contenedor; para
+   Tabs.Indicator se mapean con GOTA_VARIABLES_TABS (components/ui/gota.tsx). */
+@layer components {
+  .gota {
+    --resorte: linear(0, 0.55 12%, 0.93 28%, 1.04 42%, 1.01 60%, 1);
+    --d-rapido: 120ms;
+    --d-lento: 240ms;
+    position: absolute;
+    left: var(--g-l, 0);
+    right: var(--g-r, 0);
+    top: var(--g-t, 0);
+    bottom: var(--g-b, 0);
+    border-radius: 9999px;
+    pointer-events: none;
+    contain: layout style;
+    background: linear-gradient(180deg, var(--gota-liquido-inicio), var(--gota-liquido-fin));
+    box-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 0.45),
+      inset 0 -8px 14px -8px oklch(from var(--agua) l c h / 0.7),
+      0 10px 22px -10px oklch(from var(--primary) 0.3 c h / 0.8);
+    color: var(--gota-texto);
+    transition: none;
+  }
+  /* Brillo especular solo arriba y fuera del texto. */
+  .gota::before {
+    content: '';
+    position: absolute;
+    left: 14px;
+    right: 40%;
+    top: 2px;
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, oklch(1 0 0 / 0.35), transparent);
+  }
+  .contenedor-gota {
+    position: relative;
+    isolation: isolate;
+  }
+  /* La gota queda bajo el contenido del contenedor (que es su propio contexto de apilamiento). */
+  .contenedor-gota > .gota {
+    z-index: -1;
+  }
+  .contenedor-gota[data-sin-activo] > .gota {
+    opacity: 0;
+  }
+  /* Primera medida sin animar: el contenedor marca data-listo después; data-dir='none' no anima. */
+  .contenedor-gota[data-dir='fwd'][data-listo] > .gota,
+  .gota[data-activation-direction='right'] {
+    transition:
+      right var(--d-rapido) var(--resorte),
+      left var(--d-lento) var(--resorte);
+  }
+  .contenedor-gota[data-dir='back'][data-listo] > .gota,
+  .gota[data-activation-direction='left'] {
+    transition:
+      left var(--d-rapido) var(--resorte),
+      right var(--d-lento) var(--resorte);
+  }
+  .contenedor-gota[data-eje='vertical'][data-dir='fwd'][data-listo] > .gota,
+  .gota[data-activation-direction='down'] {
+    transition:
+      bottom var(--d-rapido) var(--resorte),
+      top var(--d-lento) var(--resorte);
+  }
+  .contenedor-gota[data-eje='vertical'][data-dir='back'][data-listo] > .gota,
+  .gota[data-activation-direction='up'] {
+    transition:
+      top var(--d-rapido) var(--resorte),
+      bottom var(--d-lento) var(--resorte);
+  }
+  .contenedor-gota[data-dir='none'] > .gota {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gota,
+    .contenedor-gota[data-listo] > .gota {
+      transition: none !important;
+    }
+  }
+}
+
+/* ==========================================================================================================
+   Portada pública «/» (modo vitrina). Solo keyframes y utilidades propias de la portada; ningún token cambia.
+   Todo el movimiento usa transform y opacity, y tiene su versión quieta con prefers-reduced-motion.
+   ========================================================================================================== */
+
+/* Desplazamiento suave hacia las anclas de la barra (solo si el usuario no pidió menos movimiento). */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.portada) {
+    scroll-behavior: smooth;
+  }
+}
+.portada section[id] {
+  scroll-margin-top: 6.5rem;
+}
+.portada .sin-barra {
+  scrollbar-width: none;
+}
+.portada .sin-barra::-webkit-scrollbar {
+  display: none;
+}
+
+/* Cáusticas de la portada: manchas muy lentas detrás de todo. */
+@keyframes portada-caustica {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(5vw, 4vh, 0) scale(1.12);
+  }
+}
+.portada-caustica {
+  animation: portada-caustica 48s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* Pila de tarjetas del primer plano: cada una con su ángulo fijo y su deriva lenta. */
+@keyframes portada-deriva-a {
+  from { transform: translate3d(0, 0, 0) rotate(-3.5deg); }
+  to { transform: translate3d(10px, -14px, 0) rotate(-2deg); }
+}
+@keyframes portada-deriva-b {
+  from { transform: translate3d(0, 0, 0) rotate(2.5deg); }
+  to { transform: translate3d(-12px, 12px, 0) rotate(1deg); }
+}
+@keyframes portada-deriva-c {
+  from { transform: translate3d(0, 0, 0) rotate(-1.5deg); }
+  to { transform: translate3d(8px, -10px, 0) rotate(0.5deg); }
+}
+.portada-carta-a { transform: rotate(-3.5deg); animation: portada-deriva-a 14s ease-in-out infinite alternate; }
+.portada-carta-b { transform: rotate(2.5deg); animation: portada-deriva-b 17s ease-in-out infinite alternate; }
+.portada-carta-c { transform: rotate(-1.5deg); animation: portada-deriva-c 19s ease-in-out infinite alternate; }
+
+/* Revelado al desplazar: el contenido es visible por defecto; el script lo oculta solo si queda fuera de la pantalla. */
+[data-revelar='oculto'] {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+}
+[data-revelar='visto'] {
+  transition:
+    opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1) var(--retraso, 0ms),
+    transform 0.6s cubic-bezier(0.16, 1, 0.3, 1) var(--retraso, 0ms);
+}
+
+/* Cambio de paso del recorrido: el contenido nuevo entra desde abajo, con un leve desenfoque. */
+@keyframes portada-entra {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+.portada-entra {
+  animation: portada-entra 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Marcas (checks) y aro de los bocetos del recorrido. */
+@keyframes portada-marca {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.portada-marca {
+  animation: portada-marca 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--retraso, 0ms);
+}
+@keyframes portada-aro {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+.portada-aro::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--primary);
+  animation: portada-aro 2.2s ease-out infinite;
+  pointer-events: none;
+}
+
+/* Recorrido «Cómo postular»: en pantallas grandes y altas la sección se queda fija mientras se avanza por los pasos. */
+@media (min-width: 1024px) and (min-height: 760px) {
+  .recorrido-pista {
+    height: 300svh;
+  }
+  .recorrido-fijo {
+    position: sticky;
+    top: clamp(6rem, calc(50svh - 19rem), 10rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portada-caustica,
+  .portada-carta-a,
+  .portada-carta-b,
+  .portada-carta-c,
+  .portada-entra,
+  .portada-marca {
+    animation: none;
+  }
+  .portada-aro::after {
+    display: none;
+  }
+  [data-revelar] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================================================
+   Acceso (grupo (auth)): entrada, inclinación y brillo de la tarjeta, halo que respira, retícula y campo
+   iluminado. Solo transform y opacity se animan; ningún token cambia. Con prefers-reduced-motion todo queda quieto.
+   ========================================================================================================== */
+@keyframes acceso-entra {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.acceso-entra {
+  animation: acceso-entra 0.55s cubic-bezier(0.16, 1, 0.3, 1) var(--retraso, 0ms) both;
+}
+
+/* Inclinación 3D que sigue al puntero; en reposo no hay transformación (el texto queda nítido). */
+.acceso-inclina {
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.acceso-inclina[data-activa] {
+  transform: perspective(1200px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+@media (hover: none) {
+  .acceso-inclina[data-activa] {
+    transform: none;
+  }
+}
+
+/* Brillo especular que se desplaza con el puntero: bajo el contenido de la tarjeta, sobre su fondo de vidrio. */
+.acceso-brilla [data-slot='card'] {
+  position: relative;
+  isolation: isolate;
+}
+.acceso-brilla [data-slot='card']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--brillo, 0);
+  transition: opacity 0.4s ease;
+  background:
+    radial-gradient(340px circle at var(--mx, 50%) var(--my, 0%), var(--brillo-especular), transparent 62%),
+    radial-gradient(560px circle at var(--mx, 50%) var(--my, 0%), oklch(from var(--primary) l c h / 0.09), transparent 70%);
+}
+
+/* Halo de cáustica detrás de la tarjeta: respira muy despacio. */
+@keyframes acceso-respira {
+  from {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+.acceso-halo {
+  animation: acceso-respira 7s ease-in-out infinite alternate;
+}
+
+/* Órbitas finas alrededor de la tarjeta, con un satélite. */
+@keyframes acceso-orbita {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.acceso-orbita {
+  animation: acceso-orbita 90s linear infinite;
+}
+.acceso-orbita-inversa {
+  animation-duration: 140s;
+  animation-direction: reverse;
+}
+
+/* Retícula sutil que se desvanece hacia los bordes. */
+.acceso-reticula {
+  background-image:
+    linear-gradient(oklch(from var(--foreground) l c h / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(from var(--foreground) l c h / 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 65% 60% at 70% 50%, #000, transparent 78%);
+}
+
+/* Campo enfocado: halo del primario alrededor de la cápsula. */
+.acceso-campo {
+  border-radius: 9999px;
+  transition: box-shadow 0.25s ease;
+}
+.acceso-campo:focus-within {
+  box-shadow:
+    0 0 0 4px oklch(from var(--primary) l c h / 0.16),
+    0 12px 28px -10px oklch(from var(--primary) l c h / 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acceso-entra,
+  .acceso-halo,
+  .acceso-orbita {
+    animation: none;
+  }
+  .acceso-inclina {
+    transition: none;
+  }
+  .acceso-inclina[data-activa] {
+    transform: none;
   }
 }

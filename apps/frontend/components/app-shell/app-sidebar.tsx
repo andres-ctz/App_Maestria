@@ -2,11 +2,9 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { GraduationCap } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -20,7 +18,7 @@ import {
 import { construirNavegacion } from "@/lib/navigation"
 import { MarcaLogotipo, type Marca } from "@/components/brand"
 import { useSesion } from "@/components/providers/sesion-provider"
-import { UserMenu } from "@/components/app-shell/user-menu"
+import { ContenedorGota } from "@/components/ui/gota"
 
 export function AppSidebar({ marca }: { marca: Marca }) {
   const pathname = usePathname()
@@ -36,7 +34,7 @@ export function AppSidebar({ marca }: { marca: Marca }) {
   }
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" variant="floating">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -44,12 +42,13 @@ export function AppSidebar({ marca }: { marca: Marca }) {
               {marca.logotipo ? (
                 <MarcaLogotipo marca={marca} className="size-8 shrink-0" />
               ) : (
-                <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                  <GraduationCap className="size-4" />
-                </div>
+                <div
+                  aria-hidden
+                  className="size-8 shrink-0 rounded-xl bg-[radial-gradient(circle_at_30%_25%,white_0_8%,oklch(from_var(--primary)_calc(l+0.2)_c_h)_22%,var(--primary)_70%)] shadow-[0_6px_14px_-6px_var(--primary)]"
+                />
               )}
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">{marca.nombre}</span>
+                <span className="truncate text-[0.9375rem] font-semibold">{marca.nombre}</span>
                 {marca.unidad && <span className="truncate text-xs text-muted-foreground">{marca.unidad}</span>}
               </div>
             </SidebarMenuButton>
@@ -57,6 +56,8 @@ export function AppSidebar({ marca }: { marca: Marca }) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
+        {/* Una sola gota para todas las secciones: fluye también entre grupos (eje vertical). */}
+        <ContenedorGota eje="vertical">
         {sections.map((section) => (
           <SidebarGroup key={section.label}>
             <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
@@ -66,6 +67,7 @@ export function AppSidebar({ marca }: { marca: Marca }) {
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
                       isActive={isActive(item.href)}
+                      aria-current={isActive(item.href) ? "page" : undefined}
                       tooltip={item.title}
                       render={<Link href={item.href} />}
                     >
@@ -79,10 +81,8 @@ export function AppSidebar({ marca }: { marca: Marca }) {
             </SidebarGroupContent>
           </SidebarGroup>
         ))}
+        </ContenedorGota>
       </SidebarContent>
-      <SidebarFooter>
-        <UserMenu />
-      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   )

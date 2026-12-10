@@ -85,7 +85,7 @@ export function MisPostulaciones({ postulaciones, inicial }: { postulaciones: Po
                 type="button"
                 onClick={() => setSeleccion(p.id)}
                 aria-current={p.id === seleccion}
-                className="flex w-full flex-col gap-1 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50 aria-[current=true]:border-primary aria-[current=true]:bg-primary/5"
+                className="flex w-full flex-col gap-1 rounded-tarjeta esmerilado p-3 text-left transition-colors hover:bg-muted/50 aria-[current=true]:border-primary aria-[current=true]:bg-primary/5"
               >
                 <span className="text-sm font-medium">{p.convocatoria.nombre}</span>
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -165,7 +165,7 @@ function Detalle({ inicial }: { inicial: PostulacionApi }) {
               PDF, Word, Excel, JPG, PNG o ZIP, hasta {TAMANO_MAXIMO_MB} MB por archivo. Cada archivo pasa un análisis de seguridad.
             </p>
           </div>
-          <ul className="flex flex-col divide-y rounded-xl border">
+          <ul className="flex flex-col divide-y rounded-tarjeta esmerilado">
             {p.documentos.map((d) => (
               <Requisito
                 key={d.requisito.id}
@@ -348,13 +348,13 @@ function Requisito({
       </div>
 
       {d.ultimaRevision?.resultado === "rechazado" && d.ultimaRevision.observacion && (
-        <p className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive">Observación: {d.ultimaRevision.observacion}</p>
+        <p className="rounded-xl bg-destructive/8 px-3 py-2 text-sm text-destructive">Observación: {d.ultimaRevision.observacion}</p>
       )}
 
       {d.archivos.length > 0 && (
         <ul className="flex flex-col gap-1">
           {d.archivos.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
+            <li key={a.id} className="flex items-center justify-between gap-2 rounded-xl bg-muted/40 px-3 py-2 text-sm">
               {a.eliminadoEn ? (
                 <ArchivoEliminado eliminadoEn={a.eliminadoEn} />
               ) : (

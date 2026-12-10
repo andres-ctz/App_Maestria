@@ -18,7 +18,7 @@ import { enlacesGestion, etiquetaEstadoMatricula, nombreEstudiante, type Detalle
 export function EstudianteSheet({ fila, open, onOpenChange }: { fila: FilaSeguimientoApi | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 sm:max-w-xl">{fila && <EstudianteDetail key={fila.matriculaId} fila={fila} />}</SheetContent>
+      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">{fila && <EstudianteDetail key={fila.matriculaId} fila={fila} />}</SheetContent>
     </Sheet>
   )
 }

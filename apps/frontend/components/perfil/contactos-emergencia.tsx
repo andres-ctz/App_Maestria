@@ -51,9 +51,9 @@ export function ContactosEmergencia({ contactos }: { contactos: ContactoEmergenc
   return (
     <div className="flex flex-col gap-4">
       {contactos.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Aún no registras contactos de emergencia.</p>
+        <p className="rounded-tarjeta border border-dashed p-4 text-sm text-muted-foreground">Aún no registras contactos de emergencia.</p>
       ) : (
-        <ul className="divide-y rounded-xl border" aria-label="Contactos de emergencia">
+        <ul className="divide-y rounded-tarjeta esmerilado" aria-label="Contactos de emergencia">
           {contactos.map((c) => (
             <li key={c.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 flex-col gap-0.5 text-sm">
@@ -167,7 +167,7 @@ function FormularioContacto({ contacto, alTerminar }: { contacto: ContactoEmerge
         <DialogDescription>Los campos marcados con * son obligatorios.</DialogDescription>
       </DialogHeader>
       <div aria-live="assertive" role="alert">
-        {errorGeneral && <p className="rounded-lg border border-destructive/50 p-2 text-sm text-destructive">{errorGeneral}</p>}
+        {errorGeneral && <p className="rounded-xl border border-destructive/50 p-2 text-sm text-destructive">{errorGeneral}</p>}
       </div>
       <FieldGroup>
         {campo("nombre", "Nombre completo", { autoComplete: "off" }, true)}

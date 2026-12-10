@@ -20,6 +20,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ArchivoEliminado } from "@/components/postulaciones/archivo-eliminado"
 import { ToneBadge } from "@/components/status/status-badge"
 import { coincide } from "@/components/institucional/comun"
@@ -57,7 +58,15 @@ const fechaHora = new Intl.DateTimeFormat(LOCALE, {
 })
 
 const ESTADOS_REVISION: EstadoPostulacionApi[] = ["recibida", "en_revision", "pendiente_correccion", "validada", "no_admitida"]
-const estadosFiltro = [{ label: "Todos los estados", value: "todos" }, ...ESTADOS_REVISION.map((e) => ({ label: etiquetaEstadoPostulacion[e], value: e }))]
+const ETIQUETA_FILTRO: Record<string, string> = {
+  todos: "Todas",
+  recibida: "Recibidas",
+  en_revision: "En revisión",
+  pendiente_correccion: "Corrección",
+  validada: "Validadas",
+  no_admitida: "No admitidas",
+}
+const estadosFiltro = ["todos", ...ESTADOS_REVISION]
 
 /** Revisión de postulaciones (§6.5): el coordinador ve solo las de sus programas. */
 export function PostulacionesRevision({ postulaciones }: { postulaciones: PostulacionResumenApi[] }) {
@@ -72,6 +81,16 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
     return [{ label: "Todas las convocatorias", value: "todas" }, ...[...vistas].map(([value, label]) => ({ label, value }))]
   }, [postulaciones])
 
+  const conteos = useMemo(() => {
+    const c: Record<string, number> = { todos: 0 }
+    for (const p of postulaciones) {
+      if (convocatoria !== "todas" && p.convocatoria.id !== convocatoria) continue
+      c.todos += 1
+      c[p.estado] = (c[p.estado] ?? 0) + 1
+    }
+    return c
+  }, [postulaciones, convocatoria])
+
   const filas = useMemo(
     () =>
       postulaciones.filter(
@@ -85,7 +104,7 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+      <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center">
         <InputGroup className="xl:max-w-xs">
           <InputGroupAddon>
             <Search />
@@ -97,20 +116,16 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
             aria-label="Buscar postulaciones"
           />
         </InputGroup>
-        <Select items={estadosFiltro} value={estado} onValueChange={(v) => setEstado((v as string) ?? "todos")}>
-          <SelectTrigger className="w-full xl:w-56" aria-label="Filtrar por estado">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {estadosFiltro.map((e) => (
-                <SelectItem key={e.value} value={e.value}>
-                  {e.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+        <div className="order-last max-w-full overflow-x-auto rounded-full xl:w-full">
+          <ToggleGroup aria-label="Filtrar por estado" value={[estado]} onValueChange={(v) => setEstado(v[0] ?? "todos")}>
+            {estadosFiltro.map((e) => (
+              <ToggleGroupItem key={e} value={e} className="px-3.5">
+                {ETIQUETA_FILTRO[e]}
+                <span className="ml-1.5 tabular-nums opacity-70">{conteos[e] ?? 0}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
         {convocatorias.length > 2 && (
           <Select items={convocatorias} value={convocatoria} onValueChange={(v) => setConvocatoria((v as string) ?? "todas")}>
             <SelectTrigger className="w-full xl:w-80" aria-label="Filtrar por convocatoria">
@@ -141,7 +156,29 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
             </EmptyHeader>
           </Empty>
         ) : (
-          <Table>
+          <>
+          <ul aria-label="Postulaciones" className="flex flex-col divide-y divide-border/60 md:hidden">
+            {filas.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="flex w-full min-w-0 flex-col gap-1.5 px-4 py-3 text-left" onClick={() => setAbiertaId(p.id)}>
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="min-w-0 font-medium break-words">
+                      {p.postulante.nombres} {p.postulante.apellidos}
+                    </span>
+                    <ToneBadge tone={tonoEstadoPostulacion[p.estado]}>{etiquetaEstadoPostulacion[p.estado]}</ToneBadge>
+                  </span>
+                  <span className="text-sm break-words text-muted-foreground">
+                    {p.convocatoria.nombre} · {p.convocatoria.programa.codigo}
+                  </span>
+                  <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                    <span>Enviada: {p.enviadaEn ? fechaHora.format(new Date(p.enviadaEn)).split(",")[0] : "—"}</span>
+                    <span className="font-medium text-foreground">Revisar</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Table className="hidden md:table">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Postulante</TableHead>
@@ -164,7 +201,7 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
                       </span>
                     </button>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="min-w-56 max-w-[26rem] whitespace-normal">
                     <div className="flex min-w-0 flex-col">
                       <span className="text-sm">{p.convocatoria.nombre}</span>
                       <span className="text-xs text-muted-foreground">{p.convocatoria.programa.codigo}</span>
@@ -173,9 +210,9 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
                   <TableCell className="text-sm text-muted-foreground tabular-nums">
                     {p.enviadaEn ? fechaHora.format(new Date(p.enviadaEn)).split(",")[0] : "—"}
                   </TableCell>
-                  <TableCell className="text-sm tabular-nums">
+                  <TableCell className="text-sm cifras whitespace-nowrap">
                     {p.documentos.aprobados} de {p.documentos.obligatorios} aprobados
-                    {p.documentos.rechazados > 0 && <span className="ml-1 text-destructive">· {p.documentos.rechazados} rechazado(s)</span>}
+                    {p.documentos.rechazados > 0 && <span className="block text-xs text-destructive">{p.documentos.rechazados} rechazado(s)</span>}
                   </TableCell>
                   <TableCell className="pr-4">
                     <ToneBadge tone={tonoEstadoPostulacion[p.estado]}>{etiquetaEstadoPostulacion[p.estado]}</ToneBadge>
@@ -184,6 +221,7 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
               ))}
             </TableBody>
           </Table>
+          </>
         )}
       </Card>
       <p className="text-xs text-muted-foreground">
@@ -192,7 +230,7 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
       </p>
 
       <Sheet open={abiertaId !== null} onOpenChange={(o) => !o && setAbiertaId(null)}>
-        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-2xl">{abiertaId && <Panel key={abiertaId} id={abiertaId} />}</SheetContent>
+        <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">{abiertaId && <Panel key={abiertaId} id={abiertaId} />}</SheetContent>
       </Sheet>
     </div>
   )
@@ -284,7 +322,7 @@ function Panel({ id }: { id: string }) {
           {datos?.fechaNacimiento && <Dato etiqueta="Fecha de nacimiento">{formatDate(datos.fechaNacimiento)}</Dato>}
         </dl>
         {anonimizada && (
-          <p role="note" className="rounded-lg bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          <p role="note" className="rounded-xl bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
             {TEXTO_DATOS_ANONIMIZADOS}. {TEXTO_PERSONA_ANONIMIZADA}.
           </p>
         )}
@@ -301,7 +339,7 @@ function Panel({ id }: { id: string }) {
           <h3 id="titulo-revision" className="font-medium">
             Documentos
           </h3>
-          <ul className="flex flex-col divide-y rounded-xl border">
+          <ul className="flex flex-col divide-y rounded-tarjeta esmerilado">
             {p.documentos.map((d) => (
               <DocumentoRevision
                 key={d.requisito.id}
@@ -379,7 +417,7 @@ function Panel({ id }: { id: string }) {
             )}
 
             {modo === "correccion" && (
-              <div className="flex flex-col gap-3 rounded-xl border p-3">
+              <div className="flex flex-col gap-3 rounded-tarjeta esmerilado p-3">
                 <fieldset className="flex flex-col gap-2">
                   <legend className="mb-1 text-sm font-medium">Documentos que puede corregir</legend>
                   {conArchivos.map((d) => (
@@ -413,7 +451,7 @@ function Panel({ id }: { id: string }) {
             )}
 
             {modo === "no-admitir" && (
-              <div className="flex flex-col gap-3 rounded-xl border border-destructive/30 p-3">
+              <div className="flex flex-col gap-3 rounded-tarjeta border border-destructive/30 p-3">
                 <Field>
                   <FieldLabel htmlFor="motivo-no-admitir">Motivo</FieldLabel>
                   <Textarea id="motivo-no-admitir" value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} />
@@ -499,12 +537,12 @@ function DocumentoRevision({
 
       {d.archivos.map((a) =>
         a.eliminadoEn ? (
-          <ArchivoEliminado key={a.id} eliminadoEn={a.eliminadoEn} className="rounded-lg bg-muted/40 px-3 py-2" />
+          <ArchivoEliminado key={a.id} eliminadoEn={a.eliminadoEn} className="rounded-xl bg-muted/40 px-3 py-2" />
         ) : (
         <a
           key={a.id}
           href={urlDescarga(postulacionId, a.id)}
-          className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm underline-offset-4 hover:underline"
+          className="flex items-center gap-2 rounded-xl bg-muted/40 px-3 py-2 text-sm underline-offset-4 hover:underline"
         >
           <Download className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <span className="truncate">{a.nombre}</span>

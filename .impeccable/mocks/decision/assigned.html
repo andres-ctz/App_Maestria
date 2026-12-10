@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Mercurio líquido · Panel de coordinación</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--perla:#EEF2F8;--tinta:#0E1A33;--tinta2:#41506E;--pri:#2B4BB0;--agua:#7ADBD0;--vidrio:rgba(255,255,255,.58);--esmer:rgba(233,239,248,.92)}
+*{box-sizing:border-box}html,body{width:1440px;height:900px;overflow:hidden;margin:0}
+body{font-family:Onest,system-ui,sans-serif;color:var(--tinta);background:var(--perla);position:relative}
+.caustica{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55}
+.c1{width:620px;height:520px;left:420px;top:-180px;background:radial-gradient(circle,#9FB4F2,transparent 65%)}
+.c2{width:520px;height:460px;right:-120px;top:260px;background:radial-gradient(circle,#A8EDE5,transparent 65%)}
+.c3{width:480px;height:420px;left:120px;bottom:-220px;background:radial-gradient(circle,#C9C2F4,transparent 65%)}
+.app{position:relative;display:grid;grid-template-columns:264px 1fr;height:900px}
+/* Barra lateral: esmerilado opaco (capa inferior) */
+aside{margin:16px 0 16px 16px;border-radius:28px;background:var(--esmer);border:1px solid rgba(255,255,255,.9);box-shadow:0 1px 0 #fff inset,0 20px 50px -30px rgba(14,26,51,.35);padding:22px 14px;position:relative}
+.marca{display:flex;gap:10px;align-items:center;padding:0 8px 22px}
+.logo{width:34px;height:34px;border-radius:12px;background:radial-gradient(circle at 30% 25%,#fff 0 8%,#8EA4EC 22%,var(--pri) 70%);box-shadow:0 6px 14px -6px var(--pri)}
+.marca b{display:block;font-weight:600;font-size:15px}.marca small{color:var(--tinta2);font-size:12px}
+nav{position:relative}
+nav a{display:flex;justify-content:space-between;align-items:center;height:40px;padding:0 14px;margin:2px 0;font-size:14px;color:var(--tinta2);text-decoration:none;position:relative;z-index:1}
+nav a.on{color:#fff;font-weight:600}
+nav .n{font-size:12px;font-variant-numeric:tabular-nums;background:rgba(43,75,176,.12);color:var(--pri);border-radius:99px;padding:1px 8px}
+/* La gota: vidrio líquido que se estira hacia el destino */
+.gota{position:absolute;left:0;right:0;top:44px;height:40px;border-radius:20px;background:linear-gradient(180deg,#5A78D8,var(--pri) 60%,#203A92);box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 -8px 14px -8px rgba(122,219,208,.8) inset,0 10px 22px -10px rgba(43,75,176,.9)}
+.gota::before{content:"";position:absolute;left:14px;right:40%;top:5px;height:9px;border-radius:9px;background:linear-gradient(90deg,rgba(255,255,255,.75),rgba(255,255,255,0))}
+.gota::after{content:"";position:absolute;left:46%;top:-20px;width:30px;height:24px;border-radius:0 0 15px 15px;background:var(--pri);opacity:.35;filter:blur(1px)}
+.sep{height:1px;background:rgba(14,26,51,.08);margin:14px 8px}
+main{padding:16px 24px 16px 22px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;align-items:center;gap:14px;height:52px}
+header h1{font-size:22px;font-weight:600;margin:0 auto 0 4px;letter-spacing:-.01em}
+.buscar{width:340px;height:42px;border-radius:21px;background:var(--esmer);border:1px solid #fff;display:flex;align-items:center;padding:0 16px;color:var(--tinta2);font-size:14px}
+.ic{width:42px;height:42px;border-radius:21px;background:var(--esmer);border:1px solid #fff;display:grid;place-items:center;font-size:13px;font-weight:600;position:relative}
+.ic i{position:absolute;top:-3px;right:-3px;background:#D6453B;color:#fff;font-style:normal;font-size:11px;border-radius:9px;padding:0 6px;line-height:18px}
+/* Lo siguiente: la única capa de vidrio claro (capa superior) */
+.siguiente{display:grid;grid-template-columns:auto 1fr auto;gap:28px;align-items:center;padding:22px 28px;border-radius:28px;background:var(--vidrio);backdrop-filter:blur(22px) saturate(1.6);border:1px solid rgba(255,255,255,.85);box-shadow:0 1px 0 #fff inset,0 30px 60px -35px rgba(43,75,176,.55)}
+.plazo{font-family:Unbounded,sans-serif;font-weight:600;font-size:64px;line-height:1;color:var(--pri);font-variant-numeric:tabular-nums}
+.plazo small{display:block;font-family:Onest;font-size:13px;font-weight:500;color:var(--tinta2);margin-top:6px;letter-spacing:.02em}
+.siguiente h2{margin:0 0 6px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--tinta2);font-weight:600}
+.siguiente p{margin:0;font-size:20px;font-weight:500}
+.btn{height:46px;padding:0 24px;border-radius:23px;border:0;font:600 15px Onest;color:#fff;background:linear-gradient(180deg,#5A78D8,var(--pri));box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 12px 24px -12px var(--pri)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.kpi{padding:18px 20px;border-radius:22px;background:var(--esmer);border:1px solid #fff}
+.kpi span{font-size:13px;color:var(--tinta2)}
+.kpi b{display:block;font-family:Unbounded,sans-serif;font-weight:500;font-size:34px;margin-top:8px;font-variant-numeric:tabular-nums}
+.kpi em{font-style:normal;font-size:12px;color:var(--tinta2)}
+.kpi.riesgo b{color:#C2362D}
+.tabla{flex:1;border-radius:24px;background:var(--esmer);border:1px solid #fff;padding:16px 20px}
+.tabla .cab{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.tabla h3{margin:0;font-size:16px}
+.seg{position:relative;display:flex;background:rgba(14,26,51,.06);border-radius:18px;padding:3px}
+.seg span{position:relative;z-index:1;font-size:13px;padding:6px 14px;color:var(--tinta2)}
+.seg span.on{color:#fff;font-weight:600}
+.seg .gota{top:3px;left:3px;right:auto;width:74px;height:30px;border-radius:15px}
+.seg .gota::after{display:none}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--tinta2);font-size:12px;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid rgba(14,26,51,.08)}
+td{padding:9px 10px;border-bottom:1px solid rgba(14,26,51,.05);font-variant-numeric:tabular-nums}
+.p{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px}
+.rec{background:#E3E9FA;color:#23408E}.rev{background:#E1F5F2;color:#0F6B61}.cor{background:#FCEBD6;color:#8A4B0B}.val{background:#E2F3E6;color:#1E6B34}
+</style></head>
+<body>
+<div class="caustica c1"></div><div class="caustica c2"></div><div class="caustica c3"></div>
+<div class="app">
+<aside>
+ <div class="marca"><div class="logo"></div><div><b>Precursus</b><small>Escuela de Posgrado</small></div></div>
+ <nav>
+  <div class="gota"></div>
+  <a>Panel</a><a class="on">Postulaciones <span class="n" style="background:rgba(255,255,255,.22);color:#fff">14</span></a>
+  <a>Convocatorias</a><a>Admisiones</a><a>Matrículas</a><a>Cursos</a>
+  <a>Solicitudes de plazo <span class="n">2</span></a>
+  <div class="sep"></div><a>Reportes</a><a>Notificaciones <span class="n">3</span></a>
+ </nav>
+</aside>
+<main>
+ <header><h1>Postulaciones · Ingeniería de Software</h1><div class="buscar">Buscar postulante, cédula o programa…</div><div class="ic">◐</div><div class="ic">🔔<i>3</i></div><div class="ic">MH</div></header>
+ <section class="siguiente">
+  <div class="plazo">13<small>DÍAS PARA EL CIERRE</small></div>
+  <div><h2>Lo siguiente</h2><p>Revisa 2 postulaciones pendientes de corrección antes del 22/12/2026</p></div>
+  <button class="btn">Revisar ahora</button>
+ </section>
+ <section class="kpis">
+  <div class="kpi"><span>Por revisar</span><b>14</b><em>+3 desde ayer</em></div>
+  <div class="kpi"><span>Admitidos · Gestión Pública</span><b>4/5</b><em>1 cupo libre</em></div>
+  <div class="kpi"><span>Lista de espera</span><b>3</b><em>Oferta vigente: vence el 14/12/2026</em></div>
+  <div class="kpi riesgo"><span>Riesgo alto</span><b>1</b><em>Tamara Vallejo · Razonamiento</em></div>
+ </section>
+ <section class="tabla">
+  <div class="cab"><h3>Postulaciones recientes</h3><div class="seg"><div class="gota"></div><span class="on">Todas</span><span>En revisión</span><span>Corrección</span><span>Validadas</span></div></div>
+  <table><thead><tr><th>POSTULANTE</th><th>CÉDULA</th><th>PROGRAMA</th><th>ENVIADA</th><th>ESTADO</th></tr></thead><tbody>
+  <tr><td>Carolina Mena Salazar</td><td>9905000003</td><td>Ingeniería de Software</td><td>08/12/2026</td><td><span class="p rec">Recibida</span></td></tr>
+  <tr><td>Rodrigo Cobos Vera</td><td>9905000011</td><td>Ingeniería de Software</td><td>07/12/2026</td><td><span class="p rev">En revisión</span></td></tr>
+  <tr><td>Isabella Chávez Ruiz</td><td>9900000010</td><td>Ingeniería de Software</td><td>05/12/2026</td><td><span class="p cor">Pendiente de corrección</span></td></tr>
+  <tr><td>Andrés Toapanta León</td><td>9905000007</td><td>Ingeniería de Software</td><td>04/12/2026</td><td><span class="p rev">En revisión</span></td></tr>
+  <tr><td>Daniela Ortiz Paredes</td><td>9905000008</td><td>Ingeniería de Software</td><td>02/12/2026</td><td><span class="p val">Validada</span></td></tr>
+  <tr><td>Mateo Zambrano Vera</td><td>9900000004</td><td>Ingeniería de Software</td><td>01/12/2026</td><td><span class="p val">Validada</span></td></tr>
+  </tbody></table>
+ </section>
+</main>
+</div>
+</body></html>

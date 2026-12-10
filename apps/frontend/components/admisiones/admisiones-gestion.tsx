@@ -315,7 +315,7 @@ function Lista({ vacio, columnas, filas }: { vacio: { titulo: string; descripcio
     <>
       <ul className="flex flex-col gap-3 md:hidden">
         {filas.map((f) => (
-          <li key={f.id} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+          <li key={f.id} className="flex flex-col gap-3 rounded-tarjeta esmerilado p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <Persona persona={f.persona} posicion={f.posicion} />
               {f.estado}
@@ -472,7 +472,7 @@ function DialogoDecidir({
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">Resultado</legend>
         {permitidos.map((r) => (
-          <label key={r} className="flex items-center gap-2 rounded-lg border p-3 text-sm has-[:checked]:border-primary">
+          <label key={r} className="flex items-center gap-2 rounded-xl border p-3 text-sm has-[:checked]:border-primary">
             <input type="radio" name="resultado" value={r} checked={resultado === r} onChange={() => setResultado(r)} className="size-4 accent-primary" />
             {etiquetaResultado[r]}
           </label>
@@ -646,7 +646,7 @@ function DialogoHistorial({ postulacionId, persona }: { postulacionId: string; p
       ) : decisiones.length === 0 ? (
         <p className="text-sm text-muted-foreground">Todavía no hay decisiones de admisión para esta postulación.</p>
       ) : (
-        <ol className="flex flex-col divide-y rounded-xl border">
+        <ol className="flex flex-col divide-y rounded-tarjeta esmerilado">
           {decisiones.map((d) => (
             <li key={d.id} className="flex flex-col gap-1 p-3 text-sm">
               <span className="font-medium">{etiquetaResultado[d.resultado]}</span>

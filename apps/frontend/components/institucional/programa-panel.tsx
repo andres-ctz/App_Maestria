@@ -46,7 +46,7 @@ export function ProgramaPanel({
 }) {
   return (
     <Sheet open={Boolean(programa)} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
+      <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
         {programa && <Contenido programa={programa} periodos={periodos} coordinadores={coordinadores} puedeEditar={puedeEditar} />}
       </SheetContent>
     </Sheet>
@@ -132,7 +132,7 @@ function Contenido({
           {p.periodos.length === 0 ? (
             <p className="text-sm text-muted-foreground">El programa no tiene períodos asociados.</p>
           ) : (
-            <ul className="flex flex-col divide-y rounded-md border">
+            <ul className="flex flex-col divide-y rounded-xl border">
               {p.periodos.map((pe) => (
                 <li key={pe.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                   <div className="flex min-w-0 flex-1 flex-col">
@@ -196,7 +196,7 @@ function Contenido({
           {p.asignaciones.length === 0 ? (
             <p className="text-sm text-muted-foreground">El programa no tiene coordinadores asignados.</p>
           ) : (
-            <ul className="flex flex-col divide-y rounded-md border">
+            <ul className="flex flex-col divide-y rounded-xl border">
               {p.asignaciones.map((a) => (
                 <li key={a.id} className="flex flex-col gap-2 px-3 py-2 text-sm">
                   <div className="flex items-start gap-3">

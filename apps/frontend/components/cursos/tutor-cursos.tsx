@@ -92,11 +92,11 @@ export function TutorCursoDetalle({ datos }: { datos: CursoTutorDetalleApi }) {
         <h2 id="titulo-estructura-tutor" className="text-lg font-semibold tracking-tight">
           Estructura del curso
         </h2>
-        {vacio && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Este curso todavía no tiene módulos ni asignaturas.</p>}
+        {vacio && <p className="rounded-tarjeta border border-dashed p-4 text-sm text-muted-foreground">Este curso todavía no tiene módulos ni asignaturas.</p>}
         {modulos.length > 0 && (
           <ul className="flex flex-col gap-4">
             {modulos.map((m) => (
-              <li key={m.id} className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+              <li key={m.id} className="flex flex-col gap-2 rounded-tarjeta esmerilado p-4">
                 <h3 className="font-medium break-words">{m.nombre}</h3>
                 {m.descripcion && <p className="text-sm break-words text-muted-foreground">{m.descripcion}</p>}
                 {m.asignaturas.length === 0 ? <p className="text-sm text-muted-foreground">Este módulo no tiene asignaturas.</p> : <Asignaturas asignaturas={m.asignaturas} />}
@@ -105,7 +105,7 @@ export function TutorCursoDetalle({ datos }: { datos: CursoTutorDetalleApi }) {
           </ul>
         )}
         {asignaturasDirectas.length > 0 && (
-          <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+          <div className="flex flex-col gap-2 rounded-tarjeta esmerilado p-4">
             <h3 className="font-medium">{modulos.length > 0 ? "Otras asignaturas del curso" : "Asignaturas"}</h3>
             <Asignaturas asignaturas={asignaturasDirectas} />
           </div>
@@ -121,9 +121,9 @@ export function TutorCursoDetalle({ datos }: { datos: CursoTutorDetalleApi }) {
           {curso.estado === "finalizado" ? "Estudiantes con matrícula finalizada." : "Estudiantes con matrícula vigente."} No se reparten estudiantes entre tutores: todos los tutores del curso y de sus asignaturas los atienden.
         </p>
         {estudiantes.length === 0 ? (
-          <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No hay estudiantes en este curso por ahora.</p>
+          <p className="rounded-tarjeta border border-dashed p-4 text-sm text-muted-foreground">No hay estudiantes en este curso por ahora.</p>
         ) : (
-          <ul className="flex flex-col divide-y rounded-xl border bg-card">
+          <ul className="flex flex-col divide-y rounded-tarjeta esmerilado">
             {estudiantes.map((e) => (
               <li key={e.matriculaId} className="flex flex-col gap-0.5 p-3">
                 <span className="text-sm font-medium break-words">

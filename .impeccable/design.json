@@ -1,0 +1,511 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T04:03:57+00:00",
+  "title": "Design System: App Maestría",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Tinta institucional",
+        "canonical": "oklch(0.38 0.12 262)",
+        "note": "Valor por defecto; lo sobrescribe lib/institucion/tema.ts. Oscuro: oklch(from <institucional> 0.72 c h).",
+        "tonalRamp": [
+          "oklch(0.15 0.06 262)",
+          "oklch(0.25 0.096 262)",
+          "oklch(0.35 0.12 262)",
+          "oklch(0.45 0.12 262)",
+          "oklch(0.58 0.108 262)",
+          "oklch(0.72 0.084 262)",
+          "oklch(0.85 0.048 262)",
+          "oklch(0.95 0.018 262)"
+        ]
+      },
+      "primary-foreground": {
+        "role": "primary",
+        "displayName": "Texto sobre acción",
+        "canonical": "oklch(1 0 0)",
+        "dark": "oklch(0.17 0.03 262)"
+      },
+      "ring": {
+        "role": "primary",
+        "displayName": "Foco",
+        "canonical": "oklch(from var(--primary) 0.55 c h)",
+        "note": "Oscuro: claridad 0.65.",
+        "tonalRamp": [
+          "oklch(0.15 0.06 262)",
+          "oklch(0.25 0.096 262)",
+          "oklch(0.35 0.12 262)",
+          "oklch(0.45 0.12 262)",
+          "oklch(0.58 0.108 262)",
+          "oklch(0.72 0.084 262)",
+          "oklch(0.85 0.048 262)",
+          "oklch(0.95 0.018 262)"
+        ]
+      },
+      "gota-fin": {
+        "role": "primary",
+        "displayName": "Fondo de la gota",
+        "canonical": "oklch(from var(--primary) calc(l - 0.1) c h)",
+        "note": "Oscuro (botones): calc(l + 0.05). Gota líquida oscura: calc(l - 0.17) a calc(l - 0.25) con texto oklch(0.985 0.005 258).",
+        "tonalRamp": [
+          "oklch(0.15 0.06 262)",
+          "oklch(0.25 0.096 262)",
+          "oklch(0.35 0.12 262)",
+          "oklch(0.45 0.12 262)",
+          "oklch(0.58 0.108 262)",
+          "oklch(0.72 0.084 262)",
+          "oklch(0.85 0.048 262)",
+          "oklch(0.95 0.018 262)"
+        ]
+      },
+      "agua": {
+        "role": "secondary",
+        "displayName": "Aguamarina",
+        "canonical": "oklch(0.829 0.094 186)",
+        "tonalRamp": [
+          "oklch(0.15 0.047 186)",
+          "oklch(0.25 0.075 186)",
+          "oklch(0.35 0.094 186)",
+          "oklch(0.45 0.094 186)",
+          "oklch(0.58 0.085 186)",
+          "oklch(0.72 0.066 186)",
+          "oklch(0.85 0.038 186)",
+          "oklch(0.95 0.014 186)"
+        ]
+      },
+      "accent": {
+        "role": "neutral",
+        "displayName": "Acento de hover",
+        "canonical": "oklch(0.925 0.025 258)",
+        "dark": "oklch(0.3 0.05 265)",
+        "note": "Si la institución define acento: oklch(from <acento> 0.94 min(c, 0.04) h)."
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Perla",
+        "canonical": "oklch(0.96 0.009 258)",
+        "dark": "oklch(0.185 0.039 265)",
+        "tonalRamp": [
+          "oklch(0.15 0.015 258)",
+          "oklch(0.25 0.024 258)",
+          "oklch(0.35 0.03 258)",
+          "oklch(0.45 0.03 258)",
+          "oklch(0.58 0.027 258)",
+          "oklch(0.72 0.021 258)",
+          "oklch(0.85 0.012 258)",
+          "oklch(0.95 0.004 258)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "canonical": "oklch(0.222 0.052 263)",
+        "dark": "oklch(0.97 0.006 258)",
+        "tonalRamp": [
+          "oklch(0.15 0.026 263)",
+          "oklch(0.25 0.042 263)",
+          "oklch(0.35 0.052 263)",
+          "oklch(0.45 0.052 263)",
+          "oklch(0.58 0.047 263)",
+          "oklch(0.72 0.036 263)",
+          "oklch(0.85 0.021 263)",
+          "oklch(0.95 0.008 263)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Tarjeta",
+        "canonical": "oklch(0.975 0.007 258)",
+        "dark": "oklch(0.235 0.045 265)"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Apagado",
+        "canonical": "oklch(0.935 0.012 258)",
+        "dark": "oklch(0.27 0.04 265)"
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Tinta suave",
+        "canonical": "oklch(0.431 0.054 264)",
+        "dark": "oklch(0.76 0.03 262)"
+      },
+      "superficie-esmerilada": {
+        "role": "neutral",
+        "displayName": "Esmerilado",
+        "canonical": "oklch(0.95 0.014 258 / 0.92)",
+        "dark": "oklch(0.245 0.045 265 / 0.9)"
+      },
+      "superficie-vidrio": {
+        "role": "neutral",
+        "displayName": "Vidrio",
+        "canonical": "oklch(1 0 0 / 0.58)",
+        "dark": "oklch(0.32 0.055 265 / 0.5)"
+      },
+      "superficie-opaca": {
+        "role": "neutral",
+        "displayName": "Opaca",
+        "canonical": "oklch(0.975 0.007 258)",
+        "dark": "oklch(0.255 0.045 265)"
+      },
+      "borde-especular": {
+        "role": "neutral",
+        "displayName": "Borde especular",
+        "canonical": "oklch(1 0 0 / 0.85)",
+        "dark": "oklch(1 0 0 / 0.16)"
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Borde de datos",
+        "canonical": "oklch(0.222 0.052 263 / 0.1)",
+        "dark": "oklch(1 0 0 / 10%)"
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Contorno de campo",
+        "canonical": "oklch(0.222 0.052 263 / 0.18)",
+        "dark": "oklch(1 0 0 / 14%)"
+      },
+      "success": {
+        "role": "semantic",
+        "displayName": "Éxito",
+        "canonical": "oklch(0.56 0.13 155)",
+        "dark": "oklch(0.7 0.14 155)"
+      },
+      "warning": {
+        "role": "semantic",
+        "displayName": "Aviso",
+        "canonical": "oklch(0.7 0.15 70)",
+        "dark": "oklch(0.78 0.14 75)"
+      },
+      "destructive": {
+        "role": "semantic",
+        "displayName": "Peligro",
+        "canonical": "oklch(0.56 0.21 25)",
+        "dark": "oklch(0.68 0.19 25)"
+      },
+      "tono-info-fondo": {
+        "role": "semantic",
+        "displayName": "Pastilla Info (fondo)",
+        "dark": "#7E9BEA/20"
+      },
+      "tono-info-texto": {
+        "role": "semantic",
+        "displayName": "Pastilla Info (texto)",
+        "dark": "#C4D2FA"
+      },
+      "tono-agua-fondo": {
+        "role": "semantic",
+        "displayName": "Pastilla Agua (fondo)",
+        "dark": "#7ADBD0/18"
+      },
+      "tono-agua-texto": {
+        "role": "semantic",
+        "displayName": "Pastilla Agua (texto)",
+        "dark": "#A8EDE5"
+      },
+      "tono-aviso-fondo": {
+        "role": "semantic",
+        "displayName": "Pastilla Aviso (fondo)",
+        "dark": "#F2B35E/20"
+      },
+      "tono-aviso-texto": {
+        "role": "semantic",
+        "displayName": "Pastilla Aviso (texto)",
+        "dark": "#F7D3A0"
+      },
+      "tono-exito-fondo": {
+        "role": "semantic",
+        "displayName": "Pastilla Éxito (fondo)",
+        "dark": "#62C27A/20"
+      },
+      "tono-exito-texto": {
+        "role": "semantic",
+        "displayName": "Pastilla Éxito (texto)",
+        "dark": "#B3E6C0"
+      },
+      "tono-peligro-fondo": {
+        "role": "semantic",
+        "displayName": "Pastilla Peligro (fondo)",
+        "dark": "#F0807A/20"
+      },
+      "tono-peligro-texto": {
+        "role": "semantic",
+        "displayName": "Pastilla Peligro (texto)",
+        "dark": "#F8C1BD"
+      }
+    },
+    "typographyMeta": {
+      "cifra-puerta": {
+        "displayName": "Cifra de puerta",
+        "purpose": "Plazo de «Lo siguiente» y del tablero de convocatorias; 2.5rem, 2.75rem desde 420 px, 4rem desde md."
+      },
+      "titular-vitrina": {
+        "displayName": "Titular de vitrina",
+        "purpose": "Solo páginas públicas; 3rem, 3.75rem desde xl."
+      },
+      "cifra-indicador": {
+        "displayName": "Cifra de indicador",
+        "purpose": "Valor de las tarjetas de indicador."
+      },
+      "titulo-pagina": {
+        "displayName": "Título de página",
+        "purpose": "Un h1 por pantalla de la app."
+      },
+      "titulo-tarjeta": {
+        "displayName": "Título de tarjeta",
+        "purpose": "Encabezado de tarjeta; 0.875rem en tarjeta pequeña."
+      },
+      "cuerpo": {
+        "displayName": "Cuerpo",
+        "purpose": "Texto general, tablas y campos (1rem en campos en móvil)."
+      },
+      "etiqueta": {
+        "displayName": "Etiqueta",
+        "purpose": "Encabezados de tabla en tinta suave, sin mayúsculas."
+      },
+      "codigo": {
+        "displayName": "Código",
+        "purpose": "Cédulas, códigos de verificación, identificadores."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sombra-1",
+        "value": "0 1px 2px oklch(0.222 0.052 263 / 0.08), 0 4px 10px -6px oklch(0.222 0.052 263 / 0.18)",
+        "purpose": "Esmerilado, botón de contorno y secundario."
+      },
+      {
+        "name": "sombra-2",
+        "value": "0 8px 22px -12px oklch(0.222 0.052 263 / 0.3)",
+        "purpose": "Elevación intermedia."
+      },
+      {
+        "name": "sombra-3",
+        "value": "0 30px 60px -35px oklch(from var(--primary) 0.3 c h / 0.55)",
+        "purpose": "Bajo el vidrio claro; teñida del color institucional."
+      },
+      {
+        "name": "sombra-accion",
+        "value": "inset 0 1px 0 oklch(1 0 0 / 0.4), 0 8px 16px -10px oklch(from var(--primary) 0.3 c h / 0.85)",
+        "purpose": "Botón principal."
+      },
+      {
+        "name": "material-vidrio",
+        "value": "backdrop-filter: blur(22px) saturate(1.6); border: 1px solid var(--borde-especular); box-shadow: inset 0 1px 0 var(--brillo-especular), var(--sombra-3)",
+        "purpose": "Capa superior; opaca con prefers-reduced-transparency o sin backdrop-filter."
+      },
+      {
+        "name": "material-esmerilado",
+        "value": "border: 1px solid var(--borde-especular); box-shadow: inset 0 1px 0 var(--brillo-especular), var(--sombra-1)",
+        "purpose": "Capas inferiores."
+      },
+      {
+        "name": "gota",
+        "value": "inset 0 1px 0 oklch(1 0 0 / 0.45), inset 0 -8px 14px -8px oklch(from var(--agua) l c h / 0.7), 0 10px 22px -10px oklch(from var(--primary) 0.3 c h / 0.8)",
+        "purpose": "Volumen de la gota con reflejo aguamarina en la base."
+      }
+    ],
+    "motion": [
+      {
+        "name": "resorte",
+        "value": "linear(0, 0.55 12%, 0.93 28%, 1.04 42%, 1.01 60%, 1)",
+        "purpose": "Curva de la gota."
+      },
+      {
+        "name": "d-rapido",
+        "value": "120ms",
+        "purpose": "Borde delantero de la gota."
+      },
+      {
+        "name": "d-lento",
+        "value": "240ms",
+        "purpose": "Borde trasero de la gota: el desfase la estira."
+      },
+      {
+        "name": "estado",
+        "value": "150ms",
+        "purpose": "Color, brillo y escala (0.97 al pulsar) de botones; sin escala con movimiento reducido."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "min-360",
+        "value": "360px"
+      },
+      {
+        "name": "min-420",
+        "value": "420px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ],
+    "institutionalOverrides": {
+      "source": "apps/frontend/lib/institucion/tema.ts",
+      "light": [
+        "--primary",
+        "--chart-1",
+        "--sidebar-primary",
+        "--ring = oklch(from principal 0.55 c h)",
+        "--sidebar-ring",
+        "--accent = oklch(from acento 0.94 min(c, 0.04) h)",
+        "--sidebar-accent"
+      ],
+      "dark": [
+        "--primary = oklch(from principal 0.72 c h)",
+        "--chart-1",
+        "--sidebar-primary",
+        "--ring = oklch(from principal 0.65 c h)",
+        "--sidebar-ring",
+        "--accent = oklch(from acento 0.29 min(c, 0.05) h)",
+        "--sidebar-accent"
+      ],
+      "derivedFromPrimary": [
+        "--gota-inicio",
+        "--gota-fin",
+        "--gota-liquido-inicio",
+        "--gota-liquido-fin",
+        "--sombra-3",
+        "--caustica-1",
+        "--caustica-3",
+        "::selection",
+        "accent-color",
+        "caret-color"
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Botón principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acción principal: una gota pequeña en el color institucional.",
+      "html": "<button class=\"ds-btn-primary\">Revisar ahora <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-btn-primary { display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 12px 0 16px; border:1px solid transparent; border-radius:9999px; background:linear-gradient(180deg, var(--primary), oklch(from var(--primary) calc(l - 0.1) c h)); color:var(--primary-foreground); font:500 14px/1 var(--font-onest, Onest), sans-serif; box-shadow:inset 0 1px 0 oklch(1 0 0 / 0.4), 0 8px 16px -10px oklch(from var(--primary) 0.3 c h / 0.85); transition: filter .15s, transform .15s, box-shadow .15s; cursor:pointer; } .ds-btn-primary:hover { filter:brightness(1.1); } .ds-btn-primary:active { filter:brightness(0.95); transform:scale(0.97); } .ds-btn-primary:focus-visible { outline:none; border-color:var(--ring); box-shadow:0 0 0 3px oklch(from var(--ring) l c h / 0.5); }"
+    },
+    {
+      "name": "Botón de contorno",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Acción secundaria sobre esmerilado.",
+      "html": "<button class=\"ds-btn-outline\">Reportes</button>",
+      "css": ".ds-btn-outline { height:36px; padding:0 16px; border:1px solid var(--input); border-radius:9999px; background:var(--superficie-esmerilada); color:var(--foreground); font:500 14px/1 var(--font-onest, Onest), sans-serif; box-shadow:var(--sombra-1); transition: background-color .15s, color .15s; cursor:pointer; } .ds-btn-outline:hover { background:var(--accent); color:var(--accent-foreground); } .ds-btn-outline:focus-visible { outline:none; border-color:var(--ring); box-shadow:0 0 0 3px oklch(from var(--ring) l c h / 0.5); }"
+    },
+    {
+      "name": "Campo",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Campo en cápsula esmerilada.",
+      "html": "<input class=\"ds-input\" placeholder=\"Buscar por nombre o cédula\" />",
+      "css": ".ds-input { height:36px; width:280px; padding:4px 14px; border:1px solid var(--input); border-radius:9999px; background:var(--superficie-esmerilada); color:var(--foreground); font:400 14px var(--font-onest, Onest), sans-serif; box-shadow: inset 0 1px 2px oklch(0.2 0.05 263 / 0.07); outline:none; transition: border-color .15s, box-shadow .15s; } .ds-input::placeholder { color:var(--muted-foreground); } .ds-input:focus-visible { border-color:var(--ring); box-shadow:0 0 0 3px oklch(from var(--ring) l c h / 0.5); }"
+    },
+    {
+      "name": "Filtro segmentado con gota",
+      "kind": "nav",
+      "refersTo": "segmentado",
+      "description": "Selección por URL marcada por la gota líquida.",
+      "html": "<nav class=\"ds-seg\" aria-label=\"Estado\"><span class=\"ds-gota\"></span><a href=\"#\" aria-current=\"page\">Todas</a><a href=\"#\">Pendientes</a><a href=\"#\">Atrasadas</a></nav>",
+      "css": ".ds-seg { position:relative; isolation:isolate; display:inline-flex; padding:3px; border-radius:9999px; background:oklch(from var(--foreground) l c h / 0.06); } .ds-seg a { display:inline-flex; align-items:center; height:36px; padding:0 16px; border-radius:9999px; color:var(--muted-foreground); font:500 14px var(--font-onest, Onest), sans-serif; text-decoration:none; transition: color .15s; } .ds-seg a:hover { color:var(--foreground); } .ds-seg a[aria-current=page] { color:var(--gota-texto, var(--primary-foreground)); } .ds-seg a:focus-visible { outline:none; box-shadow:0 0 0 3px oklch(from var(--ring) l c h / 0.5); } .ds-gota { position:absolute; z-index:-1; left:3px; top:3px; bottom:3px; width:78px; border-radius:9999px; background:linear-gradient(180deg, var(--primary), oklch(from var(--primary) calc(l - 0.1) c h)); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.45), inset 0 -8px 14px -8px oklch(from var(--agua) l c h / 0.7), 0 10px 22px -10px oklch(from var(--primary) 0.3 c h / 0.8); }"
+    },
+    {
+      "name": "Pastilla de estado",
+      "kind": "chip",
+      "refersTo": "pastilla-estado-info",
+      "description": "Estados con significado fijo, independientes de la marca.",
+      "html": "<span class=\"ds-pill ds-pill-info\">Recibida</span> <span class=\"ds-pill ds-pill-agua\">En revisión</span> <span class=\"ds-pill ds-pill-aviso\">Pendiente de corrección</span> <span class=\"ds-pill ds-pill-exito\">Admitida</span> <span class=\"ds-pill ds-pill-peligro\">No admitida</span>",
+      "css": ".ds-pill { display:inline-flex; align-items:center; height:24px; padding:2px 10px; border-radius:9999px; font:600 12px var(--font-onest, Onest), sans-serif; white-space:nowrap; } .ds-pill-info { background:#E3E9FA; color:#23408E; } .ds-pill-agua { background:#E1F5F2; color:#0F6B61; } .ds-pill-aviso { background:#FCEBD6; color:#8A4B0B; } .ds-pill-exito { background:#E2F3E6; color:#1E6B34; } .ds-pill-peligro { background:#FBE4E1; color:#9B2A22; }"
+    },
+    {
+      "name": "Tarjeta de indicador",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Esmerilado, cifra en Unbounded, contexto en una línea.",
+      "html": "<div class=\"ds-stat\"><div class=\"ds-stat-top\"><span>Matrículas vigentes</span><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2\"/></svg></div><span class=\"ds-stat-num\">13</span><p>en cursos en tus programas</p></div>",
+      "css": ".ds-stat { display:flex; flex-direction:column; gap:8px; width:240px; padding:16px; border-radius:22px; background:var(--superficie-esmerilada); border:1px solid var(--borde-especular); box-shadow: inset 0 1px 0 var(--brillo-especular), var(--sombra-1); color:var(--card-foreground); } .ds-stat-top { display:flex; justify-content:space-between; font:400 13px var(--font-onest, Onest), sans-serif; color:var(--muted-foreground); } .ds-stat-num { font:500 24px/1 var(--font-unbounded, Unbounded), sans-serif; font-variant-numeric:tabular-nums; } .ds-stat p { margin:0; font:400 12px var(--font-onest, Onest), sans-serif; color:var(--muted-foreground); }"
+    },
+    {
+      "name": "Banda «Lo siguiente»",
+      "kind": "custom",
+      "refersTo": "banda-siguiente",
+      "description": "La única capa de vidrio claro: plazo como número de puerta, tarea y acción.",
+      "html": "<section class=\"ds-banda\" aria-label=\"Lo siguiente\"><div class=\"ds-banda-plazo\"><span>3</span><small>días para corregir</small></div><h2>Corrige el documento que te pidieron</h2><button class=\"ds-banda-btn\">Corregir ahora</button></section>",
+      "css": ".ds-banda { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:16px 28px; padding:24px 28px; border-radius:28px; background:var(--superficie-vidrio); backdrop-filter:blur(22px) saturate(1.6); border:1px solid var(--borde-especular); box-shadow: inset 0 1px 0 var(--brillo-especular), var(--sombra-3); color:var(--foreground); } .ds-banda-plazo { display:flex; flex-direction:column; } .ds-banda-plazo span { font:500 64px/1 var(--font-unbounded, Unbounded), sans-serif; font-variant-numeric:tabular-nums; } .ds-banda-plazo small { margin-top:8px; max-width:160px; font:500 11px/1.25 var(--font-onest, Onest), sans-serif; letter-spacing:.025em; text-transform:uppercase; color:var(--muted-foreground); } .ds-banda h2 { margin:0; font:500 20px/1.375 var(--font-onest, Onest), sans-serif; } .ds-banda-btn { height:44px; padding:0 16px; border:0; border-radius:9999px; background:linear-gradient(180deg, var(--primary), oklch(from var(--primary) calc(l - 0.1) c h)); color:var(--primary-foreground); font:500 14px var(--font-onest, Onest), sans-serif; box-shadow:inset 0 1px 0 oklch(1 0 0 / 0.4), 0 8px 16px -10px oklch(from var(--primary) 0.3 c h / 0.85); cursor:pointer; transition: filter .15s; } .ds-banda-btn:hover { filter:brightness(1.1); } .ds-banda-btn:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Mercurio líquido",
+    "overview": "La selección es una gota de vidrio líquido que fluye y se estira hacia el elemento elegido. Todo lo demás se ordena alrededor de esa gota: un fondo perla (en oscuro, tinta azul profunda) con cáusticas difusas teñidas del color institucional y de aguamarina; superficies de trabajo esmeriladas, casi opacas; y una sola capa de vidrio claro por pantalla, reservada para lo que el usuario tiene que hacer a continuación. El resultado es un neofuturismo sereno: luminoso y con profundidad, pero legible durante jornadas largas de bandejas y tablas.\n\nEl sistema es de marca blanca. El color principal no es del producto, es de la institución: `lib/institucion/tema.ts` sobrescribe `--primary`, `--ring`, `--chart-1`, `--sidebar-primary`, `--sidebar-ring` y, si hay acento, `--accent` y `--sidebar-accent`. Por eso la gota, las acciones, el foco, la selección de texto, la primera y la tercera cáustica y la sombra de vidrio se definen como derivados relativos de `--primary` (`oklch(from var(--primary) …)`), nunca como valores fijos. El azul tinta que aparece en este documento es solo el valor por defecto («Precursus»).\n\nLas páginas públicas (catálogo, acceso, registro, verificación) son la vitrina: el mismo mundo con más intensidad (cáusticas amplias, titular en Unbounded). Dentro de la app el mundo baja la voz para trabajar: esmerilado, tablas densas, cifras tabulares. Se rechazan el panel de tarjetas blancas planas y el tablero oscuro de neón.",
+    "keyCharacteristics": [
+      "Una gota líquida en el color institucional marca la selección en la barra lateral, las pestañas y los filtros segmentados.",
+      "Tres materiales con rango: fondo con cáusticas, esmerilado casi opaco para trabajar, vidrio claro solo en la capa superior.",
+      "Todo es cápsula o esquina muy redondeada: botones, campos, pastillas y gota a 9999 px; tarjetas a 22 px; capas a 28 px.",
+      "Onest para todo el texto; Unbounded solo para cifras grandes y titulares de vitrina; numerales tabulares en cifras y tablas.",
+      "Alternativa opaca y sin movimiento para `prefers-reduced-transparency` y `prefers-reduced-motion`."
+    ],
+    "rules": [
+      {
+        "name": "The Institutional Voice Rule",
+        "body": "El color institucional manda sobre acentos, brillos y acciones principales. Todo lo que debe seguir a la marca se escribe relativo a `--primary`; un valor de color fijo en la gota, el foco, el botón principal o una cáustica es un error.",
+        "section": "colors"
+      },
+      {
+        "name": "The Water Is Light Rule",
+        "body": "El aguamarina nunca rellena un control ni un bloque de texto. Solo ilumina: cáustica, reflejo de la gota, serie de gráfico, pastilla «agua».",
+        "section": "colors"
+      },
+      {
+        "name": "The Fixed Meaning Rule",
+        "body": "Los estados (pastillas, riesgo, éxito, aviso, peligro) no derivan del color institucional y siempre llevan su etiqueta escrita; el color solo refuerza.",
+        "section": "colors"
+      },
+      {
+        "name": "The Gate Number Rule",
+        "body": "Unbounded es para cifras que se leen como un número de puerta y para el titular de la vitrina. Nunca para títulos de página, de tarjeta ni para texto corrido dentro de la app.",
+        "section": "typography"
+      },
+      {
+        "name": "The Exact Figures Rule",
+        "body": "Toda cifra que se compara lleva numerales tabulares: celdas y encabezados de tabla los tienen por defecto, y la utilidad `cifras` los aplica fuera de ellas.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Glass Rule",
+        "body": "Solo la capa superior es vidrio claro. En una pantalla de trabajo, eso significa la banda «Lo siguiente» y lo que flota sobre ella (diálogos, menús, popovers). Tarjetas, tablas, barra lateral y campos son esmerilado.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Opaque Fallback Rule",
+        "body": "Con `prefers-reduced-transparency` o sin soporte de `backdrop-filter`, vidrio y esmerilado pasan a `superficie-opaca`. El contraste de 4,5:1 se cumple también sobre el material translúcido.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** escribir todo color que deba seguir a la marca como relativo a `--primary` (`oklch(from var(--primary) …)`), incluidos gota, foco, sombra de vidrio, cáusticas 1 y 3 y selección de texto.",
+      "**Do** usar esmerilado para tarjetas, tablas, campos y navegación, y reservar el vidrio claro para la capa superior.",
+      "**Do** marcar la selección de navegación, pestañas y filtros segmentados con la gota (`ContenedorGota` o la clase de la gota en `Tabs.Indicator`), no con un fondo propio por elemento.",
+      "**Do** dar a botones, campos, pastillas y controles de selección la forma de cápsula (9999 px); 22 px a las tarjetas y 28 px a las capas.",
+      "**Do** poner numerales tabulares en toda cifra comparable y Unbounded solo en cifras grandes y en el titular de la vitrina.",
+      "**Do** mantener las transiciones de estado entre 120 y 250 ms y ofrecer la versión opaca y sin movimiento.",
+      "**Do** oscurecer el texto semántico sobre fondo claro (mezcla con negro 22–28 %) hasta llegar a 4,5:1."
+    ],
+    "donts": [
+      "**Don't** fijar en el código un color de marca ni un derivado del azul por defecto: rompe la marca blanca de cada institución.",
+      "**Don't** usar el aguamarina como relleno de botón, fondo de tarjeta o color de texto corrido.",
+      "**Don't** apilar vidrio sobre vidrio en el lienzo ni convertir las tarjetas en vidrio claro.",
+      "**Don't** construir el panel de tarjetas blancas planas ni el tablero oscuro de neón.",
+      "**Don't** usar sombras negras: las sombras se tiñen de tinta o del color institucional.",
+      "**Don't** añadir secuencias de carga ni animaciones de entrada; el movimiento es solo para cambios de estado.",
+      "**Don't** derivar los colores de las pastillas de estado del color institucional ni dejar un estado solo en color."
+    ]
+  }
+}

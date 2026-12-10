@@ -135,7 +135,7 @@ export function FormularioRetencion({ configuracion }: { configuracion: Configur
       )}
 
       {hayResumen && (
-        <div ref={resumen} tabIndex={-1} role="alert" className="rounded-lg border border-destructive/50 p-3 text-sm text-destructive outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <div ref={resumen} tabIndex={-1} role="alert" className="rounded-xl border border-destructive/50 p-3 text-sm text-destructive outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <p className="font-medium">{camposConError.length > 0 ? `Corrige ${camposConError.length === 1 ? "este plazo" : "estos plazos"} para guardar:` : "No se pudo guardar:"}</p>
           {camposConError.length > 0 ? (
             <ul className="mt-1 list-disc pl-5">
@@ -211,7 +211,7 @@ export function FormularioRetencion({ configuracion }: { configuracion: Configur
         })}
       </FieldGroup>
 
-      <div className="flex flex-col gap-3 rounded-lg border p-3">
+      <div className="flex flex-col gap-3 rounded-xl border p-3">
         <div className="flex items-start gap-3">
           <Switch id="retencion-aplicar" checked={aplicar} disabled={pendiente} onCheckedChange={(x) => setAplicar(Boolean(x))} aria-describedby="retencion-aplicar-ayuda" className="mt-1.5" />
           <div className="flex min-w-0 flex-col gap-1">

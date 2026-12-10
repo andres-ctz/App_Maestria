@@ -8,7 +8,7 @@ import type { ConfiguracionInicialApi } from "@/lib/institucion/tipos"
 export function ListaConfiguracionInicial({ configuracion }: { configuracion: ConfiguracionInicialApi }) {
   const primeroPendiente = configuracion.pasos.findIndex((p) => !p.completo)
   return (
-    <ol className="divide-y rounded-xl border" aria-label="Pasos de la configuración inicial">
+    <ol className="divide-y rounded-tarjeta esmerilado" aria-label="Pasos de la configuración inicial">
       {configuracion.pasos.map((p, i) => (
         <li key={p.clave} aria-current={i === primeroPendiente ? "step" : undefined} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">

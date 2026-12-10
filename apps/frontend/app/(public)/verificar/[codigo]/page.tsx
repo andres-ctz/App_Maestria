@@ -23,12 +23,12 @@ export default async function VerificarCodigoPage({ params }: { params: Promise<
   const r = modoAuth() === "backend" && PATRON_CODIGO.test(codigo) ? await verificarMatricula(codigo) : null
 
   return (
-    <div className="flex max-w-xl flex-col gap-4">
+    <div className="flex max-w-xl flex-col gap-4 pt-2 md:pt-6">
       {r?.ok ? (
-        <Card>
+        <Card className="rounded-capa">
           <CardHeader>
-            <CardTitle className="flex flex-wrap items-center gap-2">
-              <CircleCheck className="size-5 text-success" aria-hidden />
+            <CardTitle className="flex flex-wrap items-center gap-2 font-display text-xl">
+              <CircleCheck className="size-7 text-success" aria-hidden />
               Comprobante válido
             </CardTitle>
             <CardDescription>Esta matrícula está registrada en el sistema.</CardDescription>

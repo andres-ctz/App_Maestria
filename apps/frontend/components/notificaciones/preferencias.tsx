@@ -52,7 +52,7 @@ export function PreferenciasNotificaciones({ preferencias }: { preferencias: Pre
         Elige por qué canal quieres recibir cada tipo de aviso. Si la institución desactiva una categoría, no puedes activarla. Los avisos que ya recibiste se conservan.
       </p>
 
-      <div className="rounded-xl border">
+      <div className="rounded-tarjeta esmerilado">
         <div className="hidden grid-cols-[1fr_9rem_9rem] gap-4 border-b bg-muted/50 px-4 py-2 text-sm font-medium md:grid" aria-hidden="true">
           <span>Categoría</span>
           {CANALES.map((c) => (

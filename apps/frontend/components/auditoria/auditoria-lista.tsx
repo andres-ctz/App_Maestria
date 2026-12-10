@@ -14,7 +14,7 @@ export function FormularioAuditoria({ filtro, errores, catalogo, programas }: { 
   const acciones = filtro.categoria ? catalogo.acciones.filter((a) => a.categoria === filtro.categoria) : catalogo.acciones
   const porCategoria = catalogo.categorias.map((c) => ({ c, items: acciones.filter((a) => a.categoria === c.clave) })).filter((g) => g.items.length > 0)
   return (
-    <form method="get" action="/auditoria" role="search" aria-label="Filtros de la auditoría" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <form method="get" action="/auditoria" role="search" aria-label="Filtros de la auditoría" className="grid gap-x-3 gap-y-2 rounded-tarjeta esmerilado p-4 sm:grid-cols-2 lg:grid-cols-4">
       <Campo id="a-desde" etiqueta="Desde" error={errores.desde} ayudaTexto="Hora de Ecuador. El rango aplicado se muestra abajo en DD/MM/AAAA.">
         <Input id="a-desde" name="desde" type="date" defaultValue={filtro.desde ?? ""} className="h-11" {...ayuda("a-desde", errores.desde, true)} />
       </Campo>
@@ -80,7 +80,7 @@ export function FormularioAuditoria({ filtro, errores, catalogo, programas }: { 
           <option value="sistema">Sistema</option>
         </select>
       </Campo>
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2 lg:col-span-3 lg:justify-end">
         <Button type="submit" className="min-h-11">
           Aplicar filtros
         </Button>
@@ -121,7 +121,7 @@ export function ResultadoAuditoria({ pagina, filtro, actual }: { pagina: PaginaA
         </Empty>
       ) : (
         <>
-          <div className="hidden rounded-xl border sm:block">
+          <div className="hidden rounded-tarjeta esmerilado sm:block">
             <Table>
               <caption className="sr-only">Eventos de auditoría, del más reciente al más antiguo</caption>
               <TableHeader>
@@ -161,7 +161,7 @@ export function ResultadoAuditoria({ pagina, filtro, actual }: { pagina: PaginaA
           </div>
           <ul className="flex flex-col gap-3 sm:hidden" aria-label="Eventos de auditoría">
             {pagina.eventos.map((e) => (
-              <li key={e.id} className="flex flex-col gap-1 rounded-xl border p-3 text-sm">
+              <li key={e.id} className="flex flex-col gap-1 rounded-tarjeta esmerilado p-3 text-sm">
                 <span className="font-medium break-words">{e.accionEtiqueta}</span>
                 <span className="text-xs text-muted-foreground">{e.categoriaEtiqueta}</span>
                 <span className="tabular-nums">{e.fecha.texto}</span>

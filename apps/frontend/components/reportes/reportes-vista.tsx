@@ -1,8 +1,10 @@
+import type { ComponentProps } from "react"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight, FileBarChart, Info, ShieldCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
+import { ToneBadge } from "@/components/status/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Campo, ayuda, claseSelect } from "@/components/filtros/campo"
 import { isoAFechaVista } from "@/lib/auditoria/tipos"
@@ -16,7 +18,7 @@ export const AVISO_PENDIENTE = "Pendiente de definición institucional"
 export function AvisosPendientes({ pendientes }: { pendientes: string[] }) {
   if (pendientes.length === 0) return null
   return (
-    <aside aria-label={AVISO_PENDIENTE} className="flex items-start gap-2 rounded-xl border bg-muted/40 p-3 text-sm">
+    <aside aria-label={AVISO_PENDIENTE} className="flex items-start gap-2 rounded-tarjeta esmerilado p-3 text-sm">
       <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div>
         <p className="font-medium">{AVISO_PENDIENTE}</p>
@@ -54,7 +56,7 @@ export function IndiceReportes({ reportes }: { reportes: DefinicionReporteApi[] 
           </h2>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {g.reportes.map((r) => (
-              <li key={r.tipo} className="flex min-w-0 flex-col gap-2 rounded-xl border p-4">
+              <li key={r.tipo} className="flex min-w-0 flex-col gap-2 rounded-tarjeta esmerilado p-4">
                 <h3 className="font-medium break-words">
                   {r.disponible ? (
                     <Link href={`/reportes/${encodeURIComponent(r.tipo)}`} className="underline-offset-4 hover:underline focus-visible:underline">
@@ -155,6 +157,21 @@ export function FormularioReporte({ tipo, titulo, filtrosDef, filtros, errores, 
 }
 
 /** `hrefPagina` permite paginar en otra ruta distinta de /reportes/[tipo] (por ejemplo /tutores). */
+/** Tono de la cápsula de una columna «estado» según su texto; lo desconocido queda neutro. */
+function tonoEstado(texto: string): ComponentProps<typeof ToneBadge>["tone"] {
+  const t = texto.toLowerCase()
+  if (/(inactiv|rechaz|retirad|cancelad|suspendid|vencid)/.test(t)) return "danger"
+  if (/(pendient|borrador|espera)/.test(t)) return "warning"
+  if (/(activ|aprobad|admitid|abiert|publicad|vigente|matriculad)/.test(t)) return "success"
+  return "neutral"
+}
+
+function celda(valor: Parameters<typeof textoCelda>[0], tipo: Parameters<typeof textoCelda>[1]) {
+  const texto = textoCelda(valor, tipo)
+  if (tipo !== "estado" || texto === "—") return texto
+  return <ToneBadge tone={tonoEstado(texto)}>{texto}</ToneBadge>
+}
+
 export function ResultadoReporte({ tipo, datos, filtros, hrefPagina }: { tipo: string; datos: PaginaReporteApi; filtros: FiltrosReporte; hrefPagina?: (pagina: number) => string }) {
   const enlace = hrefPagina ?? ((n: number) => hrefReporte(tipo, filtros, n))
   const { columnas, filas, total, pagina, tamano } = datos
@@ -186,7 +203,7 @@ export function ResultadoReporte({ tipo, datos, filtros, hrefPagina }: { tipo: s
         </Empty>
       ) : (
         <>
-          <div className="hidden min-w-0 overflow-x-auto rounded-xl border sm:block [&_[data-slot=table-container]]:overflow-visible" tabIndex={0} role="region" aria-label={`Tabla del reporte ${datos.titulo}, desplázate horizontalmente`}>
+          <div className="hidden min-w-0 overflow-x-auto rounded-tarjeta esmerilado sm:block [&_[data-slot=table-container]]:overflow-visible" tabIndex={0} role="region" aria-label={`Tabla del reporte ${datos.titulo}, desplázate horizontalmente`}>
             <Table>
               <caption className="sr-only">
                 {datos.titulo}. {alcance} Página {pagina} de {ultima}.
@@ -205,7 +222,7 @@ export function ResultadoReporte({ tipo, datos, filtros, hrefPagina }: { tipo: s
                   <TableRow key={i}>
                     {columnas.map((c) => (
                       <TableCell key={c.clave} className={esNumerica(c.tipo) ? "text-right tabular-nums" : "break-words whitespace-normal"}>
-                        {textoCelda(f[c.clave], c.tipo)}
+                        {celda(f[c.clave], c.tipo)}
                       </TableCell>
                     ))}
                   </TableRow>
@@ -215,12 +232,12 @@ export function ResultadoReporte({ tipo, datos, filtros, hrefPagina }: { tipo: s
           </div>
           <ul className="flex flex-col gap-3 sm:hidden" aria-label={datos.titulo}>
             {filas.map((f, i) => (
-              <li key={i} className="rounded-xl border p-3 text-sm">
+              <li key={i} className="rounded-tarjeta esmerilado p-3 text-sm">
                 <dl className="flex flex-col gap-1">
                   {columnas.map((c) => (
                     <div key={c.clave} className="flex flex-col">
                       <dt className="text-xs text-muted-foreground">{c.etiqueta}</dt>
-                      <dd className="break-words tabular-nums">{textoCelda(f[c.clave], c.tipo)}</dd>
+                      <dd className="break-words tabular-nums">{celda(f[c.clave], c.tipo)}</dd>
                     </div>
                   ))}
                 </dl>

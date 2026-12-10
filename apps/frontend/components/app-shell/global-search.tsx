@@ -44,13 +44,13 @@ export function GlobalSearch() {
   return (
     <>
       <Button
-        variant="outline"
+        variant="ghost"
         aria-label="Ir a un módulo"
-        className="min-w-0 flex-1 justify-start text-muted-foreground sm:w-64 sm:flex-none"
+        className="esmerilado size-10 shrink-0 rounded-full px-0 text-muted-foreground max-sm:size-11 sm:w-56 sm:min-w-0 sm:shrink sm:justify-start sm:px-4 lg:w-80"
         onClick={() => setOpen(true)}
       >
         <Search data-icon="inline-start" />
-        <span className="flex-1 text-left">Ir a…</span>
+        <span className="hidden flex-1 text-left sm:inline">Ir a…</span>
         <Kbd className="hidden sm:inline-flex">⌘K</Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Ir a un módulo" description="Busca un módulo de la aplicación por su nombre">

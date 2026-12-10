@@ -15,9 +15,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <SesionProvider cuenta={sesion.cuenta} rolActivo={sesion.rolActivo} cuentasDemo={listarCuentasDemo()}>
       <SidebarProvider>
         <AppSidebar marca={marca} />
-        <SidebarInset>
+        <SidebarInset className="bg-transparent">
           <AppHeader notificaciones={modoAuth() === "backend"} />
-          <main className="flex flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8">{children}</main>
+          <main className="flex flex-1 flex-col gap-6 p-4 md:pt-4 md:pr-6 md:pb-6 md:pl-2">{children}</main>
         </SidebarInset>
       </SidebarProvider>
     </SesionProvider>

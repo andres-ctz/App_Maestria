@@ -42,7 +42,7 @@ export function ModulePlaceholder({ ruta, volver }: { ruta: DefinicionRuta; volv
             </section>
           )}
           {ruta.pendientes && ruta.pendientes.length > 0 && (
-            <section className="flex flex-col gap-2 rounded-lg border p-3">
+            <section className="flex flex-col gap-2 rounded-tarjeta bg-muted/50 p-4">
               <h2 className="text-sm font-medium">Pendiente de definición</h2>
               <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
                 {ruta.pendientes.map((x) => (

@@ -124,14 +124,14 @@ export function TutoresCurso({
       {puedeGestionar && errorCandidatos && <ErrorForm mensaje={`No se pudo cargar la lista de tutores: ${errorCandidatos}`} />}
 
       {vigentes.length === 0 && (
-        <p className="flex items-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+        <p className="flex items-center gap-2 rounded-tarjeta border border-dashed p-4 text-sm text-muted-foreground">
           <UserRoundX className="size-4 shrink-0" aria-hidden />
           Este curso no tiene tutores con asignación vigente.
         </p>
       )}
 
       {delCurso.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+        <div className="flex flex-col gap-3 rounded-tarjeta esmerilado p-4">
           <h3 className="font-medium">Curso completo</h3>
           <p className="text-xs text-muted-foreground">Alcanzan todas las asignaturas del curso, también las que se creen después.</p>
           <ul className="flex flex-col divide-y rounded-lg border">{delCurso.map(fila)}</ul>
@@ -139,7 +139,7 @@ export function TutoresCurso({
       )}
 
       {porAsignatura.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+        <div className="flex flex-col gap-3 rounded-tarjeta esmerilado p-4">
           <h3 className="font-medium">Por asignatura</h3>
           {porAsignatura.map((g) => (
             <div key={g.asignatura.id} className="flex flex-col gap-2">
@@ -151,7 +151,7 @@ export function TutoresCurso({
       )}
 
       {historial.length > 0 && (
-        <details className="rounded-xl border bg-card p-4">
+        <details className="rounded-tarjeta esmerilado p-4">
           <summary className="cursor-pointer rounded-sm text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             Historial de asignaciones finalizadas ({historial.length})
           </summary>

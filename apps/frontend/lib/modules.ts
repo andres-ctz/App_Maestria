@@ -49,8 +49,7 @@ export const RUTAS: DefinicionRuta[] = [
   { id: "usuarios", ruta: "/usuarios", titulo: "Usuarios y roles", descripcion: "Cuentas de usuario, roles, activación y desactivación.", roles: ["admin"], estado: "implementada", modulo: "1. Usuarios, autenticación y permisos",
     incluira: ["Alta de cuentas institucionales", "Asignaciones de coordinadores a programas; las de tutores se gestionan en cada curso (D-084)"] },
   { id: "configuracion", ruta: "/configuracion", titulo: "Configuración institucional", descripcion: "Datos institucionales y logotipo que se muestran en la plataforma y en los documentos.", roles: ["admin"], estado: "implementada", modulo: "2. Gestión institucional y 18. Configuración institucional",
-    incluira: ["Datos institucionales (nombre, unidad, contacto y texto para documentos) con control de versiones", "Logotipo con vista previa, sustitución y retiro", "Enlaces a la configuración inicial y a los tipos de notificación (en Notificaciones)"],
-    pendientes: ["Tema institucional (colores, v0.3 §3.3): aplazado hasta que el equipo lo confirme"] },
+    incluira: ["Datos institucionales (nombre, unidad, contacto y texto para documentos) con control de versiones", "Logotipo con vista previa, sustitución y retiro", "Enlaces a la configuración inicial y a los tipos de notificación (en Notificaciones)", "Colores institucionales (primario y acento) con validación de contraste (D-386); el rediseño deriva gota, brillos y cáusticas de ese color (D-434)"] },
   { id: "configuracion-inicial", ruta: "/configuracion/inicial", titulo: "Configuración inicial", descripcion: "Lista de comprobación de lo mínimo que debe estar configurado antes de operar (v0.3 §18).", roles: ["admin"], estado: "implementada", modulo: "18. Configuración institucional",
     incluira: ["Cinco pasos con su estado y un enlace a cada pantalla", "Aviso en el panel mientras falte algo (solo informa, no bloquea)"] },
   { id: "configuracion-retencion", ruta: "/configuracion/retencion", titulo: "Retención de datos", descripcion: "Plazos de conservación por tipo de dato, vista previa de lo que se borraría y última ejecución de la tarea diaria.", roles: ["admin"], estado: "implementada", modulo: "18. Configuración institucional",
@@ -118,6 +117,8 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Nombres, apellidos, identificación y correo de solo lectura", "Teléfono, fecha de nacimiento y dirección editables", "Hasta tres contactos de emergencia (D-425)"] },
 
   // ---------------------------------------------------------------- públicas
+  { id: "portada", ruta: "/", titulo: "Portada", descripcion: "Presentación de la institución, convocatorias abiertas y recorrido para postular.", roles: [], estado: "implementada", publica: true, modulo: "4. Convocatorias",
+    incluira: ["Portada pública con la oferta y las convocatorias reales", "Recorrido interactivo de la postulación"] },
   { id: "login", ruta: "/login", titulo: "Iniciar sesión", descripcion: "Accede a tu cuenta.", roles: [], estado: "implementada", publica: true },
   { id: "registro", ruta: "/registro", titulo: "Registro de postulantes", descripcion: "Crea tu cuenta de postulante.", roles: [], estado: "implementada", publica: true, modulo: "1. Usuarios, autenticación y permisos",
     incluira: ["Registro público solo para postulantes", "Verificación del correo electrónico"] },
@@ -283,7 +284,7 @@ export function esRutaPublica(pathname: string): boolean {
 
 /** Títulos para las migas de pan: el último segmento de cada ruta registrada. */
 export const titulosPorSegmento: Record<string, string> = {
-  ...Object.fromEntries(RUTAS.map((r) => [r.ruta.split("/").filter(Boolean).pop() as string, r.titulo])),
+  ...Object.fromEntries(RUTAS.filter((r) => r.ruta !== "/").map((r) => [r.ruta.split("/").filter(Boolean).pop() as string, r.titulo])),
   tutor: "Mis estudiantes",
   estudiante: "Mi curso",
   postulante: "Postulante",

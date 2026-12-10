@@ -49,7 +49,7 @@ export function ConvocatoriaPanel({
   const titulo = useRef<HTMLHeadingElement>(null)
   return (
     <Sheet open={Boolean(convocatoria)} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl" initialFocus={titulo}>
+      <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl" initialFocus={titulo}>
         {convocatoria && <Contenido c={convocatoria} tiposDocumento={tiposDocumento} esAdmin={esAdmin} onEditar={onEditar} titulo={titulo} />}
       </SheetContent>
     </Sheet>
@@ -238,7 +238,7 @@ function Contenido({
           <section className="flex flex-col gap-2">
             {c.descripcion && <p className="text-sm">{c.descripcion}</p>}
             {c.informacionPublica && (
-              <div className="rounded-lg border p-3">
+              <div className="rounded-xl border p-3">
                 <p className="mb-1 text-xs text-muted-foreground">Información pública</p>
                 <p className="whitespace-pre-line text-sm">{c.informacionPublica}</p>
               </div>
@@ -305,9 +305,9 @@ function Requisitos({ c, tiposDocumento, bloqueado }: { c: ConvocatoriaApi; tipo
       </div>
 
       {c.requisitos.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Todavía no pide ningún documento.</p>
+        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Todavía no pide ningún documento.</p>
       ) : (
-        <ul className="flex flex-col divide-y rounded-lg border">
+        <ul className="flex flex-col divide-y rounded-xl border">
           {c.requisitos.map((r) => (
             <li key={r.id} className="flex flex-col gap-2 p-3">
               <div className="flex items-start justify-between gap-2">
@@ -343,7 +343,7 @@ function Requisitos({ c, tiposDocumento, bloqueado }: { c: ConvocatoriaApi; tipo
       )}
 
       {!bloqueado && (
-        <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
+        <div className="flex flex-col gap-3 rounded-xl bg-muted/40 p-3">
           <Field>
             <FieldLabel htmlFor="req-tipo">Agregar documento</FieldLabel>
             <Select items={opciones} value={tipo} onValueChange={(v) => setTipo(v as string | null)}>

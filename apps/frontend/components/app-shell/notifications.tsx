@@ -25,11 +25,11 @@ export function Notifications({ conBackend = false }: { conBackend?: boolean }) 
 function CampanaDemostracion() {
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="ghost" size="icon" className="max-md:size-11" aria-label="Notificaciones (próximamente)" title="Notificaciones · próximamente" />}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon" className="esmerilado size-10 rounded-full max-md:size-11" aria-label="Notificaciones (próximamente)" title="Notificaciones · próximamente" />}>
         <Bell />
       </PopoverTrigger>
       {/* La anchura se limita al ancho de la pantalla para que no se salga en móviles. */}
-      <PopoverContent align="end" className="w-72 max-w-[calc(100vw-1.5rem)]">
+      <PopoverContent align="end" className="vidrio! w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl">
         <PopoverHeader>
           <div className="flex items-center gap-2">
             <PopoverTitle>Notificaciones</PopoverTitle>
@@ -145,15 +145,15 @@ function CampanaConBackend() {
   return (
     <>
       <Popover open={abierto} onOpenChange={alCambiar}>
-        <PopoverTrigger render={<Button variant="ghost" size="icon" className="relative max-md:size-11" aria-label={nombreCampana(sinLeer)} title={nombreCampana(sinLeer)} />}>
+        <PopoverTrigger render={<Button variant="ghost" size="icon" className="esmerilado relative size-10 rounded-full max-md:size-11" aria-label={nombreCampana(sinLeer)} title={nombreCampana(sinLeer)} />}>
           <Bell />
           {insignia && (
-            <span aria-hidden className="absolute -top-0.5 -right-0.5 flex min-w-4.5 items-center justify-center rounded-full bg-destructive px-1 text-[0.625rem] leading-4.5 font-semibold text-white tabular-nums">
+            <span aria-hidden className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[0.6875rem] leading-5 font-semibold text-white tabular-nums">
               {insignia}
             </span>
           )}
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-96 max-w-[calc(100vw-1.5rem)] gap-2 p-2">
+        <PopoverContent align="end" className="vidrio! w-96 max-w-[calc(100vw-1.5rem)] gap-2 rounded-2xl p-2">
           <PopoverHeader className="px-2 pt-1">
             <PopoverTitle>Notificaciones</PopoverTitle>
           </PopoverHeader>
