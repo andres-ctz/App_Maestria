@@ -505,3 +505,116 @@
     transition: none !important;
   }
 }
+
+/* ==========================================================================================================
+   Acceso (grupo (auth)): entrada, inclinación y brillo de la tarjeta, halo que respira, retícula y campo
+   iluminado. Solo transform y opacity se animan; ningún token cambia. Con prefers-reduced-motion todo queda quieto.
+   ========================================================================================================== */
+@keyframes acceso-entra {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.acceso-entra {
+  animation: acceso-entra 0.55s cubic-bezier(0.16, 1, 0.3, 1) var(--retraso, 0ms) both;
+}
+
+/* Inclinación 3D que sigue al puntero; en reposo no hay transformación (el texto queda nítido). */
+.acceso-inclina {
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.acceso-inclina[data-activa] {
+  transform: perspective(1200px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+@media (hover: none) {
+  .acceso-inclina[data-activa] {
+    transform: none;
+  }
+}
+
+/* Brillo especular que se desplaza con el puntero: bajo el contenido de la tarjeta, sobre su fondo de vidrio. */
+.acceso-brilla [data-slot='card'] {
+  position: relative;
+  isolation: isolate;
+}
+.acceso-brilla [data-slot='card']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--brillo, 0);
+  transition: opacity 0.4s ease;
+  background:
+    radial-gradient(340px circle at var(--mx, 50%) var(--my, 0%), var(--brillo-especular), transparent 62%),
+    radial-gradient(560px circle at var(--mx, 50%) var(--my, 0%), oklch(from var(--primary) l c h / 0.09), transparent 70%);
+}
+
+/* Halo de cáustica detrás de la tarjeta: respira muy despacio. */
+@keyframes acceso-respira {
+  from {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+.acceso-halo {
+  animation: acceso-respira 7s ease-in-out infinite alternate;
+}
+
+/* Órbitas finas alrededor de la tarjeta, con un satélite. */
+@keyframes acceso-orbita {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.acceso-orbita {
+  animation: acceso-orbita 90s linear infinite;
+}
+.acceso-orbita-inversa {
+  animation-duration: 140s;
+  animation-direction: reverse;
+}
+
+/* Retícula sutil que se desvanece hacia los bordes. */
+.acceso-reticula {
+  background-image:
+    linear-gradient(oklch(from var(--foreground) l c h / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(from var(--foreground) l c h / 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 65% 60% at 70% 50%, #000, transparent 78%);
+}
+
+/* Campo enfocado: halo del primario alrededor de la cápsula. */
+.acceso-campo {
+  border-radius: 9999px;
+  transition: box-shadow 0.25s ease;
+}
+.acceso-campo:focus-within {
+  box-shadow:
+    0 0 0 4px oklch(from var(--primary) l c h / 0.16),
+    0 12px 28px -10px oklch(from var(--primary) l c h / 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acceso-entra,
+  .acceso-halo,
+  .acceso-orbita {
+    animation: none;
+  }
+  .acceso-inclina {
+    transition: none;
+  }
+  .acceso-inclina[data-activa] {
+    transform: none;
+  }
+}

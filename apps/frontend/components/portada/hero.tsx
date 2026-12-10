@@ -14,7 +14,7 @@ const posiciones = [
   "left-[4%] bottom-0 w-[74%] sm:w-[64%] portada-carta-c z-30",
 ]
 
-function CartaConvocatoria({ c, hoy }: { c: ConvocatoriaPublica; hoy: string }) {
+export function CartaConvocatoria({ c, hoy }: { c: ConvocatoriaPublica; hoy: string }) {
   const plazo = plazoDe(c, hoy)
   return (
     <>
@@ -37,7 +37,7 @@ function CartaConvocatoria({ c, hoy }: { c: ConvocatoriaPublica; hoy: string }) 
   )
 }
 
-function CartaPostulacionEjemplo() {
+export function CartaPostulacionEjemplo() {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -55,7 +55,7 @@ function CartaPostulacionEjemplo() {
   )
 }
 
-function CartaComprobanteEjemplo() {
+export function CartaComprobanteEjemplo() {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -71,7 +71,7 @@ function CartaComprobanteEjemplo() {
   )
 }
 
-function CartaVacia() {
+export function CartaVacia() {
   return (
     <>
       <div className="flex items-center gap-2">
