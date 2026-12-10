@@ -13,7 +13,7 @@ export default async function NoEncontradaApp() {
   const { rolActivo, cuenta } = await requerirSesion()
 
   return (
-    <Empty className="esmerilado border">
+    <Empty className="esmerilado m-auto max-w-xl flex-none border">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <FileQuestion />

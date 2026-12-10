@@ -12,6 +12,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
+import { etiquetaId } from "@/lib/migas"
 import { RUTAS, buscarRuta, titulosPorSegmento } from "@/lib/modules"
 import { TITULOS_REPORTE } from "@/lib/reportes/tipos"
 import { useSesion } from "@/components/providers/sesion-provider"
@@ -35,7 +36,7 @@ export function AppHeader({ notificaciones = false }: { notificaciones?: boolean
           </BreadcrumbItem>
           {segments.map((seg, i) => {
             const href = `/${segments.slice(0, i + 1).join("/")}`
-            const title = (segments[0] === "reportes" && i === 1 ? TITULOS_REPORTE[seg] : undefined) ?? RUTAS.find((r) => r.ruta === href)?.titulo ?? titulosPorSegmento[seg] ?? seg
+            const title = (segments[0] === "reportes" && i === 1 ? TITULOS_REPORTE[seg] : undefined) ?? RUTAS.find((r) => r.ruta === href)?.titulo ?? titulosPorSegmento[seg] ?? etiquetaId(segments, i) ?? seg
             const isLast = i === segments.length - 1
             return (
               <Fragment key={href}>

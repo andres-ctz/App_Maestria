@@ -85,7 +85,7 @@ function ToggleGroupItem({
         }),
         "relative shrink-0 border-0 text-muted-foreground hover:bg-transparent hover:text-foreground focus:z-10 focus-visible:z-10 data-[size=default]:h-[30px] data-[size=sm]:h-6 data-[size=lg]:h-9",
         context.conGota
-          ? "aria-pressed:bg-transparent aria-pressed:text-primary-foreground aria-pressed:hover:text-primary-foreground"
+          ? "aria-pressed:bg-transparent aria-pressed:text-(--gota-texto) aria-pressed:hover:text-(--gota-texto)"
           : "aria-pressed:bg-primary aria-pressed:text-primary-foreground",
         className
       )}

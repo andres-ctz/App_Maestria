@@ -14,7 +14,7 @@ export default async function PublicLayout({ children }: { children: React.React
       <CausticasIntensas />
       <header className="esmerilado mx-3 mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-capa px-4 py-3 md:mx-8 md:mt-5 md:px-6">
         <BrandServidor />
-        <nav className="ml-auto flex items-center gap-2" aria-label="Acceso">
+        <nav className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2" aria-label="Acceso">
           <ThemeToggle />
           {sesion ? (
             <Button render={<Link href={rutaInicial(sesion.rolActivo, sesion.cuenta)} />}>Ir a mi cuenta</Button>

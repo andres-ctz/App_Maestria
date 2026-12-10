@@ -19,7 +19,7 @@ export function SegmentadoEnlaces({ etiqueta, opciones, className }: { etiqueta:
             key={o.href}
             href={o.href}
             aria-current={o.activa ? "page" : undefined}
-            className="relative inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:text-primary-foreground aria-[current=page]:hover:text-primary-foreground"
+            className="relative inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:text-(--gota-texto) aria-[current=page]:hover:text-primary-foreground"
           >
             {o.etiqueta}
           </Link>

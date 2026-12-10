@@ -123,6 +123,10 @@
   /* La gota se oscurece hacia abajo: el texto claro nunca queda sobre un tono más claro. */
   --gota-inicio: var(--primary);
   --gota-fin: oklch(from var(--primary) calc(l - 0.1) c h);
+  /* La gota líquida (barra, pestañas, segmentados) y su texto; en oscuro se profundiza (ver .dark). */
+  --gota-liquido-inicio: var(--gota-inicio);
+  --gota-liquido-fin: var(--gota-fin);
+  --gota-texto: var(--primary-foreground);
 
   --sidebar: oklch(0.95 0.014 258);
   --sidebar-foreground: oklch(0.222 0.052 263);
@@ -180,9 +184,13 @@
   --caustica-1: oklch(from var(--primary) 0.45 0.12 h / 0.4);
   --caustica-2: oklch(from var(--agua) 0.5 0.08 h / 0.28);
   --caustica-3: oklch(from var(--primary) 0.4 0.1 calc(h + 40) / 0.35);
-  /* En oscuro el texto de la gota es oscuro: el degradado se aclara hacia abajo. */
+  /* Botones, casillas e interruptores: tono claro con texto oscuro (primary-foreground). */
   --gota-inicio: var(--primary);
   --gota-fin: oklch(from var(--primary) calc(l + 0.05) c h);
+  /* La gota líquida en oscuro: azul medio-profundo derivado de --primary, con texto claro. */
+  --gota-liquido-inicio: oklch(from var(--primary) calc(l - 0.17) c h);
+  --gota-liquido-fin: oklch(from var(--primary) calc(l - 0.25) c h);
+  --gota-texto: oklch(0.985 0.005 258);
 
   --sidebar: oklch(0.215 0.042 265);
   --sidebar-foreground: oklch(0.95 0.008 258);
@@ -287,12 +295,12 @@
     border-radius: 9999px;
     pointer-events: none;
     contain: layout style;
-    background: linear-gradient(180deg, var(--gota-inicio), var(--gota-fin));
+    background: linear-gradient(180deg, var(--gota-liquido-inicio), var(--gota-liquido-fin));
     box-shadow:
       inset 0 1px 0 oklch(1 0 0 / 0.45),
       inset 0 -8px 14px -8px oklch(from var(--agua) l c h / 0.7),
       0 10px 22px -10px oklch(from var(--primary) 0.3 c h / 0.8);
-    color: var(--primary-foreground);
+    color: var(--gota-texto);
     transition: none;
   }
   /* Brillo especular solo arriba y fuera del texto. */

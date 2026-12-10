@@ -1,8 +1,10 @@
+import type { ComponentProps } from "react"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight, FileBarChart, Info, ShieldCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
+import { ToneBadge } from "@/components/status/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Campo, ayuda, claseSelect } from "@/components/filtros/campo"
 import { isoAFechaVista } from "@/lib/auditoria/tipos"
@@ -155,6 +157,21 @@ export function FormularioReporte({ tipo, titulo, filtrosDef, filtros, errores, 
 }
 
 /** `hrefPagina` permite paginar en otra ruta distinta de /reportes/[tipo] (por ejemplo /tutores). */
+/** Tono de la cápsula de una columna «estado» según su texto; lo desconocido queda neutro. */
+function tonoEstado(texto: string): ComponentProps<typeof ToneBadge>["tone"] {
+  const t = texto.toLowerCase()
+  if (/(inactiv|rechaz|retirad|cancelad|suspendid|vencid)/.test(t)) return "danger"
+  if (/(pendient|borrador|espera)/.test(t)) return "warning"
+  if (/(activ|aprobad|admitid|abiert|publicad|vigente|matriculad)/.test(t)) return "success"
+  return "neutral"
+}
+
+function celda(valor: Parameters<typeof textoCelda>[0], tipo: Parameters<typeof textoCelda>[1]) {
+  const texto = textoCelda(valor, tipo)
+  if (tipo !== "estado" || texto === "—") return texto
+  return <ToneBadge tone={tonoEstado(texto)}>{texto}</ToneBadge>
+}
+
 export function ResultadoReporte({ tipo, datos, filtros, hrefPagina }: { tipo: string; datos: PaginaReporteApi; filtros: FiltrosReporte; hrefPagina?: (pagina: number) => string }) {
   const enlace = hrefPagina ?? ((n: number) => hrefReporte(tipo, filtros, n))
   const { columnas, filas, total, pagina, tamano } = datos
@@ -205,7 +222,7 @@ export function ResultadoReporte({ tipo, datos, filtros, hrefPagina }: { tipo: s
                   <TableRow key={i}>
                     {columnas.map((c) => (
                       <TableCell key={c.clave} className={esNumerica(c.tipo) ? "text-right tabular-nums" : "break-words whitespace-normal"}>
-                        {textoCelda(f[c.clave], c.tipo)}
+                        {celda(f[c.clave], c.tipo)}
                       </TableCell>
                     ))}
                   </TableRow>
@@ -220,7 +237,7 @@ export function ResultadoReporte({ tipo, datos, filtros, hrefPagina }: { tipo: s
                   {columnas.map((c) => (
                     <div key={c.clave} className="flex flex-col">
                       <dt className="text-xs text-muted-foreground">{c.etiqueta}</dt>
-                      <dd className="break-words tabular-nums">{textoCelda(f[c.clave], c.tipo)}</dd>
+                      <dd className="break-words tabular-nums">{celda(f[c.clave], c.tipo)}</dd>
                     </div>
                   ))}
                 </dl>

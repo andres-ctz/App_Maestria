@@ -203,7 +203,7 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
             ))}
           </ul>
           <Card className="hidden py-0 md:block">
-            <Table>
+            <Table className="[&_td+td:not(:last-child)]:px-2 [&_th+th:not(:last-child)]:px-2">
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-4">Estudiante</TableHead>
@@ -234,9 +234,11 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
                       </div>
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground 2xl:table-cell">{f.convocatoria?.nombre ?? "—"}</TableCell>
-                    <TableCell className="min-w-52 max-w-72 whitespace-normal">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span>{f.curso.nombre}</span>
+                    <TableCell className="max-w-52">
+                      <div className="flex items-center gap-2">
+                        <span className="min-w-0 truncate" title={f.curso.nombre}>
+                          {f.curso.nombre}
+                        </span>
                         <EstadoCursoBadge estado={f.curso.estado} etiqueta={f.curso.estadoEtiqueta} />
                         {f.estado === "retirada" && <ToneBadge tone="warning">{etiquetaEstadoMatricula.retirada}</ToneBadge>}
                       </div>
@@ -246,8 +248,8 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
                     <TableCell>
                       <VencidosInsignia n={f.conteos.compromisosVencidos} />
                     </TableCell>
-                    <TableCell className="min-w-36 max-w-64 whitespace-normal">
-                      <ChipsIndicadores indicadores={f.indicadores} />
+                    <TableCell>
+                      <ChipsIndicadores indicadores={f.indicadores} compacto />
                     </TableCell>
                     <TableCell>
                       <NivelRiesgo riesgo={f.riesgo} />

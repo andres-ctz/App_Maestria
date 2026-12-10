@@ -11,10 +11,31 @@ import { etiquetaMotivoSinNota, etiquetasIndicadores, type EnlacesIndicador, typ
  */
 
 /** Conteos compactos de una fila de lista. Solo los que valen más de cero; sin ellos, «Sin alertas». */
-export function ChipsIndicadores({ indicadores }: { indicadores: ResumenIndicadoresApi | null }) {
+export function ChipsIndicadores({ indicadores, compacto = false }: { indicadores: ResumenIndicadoresApi | null; compacto?: boolean }) {
   if (!indicadores) return <span className="text-sm text-muted-foreground">Indicadores no disponibles</span>
   const etiquetas = etiquetasIndicadores(indicadores)
   if (etiquetas.length === 0) return <span className="text-sm text-muted-foreground">Sin alertas</span>
+  if (compacto) {
+    // Una sola línea: el primer indicador y «+n»; el detalle completo está en la ficha.
+    const resto = etiquetas.slice(1)
+    return (
+      <ul className="flex flex-nowrap items-center gap-1.5" aria-label="Indicadores">
+        <li title={etiquetas[0]}>
+          <ToneBadge tone="neutral" className="max-w-36 justify-start">
+            <span className="truncate">{etiquetas[0]}</span>
+          </ToneBadge>
+        </li>
+        {resto.length > 0 && (
+          <li title={resto.join(", ")}>
+            <ToneBadge tone="neutral" className="tabular-nums">
+              +{resto.length}
+              <span className="sr-only">: {resto.join(", ")}</span>
+            </ToneBadge>
+          </li>
+        )}
+      </ul>
+    )
+  }
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label="Indicadores">
       {etiquetas.map((t) => (
