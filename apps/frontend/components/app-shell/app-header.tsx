@@ -26,9 +26,9 @@ export function AppHeader({ notificaciones = false }: { notificaciones?: boolean
   const segments = pathname.split("/").filter(Boolean)
 
   return (
-    <header className="flex shrink-0 items-center gap-2 px-4 pt-4 max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-background/90 max-md:pb-2 md:gap-3 md:pr-6 md:pl-2">
+    <header className="sticky top-0 z-10 flex shrink-0 items-center gap-2 bg-background px-4 pt-4 pb-2 md:gap-3 md:pr-6 md:pl-2">
       <SidebarTrigger className="esmerilado size-10 rounded-full max-md:size-11" />
-      <Breadcrumb className="hidden md:block">
+      <Breadcrumb className="hidden lg:block">
         <BreadcrumbList>
           <BreadcrumbItem>
             <BreadcrumbLink render={<Link href={inicio} />}>Inicio</BreadcrumbLink>

@@ -46,7 +46,7 @@ export function GlobalSearch() {
       <Button
         variant="ghost"
         aria-label="Ir a un módulo"
-        className="esmerilado size-10 shrink-0 rounded-full px-0 text-muted-foreground max-sm:size-11 sm:w-80 sm:justify-start sm:px-4"
+        className="esmerilado size-10 shrink-0 rounded-full px-0 text-muted-foreground max-sm:size-11 sm:w-56 sm:min-w-0 sm:shrink sm:justify-start sm:px-4 lg:w-80"
         onClick={() => setOpen(true)}
       >
         <Search data-icon="inline-start" />

@@ -51,56 +51,56 @@ export function UserMenu() {
           <AvatarFallback>{user.iniciales}</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
-          <DropdownMenuContent side="bottom" align="end" className="vidrio! min-w-60 rounded-2xl">
-            {roles.length > 1 && (
-              <>
+      <DropdownMenuContent side="bottom" align="end" className="vidrio! min-w-60 rounded-2xl">
+        {roles.length > 1 && (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Cambiar de rol</DropdownMenuLabel>
+              {roles.map((r) => (
+                <DropdownMenuItem key={r} disabled={cambiando} onClick={() => r !== role && switchRole(r)}>
+                  <span className="flex-1">{etiquetaRol[r]}</span>
+                  {r === role && <Check />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => router.push("/perfil")}>
+            <UserRound />
+            Mi perfil
+          </DropdownMenuItem>
+          {cuentasActivas.length > 0 && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={cambiando}>
+                <FlaskConical />
+                Cambiar de cuenta (demostración)
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="vidrio! max-h-80 min-w-72 overflow-y-auto rounded-2xl">
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel>Cambiar de rol</DropdownMenuLabel>
-                  {roles.map((r) => (
-                    <DropdownMenuItem key={r} disabled={cambiando} onClick={() => r !== role && switchRole(r)}>
-                      <span className="flex-1">{etiquetaRol[r]}</span>
-                      {r === role && <Check />}
+                  <DropdownMenuLabel>Solo para pruebas locales</DropdownMenuLabel>
+                  {cuentasActivas.map((c) => (
+                    <DropdownMenuItem key={c.id} disabled={cambiando || c.id === user.id} onClick={() => cambiarCuenta(c.id)}>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate">{c.nombre}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {c.roles.map((r) => etiquetaRol[r]).join(" · ")}
+                        </span>
+                      </span>
+                      {c.id === user.id && <Check />}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => router.push("/perfil")}>
-                <UserRound />
-                Mi perfil
-              </DropdownMenuItem>
-              {cuentasActivas.length > 0 && (
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger disabled={cambiando}>
-                    <FlaskConical />
-                    Cambiar de cuenta (demostración)
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="vidrio! max-h-80 min-w-72 overflow-y-auto rounded-2xl">
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel>Solo para pruebas locales</DropdownMenuLabel>
-                      {cuentasActivas.map((c) => (
-                        <DropdownMenuItem key={c.id} disabled={cambiando || c.id === user.id} onClick={() => cambiarCuenta(c.id)}>
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="truncate">{c.nombre}</span>
-                            <span className="truncate text-xs text-muted-foreground">
-                              {c.roles.map((r) => etiquetaRol[r]).join(" · ")}
-                            </span>
-                          </span>
-                          {c.id === user.id && <Check />}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              )}
-              <DropdownMenuItem disabled={cambiando} onClick={cerrarSesion}>
-                <LogOut />
-                Cerrar sesión
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
+          <DropdownMenuItem disabled={cambiando} onClick={cerrarSesion}>
+            <LogOut />
+            Cerrar sesión
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
     </DropdownMenu>
   )
 }
