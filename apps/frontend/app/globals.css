@@ -3,9 +3,14 @@
 @import 'shadcn/tailwind.css';
 
 @custom-variant dark (&:is(.dark *));
+/* Preferencias del sistema: sin transparencia (vidrio y esmerilado opacos) y sin movimiento (la gota salta). */
+@custom-variant sin-transparencia (@media (prefers-reduced-transparency: reduce));
+@custom-variant sin-movimiento (@media (prefers-reduced-motion: reduce));
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-unbounded), var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+  /* Geist Mono solo para códigos e identificadores. */
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
   --color-success: var(--success);
@@ -54,27 +59,37 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /* D-436: capas 28 px, tarjetas 22 px, cápsula para botones y campos. */
+  --radius-capa: 28px;
+  --radius-tarjeta: 22px;
+  --radius-capsula: 9999px;
+
+  --color-agua: var(--agua);
+  --shadow-1: var(--sombra-1);
+  --shadow-2: var(--sombra-2);
+  --shadow-3: var(--sombra-3);
 }
 
 :root {
   color-scheme: light;
-  --background: oklch(0.985 0.003 250);
-  --foreground: oklch(0.2 0.03 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.03 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.03 260);
+  /* Perla y tinta azul (boceto «Mercurio líquido»). */
+  --background: oklch(0.96 0.009 258);
+  --foreground: oklch(0.222 0.052 263);
+  --card: oklch(0.975 0.007 258);
+  --card-foreground: oklch(0.222 0.052 263);
+  --popover: oklch(0.985 0.005 258);
+  --popover-foreground: oklch(0.222 0.052 263);
   --primary: oklch(0.38 0.12 262);
   --primary-foreground: oklch(0.985 0.005 250);
-  --secondary: oklch(0.955 0.01 255);
+  --secondary: oklch(0.935 0.014 258);
   --secondary-foreground: oklch(0.28 0.06 262);
-  --muted: oklch(0.955 0.008 255);
-  --muted-foreground: oklch(0.5 0.025 260);
-  --accent: oklch(0.94 0.02 258);
+  --muted: oklch(0.935 0.012 258);
+  --muted-foreground: oklch(0.431 0.054 264);
+  --accent: oklch(0.925 0.025 258);
   --accent-foreground: oklch(0.28 0.08 262);
   --destructive: oklch(0.56 0.21 25);
-  --border: oklch(0.91 0.01 255);
-  --input: oklch(0.89 0.012 255);
+  --border: oklch(0.222 0.052 263 / 0.1);
+  --input: oklch(0.222 0.052 263 / 0.18);
   --ring: oklch(0.55 0.12 262);
 
   --success: oklch(0.56 0.13 155);
@@ -90,33 +105,50 @@
   --chart-3: oklch(0.6 0.14 155);
   --chart-4: oklch(0.74 0.15 70);
   --chart-5: oklch(0.58 0.21 25);
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
-  --sidebar: oklch(0.975 0.005 255);
-  --sidebar-foreground: oklch(0.25 0.03 260);
+  /* Mundo «Mercurio líquido» (D-433…D-439). */
+  --agua: oklch(0.829 0.094 186);
+  --superficie-esmerilada: oklch(0.95 0.014 258 / 0.92);
+  --superficie-vidrio: oklch(1 0 0 / 0.58);
+  --superficie-opaca: oklch(0.975 0.007 258);
+  --borde-especular: oklch(1 0 0 / 0.85);
+  --brillo-especular: oklch(1 0 0 / 0.9);
+  --sombra-1: 0 1px 2px oklch(0.222 0.052 263 / 0.08), 0 4px 10px -6px oklch(0.222 0.052 263 / 0.18);
+  --sombra-2: 0 8px 22px -12px oklch(0.222 0.052 263 / 0.3);
+  --sombra-3: 0 30px 60px -35px oklch(from var(--primary) 0.3 c h / 0.55);
+  --caustica-1: oklch(from var(--primary) 0.8 0.09 h / 0.55);
+  --caustica-2: oklch(from var(--agua) l c h / 0.5);
+  --caustica-3: oklch(from var(--primary) 0.85 0.07 calc(h + 40) / 0.5);
+  /* La gota se oscurece hacia abajo: el texto claro nunca queda sobre un tono más claro. */
+  --gota-inicio: var(--primary);
+  --gota-fin: oklch(from var(--primary) calc(l - 0.1) c h);
+
+  --sidebar: oklch(0.95 0.014 258);
+  --sidebar-foreground: oklch(0.222 0.052 263);
   --sidebar-primary: oklch(0.38 0.12 262);
   --sidebar-primary-foreground: oklch(0.985 0.005 250);
-  --sidebar-accent: oklch(0.93 0.02 258);
+  --sidebar-accent: oklch(0.925 0.025 258);
   --sidebar-accent-foreground: oklch(0.25 0.08 262);
-  --sidebar-border: oklch(0.91 0.01 255);
+  --sidebar-border: oklch(0.222 0.052 263 / 0.1);
   --sidebar-ring: oklch(0.55 0.12 262);
 }
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.17 0.02 262);
-  --foreground: oklch(0.96 0.005 255);
-  --card: oklch(0.21 0.025 262);
-  --card-foreground: oklch(0.96 0.005 255);
-  --popover: oklch(0.21 0.025 262);
-  --popover-foreground: oklch(0.96 0.005 255);
+  --background: oklch(0.185 0.039 265);
+  --foreground: oklch(0.97 0.006 258);
+  --card: oklch(0.235 0.045 265);
+  --card-foreground: oklch(0.97 0.006 258);
+  --popover: oklch(0.255 0.045 265);
+  --popover-foreground: oklch(0.97 0.006 258);
   --primary: oklch(0.72 0.12 262);
   --primary-foreground: oklch(0.17 0.03 262);
-  --secondary: oklch(0.27 0.025 262);
+  --secondary: oklch(0.28 0.04 265);
   --secondary-foreground: oklch(0.94 0.01 255);
-  --muted: oklch(0.26 0.02 262);
-  --muted-foreground: oklch(0.7 0.02 258);
-  --accent: oklch(0.29 0.04 262);
+  --muted: oklch(0.27 0.04 265);
+  --muted-foreground: oklch(0.76 0.03 262);
+  --accent: oklch(0.3 0.05 265);
   --accent-foreground: oklch(0.95 0.01 255);
   --destructive: oklch(0.68 0.19 25);
   --border: oklch(1 0 0 / 10%);
@@ -137,8 +169,23 @@
   --chart-4: oklch(0.78 0.14 75);
   --chart-5: oklch(0.68 0.19 25);
 
-  --sidebar: oklch(0.19 0.022 262);
-  --sidebar-foreground: oklch(0.93 0.008 255);
+  --superficie-esmerilada: oklch(0.245 0.045 265 / 0.9);
+  --superficie-vidrio: oklch(0.32 0.055 265 / 0.5);
+  --superficie-opaca: oklch(0.255 0.045 265);
+  --borde-especular: oklch(1 0 0 / 0.16);
+  --brillo-especular: oklch(1 0 0 / 0.14);
+  --sombra-1: 0 1px 2px oklch(0.1 0.04 265 / 0.5), 0 4px 10px -6px oklch(0.1 0.04 265 / 0.6);
+  --sombra-2: 0 10px 26px -12px oklch(0.08 0.04 265 / 0.75);
+  --sombra-3: 0 30px 60px -30px oklch(0.06 0.04 265 / 0.9);
+  --caustica-1: oklch(from var(--primary) 0.45 0.12 h / 0.4);
+  --caustica-2: oklch(from var(--agua) 0.5 0.08 h / 0.28);
+  --caustica-3: oklch(from var(--primary) 0.4 0.1 calc(h + 40) / 0.35);
+  /* En oscuro el texto de la gota es oscuro: el degradado se aclara hacia abajo. */
+  --gota-inicio: var(--primary);
+  --gota-fin: oklch(from var(--primary) calc(l + 0.05) c h);
+
+  --sidebar: oklch(0.215 0.042 265);
+  --sidebar-foreground: oklch(0.95 0.008 258);
   --sidebar-primary: oklch(0.72 0.12 262);
   --sidebar-primary-foreground: oklch(0.17 0.03 262);
   --sidebar-accent: oklch(0.27 0.03 262);
@@ -151,7 +198,157 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    accent-color: var(--primary);
+    scrollbar-color: oklch(from var(--foreground) l c h / 0.3) transparent;
+    scrollbar-width: thin;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground caustica;
+    caret-color: var(--primary);
+  }
+  ::selection {
+    background: oklch(from var(--primary) l c h / 0.24);
+    color: inherit;
+  }
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  td,
+  th {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Cifras exactas en columnas y marcadores. */
+@utility cifras {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fondo fijo del cuerpo: cáusticas teñidas del color institucional y aguamarina.
+   Un pseudo-elemento fijo (sin filter ni animación) no se repinta al desplazar. */
+@utility caustica {
+  &::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 620px 520px at 42% -4%, var(--caustica-1), transparent 65%),
+      radial-gradient(ellipse 520px 460px at 100% 38%, var(--caustica-2), transparent 65%),
+      radial-gradient(ellipse 480px 420px at 12% 104%, var(--caustica-3), transparent 65%);
+  }
+}
+
+/* Capa superior: vidrio claro (desenfoque y saturación acotados, borde especular). */
+@utility vidrio {
+  background: var(--superficie-vidrio);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid var(--borde-especular);
+  box-shadow:
+    inset 0 1px 0 var(--brillo-especular),
+    var(--sombra-3);
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--superficie-opaca);
+    backdrop-filter: none;
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    background: var(--superficie-opaca);
+  }
+}
+
+/* Capas inferiores: esmerilado casi opaco. */
+@utility esmerilado {
+  background: var(--superficie-esmerilada);
+  border: 1px solid var(--borde-especular);
+  box-shadow:
+    inset 0 1px 0 var(--brillo-especular),
+    var(--sombra-1);
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--superficie-opaca);
+  }
+}
+
+/* La gota: vidrio líquido que se estira hacia el destino (D-437). Las variables
+   --g-l/--g-r/--g-t/--g-b son los márgenes a cada borde del contenedor; para
+   Tabs.Indicator se mapean con GOTA_VARIABLES_TABS (components/ui/gota.tsx). */
+@layer components {
+  .gota {
+    --resorte: linear(0, 0.55 12%, 0.93 28%, 1.04 42%, 1.01 60%, 1);
+    --d-rapido: 120ms;
+    --d-lento: 240ms;
+    position: absolute;
+    left: var(--g-l, 0);
+    right: var(--g-r, 0);
+    top: var(--g-t, 0);
+    bottom: var(--g-b, 0);
+    border-radius: 9999px;
+    pointer-events: none;
+    contain: layout style;
+    background: linear-gradient(180deg, var(--gota-inicio), var(--gota-fin));
+    box-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 0.45),
+      inset 0 -8px 14px -8px oklch(from var(--agua) l c h / 0.7),
+      0 10px 22px -10px oklch(from var(--primary) 0.3 c h / 0.8);
+    color: var(--primary-foreground);
+    transition: none;
+  }
+  /* Brillo especular solo arriba y fuera del texto. */
+  .gota::before {
+    content: '';
+    position: absolute;
+    left: 14px;
+    right: 40%;
+    top: 2px;
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, oklch(1 0 0 / 0.35), transparent);
+  }
+  .contenedor-gota {
+    position: relative;
+    isolation: isolate;
+  }
+  /* La gota queda bajo el contenido del contenedor (que es su propio contexto de apilamiento). */
+  .contenedor-gota > .gota {
+    z-index: -1;
+  }
+  .contenedor-gota[data-sin-activo] > .gota {
+    opacity: 0;
+  }
+  /* Primera medida sin animar: el contenedor marca data-listo después; data-dir='none' no anima. */
+  .contenedor-gota[data-dir='fwd'][data-listo] > .gota,
+  .gota[data-activation-direction='right'] {
+    transition:
+      right var(--d-rapido) var(--resorte),
+      left var(--d-lento) var(--resorte);
+  }
+  .contenedor-gota[data-dir='back'][data-listo] > .gota,
+  .gota[data-activation-direction='left'] {
+    transition:
+      left var(--d-rapido) var(--resorte),
+      right var(--d-lento) var(--resorte);
+  }
+  .contenedor-gota[data-eje='vertical'][data-dir='fwd'][data-listo] > .gota,
+  .gota[data-activation-direction='down'] {
+    transition:
+      bottom var(--d-rapido) var(--resorte),
+      top var(--d-lento) var(--resorte);
+  }
+  .contenedor-gota[data-eje='vertical'][data-dir='back'][data-listo] > .gota,
+  .gota[data-activation-direction='up'] {
+    transition:
+      top var(--d-rapido) var(--resorte),
+      bottom var(--d-lento) var(--resorte);
+  }
+  .contenedor-gota[data-dir='none'] > .gota {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gota,
+    .contenedor-gota[data-listo] > .gota {
+      transition: none !important;
+    }
   }
 }
