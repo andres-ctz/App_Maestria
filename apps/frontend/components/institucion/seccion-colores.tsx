@@ -31,7 +31,7 @@ function SelectorColor({ id, etiqueta, ayuda, valor, error, alCambiar, muestraPr
             aria-label={`${etiqueta}: selector de color`}
             value={esColorValido(valor) ? valor.toLowerCase() : "#000000"}
             onChange={(e) => alCambiar(e.target.value)}
-            className="size-11 cursor-pointer rounded-lg border bg-transparent p-1"
+            className="size-11 cursor-pointer rounded-xl border bg-transparent p-1"
           />
           {/* Sin color elegido, la muestra enseña el color del tema predeterminado (no el negro del selector nativo). */}
           {!esColorValido(valor) && <span aria-hidden="true" className={`pointer-events-none absolute inset-1 rounded-md ${muestraPredeterminada}`} />}
@@ -163,7 +163,7 @@ export function SeccionColores({ configuracion }: { configuracion: Configuracion
         <h3 id="colores-vista-titulo" className="text-sm font-medium">
           Vista previa
         </h3>
-        <div className="flex flex-wrap items-center gap-4 rounded-lg border bg-muted/30 p-4">
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-muted/30 p-4">
           <span
             className={`inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-medium ${vistaPrincipal ? "" : "bg-primary text-primary-foreground"}`}
             style={vistaPrincipal ? { backgroundColor: vistaPrincipal, color: "#ffffff" } : undefined}
@@ -184,7 +184,7 @@ export function SeccionColores({ configuracion }: { configuracion: Configuracion
       </section>
 
       {errorEnvio && (
-        <div role="alert" className="rounded-lg border border-destructive/50 p-3 text-sm text-destructive">
+        <div role="alert" className="rounded-xl border border-destructive/50 p-3 text-sm text-destructive">
           {errorEnvio}
         </div>
       )}

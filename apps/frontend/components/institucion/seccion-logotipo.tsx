@@ -21,7 +21,7 @@ export const ID_TITULO_LOGOTIPO = "titulo-logotipo"
 function Marco({ titulo, nota, children, papel }: { titulo: string; nota: string; children: React.ReactNode; papel?: boolean }) {
   return (
     <figure className="flex min-w-0 flex-col gap-2">
-      <div className={`flex min-h-16 items-center gap-3 overflow-hidden rounded-lg border p-3 ${papel ? "bg-white text-neutral-900" : "bg-muted/30"}`}>{children}</div>
+      <div className={`flex min-h-16 items-center gap-3 overflow-hidden rounded-xl border p-3 ${papel ? "bg-white text-neutral-900" : "bg-muted/30"}`}>{children}</div>
       <figcaption className="text-xs text-muted-foreground">
         <span className="font-medium text-foreground">{titulo}.</span> {nota}
       </figcaption>
@@ -117,7 +117,7 @@ export function SeccionLogotipo({ configuracion }: { configuracion: Configuracio
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Logotipo actual</h3>
         {logotipo ? (
-          <div className="flex w-fit max-w-full items-center rounded-lg border bg-muted/30 p-3">
+          <div className="flex w-fit max-w-full items-center rounded-xl border bg-muted/30 p-3">
             <MarcaLogotipo marca={{ nombre, unidad, logotipo }} className="max-h-16 w-auto max-w-full" alt={`Logotipo actual de ${nombre}`} />
           </div>
         ) : (
@@ -198,7 +198,7 @@ export function SeccionLogotipo({ configuracion }: { configuracion: Configuracio
       )}
 
       {errorEnvio && (
-        <div role="alert" className="rounded-lg border border-destructive/50 p-3 text-sm text-destructive">
+        <div role="alert" className="rounded-xl border border-destructive/50 p-3 text-sm text-destructive">
           {errorEnvio}
         </div>
       )}

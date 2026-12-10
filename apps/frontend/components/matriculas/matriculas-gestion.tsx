@@ -291,7 +291,7 @@ function Lista({ vacio, columnas, filas }: { vacio: { titulo: string; descripcio
     <>
       <ul className="flex flex-col gap-3 md:hidden">
         {filas.map((f) => (
-          <li key={f.id} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+          <li key={f.id} className="flex flex-col gap-3 rounded-tarjeta esmerilado p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <Persona persona={f.persona} />
               {f.estado}

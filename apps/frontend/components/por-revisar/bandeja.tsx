@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { Inbox } from "lucide-react"
+import { SegmentadoEnlaces } from "@/components/filtros/segmentado-enlaces"
 import { Card, CardContent } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { ToneBadge } from "@/components/status/status-badge"
@@ -21,20 +22,14 @@ export function BandejaPorRevisar({ datos, tipo }: { datos: PorRevisarApi; tipo:
   const evaluaciones = verEvaluaciones ? agruparPorRevisar(datos.evaluaciones) : []
   return (
     <div className="flex flex-col gap-4">
-      <nav aria-label="Filtrar por tipo" className="flex flex-wrap gap-2">
-        {TIPOS_POR_REVISAR.map((t) => (
-          <Link
-            key={t}
-            href={t === "todo" ? "/tutor/por-revisar" : `/tutor/por-revisar?tipo=${t}`}
-            aria-current={t === tipo ? "page" : undefined}
-            className={`inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${
-              t === tipo ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted"
-            }`}
-          >
-            {etiquetaTipoPorRevisar[t]}
-          </Link>
-        ))}
-      </nav>
+      <SegmentadoEnlaces
+        etiqueta="Filtrar por tipo"
+        opciones={TIPOS_POR_REVISAR.map((t) => ({
+          href: t === "todo" ? "/tutor/por-revisar" : `/tutor/por-revisar?tipo=${t}`,
+          etiqueta: etiquetaTipoPorRevisar[t],
+          activa: t === tipo,
+        }))}
+      />
 
       {entregas.length === 0 && evaluaciones.length === 0 ? (
         <Empty className="border">

@@ -74,12 +74,12 @@ export function FormularioPerfil({ usuario }: { usuario: UsuarioPerfil }) {
   return (
     <form onSubmit={enviar} noValidate className="flex flex-col gap-5" aria-label="Datos de contacto">
       {errorGeneral && (
-        <div ref={resumen} tabIndex={-1} role="alert" className="rounded-lg border border-destructive/50 p-3 text-sm text-destructive outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <div ref={resumen} tabIndex={-1} role="alert" className="rounded-xl border border-destructive/50 p-3 text-sm text-destructive outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <p className="font-medium">No se pudo guardar:</p>
           <p>{errorGeneral}</p>
         </div>
       )}
-      <FieldGroup>
+      <FieldGroup className="grid items-start gap-x-6 gap-y-5 md:grid-cols-2">
         <Field data-invalid={errores.telefono ? true : undefined}>
           <FieldLabel htmlFor={idCampo("telefono")}>
             Teléfono<span aria-hidden> *</span>
@@ -94,7 +94,7 @@ export function FormularioPerfil({ usuario }: { usuario: UsuarioPerfil }) {
           <FieldDescription id={`${idCampo("fechaNacimiento")}-ayuda`}>Opcional; no puede ser una fecha futura.{usuario.fechaNacimiento ? ` Guardada: ${fechaVista(usuario.fechaNacimiento)}.` : ""}</FieldDescription>
           {mensaje("fechaNacimiento")}
         </Field>
-        <Field data-invalid={errores.direccion ? true : undefined}>
+        <Field data-invalid={errores.direccion ? true : undefined} className="md:col-span-2">
           <FieldLabel htmlFor={idCampo("direccion")}>Dirección</FieldLabel>
           <Textarea id={idCampo("direccion")} name="direccion" rows={3} autoComplete="street-address" value={valores.direccion} onChange={(e) => cambiar("direccion", e.target.value)} {...campoError("direccion")} />
           <FieldDescription id={`${idCampo("direccion")}-ayuda`}>Opcional, hasta {MAX_DIRECCION} caracteres.</FieldDescription>

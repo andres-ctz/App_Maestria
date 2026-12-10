@@ -425,7 +425,7 @@ function useAsignacionesTutorVigentes(id: string | null) {
 function AvisoAsignaciones({ comprobando, texto }: { comprobando: boolean; texto: string | null }) {
   const contenido = comprobando ? "Comprobando asignaciones…" : texto
   return (
-    <div role="status" className={contenido ? "rounded-lg border border-warning/50 bg-warning/15 p-3 text-sm" : undefined}>
+    <div role="status" className={contenido ? "rounded-xl border border-warning/50 bg-warning/15 p-3 text-sm" : undefined}>
       {contenido}
     </div>
   )

@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Bell, ChevronLeft, ChevronRight } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { SegmentadoEnlaces } from "@/components/filtros/segmentado-enlaces"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { ToneBadge } from "@/components/status/status-badge"
 import { abrirNotificacionAction } from "@/lib/notificaciones/actions"
@@ -34,14 +35,13 @@ export function BandejaNotificaciones({ pagina: p, soloNoLeidas }: { pagina: Pag
 
   return (
     <div className="flex flex-col gap-4">
-      <nav aria-label="Filtro de notificaciones" className="flex flex-wrap gap-2">
-        <Button variant={soloNoLeidas ? "outline" : "secondary"} className="min-h-11" render={<Link href={hrefBandeja(false, 1)} aria-current={soloNoLeidas ? undefined : "page"} />}>
-          Todas
-        </Button>
-        <Button variant={soloNoLeidas ? "secondary" : "outline"} className="min-h-11" render={<Link href={hrefBandeja(true, 1)} aria-current={soloNoLeidas ? "page" : undefined} />}>
-          Sin leer
-        </Button>
-      </nav>
+      <SegmentadoEnlaces
+        etiqueta="Filtro de notificaciones"
+        opciones={[
+          { href: hrefBandeja(false, 1), etiqueta: "Todas", activa: !soloNoLeidas },
+          { href: hrefBandeja(true, 1), etiqueta: "Sin leer", activa: soloNoLeidas },
+        ]}
+      />
 
       {error && (
         <Alert variant="destructive" role="alert">
@@ -81,7 +81,7 @@ export function BandejaNotificaciones({ pagina: p, soloNoLeidas }: { pagina: Pag
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="flex flex-col divide-y rounded-xl border">
+        <ul className="flex flex-col divide-y rounded-tarjeta esmerilado">
           {p.notificaciones.map((n) => (
             <li key={n.id}>
               <button

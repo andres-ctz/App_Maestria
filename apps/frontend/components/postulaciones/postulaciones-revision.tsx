@@ -164,7 +164,7 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
                       </span>
                     </button>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="min-w-56 max-w-[26rem] whitespace-normal">
                     <div className="flex min-w-0 flex-col">
                       <span className="text-sm">{p.convocatoria.nombre}</span>
                       <span className="text-xs text-muted-foreground">{p.convocatoria.programa.codigo}</span>
@@ -173,9 +173,9 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
                   <TableCell className="text-sm text-muted-foreground tabular-nums">
                     {p.enviadaEn ? fechaHora.format(new Date(p.enviadaEn)).split(",")[0] : "—"}
                   </TableCell>
-                  <TableCell className="text-sm tabular-nums">
+                  <TableCell className="text-sm cifras whitespace-nowrap">
                     {p.documentos.aprobados} de {p.documentos.obligatorios} aprobados
-                    {p.documentos.rechazados > 0 && <span className="ml-1 text-destructive">· {p.documentos.rechazados} rechazado(s)</span>}
+                    {p.documentos.rechazados > 0 && <span className="block text-xs text-destructive">{p.documentos.rechazados} rechazado(s)</span>}
                   </TableCell>
                   <TableCell className="pr-4">
                     <ToneBadge tone={tonoEstadoPostulacion[p.estado]}>{etiquetaEstadoPostulacion[p.estado]}</ToneBadge>
@@ -192,7 +192,7 @@ export function PostulacionesRevision({ postulaciones }: { postulaciones: Postul
       </p>
 
       <Sheet open={abiertaId !== null} onOpenChange={(o) => !o && setAbiertaId(null)}>
-        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-2xl">{abiertaId && <Panel key={abiertaId} id={abiertaId} />}</SheetContent>
+        <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">{abiertaId && <Panel key={abiertaId} id={abiertaId} />}</SheetContent>
       </Sheet>
     </div>
   )
@@ -284,7 +284,7 @@ function Panel({ id }: { id: string }) {
           {datos?.fechaNacimiento && <Dato etiqueta="Fecha de nacimiento">{formatDate(datos.fechaNacimiento)}</Dato>}
         </dl>
         {anonimizada && (
-          <p role="note" className="rounded-lg bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          <p role="note" className="rounded-xl bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
             {TEXTO_DATOS_ANONIMIZADOS}. {TEXTO_PERSONA_ANONIMIZADA}.
           </p>
         )}
@@ -301,7 +301,7 @@ function Panel({ id }: { id: string }) {
           <h3 id="titulo-revision" className="font-medium">
             Documentos
           </h3>
-          <ul className="flex flex-col divide-y rounded-xl border">
+          <ul className="flex flex-col divide-y rounded-tarjeta esmerilado">
             {p.documentos.map((d) => (
               <DocumentoRevision
                 key={d.requisito.id}
@@ -379,7 +379,7 @@ function Panel({ id }: { id: string }) {
             )}
 
             {modo === "correccion" && (
-              <div className="flex flex-col gap-3 rounded-xl border p-3">
+              <div className="flex flex-col gap-3 rounded-tarjeta esmerilado p-3">
                 <fieldset className="flex flex-col gap-2">
                   <legend className="mb-1 text-sm font-medium">Documentos que puede corregir</legend>
                   {conArchivos.map((d) => (
@@ -413,7 +413,7 @@ function Panel({ id }: { id: string }) {
             )}
 
             {modo === "no-admitir" && (
-              <div className="flex flex-col gap-3 rounded-xl border border-destructive/30 p-3">
+              <div className="flex flex-col gap-3 rounded-tarjeta border border-destructive/30 p-3">
                 <Field>
                   <FieldLabel htmlFor="motivo-no-admitir">Motivo</FieldLabel>
                   <Textarea id="motivo-no-admitir" value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} />
@@ -499,12 +499,12 @@ function DocumentoRevision({
 
       {d.archivos.map((a) =>
         a.eliminadoEn ? (
-          <ArchivoEliminado key={a.id} eliminadoEn={a.eliminadoEn} className="rounded-lg bg-muted/40 px-3 py-2" />
+          <ArchivoEliminado key={a.id} eliminadoEn={a.eliminadoEn} className="rounded-xl bg-muted/40 px-3 py-2" />
         ) : (
         <a
           key={a.id}
           href={urlDescarga(postulacionId, a.id)}
-          className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm underline-offset-4 hover:underline"
+          className="flex items-center gap-2 rounded-xl bg-muted/40 px-3 py-2 text-sm underline-offset-4 hover:underline"
         >
           <Download className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <span className="truncate">{a.nombre}</span>

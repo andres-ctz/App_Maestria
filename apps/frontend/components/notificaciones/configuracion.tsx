@@ -35,7 +35,7 @@ export function ConfiguracionNotificaciones({ categorias }: { categorias: Config
       <p className="text-sm text-muted-foreground text-pretty">
         Activa o desactiva cada categoría para toda la institución. Las personas solo pueden elegir canales dentro de las categorías activas.
       </p>
-      <ul className="divide-y rounded-xl border">
+      <ul className="divide-y rounded-tarjeta esmerilado">
         {lista.map((c) => {
           const activo = valores[c.categoria] ?? c.activo
           return (

@@ -84,7 +84,7 @@ export function UltimaEjecucion({ configuracion }: { configuracion: Configuracio
         ))}
       </dl>
       {e.errores.length > 0 && (
-        <div role="alert" className="rounded-lg border border-destructive/50 p-3 text-sm text-destructive">
+        <div role="alert" className="rounded-xl border border-destructive/50 p-3 text-sm text-destructive">
           <p className="font-medium">Errores de la ejecución</p>
           <ul className="mt-1 list-disc pl-5">
             {e.errores.map((m, i) => (

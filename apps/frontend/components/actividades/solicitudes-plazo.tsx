@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation"
 import { CalendarClock } from "lucide-react"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { CampoSelect, useDialogos } from "@/components/actividades/comunes"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useDialogos } from "@/components/actividades/comunes"
 import { DialogoResolverPlazo } from "@/components/actividades/dialogos-plazos"
 import { SolicitudPlazoItem } from "@/components/actividades/plazos-actividad"
 import { ESTADOS_SOLICITUD, etiquetaEstadoSolicitud, tituloDeSolicitud, type EstadoSolicitudPlazoApi, type SolicitudPlazoApi } from "@/lib/actividades/plazos"
@@ -37,9 +38,13 @@ export function SolicitudesPlazoBandeja({ solicitudes, filtro }: { solicitudes: 
       <h2 ref={dlg.encabezado} tabIndex={-1} className="sr-only outline-none">
         Solicitudes de plazo
       </h2>
-      <div className="max-w-xs">
-        <CampoSelect id="filtro-estado-plazo" etiqueta="Estado" items={OPCIONES} valor={filtro} setValor={(v) => setFiltro((v || "pendiente") as Filtro)} placeholder="Elige un estado" />
-      </div>
+      <ToggleGroup variant="outline" value={[filtro]} onValueChange={(v) => v[0] && setFiltro(v[0] as Filtro)} aria-label="Filtrar por estado" className="max-w-full overflow-x-auto">
+        {OPCIONES.map((o) => (
+          <ToggleGroupItem key={o.value} value={o.value}>
+            {o.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
       <p className="text-sm tabular-nums" role="status" aria-live="polite">
         {resumen}.
       </p>
@@ -59,7 +64,7 @@ export function SolicitudesPlazoBandeja({ solicitudes, filtro }: { solicitudes: 
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul aria-label="Solicitudes de plazo" className="flex min-w-0 flex-col divide-y rounded-lg border">
+        <ul aria-label="Solicitudes de plazo" className="flex min-w-0 flex-col divide-y rounded-tarjeta esmerilado">
           {filas.map((s) => (
             <SolicitudPlazoItem
               key={s.id}

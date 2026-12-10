@@ -27,7 +27,7 @@ import {
 } from "@/lib/notificaciones/tipos"
 
 const claseSelect =
-  "h-11 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+  "h-11 w-full min-w-0 rounded-full border border-input bg-(--superficie-esmerilada) sin-transparencia:bg-(--superficie-opaca) px-3.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm "
 
 function Campo({ id, etiqueta, children }: { id: string; etiqueta: string; children: React.ReactNode }) {
   return (
@@ -152,7 +152,7 @@ export function HistorialNotificaciones({ pagina: p, filtro }: { pagina: PaginaH
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="rounded-xl border">
+        <div className="rounded-tarjeta esmerilado">
           <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)] gap-4 border-b bg-muted/50 px-4 py-2 text-sm font-medium lg:grid" aria-hidden="true">
             <span>Destinatario</span>
             <span>Tipo y fecha</span>
@@ -172,7 +172,7 @@ export function HistorialNotificaciones({ pagina: p, filtro }: { pagina: PaginaH
                 </div>
                 <ul className="flex flex-col gap-2">
                   {r.canales.map((c) => (
-                    <li key={c.canal} className="flex flex-col gap-0.5 rounded-lg bg-muted/40 px-3 py-2 text-xs">
+                    <li key={c.canal} className="flex flex-col gap-0.5 rounded-xl bg-muted/40 px-3 py-2 text-xs">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium">{etiquetaCanal[c.canal]}</span>
                         <ToneBadge tone={tono(c.estado)}>{etiquetaEstadoEnvio[c.estado]}</ToneBadge>

@@ -164,7 +164,7 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
         <>
           <ul className="flex flex-col gap-3 md:hidden" aria-label="Estudiantes">
             {filtradas.map((f) => (
-              <li key={f.matriculaId} className="flex flex-col gap-2 rounded-lg border p-3">
+              <li key={f.matriculaId} className="flex flex-col gap-2 rounded-xl border p-3">
                 <span className="font-medium break-words">{nombreEstudiante(f.estudiante)}</span>
                 <span className="text-xs break-all text-muted-foreground">{f.estudiante.correo}</span>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -207,7 +207,7 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-4">Estudiante</TableHead>
-                  <TableHead className="hidden lg:table-cell">Convocatoria</TableHead>
+                  <TableHead className="hidden 2xl:table-cell">Convocatoria</TableHead>
                   <TableHead>Curso</TableHead>
                   <TableHead className="text-right">Registros</TableHead>
                   <TableHead className="text-right">Pendientes</TableHead>
@@ -233,9 +233,9 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="hidden text-muted-foreground lg:table-cell">{f.convocatoria?.nombre ?? "—"}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap items-center gap-2">
+                    <TableCell className="hidden text-muted-foreground 2xl:table-cell">{f.convocatoria?.nombre ?? "—"}</TableCell>
+                    <TableCell className="min-w-52 max-w-72 whitespace-normal">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span>{f.curso.nombre}</span>
                         <EstadoCursoBadge estado={f.curso.estado} etiqueta={f.curso.estadoEtiqueta} />
                         {f.estado === "retirada" && <ToneBadge tone="warning">{etiquetaEstadoMatricula.retirada}</ToneBadge>}
@@ -246,16 +246,16 @@ export function EstudiantesTable({ filas, opciones, filtros, initialQuery = "", 
                     <TableCell>
                       <VencidosInsignia n={f.conteos.compromisosVencidos} />
                     </TableCell>
-                    <TableCell className="max-w-64">
+                    <TableCell className="min-w-36 max-w-64 whitespace-normal">
                       <ChipsIndicadores indicadores={f.indicadores} />
                     </TableCell>
                     <TableCell>
                       <NivelRiesgo riesgo={f.riesgo} />
                     </TableCell>
                     <TableCell className="pr-4">
-                      <Button variant="outline" className="min-h-11" aria-label={`Ver ficha de ${nombreEstudiante(f.estudiante)}`} onClick={() => abrir(f)}>
+                      <Button variant="outline" size="sm" className="min-h-8" aria-label={`Ver ficha de ${nombreEstudiante(f.estudiante)}`} onClick={() => abrir(f)}>
                         <Eye data-icon="inline-start" />
-                        Ver ficha
+                        <span className="hidden 2xl:inline">Ver ficha</span>
                       </Button>
                     </TableCell>
                   </TableRow>

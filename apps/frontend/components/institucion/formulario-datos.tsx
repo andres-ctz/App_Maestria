@@ -129,7 +129,7 @@ export function FormularioDatosInstitucion({ configuracion }: { configuracion: C
       )}
 
       {hayResumen && (
-        <div ref={resumen} tabIndex={-1} role="alert" className="rounded-lg border border-destructive/50 p-3 text-sm text-destructive outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <div ref={resumen} tabIndex={-1} role="alert" className="rounded-xl border border-destructive/50 p-3 text-sm text-destructive outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <p className="font-medium">{camposConError.length > 0 ? `Corrige ${camposConError.length === 1 ? "este campo" : "estos campos"} para guardar:` : "No se pudo guardar:"}</p>
           {camposConError.length > 0 ? (
             <ul className="mt-1 list-disc pl-5">
@@ -155,13 +155,13 @@ export function FormularioDatosInstitucion({ configuracion }: { configuracion: C
         </div>
       )}
 
-      <FieldGroup>
+      <FieldGroup className="grid items-start gap-x-6 gap-y-5 md:grid-cols-2">
         {CAMPOS.map((d) => {
           const id = idCampo(d.campo)
           const error = errores[d.campo]
           const descritoPor = error ? `${id}-ayuda ${id}-error` : `${id}-ayuda`
           return (
-            <Field key={d.campo} data-invalid={error ? true : undefined}>
+            <Field key={d.campo} data-invalid={error ? true : undefined} className={d.largo || d.campo === "nombre" ? "md:col-span-2" : undefined}>
               <FieldLabel htmlFor={id}>
                 {d.etiqueta}
                 {d.obligatorio && <span aria-hidden> *</span>}

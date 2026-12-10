@@ -185,14 +185,14 @@ export function DocumentosConvocatoria({ convocatoriaId, soloLectura }: { convoc
       <div aria-live="polite">
         {documentos === null && !error && <p className="text-sm text-muted-foreground">Cargando documentos…</p>}
         {documentos?.length === 0 && (
-          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
             {archivados ? "Esta convocatoria no tiene documentos." : "Todavía no tiene documentos activos."}
           </p>
         )}
       </div>
 
       {documentos && documentos.length > 0 && (
-        <ul className="flex flex-col divide-y rounded-lg border">
+        <ul className="flex flex-col divide-y rounded-xl border">
           {documentos.map((d) => {
             const v = d.versionVigente
             const archivado = d.estado === "archivado"
@@ -276,7 +276,7 @@ export function DocumentosConvocatoria({ convocatoriaId, soloLectura }: { convoc
 
 function Historial({ id, abierto, convocatoriaId, documento }: { id: string; abierto: boolean; convocatoriaId: string; documento: DocumentoConvocatoriaApi }) {
   return (
-    <ol id={id} hidden={!abierto} aria-label={`Versiones de ${documento.titulo}`} className={`${abierto ? "flex" : ""} flex-col divide-y rounded-md bg-muted/40 text-xs`}>
+    <ol id={id} hidden={!abierto} aria-label={`Versiones de ${documento.titulo}`} className={`${abierto ? "flex" : ""} flex-col divide-y rounded-xl bg-muted/40 text-xs`}>
       {documento.versiones.map((v: VersionDocumentoApi) => (
         <li key={v.id} className="flex flex-wrap items-start justify-between gap-2 p-2">
           <div className="flex min-w-0 flex-col gap-0.5">
