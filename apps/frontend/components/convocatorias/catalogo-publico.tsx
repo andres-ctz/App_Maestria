@@ -2,7 +2,6 @@
 
 import Link from "next/link"
 import { useMemo, useState, useTransition } from "react"
-import { differenceInCalendarDays, parseISO } from "date-fns"
 import { toast } from "sonner"
 import { Download, FileText, Megaphone, Search } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -15,40 +14,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ToneBadge } from "@/components/status/status-badge"
 import { coincide } from "@/components/institucional/comun"
 import { descripcionArchivo, type DocumentoPublico } from "@/lib/convocatorias/documentos"
+import { plazoDe, tonoEstadoPublico } from "@/lib/convocatorias/plazo"
 import { etiquetaEstadoPublico, type ConvocatoriaPublica, type EstadoPublico } from "@/lib/convocatorias/tipos"
 import { formatDate } from "@/lib/format"
 import { postularAction } from "@/lib/postulaciones/actions"
 import { etiquetaModalidad, type Modalidad } from "@/lib/institucional/tipos"
-
-const tono: Record<EstadoPublico, "success" | "info" | "warning" | "neutral"> = {
-  proximamente: "info",
-  abierta: "success",
-  preparacion: "warning",
-  en_curso: "neutral",
-  cerrada: "neutral",
-}
-
-/** Plazo grande de la fila: días hasta el cierre (abierta) o hasta la apertura (próximamente). */
-function plazoDe(c: ConvocatoriaPublica, hoy: string): { numero: number | null; texto: string; lectura: string } {
-  const dias = (fecha: string) => differenceInCalendarDays(parseISO(fecha.slice(0, 10)), parseISO(hoy))
-  if (c.estado === "abierta") {
-    const d = dias(c.cierrePostulaciones)
-    if (d === 0) return { numero: null, texto: "Cierra hoy", lectura: "Cierra hoy" }
-    if (d > 0) {
-      const texto = d === 1 ? "día para el cierre" : "días para el cierre"
-      return { numero: d, texto, lectura: `${d} ${texto}` }
-    }
-  }
-  if (c.estado === "proximamente") {
-    const d = dias(c.aperturaPostulaciones)
-    if (d === 0) return { numero: null, texto: "Abre hoy", lectura: "Abre hoy" }
-    if (d > 0) {
-      const texto = d === 1 ? "día para la apertura" : "días para la apertura"
-      return { numero: d, texto, lectura: `${d} ${texto}` }
-    }
-  }
-  return { numero: null, texto: etiquetaEstadoPublico[c.estado], lectura: etiquetaEstadoPublico[c.estado] }
-}
 
 function opciones(primera: string, pares: [string, string][]) {
   return [{ label: primera, value: "todos" }, ...pares.map(([value, label]) => ({ label, value }))]
@@ -77,7 +47,7 @@ function Filtro({ items, value, onChange, etiqueta }: { items: { label: string; 
 /** Quién mira el catálogo: sin sesión, un postulante (puede postular) u otro rol (solo consulta). */
 export type Visitante = "anonimo" | "postulante" | "otro"
 
-function BotonPostular({ convocatoriaId, visitante, texto = "Postular" }: { convocatoriaId: string; visitante: Visitante; texto?: string }) {
+export function BotonPostular({ convocatoriaId, visitante, texto = "Postular" }: { convocatoriaId: string; visitante: Visitante; texto?: string }) {
   const [pendiente, startTransition] = useTransition()
   if (visitante === "otro") return null
   if (visitante === "anonimo") return <Button render={<Link href="/login?next=/catalogo" />}>Inicia sesión para postular</Button>
@@ -94,6 +64,102 @@ function BotonPostular({ convocatoriaId, visitante, texto = "Postular" }: { conv
     >
       {pendiente ? "Abriendo…" : texto}
     </Button>
+  )
+}
+
+/** Diálogo con los requisitos y los documentos públicos de una convocatoria (catálogo y portada). */
+export function DetalleConvocatoria({
+  detalle,
+  onClose,
+  visitante,
+  documentos,
+}: {
+  detalle: ConvocatoriaPublica | null
+  onClose: () => void
+  visitante: Visitante
+  documentos: Record<string, DocumentoPublico[]>
+}) {
+  return (
+    <Dialog open={Boolean(detalle)} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        {detalle && (
+          <>
+            <DialogHeader>
+              <DialogTitle>{detalle.nombre}</DialogTitle>
+              <DialogDescription>
+                {detalle.programa.nombre} ({detalle.programa.codigo}) · {detalle.periodo.nombre}
+              </DialogDescription>
+            </DialogHeader>
+            {(detalle.informacionPublica || detalle.descripcion) && (
+              <p className="whitespace-pre-line text-sm">{detalle.informacionPublica ?? detalle.descripcion}</p>
+            )}
+            <section aria-labelledby="req-publicos" className="flex flex-col gap-2">
+              <h3 id="req-publicos" className="font-medium">
+                Documentos que se piden
+              </h3>
+              {detalle.requisitos.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Esta convocatoria no pide documentos.</p>
+              ) : (
+                <ul className="flex flex-col divide-y rounded-lg border">
+                  {detalle.requisitos.map((r) => (
+                    <li key={r.nombre} className="flex flex-col gap-1 p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium">{r.nombre}</span>
+                        <ToneBadge tone={r.obligatorio ? "info" : "neutral"}>{r.obligatorio ? "Obligatorio" : "Opcional"}</ToneBadge>
+                        {r.variosArchivos && <Badge variant="outline">Varios archivos</Badge>}
+                      </div>
+                      {(r.indicaciones || r.descripcion) && <p className="text-xs text-muted-foreground">{r.indicaciones ?? r.descripcion}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            {(documentos[detalle.id]?.length ?? 0) > 0 && (
+              <section aria-labelledby="docs-publicos" className="flex flex-col gap-2">
+                <h3 id="docs-publicos" className="font-medium">
+                  Documentos para descargar
+                </h3>
+                <p className="text-sm text-muted-foreground">Publicados por la coordinación; no hace falta iniciar sesión.</p>
+                <ul className="flex flex-col divide-y rounded-lg border">
+                  {documentos[detalle.id].map((d) => {
+                    const archivo = descripcionArchivo(d.nombre, d.tamano)
+                    return (
+                      <li key={d.id} className="flex flex-col gap-2 p-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="break-words text-sm font-medium">{d.titulo}</span>
+                          {d.descripcion && <span className="break-words text-xs text-muted-foreground">{d.descripcion}</span>}
+                          <span className="text-xs text-muted-foreground">{archivo}</span>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="shrink-0 self-start"
+                          render={<a href={`/descargas/catalogo/${encodeURIComponent(detalle.id)}/${encodeURIComponent(d.id)}`} download />}
+                          aria-label={`Descargar ${d.titulo} (${archivo})`}
+                        >
+                          <Download data-icon="inline-start" />
+                          Descargar
+                        </Button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )}
+            {detalle.admitePostulaciones && visitante !== "otro" && (
+              <DialogFooter>
+                {visitante === "anonimo" && (
+                  <Button variant="ghost" render={<Link href="/registro" />}>
+                    Crear mi cuenta
+                  </Button>
+                )}
+                <BotonPostular convocatoriaId={detalle.id} visitante={visitante} texto="Postular a esta convocatoria" />
+              </DialogFooter>
+            )}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -196,7 +262,7 @@ export function CatalogoPublico({
                 </div>
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <ToneBadge tone={tono[c.estado]}>{etiquetaEstadoPublico[c.estado]}</ToneBadge>
+                    <ToneBadge tone={tonoEstadoPublico[c.estado]}>{etiquetaEstadoPublico[c.estado]}</ToneBadge>
                     <Badge variant="outline">{etiquetaModalidad[c.programa.modalidad]}</Badge>
                   </div>
                   <h2 className="text-lg leading-snug font-semibold text-balance">{c.nombre}</h2>
@@ -224,86 +290,7 @@ export function CatalogoPublico({
         </ul>
       )}
 
-      <Dialog open={Boolean(detalle)} onOpenChange={(o) => !o && setDetalle(null)}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-          {detalle && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{detalle.nombre}</DialogTitle>
-                <DialogDescription>
-                  {detalle.programa.nombre} ({detalle.programa.codigo}) · {detalle.periodo.nombre}
-                </DialogDescription>
-              </DialogHeader>
-              {(detalle.informacionPublica || detalle.descripcion) && (
-                <p className="whitespace-pre-line text-sm">{detalle.informacionPublica ?? detalle.descripcion}</p>
-              )}
-              <section aria-labelledby="req-publicos" className="flex flex-col gap-2">
-                <h3 id="req-publicos" className="font-medium">
-                  Documentos que se piden
-                </h3>
-                {detalle.requisitos.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Esta convocatoria no pide documentos.</p>
-                ) : (
-                  <ul className="flex flex-col divide-y rounded-lg border">
-                    {detalle.requisitos.map((r) => (
-                      <li key={r.nombre} className="flex flex-col gap-1 p-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium">{r.nombre}</span>
-                          <ToneBadge tone={r.obligatorio ? "info" : "neutral"}>{r.obligatorio ? "Obligatorio" : "Opcional"}</ToneBadge>
-                          {r.variosArchivos && <Badge variant="outline">Varios archivos</Badge>}
-                        </div>
-                        {(r.indicaciones || r.descripcion) && <p className="text-xs text-muted-foreground">{r.indicaciones ?? r.descripcion}</p>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-              {(documentos[detalle.id]?.length ?? 0) > 0 && (
-                <section aria-labelledby="docs-publicos" className="flex flex-col gap-2">
-                  <h3 id="docs-publicos" className="font-medium">
-                    Documentos para descargar
-                  </h3>
-                  <p className="text-sm text-muted-foreground">Publicados por la coordinación; no hace falta iniciar sesión.</p>
-                  <ul className="flex flex-col divide-y rounded-lg border">
-                    {documentos[detalle.id].map((d) => {
-                      const archivo = descripcionArchivo(d.nombre, d.tamano)
-                      return (
-                        <li key={d.id} className="flex flex-col gap-2 p-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between">
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="break-words text-sm font-medium">{d.titulo}</span>
-                            {d.descripcion && <span className="break-words text-xs text-muted-foreground">{d.descripcion}</span>}
-                            <span className="text-xs text-muted-foreground">{archivo}</span>
-                          </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="shrink-0 self-start"
-                            render={<a href={`/descargas/catalogo/${encodeURIComponent(detalle.id)}/${encodeURIComponent(d.id)}`} download />}
-                            aria-label={`Descargar ${d.titulo} (${archivo})`}
-                          >
-                            <Download data-icon="inline-start" />
-                            Descargar
-                          </Button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </section>
-              )}
-              {detalle.admitePostulaciones && visitante !== "otro" && (
-                <DialogFooter>
-                  {visitante === "anonimo" && (
-                    <Button variant="ghost" render={<Link href="/registro" />}>
-                      Crear mi cuenta
-                    </Button>
-                  )}
-                  <BotonPostular convocatoriaId={detalle.id} visitante={visitante} texto="Postular a esta convocatoria" />
-                </DialogFooter>
-              )}
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <DetalleConvocatoria detalle={detalle} onClose={() => setDetalle(null)} visitante={visitante} documentos={documentos} />
     </div>
   )
 }

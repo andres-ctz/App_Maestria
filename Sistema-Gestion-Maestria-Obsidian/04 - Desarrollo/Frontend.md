@@ -482,6 +482,14 @@ Rediseño visual completo pedido por el usuario (neofuturismo y liquid glass), c
 - **Verificación**: typecheck, Vitest (827/827) y capturas por fase en claro y oscuro a 1440 y 390 px.
 - **Pendiente**: selector de fecha propio para garantizar DD/MM/AAAA (D-442); confirmar D-433…D-442.
 
+## Portada pública — 10/12/2026
+- **`/` sin sesión** muestra la portada (`app/(portada)/`); con sesión, `proxy.ts` sigue redirigiendo al panel del rol (D-443).
+- **Secciones:** barra propia con la gota en la sección visible; portada con tarjetas de vidrio flotantes de las convocatorias reales; cifras animadas reales; institución con carrusel de programas; carrusel de convocatorias («Postular» y «Ver requisitos» del catálogo); recorrido interactivo de 7 pasos (clic, botones, teclado y scroll); testimonios con pausa; preguntas frecuentes; cierre y pie.
+- **Contenido de muestra:** `lib/portada/contenido.ts` (sustituir al personalizar la institución). Lógica pura en `lib/portada/*` y `lib/convocatorias/plazo.ts` (compartido con el catálogo); componentes en `components/portada/`.
+- **Accesibilidad:** carruseles con teclado y `aria-roledescription`, sin movimiento con `prefers-reduced-motion`, opaco con `prefers-reduced-transparency`, sin desbordes a 320 px.
+- **Verificado:** typecheck, build, 858 pruebas (29 de la portada) y capturas en `.impeccable/review/portada/`.
+- **Pendiente:** campos de presentación pública en la configuración institucional para reemplazar el contenido de muestra.
+
 ## Pantallas por módulo
 Desde el 07/12/2026 todas las pantallas de los 18 módulos están desarrolladas y conectadas a la API. La pantalla provisional solo aparece en el modo demostración (sin backend) y en lo que sigue pendiente de decisión institucional (ver «Decisiones pendientes»). <!-- PENDIENTE-PERFIL-TUTORES -->
 

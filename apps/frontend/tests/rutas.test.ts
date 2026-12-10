@@ -5,7 +5,7 @@ import { destinoSeguro, puedeAcceder } from "@/lib/access"
 import { RUTAS, buscarRuta, esRutaPublica } from "@/lib/modules"
 
 const raiz = process.cwd()
-const grupos = ["(app)", "(auth)", "(public)"]
+const grupos = ["(app)", "(auth)", "(portada)", "(public)"]
 
 function paginaPropia(ruta: string) {
   return grupos.some((g) => existsSync(join(raiz, "app", g, ...ruta.split("/").filter(Boolean), "page.tsx")))

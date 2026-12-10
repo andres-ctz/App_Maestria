@@ -117,6 +117,8 @@ export const RUTAS: DefinicionRuta[] = [
     incluira: ["Nombres, apellidos, identificación y correo de solo lectura", "Teléfono, fecha de nacimiento y dirección editables", "Hasta tres contactos de emergencia (D-425)"] },
 
   // ---------------------------------------------------------------- públicas
+  { id: "portada", ruta: "/", titulo: "Portada", descripcion: "Presentación de la institución, convocatorias abiertas y recorrido para postular.", roles: [], estado: "implementada", publica: true, modulo: "4. Convocatorias",
+    incluira: ["Portada pública con la oferta y las convocatorias reales", "Recorrido interactivo de la postulación"] },
   { id: "login", ruta: "/login", titulo: "Iniciar sesión", descripcion: "Accede a tu cuenta.", roles: [], estado: "implementada", publica: true },
   { id: "registro", ruta: "/registro", titulo: "Registro de postulantes", descripcion: "Crea tu cuenta de postulante.", roles: [], estado: "implementada", publica: true, modulo: "1. Usuarios, autenticación y permisos",
     incluira: ["Registro público solo para postulantes", "Verificación del correo electrónico"] },
@@ -282,7 +284,7 @@ export function esRutaPublica(pathname: string): boolean {
 
 /** Títulos para las migas de pan: el último segmento de cada ruta registrada. */
 export const titulosPorSegmento: Record<string, string> = {
-  ...Object.fromEntries(RUTAS.map((r) => [r.ruta.split("/").filter(Boolean).pop() as string, r.titulo])),
+  ...Object.fromEntries(RUTAS.filter((r) => r.ruta !== "/").map((r) => [r.ruta.split("/").filter(Boolean).pop() as string, r.titulo])),
   tutor: "Mis estudiantes",
   estudiante: "Mi curso",
   postulante: "Postulante",
